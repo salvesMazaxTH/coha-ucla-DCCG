@@ -175,11 +175,19 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 			var unit := g.find_unit(actual_uid)
 			var damage := 0
 			var score := 0.0
+			# when the opponent is forced to choose, the effects work for the other side
+			var benefit := 1.0 if int(g.pending_effect_choice["player"]) == p else -1.0
 			for effect: Dictionary in option.get("effects", []):
 				if effect.get("action", "") == "damage":
 					damage += int(effect.get("amount", 0))
-				elif effect.get("action", "") in ["draw", "buff", "heal_unit", "heal_leader", "add_dot"]:
-					score += 1.0
+				elif effect.get("action", "") == "destroy" and effect.get("target", "") == "picked_unit":
+					var doomed := g.find_unit(g._effect_choice_context.chosen_target)
+					if doomed != null:
+						score += benefit * float(g.atk_of(doomed) + g.hp_left(doomed))
+				elif effect.get("action", "") == "draw":
+					score += benefit * 1.5 * float(effect.get("amount", 1))
+				elif effect.get("action", "") in ["buff", "heal_unit", "heal_leader", "add_dot"]:
+					score += benefit
 			if unit != null:
 				var sign := 1.0 if unit.owner != p else -1.0
 				score += sign * float(mini(damage, g.hp_left(unit)))

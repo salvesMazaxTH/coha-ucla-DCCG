@@ -16,6 +16,7 @@ var forced_target := false ## the chosen target needs no re-check (a Bola de Nev
 var second_target := 0 ## the second pick ("pick"/"pick2", e.g. the damage target of a sacrifice spell)
 var dying_card: Card = null ## the unit whose Ao Morrer is resolving (for summon "self" and revive_self)
 var sacrificed_attack := 0 ## total attack of the unit a "sacrifice" just killed (read by its "then" effects)
+var paid_armor := 0 ## Armadura an Ao Ativar took from an ally as its extra cost (read by "confiscate_armor")
 var sacrificed_cost := 0 ## printed Momentum cost of the unit a "sacrifice" just killed (read by its "then" effects)
 var sacrificed_count := 0 ## units the "sacrifice" effects of this run have killed so far (read by the "sacrificed_units" compare stat)
 var returned_ally_count := 0 ## allied units a "return_to_hand" of this run sent back to the hand (read by "gain_momentum" per "returned_allies")
@@ -88,6 +89,7 @@ func for_choice_effects(picked_target: int) -> EffectContext:
 	child.forced_target = forced_target
 	child.dying_card = dying_card
 	child.sacrificed_attack = sacrificed_attack
+	child.paid_armor = paid_armor
 	child.sacrificed_cost = sacrificed_cost
 	child.sacrificed_count = sacrificed_count
 	child.returned_ally_count = returned_ally_count

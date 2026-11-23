@@ -1,7 +1,7 @@
 class_name GroupTarget
 extends TargetSelector
 ## Every unit of a group: all_enemy_units, all_units (own side first), other_units (all_units without the unit that
-## runs the effect), all_ally_units, other_ally_units, all_enemy_tokens (only the enemy fichas), center_enemy_units
+## runs the effect), all_ally_units, other_ally_units, adjacent_ally_units (the allies right beside the unit that runs the effect), all_enemy_tokens (only the enemy fichas), center_enemy_units
 ## (the middle of the enemy board as it stands: 1 unit if the count is odd, the 2 middle ones if even).
 ## Any group can be narrowed by a "unit_filter" in the effect's JSON: a CardFilter dictionary checked against each
 ## unit's printed card, e.g. {"max_cost": 4} keeps only the units that cost 4 or less (Kazeminus).
@@ -9,7 +9,7 @@ extends TargetSelector
 ## "unit_state_any": a list of states (see unit_has_state); a unit stays if it matches at least one (Fulgurvoltz).
 ## all_enemy_occupants: every enemy field slot taken, the units plus the free-standing artifacts; it takes no unit filters.
 
-const NAMES := ["all_enemy_units", "all_units", "other_units", "all_ally_units", "other_ally_units", "center_enemy_units", "all_enemy_tokens", "all_enemy_occupants"]
+const NAMES := ["all_enemy_units", "all_units", "other_units", "all_ally_units", "other_ally_units", "adjacent_ally_units", "center_enemy_units", "all_enemy_tokens", "all_enemy_occupants"]
 
 func resolve(context: EffectContext, effect: Effect) -> Array:
 	var players: Array = context.game.players
@@ -33,6 +33,13 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 		"other_ally_units":
 			for unit: Card in own_board:
 				if unit.uid != context.self_uid: uids.append(unit.uid)
+		"adjacent_ally_units":
+			var self_index := -1
+			for index in own_board.size():
+				if own_board[index].uid == context.self_uid: self_index = index
+			if self_index >= 0:
+				if self_index > 0: uids.append(own_board[self_index - 1].uid)
+				if self_index < own_board.size() - 1: uids.append(own_board[self_index + 1].uid)
 		"all_enemy_tokens":
 			for unit: Card in enemy_board:
 				if unit.data().get("token", false): uids.append(unit.uid)

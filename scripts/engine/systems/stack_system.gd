@@ -191,7 +191,8 @@ func resolve_stack() -> void:
 				resolve_context.chosen_target = int(item["target"])
 				resolve_context.forced_target = item.get("forced_target", false)
 				resolve_context.second_target = int(item.get("target2", 0))
-				resolve_context.self_uid = int(item["uid"]) if item["kind"] in ["unit_ability", "artifact_equip"] else 0
+				resolve_context.paid_armor = int(item.get("armor_paid", 0))
+				resolve_context.self_uid =int(item["uid"]) if item["kind"] in ["unit_ability", "artifact_equip"] else 0
 				game._spell_resolving = item["kind"] == "card" and CardDB.card(item["card_id"]).get("type", "") == "spell"
 				game._run_effects(resolve_context, effects)
 				game._spell_resolving = false
@@ -552,7 +553,7 @@ func stack_would_kill_leader(p: int) -> bool:
 			break
 		if preview.pass_priority(preview.decider()).is_empty():
 			break
-	return preview.players[p]["leader_hp"] <= 0
+	return preview.leader_is_down(p)
 
 ## Auto-passes for whoever holds priority with no legal play, so windows nobody can use
 ## cost no clicks. Stops at a real decision.

@@ -129,6 +129,8 @@ var _spell_resolving := false
 var _suffering_fatigue := false # true while a Fadiga hits a Leader (it is nobody's damage dealt)
 ## Armed damage redirects (redirect_next_damage): { protected: uid, to: uid }. The next hit on `protected` lands on `to`.
 var damage_redirects: Array = []
+## Players whose Parede Falsa is up: until the end of the turn, the combat damage of their opponent's units hits that opponent's own Leader.
+var combat_reflect_owners: Array = []
 ## Cards sent to the graveyard by the latest mill (offered by mill_pick).
 var rng := RandomNumberGenerator.new()
 var _next_uid := 1
@@ -220,6 +222,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"unspent_turns": 0,
 		"next_momentum": 0,
 		"play_restrictions": [],
+		"attack_ban_turns": [], # turn numbers in which this player's units cannot attack
 		"unspent": 0,
 		"saved_momentum": 0,
 		# the last turn in which an effect really raised this player's Momentum ("already gained Momentum this turn")
@@ -309,7 +312,7 @@ func emit_event(e: Dictionary) -> void:
 ## Triggers and effects stop resolving once a Leader is down (combat strikes still land, so the overkill shows,
 ## but nothing new fires off it) or when one action has already produced EVENT_CAP events (runaway chain).
 func _chain_stopped() -> bool:
-	return _events.size() >= EVENT_CAP or players[0]["leader_hp"] <= 0 or players[1]["leader_hp"] <= 0
+	return _events.size() >= EVENT_CAP or leader_is_down(0) or leader_is_down(1)
 
 
 func flush_events() -> Array:
@@ -465,7 +468,8 @@ func decider() -> int:
 		"enter_target":
 			return int(pending_enter.get("player", active))
 		"effect_choice":
-			return int(pending_effect_choice.get("player", active))
+			# "chooser" is set when the opponent of the effect's controller picks the option
+			return int(pending_effect_choice.get("chooser", pending_effect_choice.get("player", active)))
 		"main", "combat":
 			return priority
 	return active
@@ -753,11 +757,29 @@ func refresh_scaling() -> void:
 			c.surge_critico = int(surge.get("critico", 0))
 			c.aura_keywords = keyword_aura_of(c)
 			c.surge_active = not surge.is_empty()
+	for p in 2:
+		apply_atk_doubling(p)
+
+
+## "double_highest_ally_atk" Constante (Otávio): the allied unit with the highest Ataque (a tie goes to the one
+## that has been on the board longest, so the first in board order) has that Ataque doubled. It runs after every
+## other bonus, so it doubles the final value. It is NOT a multiplier of the Constante family: double_constants
+## never touches it, and any number of sources still gives exactly one extra copy of the unit's Ataque.
+func apply_atk_doubling(p: int) -> void:
+	if not has_doubler(p, "double_highest_ally_atk"):
+		return
+	var best: Card = null
+	for c: Card in players[p]["board"]:
+		if best == null or c.atk_total() > best.atk_total():
+			best = c
+	if best != null:
+		best.bonus_atk += best.atk_total()
 
 
 ## Keywords that allied "keyword_aura" Constantes give unit c right now. Each aura names the keywords, a
 ## "min_rapidez" the receiving unit must have (its own Rapidez, so the aura switches on and off as Rapidez
-## changes), "unit_filter" (a CardFilter the receiving unit must pass; Adestradora Regina Tavares: {"tribe_any": ["fera"]})
+## changes), "min_armor" (the same for its own Armadura; Viktor, Rex is unreachable while he has any), "unit_filter" (a
+## CardFilter the receiving unit must pass; Adestradora Regina Tavares: {"tribe_any": ["fera"]})
 ## and "include_self" (default false). Drake: allied units with Rapidez 2+ get Ataque Duplo.
 func keyword_aura_of(c: Card) -> Array:
 	var granted: Array = []
@@ -768,6 +790,8 @@ func keyword_aura_of(c: Card) -> Array:
 			if source == c and not bool(e.get("include_self", false)):
 				continue
 			if c.rapidez_total() < int(e.get("min_rapidez", 0)):
+				continue
+			if c.armor_total() < int(e.get("min_armor", 0)):
 				continue
 			if e.has("unit_filter") and not CardFilter.matches(c.card_id, e["unit_filter"]):
 				continue
@@ -875,6 +899,21 @@ func has_doubler(p: int, doubler_action: String, ignoring_uid := 0) -> bool:
 			if e.get("trigger", "") == "constante" and e.get("action", "") == doubler_action:
 				return true
 	return false
+
+
+## True while the opponent of p has a "suppress_enemy_enter" unit on the board: p's units enter without their Ao Entrar.
+func enter_is_suppressed(p: int) -> bool:
+	return has_doubler(1 - p, "suppress_enemy_enter")
+
+
+## True while player p has a "leader_undying" unit on the board: the Leader cannot be destroyed, even at 0 or less Vida.
+func leader_is_undying(p: int) -> bool:
+	return has_doubler(p, "leader_undying")
+
+
+## Leader Vida at 0 or less that nothing protects: the Leader is down.
+func leader_is_down(p: int) -> bool:
+	return players[p]["leader_hp"] <= 0 and not leader_is_undying(p)
 
 
 ## 2 while the player has a "double_constants" unit (Contador Exagerado), else 1. It never stacks: two of them still give 2.
@@ -1149,6 +1188,8 @@ func _scale_count(p: int, e: Dictionary, self_card: Card = null) -> int:
 			return other_allied_copies(p, String(e.get("card_id", "")))
 		"other_allied_tribe":
 			return other_allied_tribe_units(p, String(e.get("tribe", "")), self_card)
+		"self_armor":
+			return armor_of(self_card) if self_card != null else 0
 		"own_graveyard_units":
 			return graveyard_units(p)
 		"enemy_graveyard_units":
@@ -1304,7 +1345,8 @@ func can_attack(c: Card) -> bool:
 	# a tapped unit may attack again only while it still has attacks left (Ataque Duplo)
 	var has_attack_left := not c.exhausted or (c.attacks_made > 0 and c.attacks_made < attacks_allowed(c))
 	return (
-		has_attack_left and not has_kw(c, "inerte") and not c.is_frozen() and not c.is_stunned()
+		has_attack_left and not is_attack_banned(c.owner) and not has_kw(c, "inerte")
+		and not c.is_frozen() and not c.is_stunned()
 		and (not c.sick or has_kw(c, "impeto") or has_kw(c, "rompante"))
 	)
 
@@ -1936,6 +1978,10 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 			for c: Card in mine:
 				if c.uid != self_uid:
 					out.append(c.uid)
+		"other_ally_unit_with_armor": # another ally unit with Armadura of its own (Viktor, Rex takes it all)
+			for c: Card in mine:
+				if c.uid != self_uid and c.armor_total() > 0:
+					out.append(c.uid)
 		"ally_or_own_leader": # an ally unit or your own Leader (healing like Maré Curativa)
 			for c: Card in mine:
 				out.append(c.uid)
@@ -2003,6 +2049,9 @@ func begin_effect_choice(context: EffectContext, effect: Dictionary) -> void:
 		"return_phase": phase,
 		"options": effect.get("options", []).duplicate(true),
 	}
+	# "chooser": "opponent" = the controller's opponent answers; targets and effects stay the controller's
+	if String(effect.get("chooser", "")) == "opponent":
+		pending_effect_choice["chooser"] = opponent(context.controller)
 	if pending_effect_choice["options"].is_empty():
 		push_error("choose_effect requires at least one option")
 		pending_effect_choice.clear()
@@ -2018,7 +2067,15 @@ func begin_effect_choice(context: EffectContext, effect: Dictionary) -> void:
 	_effect_choice_context = context
 	_effect_choice_spell_resolving = _spell_resolving
 	phase = "effect_choice"
-	emit_event({ "type": "effect_choice", "player": context.controller, "uid": context.self_uid, "card_id": context.source_id() })
+	emit_event(
+		{
+			"type": "effect_choice",
+			"player": context.controller,
+			"chooser": decider(),
+			"uid": context.self_uid,
+			"card_id": context.source_id(),
+		}
+	)
 
 
 func effect_choice_targets(index: int) -> Array:
@@ -2342,6 +2399,24 @@ func add_play_restriction(p: int, rule: Dictionary) -> void:
 	players[p]["play_restrictions"] = still_active
 
 
+## Bans p's units from attacking in one turn: "this_turn" or "next_own_turn" (the next turn in
+## which p is the active player; `turn` goes up at every player's turn start).
+func add_attack_ban(p: int, window: String) -> void:
+	var banned_turn := turn
+	if window == "next_own_turn":
+		banned_turn = turn + (2 if active == p else 1)
+	var still_ahead: Array = []
+	for existing_turn: int in players[p]["attack_ban_turns"]:
+		if existing_turn >= turn:
+			still_ahead.append(existing_turn)
+	still_ahead.append(banned_turn)
+	players[p]["attack_ban_turns"] = still_ahead
+
+
+func is_attack_banned(p: int) -> bool:
+	return players[p]["attack_ban_turns"].has(turn)
+
+
 ## True when an active restriction of p bars this card (its data `cd`). It covers every way of
 ## playing a card: hand, Réquiem from the graveyard, Súbito and the Encarnação.
 func is_play_restricted(p: int, cd: Dictionary) -> bool:
@@ -2532,6 +2607,11 @@ const ACTIVATION_COST_TEXTS := {
 		"detail": "Escolha no campo outra unidade aliada para sacrificar.",
 		"reason": "não há outra unidade aliada para sacrificar.",
 	},
+	"other_ally_unit_with_armor": {
+		"title": "Tomar a Armadura de uma unidade",
+		"detail": "Escolha no campo outra unidade aliada: ela perde toda a sua Armadura.",
+		"reason": "nenhuma outra unidade aliada tem Armadura.",
+	},
 }
 
 
@@ -2601,8 +2681,9 @@ func begin_activation_discard(p: int, uid: int) -> Array:
 	return flush_events()
 
 
-## Pays a "pay_one_of" cost with `payer_uid`: a hand card goes to the graveyard, an ally unit is sacrificed.
-func _pay_activation_cost(p: int, payer_uid: int) -> void:
+## Pays a "pay_one_of" cost with `payer_uid`: a hand card goes to the graveyard, an ally unit is sacrificed, or
+## (pick "other_ally_unit_with_armor") the ally loses all its Armadura. Returns the Armadura taken, else 0.
+func _pay_activation_cost(p: int, payer_uid: int, ability: Dictionary) -> int:
 	var hand_card := _hand_card(p, payer_uid)
 	if hand_card != null:
 		players[p]["hand"].erase(hand_card)
@@ -2610,8 +2691,15 @@ func _pay_activation_cost(p: int, payer_uid: int) -> void:
 		_move(hand_card, "graveyard")
 		emit_event({ "type": "discard", "player": p, "uid": payer_uid, "card_id": hand_card.card_id })
 		check_state()
-		return
+		return 0
+	for option: Dictionary in ability["extra_cost"].get("options", []):
+		if option.get("pick", "") == "other_ally_unit_with_armor":
+			var payer := find_unit(payer_uid)
+			var taken := payer.armor_total()
+			_pay_extra_cost({ "kind": "lose_armor", "amount": taken }, payer_uid)
+			return taken
 	_pay_extra_cost({ "kind": "sacrifice" }, payer_uid)
+	return 0
 
 
 ## A free-standing pure artifact may declare a separate Equipar action in `equip_from_field`.
@@ -2932,8 +3020,9 @@ func activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 		if spec == "":
 			target = 0
 	_pay(p, int(ab["cost"]), battery_pays(ab))
+	var armor_paid := 0
 	if payer_uid != 0:
-		_pay_activation_cost(p, payer_uid)
+		armor_paid = _pay_activation_cost(p, payer_uid, ab)
 	c.activated_turn = turn
 	if ab.get("once_per_zone", false):
 		c.activated_zone_used = true
@@ -2943,7 +3032,8 @@ func activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	# an artifact whose Ao Ativar has "durability_cost": N loses that much Durability; the last point breaks it,
 	# but the ability already on the stack still resolves
 	var wore_out := spend_durability(c, int(ab.get("durability_cost", 0)))
-	stack_system().push(p, "unit_ability", uid, c.card_id, target, speed_of(ab))
+	var paid_fields := { "armor_paid": armor_paid } if armor_paid > 0 else { }
+	stack_system().push(p, "unit_ability", uid, c.card_id, target, speed_of(ab), 0, false, paid_fields)
 	if wore_out:
 		break_artifact(c)
 	stack_system().settle()
@@ -3774,6 +3864,8 @@ func start_queued_enter() -> bool:
 ## The unit c is on the board: its Ao Entrar asks for a target (ask) or runs with `target`;
 ## respond puts it on the stack instead of running it at once.
 func _begin_enter(p: int, c: Card, target: int, ask: bool, respond: bool) -> void:
+	if enter_is_suppressed(p):
+		return
 	var uid := c.uid
 	var cd := c.data()
 	var spec := enter_spec(cd)
@@ -3836,6 +3928,8 @@ func _trigger_enter(p: int, c: Card, effects: Array, target: int, respond: bool,
 ## Runs a unit's Ao Entrar effects; a second time when its controller has a "double_enter" unit (Arauto Repeteco)
 ## on the board that is not the entering unit itself. The same chosen target is used, no new input is asked.
 func run_enter_effects(context: EffectContext, effects: Array) -> void:
+	if enter_is_suppressed(context.controller):
+		return
 	var doubled := has_doubler(context.controller, "double_enter", context.self_uid)
 	_run_effects(context, effects)
 	if doubled:
@@ -4175,6 +4269,7 @@ func _open_hand_discard_pick(p: int, source_uid: int, discards_left: int, discar
 ## `cost_increase` (Cornélia Aldrovane, "enemy_hand_tax") swaps the outcome: the picked card stays in the hand but costs that much more
 ## for as long as it stays there (a negative per-copy discount, so it ends when the card is played or leaves the hand).
 ## `only_type` (Rex Farejador: "spell") is the opposite of `exclude_type`: only cards of that type can be picked.
+## `destination` "graveyard" (Seraphina Vesper) discards the picked card to its owner's graveyard instead of the deck bottom.
 func _begin_enemy_hand_bottom(
 	p: int,
 	discard_if_unit: int,
@@ -4183,6 +4278,7 @@ func _begin_enemy_hand_bottom(
 	discard_cost := 0,
 	cost_increase := 0,
 	only_type := "",
+	destination := "deck_bottom",
 ) -> void:
 	if phase == "search":
 		return
@@ -4205,6 +4301,7 @@ func _begin_enemy_hand_bottom(
 		"discard_if_unit": discard_if_unit,
 		"discard_cost": discard_cost,
 		"cost_increase": cost_increase,
+		"destination": destination,
 	}
 	if exclude_type != "" or only_type != "":
 		pending_search["looked_cards"] = looked_cards # the UI shows every card, the pickable ones glow
@@ -4237,9 +4334,14 @@ func _finish_enemy_hand_bottom(p: int, card_uid: int, declined: bool) -> Array:
 		if sent_to_bottom == null:
 			return []
 		players[foe]["hand"].erase(sent_to_bottom)
-		players[foe]["deck"].push_front(sent_to_bottom)
-		_move(sent_to_bottom, "deck")
-		emit_event({ "type": "hand_bottom", "player": p, "owner": foe, "uid": card_uid, "card_id": sent_to_bottom.card_id })
+		if pending_search.get("destination", "deck_bottom") == "graveyard":
+			players[foe]["graveyard"].append(sent_to_bottom)
+			_move(sent_to_bottom, "graveyard")
+			emit_event({ "type": "discard", "player": foe, "uid": card_uid, "card_id": sent_to_bottom.card_id })
+		else:
+			players[foe]["deck"].push_front(sent_to_bottom)
+			_move(sent_to_bottom, "deck")
+			emit_event({ "type": "hand_bottom", "player": p, "owner": foe, "uid": card_uid, "card_id": sent_to_bottom.card_id })
 	else:
 		emit_event({ "type": "search_decline", "player": p })
 	var discards := 0
@@ -4942,9 +5044,22 @@ func _take_damage_redirect(t: int, damage_kind: String) -> int:
 	return t
 
 
+## Parede Falsa: combat damage dealt by a unit of the opponent of a player whose reflect is up lands on its own Leader instead.
+func _reflect_combat_damage(t: int, source: Card) -> int:
+	if not combat_damage or source == null or combat_reflect_owners.is_empty():
+		return t
+	if not combat_reflect_owners.has(opponent(source.owner)):
+		return t
+	var own_leader: int = LEADER_UID[source.owner]
+	if t != own_leader:
+		emit_event({ "type": "combat_reflected", "uid": t, "to": own_leader, "src": source.uid })
+	return own_leader
+
+
 func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "") -> int:
 	if amount <= 0:
 		return 0
+	t = _reflect_combat_damage(t, source)
 	t = _take_damage_redirect(t, damage_kind)
 	var dealt := 0
 	var victim_owner := -1
@@ -5305,7 +5420,7 @@ func unit_is_immune_to_dot(unit: Card, dot_id: String) -> bool:
 ## event (never a "damage" one) so the UI can play a dedicated execution animation instead of a big hit.
 func kill_leader_outright(p: int, dot_id := "", color_hex := "", style := "") -> void:
 	var hp_before: int = players[p]["leader_hp"]
-	if hp_before <= 0:
+	if hp_before <= 0 or leader_is_undying(p):
 		return
 	players[p]["leader_hp"] = 0
 	var execution_event := { "type": "leader_executed", "uid": LEADER_UID[p], "player": p, "hp_before": hp_before }
@@ -5820,7 +5935,7 @@ func _prevent_unit_death(victim: Card) -> bool:
 func check_leaders() -> void:
 	if phase == "over":
 		return
-	var dead := [players[0]["leader_hp"] <= 0, players[1]["leader_hp"] <= 0]
+	var dead := [leader_is_down(0), leader_is_down(1)]
 	if dead[0] or dead[1]:
 		winner = 2 if dead[0] and dead[1] else (1 if dead[0] else 0)
 		phase = "over"
@@ -5882,6 +5997,7 @@ func _passive_conditions_all_fail(effects: Array, context: EffectContext) -> boo
 func _finish_turn() -> void:
 	bus().emit(GameEvent.new("turn_ended", active))
 	damage_redirects.clear()
+	combat_reflect_owners.clear()
 	for c in players[active]["board"].duplicate():
 		fire_trigger(c, "on_turn_end")
 	_fire_deck_effects(active, "on_turn_end")

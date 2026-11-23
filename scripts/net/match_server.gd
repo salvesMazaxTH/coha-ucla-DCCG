@@ -11,6 +11,7 @@ extends SceneTree
 ##     which is validated with DeckDB.check_incoming and kept per room as "room:<code>:<seat>"
 ##   {t:"resume", code, token}               -> {t:"start", ...} again (reconnect)
 ##   {t:"act", a:<action>, ...args}          -> broadcast {t:"events"} or {t:"reject"} to the sender
+## create/join/resume also carry version (the app's application/config/version); a different one gets error{msg}.
 ## actions: mulligan{uids} play{uid,target} incarnation{target} ability{target} attack{attacker,target}
 ##          end_combat enter_tapped{tapped} effect_choice{index,target} end_turn pass discard{uids} search{uid}
 ## server -> client: room, start{seat,decks,deck_data,snap}, events{events,snap}, reject{a},
@@ -112,6 +113,12 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 	var peer := _pending_peer(ws)
 	if peer.is_empty():
 		return
+	if m.get("t", "") in ["create", "join", "resume"]:
+		var version_error := _version_error(String(m.get("version", "")))
+		if not version_error.is_empty():
+			_send(ws, {"t": "error", "msg": version_error})
+			peer["identifying"] = false
+			return
 	var identity := {"user_id": "", "deck_key": "", "error": ""}
 	if m.get("t", "") in ["create", "join"] and bool(m.get("account", false)):
 		var access_token := String(m.get("access_token", ""))
@@ -189,6 +196,15 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				_send_start(r, seat)
 				_send(r["peers"][1 - seat], {"t": "opponent", "connected": true})
 	peer["identifying"] = false
+
+## Empty when the client runs the same game version as this server, otherwise the warning to show the player.
+## Every player is checked against the server, so two players in one room always share a version.
+func _version_error(client_version: String) -> String:
+	var server_version := NetClient.game_version()
+	if client_version == server_version:
+		return ""
+	var client_label := "v%s" % client_version if not client_version.is_empty() else "muito antiga (sem número)"
+	return "Versão diferente: seu app está na %s e o servidor está na v%s. Atualize o app (ou reinicie o servidor, se for ele o desatualizado)." % [client_label, server_version]
 
 func _pending_peer(ws: WebSocketPeer) -> Dictionary:
 	for peer in pending:

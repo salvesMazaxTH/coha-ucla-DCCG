@@ -411,6 +411,32 @@ func silence() -> void:
 		silenced_over[lost_field] = null
 	over = silenced_over
 
+## True when "nullify_constants" stripped this unit's Constantes (the UI shows a red X).
+func has_constants_nullified() -> bool:
+	return bool(over.get("constants_nullified", false))
+
+## Permanently removes this unit's Constante effects (and the "adjacent_armor" Constante field), keeping everything else.
+## Returns false, changing nothing, when the unit had no Constante: only a unit that really lost one is marked.
+## The caller refreshes GameState.refresh_scaling(), which rebuilds the bonuses the Constantes used to give.
+func nullify_constants() -> bool:
+	var kept_effects: Array = []
+	var lost_constant := false
+	for effect_data: Dictionary in data().get("effects", []):
+		if effect_data.get("trigger", "") == "constante":
+			lost_constant = true
+		else:
+			kept_effects.append(effect_data)
+	if int(data().get("adjacent_armor", 0)) > 0:
+		lost_constant = true
+	if not lost_constant:
+		return false
+	var nullified_over := over.duplicate(true)
+	nullified_over["effects"] = kept_effects
+	nullified_over["adjacent_armor"] = null
+	nullified_over["constants_nullified"] = true
+	over = nullified_over
+	return true
+
 ## Like losing an equipment: a silence never kills the unit, it stays with 1 Vida.
 func keep_alive_with_one_hp() -> void:
 	if hp_left() < 1:

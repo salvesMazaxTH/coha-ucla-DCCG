@@ -1003,7 +1003,9 @@ func _sync_effect_choice_prompt() -> void:
 	if not targeting.is_empty() or option_prompt.get("effect_choice", false):
 		return
 	var options := _choice_prompt_options(g.pending_effect_choice.get("options", []), g.effect_choice_available, _select_effect_option)
-	option_prompt = { "title": "ESCOLHA UM EFEITO", "options": options, "mandatory": true, "effect_choice": true }
+	var forced_by_opponent: bool = g.pending_effect_choice.has("chooser")
+	var title := "O OPONENTE EXIGE UMA ESCOLHA" if forced_by_opponent else "ESCOLHA UM EFEITO"
+	option_prompt = { "title": title, "options": options, "mandatory": true, "effect_choice": true }
 
 
 func _select_effect_option(index: int) -> void:
@@ -1047,7 +1049,7 @@ func _select_activation_cost_option(index: int, ability_uid: int) -> void:
 	match option["pick"]:
 		"hand_card":
 			handle_action_result(g.begin_activation_discard(viewer, ability_uid))
-		"other_ally_unit":
+		"other_ally_unit", "other_ally_unit_with_armor":
 			targeting = { "kind": "unit_cost", "uid": ability_uid, "spec": "extra_cost_payer", "mode": index }
 			if views.has(ability_uid) and is_instance_valid(views[ability_uid]):
 				begin_aim(visual_rect_of(views[ability_uid] as Control).get_center())
@@ -1093,7 +1095,8 @@ func _render_leader(p: int, pos: Vector2, mom_pos: Vector2) -> void:
 	var pl: Dictionary = g.players[p]
 	var uid: int = GameState.LEADER_UID[p]
 	var hp: int = pl["leader_hp"]
-	var shown := not (hp <= 0 and fx_executions.unmade_leader_uids.has(uid))
+	var down: bool = g.leader_is_down(p) # an undying Leader keeps its plate even at 0 or less Vida
+	var shown := not (down and fx_executions.unmade_leader_uids.has(uid))
 	var dot_markers := {
 		"queimadura": g.leader_dot_markers(p, "queimadura"),
 		"veneno": g.leader_dot_markers(p, "veneno"),
@@ -1115,13 +1118,13 @@ func _render_leader(p: int, pos: Vector2, mom_pos: Vector2) -> void:
 	var leader_piece := "leader%d" % p
 	var lv: LeaderView = _kept_piece(leader_piece, leader_signature)
 	# an animation may have left the kept plate showing another Vida (it steps the HP hit by hit)
-	if lv != null and (lv.hp != hp or lv.top_destroyed != (hp <= 0) or lv.visible != shown):
+	if lv != null and (lv.hp != hp or lv.top_destroyed != down or lv.visible != shown):
 		table_keeper.drop(leader_piece)
 		lv = null
 	if lv == null:
 		lv = LeaderView.new().setup(pl["leader_id"])
 		lv.hp = hp
-		lv.top_destroyed = hp <= 0
+		lv.top_destroyed = down
 		lv.visible = shown
 		lv.hp_max = pl["leader_max"]
 		lv.shows_deck_pile = false # both decks and graveyards sit by the right edge of the table (see _render_piles)

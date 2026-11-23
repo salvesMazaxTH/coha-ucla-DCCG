@@ -273,7 +273,7 @@ func animate(events: Array, old: Dictionary) -> float:
 	# a Leader that ends up dead was drawn without its top half: it must be whole until its burst
 	var dying_leaders := { }
 	for uid in leader_hp:
-		if views[uid].hp <= 0:
+		if views[uid].top_destroyed: # drawn broken only when the Leader is really down (an undying one never is)
 			views[uid].top_destroyed = false
 			dying_leaders[uid] = true
 		views[uid].hp = leader_hp[uid]

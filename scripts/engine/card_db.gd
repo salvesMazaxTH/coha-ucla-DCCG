@@ -276,9 +276,10 @@ static func _validate_card(id: String, cd: Dictionary) -> void:
 							continue
 						picks.append(option.get("pick", ""))
 					for pick in picks:
-						if pick not in ["hand_card", "other_ally_unit"] or picks.count(pick) > 1:
+						if pick not in ["hand_card", "other_ally_unit", "other_ally_unit_with_armor"] \
+								or picks.count(pick) > 1:
 							err.call(
-								"activated.extra_cost: hand_card ou other_ally_unit, sem repetir"
+								"activated.extra_cost: hand_card, other_ally_unit ou other_ally_unit_with_armor, sem repetir"
 							)
 					if picks.is_empty():
 						err.call("activated.extra_cost: precisa de pelo menos uma opção")
@@ -439,6 +440,8 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 				):
 					err.call("summon_random.min_cost não pode ser maior que max_cost")
 		if action == "choose_effect":
+			if e.has("chooser") and e["chooser"] != "opponent":
+				err.call("choose_effect.chooser só aceita \"opponent\"")
 			var options = e.get("options", null)
 			if not options is Array or options.is_empty():
 				err.call("choose_effect precisa de uma lista não vazia de opções")

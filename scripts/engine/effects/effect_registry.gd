@@ -17,6 +17,8 @@ const EchoNextSpellEffectScript = preload("res://scripts/engine/effects/echo_nex
 const SummonRandomEffectScript = preload("res://scripts/engine/effects/summon_random_effect.gd")
 const LastingGrowthEffectScript = preload("res://scripts/engine/effects/lasting_growth_effect.gd")
 const RedirectDamageEffectScript = preload("res://scripts/engine/effects/redirect_damage_effect.gd")
+const ReflectCombatDamageEffectScript = preload("res://scripts/engine/effects/reflect_combat_damage_effect.gd")
+const ConfiscateArmorEffectScript = preload("res://scripts/engine/effects/confiscate_armor_effect.gd")
 
 static var ACTIONS: Dictionary = {
 	"damage": DamageEffect,
@@ -73,6 +75,8 @@ static var ACTIONS: Dictionary = {
 	"lose_durability": LoseDurabilityEffect,
 	"arm_death_ward": DeathWardEffectScript,
 	"redirect_next_damage": RedirectDamageEffectScript,
+	"reflect_combat_damage": ReflectCombatDamageEffectScript,
+	"confiscate_armor": ConfiscateArmorEffectScript,
 	"decoy": DecoyEffect,
 	"mill": MillEffect,
 	"fatigue_burn": FatigueBurnEffect,
@@ -103,6 +107,7 @@ static var ACTIONS: Dictionary = {
 	"extra_turn": ExtraTurnEffect,
 	"spend_all_momentum": SpendAllMomentumEffectScript,
 	"restrict_play": RestrictPlayEffect,
+	"restrict_attacks": RestrictAttacksEffect,
 	"buff": BuffEffect,
 	"counter": CounterEffect,
 	"damage_leader_by_stack_cost": StackCostDamageEffect,
@@ -113,6 +118,7 @@ static var ACTIONS: Dictionary = {
 	"grant_play_discount": GrantPlayDiscountEffect,
 	"cost_reduction": StaticEffect,
 	"silence": SilenceEffect,
+	"nullify_constants": NullifyConstantsEffect,
 	"strip_defenses": StripEffect,
 	"strip_armor": StripEffect,
 	"strip_magic_shield": StripEffect,
@@ -126,6 +132,9 @@ static var ACTIONS: Dictionary = {
 	"double_constants": StaticEffect,
 	"double_enter": StaticEffect,
 	"double_death": StaticEffect,
+	"double_highest_ally_atk": StaticEffect,
+	"suppress_enemy_enter": StaticEffect,
+	"leader_undying": StaticEffect,
 	"momentum_surge": StaticEffect,
 	"momentum_cap": StaticEffect,
 	"battery_cap": StaticEffect,
@@ -151,6 +160,9 @@ const STATIC_ACTIONS := [
 	"double_constants",
 	"double_enter",
 	"double_death",
+	"double_highest_ally_atk",
+	"suppress_enemy_enter",
+	"leader_undying",
 	"momentum_surge",
 	"momentum_cap",
 	"battery_cap",

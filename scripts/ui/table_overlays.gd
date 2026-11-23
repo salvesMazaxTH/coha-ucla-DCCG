@@ -1265,7 +1265,12 @@ func render_search_reveal() -> void:
 	elif hand_summon:
 		hint = "Clique em um campeão para colocá-lo em campo sem pagar o custo, ou escolha não colocar nenhum."
 	elif hand_bottom and hand_tax_amount == 0:
-		if host.g.pending_search.get("exclude_type", "") == "unit":
+		if host.g.pending_search.get("destination", "deck_bottom") == "graveyard":
+			hint = (
+				"Clique em uma carta para descartá-la da mão do oponente. Em troca, você descarta %d da sua; ou escolha nenhuma."
+				% int(host.g.pending_search.get("discard_cost", 0))
+			)
+		elif host.g.pending_search.get("exclude_type", "") == "unit":
 			hint = "Clique em uma carta que brilha (não é unidade) para mandá-la ao fundo do deck do dono, ou escolha nenhuma."
 		else:
 			hint = (

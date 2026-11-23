@@ -2317,7 +2317,8 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	var shown_keywords: Array = BADGES.keys().filter(func(kw: String) -> bool: return kws.has(kw))
 	var armor_value := armor_of_view(cd, inst)
 	var shows_use_badge: bool = inst.has("damage") and cd.get("activated", {}).get("exhaust", false)
-	var total := shown_keywords.size() + (1 if armor_value > 0 else 0) + (1 if shows_use_badge else 0)
+	var constants_nullified: bool = inst.get("over", {}).get("constants_nullified", false)
+	var total := shown_keywords.size() + (1 if armor_value > 0 else 0) + (1 if shows_use_badge else 0) + (1 if constants_nullified else 0)
 	var shrink := SIDE_BADGE_SHRINK if total >= 3 else 1.0
 	var radius := 10 * s * shrink
 	var badge_index := 0
@@ -2335,6 +2336,11 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	if shows_use_badge:
 		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
 		_use_badge(c, radius, s, not inst.get("exhausted", false))
+		badge_index += 1
+	# a unit whose Constante effects were wiped (Operador Abinésio Ferreira): a red X
+	if constants_nullified:
+		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
+		_constants_nullified_badge(c, radius, s)
 		badge_index += 1
 
 ## A full-art card keeps its domain seal in the top-left corner, so its column starts lower. The spacing
@@ -2417,6 +2423,20 @@ func _use_badge(c: Vector2, r: float, s: float, ready: bool) -> void:
 	draw_colored_polygon(bolt, col.lightened(0.15) if ready else Color(col, 0.55))
 	if not ready:
 		draw_line(c + Vector2(-0.7, 0.7) * r, c + Vector2(0.7, -0.7) * r, Color("#1a171f"), 1.6 * s, true)
+
+## Constante anulada medallion: a dark disc with a thick red X.
+func _constants_nullified_badge(c: Vector2, r: float, s: float) -> void:
+	var red := Color("#e03a3a")
+	draw_circle(c + Vector2(0, 1.4 * s), r * 1.18, Color(0, 0, 0, 0.5))
+	draw_circle(c, r * 1.14, UITheme.GOLD_DARK.darkened(0.3))
+	draw_circle(c, r * 1.07, UITheme.GOLD)
+	draw_circle(c, r, red.darkened(0.85))
+	draw_arc(c, r * 1.07, 0, TAU, 24, Color(UITheme.GOLD_LIGHT, 0.7), 0.8 * s, true)
+	var reach := r * 0.58
+	draw_line(c + Vector2(-reach, -reach), c + Vector2(reach, reach), Color("#1a0606"), 3.6 * s, true)
+	draw_line(c + Vector2(-reach, reach), c + Vector2(reach, -reach), Color("#1a0606"), 3.6 * s, true)
+	draw_line(c + Vector2(-reach, -reach), c + Vector2(reach, reach), red, 2.4 * s, true)
+	draw_line(c + Vector2(-reach, reach), c + Vector2(reach, -reach), red, 2.4 * s, true)
 
 func _kw_badge(kw: String, c: Vector2, r: float, s: float) -> void:
 	var col: Color = BADGES[kw]

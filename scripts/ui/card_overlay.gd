@@ -158,6 +158,12 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 			body += "
 
 [b]Momentum guardado: %d/%d[/b]" % [int(instance["stored_momentum"]), int(cd["momentum_store"])]
+		# Constantes wiped by a nullifier (Operador Abinésio Ferreira): the lines come out struck through, under a red notice
+		if bool(instance.get("over", {}).get("constants_nullified", false)):
+			var shown_lines: Array = []
+			for line: String in body.split("\n"):
+				shown_lines.append("[s]%s[/s]" % line if line.begins_with("Constante") else line)
+			body = "[color=#ff5a5a][b]✖ Constante anulada:[/b] os efeitos Constantes desta unidade foram desligados até ela sair de campo.[/color]\n" + "\n".join(shown_lines)
 		if instance.has("stunned"):
 			body = "[color=#ffd36b][b]Atordoada:[/b] fica exausta, não ataca e perde a Rapidez até o fim do próximo turno, quando se recupera e desvira na hora. Sua Provocação não obriga ataques. Revida normalmente.[/color]
 " + body

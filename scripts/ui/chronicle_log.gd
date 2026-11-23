@@ -100,7 +100,7 @@ func _chronicle_label(kind: String) -> String:
 		"relic_enter": "RELÍQUIA", "revive": "RETORNO", "return_to_hand": "DE VOLTA À MÃO",
 		"card_created": "CRIAÇÃO", "search_take": "BUSCA", "leader_executed": "EXECUÇÃO",
 		"shield_break": "ESCUDO", "magic_shield_break": "ESCUDO", "supreme_shield_break": "ESCUDO", "freeze": "CONGELADA", "thaw": "DEGELO",
-		"exhaust": "EXAUSTÃO", "stun": "ATORDOADA", "stun_end": "ATORDOADA", "shrink": "ENCOLHIMENTO", "dodge": "ESQUIVA", "reflect": "REFLEXO", "condemn": "CONDENADA", "heal_block": "SEM CURA", "heal_prevented": "SEM CURA",
+		"exhaust": "EXAUSTÃO", "stun": "ATORDOADA", "constants_nullified": "CONSTANTE ANULADA", "stun_end": "ATORDOADA", "shrink": "ENCOLHIMENTO", "dodge": "ESQUIVA", "reflect": "REFLEXO", "condemn": "CONDENADA", "heal_block": "SEM CURA", "heal_prevented": "SEM CURA",
 		"doom": "SENTENÇA", "doom_resisted": "RESISTIU", "fatigue": "FADIGA", "ban": "BANIMENTO",
 		"concede": "DESISTÊNCIA", "enter_tapped": "PROVOCAÇÃO", "death_ward_armed": "BALUARTE",
 		"death_prevented": "BALUARTE", "block": "BLOQUEIO"
@@ -357,6 +357,8 @@ func log_event(e: Dictionary) -> void:
 			add_line("%s foi congelada" % ("Uma unidade" if frozen == null else _cname(frozen.card_id)))
 		"stun":
 			add_line("%s foi atordoada" % _chronicle_name_for_uid(int(e["uid"])))
+		"constants_nullified":
+			add_line("%s perdeu os efeitos Constantes" % _chronicle_name_for_uid(int(e["uid"])))
 		"stun_end":
 			add_line("%s se recupera do atordoamento" % _chronicle_name_for_uid(int(e["uid"])))
 		"shrink":
@@ -459,7 +461,7 @@ func log_event(e: Dictionary) -> void:
 		"discard_pick":
 			add_line("%s escolhe uma carta da mão para descartar" % _pname(e["player"]))
 		"hand_bottom_pick":
-			add_line("%s olha a mão do oponente para mandar uma carta ao fundo do deck" % _pname(e["player"]))
+			add_line("%s olha a mão do oponente para escolher uma carta" % _pname(e["player"]))
 		"own_hand_bottom_pick":
 			add_line("%s escolhe uma carta da própria mão para mandar ao fundo do deck" % _pname(e["player"]))
 		"own_hand_bottom":

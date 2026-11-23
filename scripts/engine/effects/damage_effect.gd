@@ -65,6 +65,13 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if amount_from == "self_half_armor":
 		var source_unit := game.find_unit(context.self_uid)
 		damage_amount = ceili(game.armor_of(source_unit) / 2.0) if source_unit != null else 0
+	if amount_from == "best_ally_half_armor":
+		var best_armor := 0
+		for ally: Card in game.players[context.controller]["board"]:
+			best_armor = maxi(best_armor, game.armor_of(ally))
+		damage_amount = ceili(best_armor / 2.0)
+		if damage_amount <= 0:
+			return
 	if amount_from == "self_atk":
 		damage_amount = _current_attack_of_source(context)
 		if spends_own_armor:

@@ -75,14 +75,18 @@ static func deck_payload(deck_id: String) -> Variant:
 	return {"name": deck.get("name", ""), "description": deck.get("description", ""),
 		"leader": deck.get("leader", ""), "incarnation_id": deck.get("incarnation_id", ""), "cards": deck.get("cards", {})}
 
+## The game version this app was built with; the server refuses clients whose version differs from its own.
+static func game_version() -> String:
+	return String(ProjectSettings.get_setting("application/config/version", ""))
+
 func create(deck: String) -> void:
 	var credentials := _account_credentials()
-	send({"t": "create", "deck": deck_payload(deck), "deck_key": deck,
+	send({"t": "create", "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
 		"account": credentials.account, "access_token": credentials.token})
 
 func join(room_code: String, deck: String) -> void:
 	var credentials := _account_credentials()
-	send({"t": "join", "code": room_code, "deck": deck_payload(deck), "deck_key": deck,
+	send({"t": "join", "code": room_code, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
 		"account": credentials.account, "access_token": credentials.token})
 
 func _account_credentials() -> Dictionary:
@@ -93,7 +97,7 @@ func _account_credentials() -> Dictionary:
 
 func resume() -> void:
 	want_resume = true
-	send({"t": "resume", "code": code, "token": token})
+	send({"t": "resume", "code": code, "token": token, "version": game_version()})
 
 func remember() -> void:
 	var cf := ConfigFile.new()
@@ -130,7 +134,7 @@ func _process(_d: float) -> void:
 			if not up:
 				_set_up(true)
 				if want_resume and code != "":
-					ws.send_text(JSON.stringify({"t": "resume", "code": code, "token": token}))
+					ws.send_text(JSON.stringify({"t": "resume", "code": code, "token": token, "version": game_version()}))
 				for m in _outbox:
 					ws.send_text(JSON.stringify(m))
 				_outbox.clear()

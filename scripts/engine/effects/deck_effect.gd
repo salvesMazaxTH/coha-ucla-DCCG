@@ -34,6 +34,8 @@ extends Effect
 ## "enemy_hand_bottom" (Bob Veyr): the player may pick ONE card from the OPPONENT'S hand (only the player sees it) and it goes to the
 ##   bottom of the opponent's deck, or takes none. If the card is a unit, the player discards `discard_if_unit` (default 0)
 ##   cards from their own hand (as many as they have). Any other card costs nothing.
+##   `destination` (Seraphina Vesper, default "deck_bottom"): "graveyard" discards the picked card from the opponent's hand instead
+##   (their graveyard, with a normal discard event); `discard_cost` is then her price for it.
 ##   `discard_cost` (Vesper, default 0): the player also discards that many cards from their own hand for ANY card sent.
 ##   `exclude_type` (Vesper, default "" = none): cards of that type are shown but cannot be picked (the player still sees the whole hand).
 ## "enemy_hand_tax" (Cornélia Aldrovane): the same look at the OPPONENT'S hand, but the picked card stays where it is and costs
@@ -85,7 +87,7 @@ func open_choice(context: EffectContext) -> void:
 	elif action == "grave_copy_to_hand":
 		context.game._begin_grave_copy_to_hand(context.controller, raw, context.self_uid)
 	elif action == "enemy_hand_bottom":
-		context.game._begin_enemy_hand_bottom(context.controller, int(raw.get("discard_if_unit", 0)), context.self_uid, String(raw.get("exclude_type", "")), int(raw.get("discard_cost", 0)))
+		context.game._begin_enemy_hand_bottom(context.controller, int(raw.get("discard_if_unit", 0)), context.self_uid, String(raw.get("exclude_type", "")), int(raw.get("discard_cost", 0)), 0, "", String(raw.get("destination", "deck_bottom")))
 	elif action == "enemy_hand_tax":
 		context.game._begin_enemy_hand_bottom(context.controller, 0, context.self_uid, "", 0, int(raw.get("cost_increase", 1)), String(raw.get("only_type", "")))
 	elif action == "hand_to_bottom":

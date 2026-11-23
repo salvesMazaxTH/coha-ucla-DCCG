@@ -2,7 +2,7 @@ class_name CompareCondition
 extends Condition
 ## Compares a number of the game against a value:
 ## {"compare": {"stat": "leader_hp", "who": "enemy", "op": "<", "value": 12}}
-## stat: leader_hp | momentum | unspent (Momentum left at the start of the turn) | battery | units | tokens (fichas on the board) | reservoir (cards in the Reservoir) | hand | deck | graveyard
+## stat: leader_hp | momentum | unspent (Momentum left at the start of the turn) | battery | units | armor_total (sum of the real Armadura of that player's units on the board; Alvará Cassado: >= 8) | tokens (fichas on the board) | reservoir (cards in the Reservoir) | hand | deck | graveyard
 ##       sacrificed_units: how many units the "sacrifice" effects of this same run have killed so far (Zelador Vinicius Rangel: >= 2).
 ##       source_hp | source_armor | source_x: a number of the unit that carries the effect (only in a card's own "if",
 ##       not in a play_condition). source_x is the shared X of that card. Drex: {"stat": "source_x", "op": ">=", "value": 6} = phase 2.
@@ -11,7 +11,7 @@ extends Condition
 ## {"stat": "units", "op": ">", "vs": "enemy"} = "you have more units than the opponent" (Magni's play_condition).
 
 const UNIT_STATS := ["source_hp", "source_armor", "source_x"]
-const STATS := ["leader_hp", "momentum", "unspent", "battery", "units", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x"]
+const STATS := ["leader_hp", "momentum", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x"]
 const OPERATORS := ["<", "<=", "==", "!=", ">=", ">"]
 
 var stat := ""
@@ -50,10 +50,10 @@ func _read_source_unit_stat(context: EffectContext) -> int:
 ## Used by a card's play_condition, which is checked before the card is played (GameState.play_condition_met).
 func check_players(game: GameState, controller: int) -> bool:
 	var player_index := 1 - controller if who == "enemy" else controller
-	var current := _read_stat(game.players[player_index])
+	var current := _read_stat(game, player_index)
 	var target_value := value
 	if versus_enemy:
-		target_value += _read_stat(game.players[1 - player_index])
+		target_value += _read_stat(game, 1 - player_index)
 	return _compare(current, target_value)
 
 ## `current` against `target_value` with this condition's operator.
@@ -67,19 +67,29 @@ func _compare(current: int, target_value := value) -> bool:
 		">": return current > target_value
 	return false
 
-func _read_stat(player: Dictionary) -> int:
+func _read_stat(game: GameState, player_index: int) -> int:
+	var player: Dictionary = game.players[player_index]
 	match stat:
 		"leader_hp": return int(player["leader_hp"])
 		"momentum": return int(player["momentum"])
 		"unspent": return int(player["unspent"])
 		"battery": return int(player["battery"])
 		"units": return player["board"].size()
+		"armor_total": return _sum_armor(game, player["board"])
 		"tokens": return _count_tokens(player["board"])
 		"reservoir": return player["reservoir"].size()
 		"hand": return player["hand"].size()
 		"deck": return player["deck"].size()
 		"graveyard": return player["graveyard"].size()
 	return 0
+
+## The Armadura each unit on the board really has (temporary + permanent, with the cap), added up.
+func _sum_armor(game: GameState, board: Array) -> int:
+	var armor_sum := 0
+	for unit in board:
+		if unit != null:
+			armor_sum += game.armor_of(unit)
+	return armor_sum
 
 func _count_tokens(board: Array) -> int:
 	var token_count := 0
