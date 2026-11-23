@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dean28xjrjjwl"
-path="res://.godot/imported/marcos.png-51abde36bf8854817dce536adafae252.ctex"
+uid="uid://ds18xgmi2dp38"
+path="res://.godot/imported/marcos.webp-0e79d165b0639a44cb0d345e380a7c20.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/montanha/marcos.png"
-dest_files=["res://.godot/imported/marcos.png-51abde36bf8854817dce536adafae252.ctex"]
+source_file="res://assets/portraits/montanha/marcos.webp"
+dest_files=["res://.godot/imported/marcos.webp-0e79d165b0639a44cb0d345e380a7c20.ctex"]
 
 [params]
 

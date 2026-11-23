@@ -1,18 +1,33 @@
 {
-  "name": "Rex",
+  "name": "Viktor, Rex",
   "set": 2,
   "type": "unit",
   "rarity": "champion",
   "tribe": ["dragoes_negros"],
   "essence": "montanha",
-  "cost": 4,
-  "atk": 3,
-  "hp": 5,
+  "cost": 3,
+  "atk": 2,
+  "hp": 4,
   "keywords": ["escudo"],
   "art": "montanha/rex.webp",
-  "effects": [],
-  "text": "(PLACEHOLDER)",
-  "flavor": "",
-  "unreleased": true,
-  "placeholder": true
+  "effects": [
+    { "trigger": "constante", "action": "keyword_aura", "keywords": ["inalcancavel"], "include_self": true, "min_armor": 1 }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "lento",
+    "exhaust": true,
+    "extra_cost": {
+      "kind": "pay_one_of",
+      "options": [
+        { "pick": "other_ally_unit_with_armor" }
+      ]
+    },
+    "effects": [
+      { "action": "confiscate_armor", "target": "enemy_unit" }
+    ]
+  },
+  "text": "Ao Ativar (1) {lento} (exaure esta unidade; como custo adicional, você tira toda a Armadura de outra unidade aliada): esta unidade ganha essa Armadura e causa dano igual a ela a uma unidade inimiga, à sua escolha.\nConstante: enquanto esta unidade tiver Armadura, ela tem Imunidade a Alvo.",
+  "flavor": "Quando ele se levanta da cadeira, o mapa já foi riscado.",
+  "unreleased": true
 }

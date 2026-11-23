@@ -1,0 +1,18 @@
+{
+  "name": "Porteiro Flávio Miranda",
+  "set": 2,
+  "type": "unit",
+  "rarity": "common",
+  "essence": "montanha",
+  "cost": 4,
+  "atk": 2,
+  "hp": 5,
+  "keywords": [],
+  "art": "montanha/porteiro_flavio_miranda.webp",
+  "effects": [
+    { "trigger": "on_enter", "action": "buff", "target": "adjacent_ally_units", "keywords": ["provocacao"] }
+  ],
+  "text": "Ao Entrar: unidades aliadas adjacentes a esta unidade ganham Provocação permanente.",
+  "flavor": "Vinte anos na portaria. Ninguém sobe sem passar por ele, nem o síndico.",
+  "unreleased": true
+}

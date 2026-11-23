@@ -1,0 +1,18 @@
+{
+  "name": "Otávio Tacerra",
+  "set": 2,
+  "type": "unit",
+  "rarity": "legendary",
+  "essence": "montanha",
+  "cost": 5,
+  "atk": 2,
+  "hp": 6,
+  "keywords": [],
+  "art": "montanha/otavio.webp",
+  "effects": [
+    { "trigger": "constante", "action": "double_highest_ally_atk" }
+  ],
+  "text": "Constante: o Ataque da unidade aliada de maior Ataque (em empate, a mais antiga em campo) é dobrado. (Esse efeito não acumula e nunca passa do dobro.)",
+  "flavor": "Ele nunca empunhou a faca. Só sabe qual sobrinho deve empunhar.",
+  "unreleased": true
+}

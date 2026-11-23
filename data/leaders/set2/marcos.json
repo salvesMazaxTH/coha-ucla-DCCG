@@ -1,0 +1,25 @@
+{
+  "name": "Marcos Tacerra",
+  "set": 2,
+  "hp": 35,
+  "art": "montanha/marcos_lider.webp",
+  "incarnation": "marcos",
+  "unreleased": true,
+  "ability": {
+    "name": "Estilhaço da Fachada",
+    "cost": 2,
+    "once_per_turn": true,
+    "speed": "instantaneo",
+    "effects": [
+      {
+        "action": "damage",
+        "target": "enemy_unit_or_leader",
+        "amount_from": "best_ally_half_armor"
+      }
+    ],
+    "text": "Instantânea. 2 Momentum, uma vez por turno: causa a um inimigo, à sua escolha (pode ser o Líder), dano igual à metade da Armadura da unidade aliada com mais Armadura, arredondado para cima."
+  },
+  "essences": [
+    "montanha"
+  ]
+}

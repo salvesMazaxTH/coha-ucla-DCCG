@@ -176,6 +176,9 @@ func _init() -> void:
 	_test_critico_data()
 	_test_drake_power()
 	_test_magni()
+	_test_alvara_cassado()
+	_test_cartoraria()
+	_test_viktor_rex()
 	_test_cornelia()
 	_test_mirela_vance()
 	_test_mali_and_ottilia()
@@ -208,6 +211,12 @@ func _init() -> void:
 	_test_isarelis_hit_leader()
 	_test_silence_and_david()
 	_test_silence_keeps_ally_auras()
+	_test_nullify_constants()
+	_test_double_highest_ally_atk()
+	_test_suppress_enemy_enter()
+	_test_leader_undying()
+	_test_choose_effect_opponent()
+	_test_restrict_attacks()
 	_test_tech_cards()
 	_test_vorn_staged_damage()
 	_test_adjacent_armor()
@@ -6049,6 +6058,198 @@ func _test_armor_cap() -> void:
 	check(keyword_text.contains("máximo") and keyword_text.contains("5"), "o texto da regra de Armadura diz que o máximo é 5")
 
 
+## Operador Abinésio Ferreira: Ao Entrar tira os efeitos Constantes de todas as unidades em campo (aliadas e inimigas),
+## para sempre (mesmo que ele saia); quem entra depois mantém os seus; o resto da carta continua.
+func _test_nullify_constants() -> void:
+	_tcard(
+		"t_nul_aura_source",
+		1,
+		5,
+		[{ "trigger": "constante", "action": "tribe_aura", "tribe": ["anjo"], "atk": 1, "hp": 1, "armor": 1 }, { "trigger": "on_death", "action": "draw", "amount": 1 }],
+	)
+	CardDB.data()["cards"]["t_nul_aura_source"]["tribe"] = ["humano"]
+	_tcard("t_nul_angel", 2, 4, [])
+	CardDB.data()["cards"]["t_nul_angel"]["tribe"] = ["anjo"]
+	_tcard("t_nul_plain", 2, 3, [])
+	var g := _new_game()
+	_quiet(g)
+	var source := _put(g, 0, "t_nul_aura_source")
+	var enemy_source := _put(g, 1, "t_nul_aura_source")
+	var angel := _put(g, 0, "t_nul_angel")
+	var plain := _put(g, 1, "t_nul_plain")
+	g.refresh_scaling()
+	check(g.atk_of(angel) == 4, "anular: o Anjo recebe as duas auras antes (%d)" % g.atk_of(angel))
+	var operator := _put(g, 0, "operador_abinesio_ferreira")
+	for unit: Card in [source, enemy_source, angel, plain, operator]:
+		g._apply_effect(0, { "action": "nullify_constants", "target": "all_units" }, unit.uid)
+	g.check_state()
+	check(source.has_constants_nullified() and enemy_source.has_constants_nullified(), "anular: aliada e inimiga com Constante perdem")
+	check(not plain.has_constants_nullified() and not angel.has_constants_nullified(), "anular: quem não tinha Constante não fica marcado (sem Xis)")
+	check(g.atk_of(angel) == 2 and g.armor_of(angel) == 0, "anular: o bônus das auras some (%d, arm %d)" % [g.atk_of(angel), g.armor_of(angel)])
+	check(source.effect_list().size() == 1 and source.effect_list()[0].get("trigger", "") == "on_death", "anular: o Ao Morrer continua")
+	operator.damage = operator.hp
+	g.check_state()
+	check(g.atk_of(angel) == 2, "anular: com o Operador fora de campo a Constante continua anulada")
+	var late := _put(g, 0, "t_nul_aura_source")
+	g.refresh_scaling()
+	check(g.atk_of(angel) == 3 and not late.has_constants_nullified(), "anular: quem entra depois mantém a Constante (%d)" % g.atk_of(angel))
+
+
+func _test_suppress_enemy_enter() -> void:
+	_tcard("t_sup_pinger", 1, 1, [{ "trigger": "on_enter", "action": "damage", "target": "all_enemy_units", "amount": 2 }])
+	_tcard("t_sup_victim", 1, 9, [])
+	var g := _new_game()
+	_quiet(g)
+	var victim := _put(g, 1, "t_sup_victim")
+	var warden := _put(g, 1, "fiscal_wanderson_nascimento")
+	g.refresh_scaling()
+	_play_aimed(g, 0, "t_sup_pinger", 0)
+	check(victim.damage == 0, "Fiscal: a unidade do oponente entra sem rodar o Ao Entrar (%d)" % victim.damage)
+	check(g.enter_is_suppressed(0) and not g.enter_is_suppressed(1), "Fiscal: só suprime o lado do oponente")
+	# a nullified Constante stops the suppression
+	g._apply_effect(0, { "action": "nullify_constants", "target": "all_units" }, warden.uid)
+	g.check_state()
+	check(not g.enter_is_suppressed(0), "Fiscal: com a Constante anulada o Ao Entrar volta a rodar")
+	_play_aimed(g, 0, "t_sup_pinger", 0)
+	check(victim.damage == 2, "Fiscal anulado: o Ao Entrar da unidade do oponente acerta (%d)" % victim.damage)
+	# leaving the field also ends it
+	var g2 := _new_game()
+	_quiet(g2)
+	var warden2 := _put(g2, 1, "fiscal_wanderson_nascimento")
+	check(g2.enter_is_suppressed(0), "Fiscal em campo: suprime")
+	g2.deal_damage(warden2.uid, 99, null)
+	g2.check_state()
+	check(not g2.enter_is_suppressed(0), "Fiscal fora de campo: não suprime mais")
+
+
+func _test_leader_undying() -> void:
+	var g := _new_game()
+	_quiet(g)
+	var augusto := _put(g, 0, "augusto")
+	g.refresh_scaling()
+	check(g.leader_is_undying(0) and not g.leader_is_undying(1), "Augusto: só o Líder do dono fica imortal")
+	g.deal_damage(GameState.LEADER_UID[0], 999, null)
+	g.check_state()
+	check(g.players[0]["leader_hp"] <= 0 and g.phase != "over", "Augusto: Vida 0 ou menos e o jogo continua (%d)" % g.players[0]["leader_hp"])
+	var hp_low: int = g.players[0]["leader_hp"]
+	g.deal_damage(GameState.LEADER_UID[0], 3, null)
+	check(g.players[0]["leader_hp"] == hp_low - 3, "Augusto: o dano continua baixando a Vida negativa")
+	g.kill_leader_outright(0)
+	g.check_state()
+	check(g.phase != "over", "Augusto: execução direta não faz nada")
+	g._apply_effect(0, { "action": "heal_leader", "target": "own_leader", "amount": 2 }, 0)
+	check(g.players[0]["leader_hp"] <= 0, "Augusto: a cura soma sobre a Vida negativa sem salvar o Líder")
+	# losing the Constante with Vida <= 0 ends the game
+	g._apply_effect(1, { "action": "nullify_constants", "target": "all_units" }, augusto.uid)
+	g.check_state()
+	check(not g.leader_is_undying(0) and g.phase == "over" and g.winner == 1, "Augusto: sem a Constante, o Líder em 0 ou menos cai")
+	# leaving the field has the same effect
+	var g2 := _new_game()
+	_quiet(g2)
+	var augusto2 := _put(g2, 0, "augusto")
+	g2.deal_damage(GameState.LEADER_UID[0], 999, null)
+	g2.check_state()
+	check(g2.phase != "over", "Augusto (saída): vivo com Vida negativa")
+	g2.deal_damage(augusto2.uid, 99, null)
+	g2.check_state()
+	check(g2.phase == "over" and g2.winner == 1, "Augusto (saída): ao sair de campo o Líder cai")
+	# above 0 Vida nothing changes when he leaves
+	var g3 := _new_game()
+	_quiet(g3)
+	var augusto3 := _put(g3, 0, "augusto")
+	g3.deal_damage(augusto3.uid, 99, null)
+	g3.check_state()
+	check(g3.phase != "over", "Augusto (saída, Vida positiva): o jogo continua")
+
+
+## Juíza Marta Quaresma: the controller picks an enemy unit, then the OPPONENT decides between
+## destroying it and letting the controller draw 2 cards.
+func _test_choose_effect_opponent() -> void:
+	_tcard("t_judge_victim", 1, 5, [])
+	for option_index in [0, 1]:
+		var g := _new_game()
+		_quiet(g)
+		g.players[0]["momentum"] = 10
+		var victim := _put(g, 1, "t_judge_victim")
+		var judge_uid := _give(g, 0, "juiza_marta_quaresma")
+		g.play_card(0, judge_uid)
+		g.choose_enter_target(0, victim.uid)
+		_pass_windows(g)
+		check(g.phase == "effect_choice", "Juíza: o Ao Entrar abre a escolha (%s)" % g.phase)
+		check(g.decider() == 1, "Juíza: quem decide é o oponente do dono (%d)" % g.decider())
+		check(g.choose_effect_option(0, option_index).is_empty(), "Juíza: o dono não pode escolher no lugar do oponente")
+		var hand_before: int = g.players[0]["hand"].size()
+		g.choose_effect_option(1, option_index)
+		_resolve_stack(g)
+		if option_index == 0:
+			check(g.find_unit(victim.uid) == null, "Juíza: aceitar a sentença destrói a unidade escolhida")
+			check(g.players[0]["hand"].size() == hand_before, "Juíza: aceitar a sentença não faz o dono comprar")
+		else:
+			check(g.find_unit(victim.uid) != null, "Juíza: pagar a fiança poupa a unidade")
+			check(g.players[0]["hand"].size() == hand_before + 2, "Juíza: pagar a fiança faz o dono comprar 2 (%d)" % (g.players[0]["hand"].size() - hand_before))
+	var errs := CardDB.errors()
+	var before := errs.size()
+	CardDB._validate_effects(
+		func(message: String):
+			errs.append(message),
+		[{ "action": "choose_effect", "target": "none", "chooser": "self", "options": [{ "title": "A", "effects": [{ "action": "draw", "target": "own_leader", "amount": 1 }] }] }],
+	)
+	check(errs.size() - before == 1, "validação: chooser só aceita \"opponent\"")
+	errs.resize(before)
+
+
+func _test_restrict_attacks() -> void:
+	_tcard("t_ban_unit", 2, 3, [])
+	var g := _new_game()
+	_quiet(g)
+	var mine := _put(g, 0, "t_ban_unit")
+	var theirs := _put(g, 1, "t_ban_unit")
+	check(g.can_attack(mine) and g.can_attack(theirs), "Interdição: sem efeito, as duas unidades atacam")
+	g._apply_effect(0, { "action": "restrict_attacks", "target": "none", "who": "opponent", "window": "this_turn" }, 0)
+	g._apply_effect(0, { "action": "restrict_attacks", "target": "none", "who": "self", "window": "next_own_turn" }, 0)
+	check(g.is_attack_banned(1) and not g.is_attack_banned(0), "Interdição: neste turno só o oponente fica sem atacar")
+	check(not g.can_attack(theirs) and g.can_attack(mine), "Interdição: a unidade do oponente não ataca, a minha sim")
+	_next_turn(g)
+	check(not g.is_attack_banned(0) and not g.is_attack_banned(1), "Interdição: no turno do oponente ninguém está travado")
+	_next_turn(g)
+	check(g.is_attack_banned(0) and not g.is_attack_banned(1), "Interdição: no meu próximo turno minhas unidades não atacam")
+	check(not g.can_attack(mine), "Interdição: can_attack respeita a trava do próprio turno")
+	_next_turn(g)
+	_next_turn(g)
+	check(not g.is_attack_banned(0), "Interdição: a trava acaba depois de um turno")
+
+func _test_double_highest_ally_atk() -> void:
+	_tcard("t_dbl_small", 2, 3, [])
+	_tcard("t_dbl_big", 5, 3, [])
+	var g := _new_game()
+	_quiet(g)
+	var small := _put(g, 0, "t_dbl_small")
+	var big := _put(g, 0, "t_dbl_big")
+	var enemy := _put(g, 1, "t_dbl_big")
+	var otavio := _put(g, 0, "otavio")
+	g.refresh_scaling()
+	check(g.atk_of(big) == 10 and g.atk_of(small) == 2 and g.atk_of(enemy) == 5, "Otávio: só a aliada de maior Ataque dobra (%d/%d/%d)" % [g.atk_of(big), g.atk_of(small), g.atk_of(enemy)])
+	big.temp_atk = 2
+	g.refresh_scaling()
+	check(g.atk_of(big) == 14, "Otávio: dobra o valor final, com buffs do turno (%d)" % g.atk_of(big))
+	big.temp_atk = 0
+	_put(g, 0, "contador_exagerado")
+	var second := _put(g, 0, "otavio")
+	g.refresh_scaling()
+	check(g.atk_of(big) == 10, "Otávio: Contador Exagerado e uma 2ª cópia não passam do dobro (%d)" % g.atk_of(big))
+	g.deal_damage(otavio.uid, 99, null)
+	g.deal_damage(second.uid, 99, null)
+	g.check_state()
+	check(g.atk_of(big) == 5, "Otávio: ao sair de campo o Ataque volta ao normal (%d)" % g.atk_of(big))
+	var g2 := _new_game()
+	_quiet(g2)
+	var first := _put(g2, 0, "t_dbl_big")
+	var tie := _put(g2, 0, "t_dbl_big")
+	_put(g2, 0, "otavio")
+	g2.refresh_scaling()
+	check(g2.atk_of(first) == 10 and g2.atk_of(tie) == 5, "Otávio: em empate dobra a mais antiga em campo (%d/%d)" % [g2.atk_of(first), g2.atk_of(tie)])
+
+
 ## Vørn Ω grows in three steps, one per Ao Sobreviver a Dano of that instance (across turns); later hits do nothing.
 func _test_vorn_staged_damage() -> void:
 	var g := _new_game()
@@ -6344,9 +6545,9 @@ func _test_vincent_e_vesper() -> void:
 	)
 	check(CardDB.card("vincent_morvane")["keywords"].has("impeto"), "Vincent: tem Ímpeto")
 
-	# Vesper: Ao Atingir o Líder shows the whole enemy hand; only a card that is not a unit can go to the bottom of their deck, and it costs a discard
+	# Calvin (efeito trocado com a Vesper em 2026-11-22): Ao Atingir o Líder shows the whole enemy hand; only a card that is not a unit can go to the bottom of their deck, and it costs a discard
 	_tcard("t_vesper_foe", 1, 1, [])
-	check(CardDB.card("vesper")["keywords"].has("furtividade"), "Vesper: tem Furtividade")
+	check(CardDB.card("calvin_sem_face")["keywords"].has("furtividade"), "Calvin: tem Furtividade")
 	var g_vesper := _vesper_game(["bola_de_fogo", "t_vesper_foe"])
 	var spy: Card = g_vesper["spy"]
 	g = g_vesper["game"]
@@ -6355,24 +6556,24 @@ func _test_vincent_e_vesper() -> void:
 	var foe_deck_before: int = g.players[1]["deck"].size()
 	var my_hand_before: int = g.players[0]["hand"].size()
 	_vesper_hits_leader(g, spy)
-	check(g.phase == "search" and g.decider() == 0, "Vesper: quem escolhe é o dono dela (%s)" % g.phase)
+	check(g.phase == "search" and g.decider() == 0, "Calvin: quem escolhe é o dono dela (%s)" % g.phase)
 	check(
 		g.pending_search.get("looked_cards", []).size() == 2 and g.pending_search["cards"].size() == 1,
-		"Vesper: vê a mão toda, mas só a que não é unidade pode ser escolhida",
+		"Calvin: vê a mão toda, mas só a que não é unidade pode ser escolhida",
 	)
-	check(g.choose_search(0, foe_unit.uid).is_empty() and g.phase == "search", "Vesper: uma unidade não pode ser escolhida")
+	check(g.choose_search(0, foe_unit.uid).is_empty() and g.phase == "search", "Calvin: uma unidade não pode ser escolhida")
 	g.choose_search(0, foe_spell.uid)
-	check(g.players[1]["hand"] == [foe_unit], "Vesper: a carta escolhida sai da mão do oponente")
+	check(g.players[1]["hand"] == [foe_unit], "Calvin: a carta escolhida sai da mão do oponente")
 	check(
 		g.players[1]["deck"].size() == foe_deck_before + 1 and g.players[1]["deck"][0] == foe_spell,
-		"Vesper: a carta escolhida vai para o fundo do deck do oponente",
+		"Calvin: a carta escolhida vai para o fundo do deck do oponente",
 	)
 	check(
 		g.phase == "search" and g.pending_search.get("discard_hand", false) and int(g.pending_search["discards_left"]) == 1,
-		"Vesper: mandar a carta custa descartar 1 da mão dela",
+		"Calvin: mandar a carta custa descartar 1 da mão dela",
 	)
 	g.choose_search(0, int(g.pending_search["cards"][0]["uid"]))
-	check(g.phase != "search" and g.players[0]["hand"].size() == my_hand_before - 1, "Vesper: descartou 1 e a escolha fecha")
+	check(g.phase != "search" and g.players[0]["hand"].size() == my_hand_before - 1, "Calvin: descartou 1 e a escolha fecha")
 
 	# declining keeps both hands untouched and costs nothing
 	g_vesper = _vesper_game(["bola_de_fogo"])
@@ -6382,20 +6583,20 @@ func _test_vincent_e_vesper() -> void:
 	g.choose_search(0, 0)
 	check(
 		g.phase != "search" and g.players[1]["hand"].size() == 1 and g.players[0]["hand"].size() == my_hand_before,
-		"Vesper: recusar não move nem custa nada",
+		"Calvin: recusar não move nem custa nada",
 	)
 
 	# a hand with only units can be looked at but nothing is offered
 	g_vesper = _vesper_game(["t_vesper_foe"])
 	g = g_vesper["game"]
 	_vesper_hits_leader(g, g_vesper["spy"])
-	check(g.phase == "search" and g.pending_search["cards"].is_empty(), "Vesper: mão só de unidades não oferece nenhuma carta")
+	check(g.phase == "search" and g.pending_search["cards"].is_empty(), "Calvin: mão só de unidades não oferece nenhuma carta")
 
 	# an empty hand opens nothing
 	g_vesper = _vesper_game([])
 	g = g_vesper["game"]
 	_vesper_hits_leader(g, g_vesper["spy"])
-	check(g.phase != "search", "Vesper: mão vazia não abre escolha")
+	check(g.phase != "search", "Calvin: mão vazia não abre escolha")
 
 
 ## The five Dragões Negros figurantes of the Drake prebuilt: Recruta Cinzento, Mensageira Ilse Rott, Calvin Sem-Face,
@@ -6442,28 +6643,45 @@ func _test_figurantes_dragoes_negros() -> void:
 	)
 	check(CardDB.card("mensageira_ilse_rott")["keywords"].has("esquiva"), "Mensageira: tem Esquiva")
 
-	# Calvin Sem-Face: hitting the Leader makes the OPPONENT pick a card from their own hand, and it goes to the graveyard
+	# Seraphina Vesper: hitting the Leader lets HER OWNER look at the opponent's hand and discard one card of it (any card),
+	# paying one discard from their own hand; declining costs nothing
 	_tcard("t_calvin_foe", 1, 1, [])
-	var calvin_game := _vesper_game(["t_calvin_foe", "t_dn_other"], "calvin_sem_face")
-	g = calvin_game["game"]
+	var vesper_game := _vesper_game(["t_calvin_foe", "t_dn_other"], "vesper")
+	g = vesper_game["game"]
 	var pick_one: Card = g.players[1]["hand"][0]
 	var keep_one: Card = g.players[1]["hand"][1]
-	_vesper_hits_leader(g, calvin_game["spy"])
+	var vesper_hand_before: int = g.players[0]["hand"].size()
+	_vesper_hits_leader(g, vesper_game["spy"])
+	check(g.phase == "search" and g.decider() == 0, "Vesper: quem escolhe é o dono dela (fase %s)" % g.phase)
+	check(g.pending_search["cards"].size() == 2, "Vesper: qualquer carta da mão do oponente pode ser escolhida, unidade ou não")
+	g.choose_search(0, pick_one.uid)
 	check(
-		g.phase == "search" and g.decider() == 1 and g.pending_search.get("discard_hand", false),
-		"Calvin: quem escolhe o descarte é o oponente (fase %s)" % g.phase,
+		g.players[1]["hand"] == [keep_one] and g.players[1]["graveyard"].has(pick_one),
+		"Vesper: a carta escolhida vai da mão do oponente para o cemitério dele",
 	)
-	g.choose_search(1, pick_one.uid)
 	check(
-		g.phase != "search" and g.players[1]["hand"] == [keep_one] and g.players[1]["graveyard"].has(pick_one),
-		"Calvin: a carta escolhida vai da mão do oponente para o cemitério",
+		g.phase == "search" and g.pending_search.get("discard_hand", false) and int(g.pending_search["discards_left"]) == 1,
+		"Vesper: em compensação, o dono descarta 1 carta da própria mão",
+	)
+	g.choose_search(0, int(g.pending_search["cards"][0]["uid"]))
+	check(g.phase != "search" and g.players[0]["hand"].size() == vesper_hand_before - 1, "Vesper: descartou 1 e a escolha fecha")
+	# declining keeps both hands untouched and costs nothing
+	vesper_game = _vesper_game(["t_calvin_foe"], "vesper")
+	g = vesper_game["game"]
+	vesper_hand_before = g.players[0]["hand"].size()
+	_vesper_hits_leader(g, vesper_game["spy"])
+	g.choose_search(0, 0)
+	check(
+		g.phase != "search" and g.players[1]["hand"].size() == 1 and g.players[0]["hand"].size() == vesper_hand_before,
+		"Vesper: recusar não descarta nada nem custa nada",
 	)
 	# an empty hand opens nothing
-	calvin_game = _vesper_game([], "calvin_sem_face")
-	g = calvin_game["game"]
-	_vesper_hits_leader(g, calvin_game["spy"])
-	check(g.phase != "search", "Calvin: mão vazia do oponente não abre escolha")
-	check(CardDB.card("calvin_sem_face")["keywords"].has("furtividade"), "Calvin: tem Furtividade")
+	vesper_game = _vesper_game([], "vesper")
+	g = vesper_game["game"]
+	_vesper_hits_leader(g, vesper_game["spy"])
+	check(g.phase != "search", "Vesper: mão vazia do oponente não abre escolha")
+	check(CardDB.card("vesper")["keywords"].has("furtividade"), "Vesper: tem Furtividade")
+	check(int(CardDB.card("vesper")["atk"]) == 4 and int(CardDB.card("vesper")["hp"]) == 2, "Vesper: é 4/2")
 
 	# Convocação Muda: only a Dragão Negro ally can be aimed at; it gets +1 Ataque and Ímpeto this turn only
 	g = _new_game()
@@ -6505,7 +6723,7 @@ func _test_figurantes_dragoes_negros() -> void:
 
 
 ## A fresh game with Vesper (or another spy card) on player 0's board and the given cards in player 1's hand.
-func _vesper_game(foe_hand_ids: Array, spy_card_id := "vesper") -> Dictionary:
+func _vesper_game(foe_hand_ids: Array, spy_card_id := "calvin_sem_face") -> Dictionary:
 	var g := _new_game()
 	_quiet(g)
 	g.active = 0
@@ -11003,6 +11221,87 @@ func _test_drake_power() -> void:
 		not g.has_kw(fast_other, "ataque_duplo") and not g.has_kw(fast_dn, "ataque_duplo"),
 		"Drake: sem a Rapidez extra, o Ataque Duplo vai embora",
 	)
+
+
+## Alvará Cassado: play_condition "armor_total" (the sum of the Armadura of p's units on the board is 8 or more), only p's units count.
+func _test_alvara_cassado() -> void:
+	_tcard("t_alvara_wall", 1, 9, [])
+	var g := _new_game()
+	_quiet(g)
+	var p: int = g.active
+	g.players[p]["momentum"] = 12
+	var alvara_uid := _give(g, p, "alvara_cassado")
+	var victim := _put(g, 1 - p, "t_alvara_wall")
+	check(not g.can_play(p, alvara_uid), "Alvará Cassado: sem unidades (soma 0) não pode ser jogado")
+
+	var first := _put(g, p, "t_alvara_wall")
+	var second := _put(g, p, "t_alvara_wall")
+	var third := _put(g, p, "t_alvara_wall")
+	first.armor = 3
+	second.armor = 3
+	third.armor = 1
+	check(not g.can_play(p, alvara_uid), "Alvará Cassado: soma 7 não pode ser jogado (%d)" % (g.armor_of(first) + g.armor_of(second) + g.armor_of(third)))
+
+	# the Armadura of the enemy units does not help
+	victim.armor = 5
+	check(not g.can_play(p, alvara_uid), "Alvará Cassado: a Armadura do inimigo não conta")
+
+	third.armor = 2
+	check(g.can_play(p, alvara_uid), "Alvará Cassado: soma 8 pode ser jogado")
+
+	g.play_card(p, alvara_uid, victim.uid)
+	_resolve_stack(g)
+	check(not g.players[1 - p]["board"].has(victim), "Alvará Cassado: destrói a unidade escolhida")
+
+
+## Cartorária Irene Siqueira: Ao Entrar summons one unit of the Leader's domain, common, or epic when the Armadura sum of p's units is 4+ (exactly one summon, never more).
+func _test_cartoraria() -> void:
+	for armor_sum in [3, 4]:
+		_tcard("t_cartoraria_wall", 1, 9, [])
+		var g := _new_game()
+		_quiet(g)
+		var p: int = g.active
+		var wall := _put(g, p, "t_cartoraria_wall")
+		wall.armor = armor_sum
+		var cartoraria := _put(g, p, "cartoraria_irene_siqueira")
+		var summoned: Array = []
+		for unit in g.players[p]["board"]:
+			if unit != null and unit.uid != wall.uid and unit.uid != cartoraria.uid:
+				summoned.append(unit.data()["rarity"])
+		var expected := "epic" if armor_sum >= 4 else "common"
+		check(summoned == [expected], "Cartorária: Armadura %d invoca exatamente uma unidade %s (%s)" % [armor_sum, expected, str(summoned)])
+
+
+## Viktor, Rex: Ao Ativar tira toda a Armadura de outra aliada, ele a ganha e causa esse dano; com Armadura ele não pode ser alvo do oponente.
+func _test_viktor_rex() -> void:
+	_tcard("t_viktor_wall", 1, 9, [])
+	_tcard("t_viktor_foe", 1, 9, [])
+	var g := _new_game()
+	_quiet(g)
+	var p: int = g.active
+	g.players[p]["momentum"] = 12
+	var viktor := _put(g, p, "rex")
+	viktor.sick = false
+	var wall := _put(g, p, "t_viktor_wall")
+	var foe := _put(g, 1 - p, "t_viktor_foe")
+
+	check(not g.can_activate(p, viktor.uid), "Viktor: sem outra aliada com Armadura não ativa")
+	wall.armor = 2
+	check(g.can_activate(p, viktor.uid), "Viktor: com uma aliada com Armadura pode ativar")
+
+	g.activate(p, viktor.uid, foe.uid, wall.uid)
+	_resolve_stack(g)
+	check(g.armor_of(wall) == 0, "Viktor: a aliada perde toda a Armadura (%d)" % g.armor_of(wall))
+	check(g.armor_of(viktor) == 2, "Viktor: ele ganha a Armadura tirada (%d)" % g.armor_of(viktor))
+	check(foe.damage == 2, "Viktor: o inimigo sofre dano igual à Armadura tirada (%d)" % foe.damage)
+	check(viktor.exhausted, "Viktor: fica exaurido")
+
+	# Constante: with Armadura he cannot be picked by the opponent; without it he can
+	var enemy_picks: Array = g.valid_targets(1 - p, "enemy_unit")
+	check(not enemy_picks.has(viktor), "Viktor: com Armadura o oponente não pode escolhê-lo")
+	viktor.armor = 0
+	enemy_picks = g.valid_targets(1 - p, "enemy_unit")
+	check(enemy_picks.has(viktor), "Viktor: sem Armadura o oponente pode escolhê-lo")
 
 
 ## Magni: innate play_condition (opponent has 3+ units and more units than p), the enemy-side Constante (+1 Ataque) and +4 Ataque when he challenges / is challenged.
@@ -18747,7 +19046,7 @@ func _test_sagrada_engine() -> void:
 		"name": "t_helena", "type": "unit", "rarity": "champion", "essence": "montanha", "cost": 3, "atk": 2, "hp": 5,
 		"keywords": [], "art": "", "text": "", "flavor": "",
 		"effects": [{ "trigger": "on_survive_damage", "action": "buff", "target": "self", "armor": 1 }],
-		"activated": { "cost": 1, "speed": "instantaneo", "exhaust": true, "effects": [{ "action": "redirect_next_damage", "target": "ally_or_own_leader" }] },
+		"activated": { "cost": 1, "speed": "instantaneo", "effects": [{ "action": "redirect_next_damage", "target": "ally_or_own_leader" }] },
 	}
 	g = _new_game()
 	_quiet(g)
@@ -18764,12 +19063,49 @@ func _test_sagrada_engine() -> void:
 	check(g.armor_of(helena) == 1, "Helena: ao sobreviver ganha Armadura permanente")
 	g.deal_damage(helena_ally.uid, 2, null)
 	check(helena_ally.damage == 2, "Helena: o redirecionamento vale só para o próximo dano")
-	helena.exhausted = false
 	g.players[player]["momentum"] = 3
 	g.activate(player, helena.uid, GameState.LEADER_UID[player])
 	_resolve_stack(g)
 	g.deal_damage(GameState.LEADER_UID[player], 2, null)
 	check(g.players[player]["leader_hp"] == 20, "Helena: o dano do Líder também é redirecionado (%d)" % g.players[player]["leader_hp"])
+
+	# Parede Falsa: until end of turn, the combat damage of the opponent's units hits that opponent's own Leader
+	_tcard("t_wall_attacker", 3, 4, [])
+	_tcard("t_wall_defender", 1, 6, [])
+	g = _new_game()
+	_quiet(g)
+	var wall_attacker := _put(g, 0, "t_wall_attacker")
+	var wall_defender := _put(g, 1, "t_wall_defender")
+	g.players[1]["hand"] = []
+	g.players[1]["ability_used"] = true
+	var wall_effect := ReflectCombatDamageEffect.new()
+	wall_effect.apply(EffectContext.new(g, 1, ""), 0)
+	var attacker_leader_hp: int = g.players[0]["leader_hp"]
+	_hit(g, wall_attacker, wall_defender.uid)
+	_resolve_stack(g)
+	check(wall_defender.damage == 0, "Parede Falsa: a unidade defensora não sofre o dano de combate (%d)" % wall_defender.damage)
+	check(g.players[0]["leader_hp"] == attacker_leader_hp - 3, "Parede Falsa: o dano vai ao Líder do atacante (%d)" % g.players[0]["leader_hp"])
+	check(wall_attacker.damage == 1, "Parede Falsa: o contra-ataque da defensora continua normal (%d)" % wall_attacker.damage)
+	g.deal_damage(wall_defender.uid, 2, null)
+	check(wall_defender.damage == 2, "Parede Falsa: dano de feitiço não é desviado")
+	check(not g.combat_reflect_owners.is_empty(), "Parede Falsa: ativa durante o turno")
+	g._finish_turn()
+	check(g.combat_reflect_owners.is_empty(), "Parede Falsa: termina com o turno")
+
+	# Marcos: Constante +1 Ataque por Armadura própria; o Líder causa metade (para cima) da maior Armadura aliada
+	g = _new_game()
+	_quiet(g)
+	var marcos := _put(g, 0, "marcos")
+	marcos.armor = 3
+	g.refresh_scaling()
+	check(g.atk_of(marcos) == 1 + 3, "Marcos: +1 Ataque por Armadura (%d)" % g.atk_of(marcos))
+	g.players[0]["leader_id"] = "marcos"
+	g.players[0]["ability_used"] = false
+	g.players[0]["momentum"] = 4
+	var shard_target := _put(g, 1, "t_wall_defender")
+	g.use_ability(0, shard_target.uid)
+	check(shard_target.damage == 2, "Marcos Líder: Armadura 3 causa 2, metade para cima (%d)" % shard_target.damage)
+	check(g.armor_of(marcos) == 3, "Marcos Líder: não consome a Armadura")
 
 	# put_artifact through a Lenta Leader ability: unique, needs a free slot, never charges for a no-op
 	CardDB.data()["leaders"]["t_leader"] = {

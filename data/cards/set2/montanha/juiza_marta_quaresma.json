@@ -1,0 +1,39 @@
+{
+  "name": "Juíza Marta Quaresma",
+  "set": 2,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "montanha",
+  "cost": 7,
+  "atk": 4,
+  "hp": 8,
+  "keywords": [],
+  "art": "montanha/juiza_marta_quaresma.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "choose_effect",
+      "target": "enemy_unit",
+      "chooser": "opponent",
+      "options": [
+        {
+          "title": "Aceitar a sentença",
+          "detail": "A unidade escolhida pela juíza é destruída.",
+          "effects": [
+            { "action": "destroy", "target": "picked_unit" }
+          ]
+        },
+        {
+          "title": "Pagar a fiança",
+          "detail": "A unidade se salva, mas o dono da juíza compra 2 cartas.",
+          "effects": [
+            { "action": "draw", "target": "own_leader", "amount": 2 }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar: você escolhe uma unidade inimiga. O oponente decide: ou essa unidade é destruída, ou você compra 2 cartas.",
+  "flavor": "A sentença de Augusto levou onze minutos para ser lida. A defesa ainda não tinha se sentado.",
+  "unreleased": true
+}

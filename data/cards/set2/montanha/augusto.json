@@ -1,0 +1,19 @@
+{
+  "name": "Augusto Tacerra",
+  "set": 2,
+  "type": "unit",
+  "rarity": "legendary",
+  "essence": "montanha",
+  "cost": 6,
+  "atk": 3,
+  "hp": 6,
+  "keywords": [],
+  "art": "montanha/augusto.webp",
+  "art_crop": {"x": 0.52, "y": 0.16, "zoom": 1.0},
+  "effects": [
+    { "trigger": "constante", "action": "leader_undying" }
+  ],
+  "text": "Constante: o seu Líder não pode ser destruído de modo algum, mesmo com 0 ou menos de Vida. Se esta unidade sai de campo ou perde a Constante com o Líder nessa condição, ele é destruído.",
+  "flavor": "Assinaram a execução e lacraram o caixão. Ninguém da família chegou a ver o que havia dentro.",
+  "unreleased": true
+}

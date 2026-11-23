@@ -1,0 +1,17 @@
+{
+  "name": "Interdição de Obra",
+  "set": 2,
+  "type": "spell",
+  "rarity": "legendary",
+  "essence": "montanha",
+  "cost": 4,
+  "speed": "rapido",
+  "art": "montanha/interdicao_de_obra.webp",
+  "effects": [
+    { "trigger": "on_play", "action": "restrict_attacks", "target": "none", "who": "opponent", "window": "this_turn" },
+    { "trigger": "on_play", "action": "restrict_attacks", "target": "none", "who": "self", "window": "next_own_turn" }
+  ],
+  "text": "Neste turno, o oponente não pode declarar ataques. No seu próximo turno, suas unidades aliadas também não podem.",
+  "flavor": "O auto de interdição estava assinado desde terça. Só faltava alguém aparecer para receber.",
+  "unreleased": true
+}

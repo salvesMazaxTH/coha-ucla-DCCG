@@ -1,0 +1,18 @@
+{
+  "name": "Fiscal Wanderson Nascimento",
+  "set": 2,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "montanha",
+  "cost": 6,
+  "atk": 3,
+  "hp": 7,
+  "keywords": [],
+  "art": "montanha/fiscal_wanderson_nascimento.webp",
+  "effects": [
+    { "trigger": "constante", "action": "suppress_enemy_enter" }
+  ],
+  "text": "Constante: as unidades do oponente entram em campo sem ativar seus efeitos de Ao Entrar.",
+  "flavor": "Quinze anos no mesmo posto de fronteira, e Wanderson ainda não carimbou uma entrada que lhe parecesse inocente.",
+  "unreleased": true
+}

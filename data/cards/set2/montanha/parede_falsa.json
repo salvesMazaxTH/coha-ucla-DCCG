@@ -1,0 +1,16 @@
+{
+  "name": "Parede Falsa",
+  "set": 2,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "montanha",
+  "cost": 4,
+  "speed": "instantaneo",
+  "art": "montanha/parede_falsa.webp",
+  "effects": [
+    { "trigger": "on_play", "action": "reflect_combat_damage", "target": "none" }
+  ],
+  "text": "Até o fim do turno, todo dano de combate que seria causado por unidades do oponente é causado ao Líder dele em vez disso.",
+  "flavor": "O sargento chutou a porta do porão com toda a força. O concreto devolveu o chute inteiro.",
+  "unreleased": true
+}

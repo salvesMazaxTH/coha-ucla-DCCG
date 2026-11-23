@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dyqlo552bd0ue"
-path="res://.godot/imported/erys.png-7649836ae39d117a8640103a64950ffd.ctex"
+uid="uid://cr8pi6hn0fgk0"
+path="res://.godot/imported/augusto.webp-6c67e5ae523eea54524a3ac7707479cc.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/montanha/erys.png"
-dest_files=["res://.godot/imported/erys.png-7649836ae39d117a8640103a64950ffd.ctex"]
+source_file="res://assets/portraits/montanha/augusto.webp"
+dest_files=["res://.godot/imported/augusto.webp-6c67e5ae523eea54524a3ac7707479cc.ctex"]
 
 [params]
 

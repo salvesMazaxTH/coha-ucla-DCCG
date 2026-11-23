@@ -1,0 +1,28 @@
+{
+  "name": "Marcos Tacerra",
+  "set": 2,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "montanha",
+  "element": "pedra",
+  "cost": 3,
+  "atk": 1,
+  "hp": 3,
+  "keywords": [],
+  "art": "montanha/marcos.webp",
+  "effects": [
+    { "trigger": "on_enter", "action": "buff", "target": "self", "armor": 2 },
+    { "trigger": "constante", "action": "scale", "per": "self_armor", "atk": 1 }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "lento",
+    "exhaust": true,
+    "effects": [
+      { "action": "buff", "target": "self", "armor": 1 }
+    ]
+  },
+  "text": "Ao Entrar: esta unidade ganha Armadura 2 permanente.\nConstante: esta unidade ganha +1 de Ataque para cada ponto de Armadura que tem.\nAo Ativar (1) {lento} (exaure esta unidade): esta unidade ganha Armadura 1 permanente.",
+  "flavor": "Na escola, o garoto quieto do fundo. No porão, o que a pedra aprendeu a obedecer.",
+  "unreleased": true
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Alvará Cassado",
+  "set": 2,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "montanha",
+  "cost": 2,
+  "speed": "instantaneo",
+  "play_condition": { "compare": { "stat": "armor_total", "op": ">=", "value": 8 } },
+  "effects": [
+    { "trigger": "on_play", "action": "destroy", "target": "any_unit" }
+  ],
+  "text": "Só pode ser jogado se a soma da Armadura das suas unidades em campo for 8 ou mais.\nDestrói uma unidade à sua escolha.",
+  "flavor": "O alvará valia até a véspera. O prédio, só até a próxima vistoria.",
+  "unreleased": true
+}
