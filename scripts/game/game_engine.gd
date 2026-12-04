@@ -68,6 +68,14 @@ func get_snapshot(viewer_index: int = 0) -> Dictionary:
 		return snapshot
 	if state.get("phase", "") == "planning" and not _planning_preview_mode:
 		snapshot = _private_sacrifice_preview(viewer_index, snapshot)
+		for action in _player(viewer_index).get("plan", []):
+			if String(action.get("kind", "")) == "mobility":
+				var board: Array = snapshot["players"][viewer_index]["board"]
+				var moving: Variant = board[int(action.from_location)][int(action.from_slot)]
+				if moving != null:
+					board[int(action.from_location)][int(action.from_slot)] = null
+					moving["mobility_used"] = true
+					board[int(action.location)][int(action.slot)] = moving
 	# Preparation choices are private even when the historical event log is requested.
 	var visible_events: Array = []
 	for event in snapshot.get("events", []):
@@ -110,6 +118,35 @@ func get_snapshot(viewer_index: int = 0) -> Dictionary:
 		players[player_index] = opponent
 	snapshot["players"] = players
 	return snapshot
+
+func mulligan_initial_hand(player_index: int) -> Dictionary:
+	var event_start := _event_count()
+	if state.is_empty() or state.get("phase", "") != "planning" or int(state.get("turn", 0)) != 1:
+		return _operation_result(event_start, false, ["O mulligan só pode ser usado antes de jogar cartas no primeiro turno."])
+	if not _is_player_index(player_index):
+		return _operation_result(event_start, false, ["Jogador inválido."])
+	var player_state := _player(player_index)
+	if bool(player_state.get("mulligan_used", false)):
+		return _operation_result(event_start, false, ["O mulligan desta partida já foi usado."])
+	if bool(player_state.get("committed", false)) or not player_state.get("plan", []).is_empty():
+		return _operation_result(event_start, false, ["O mulligan precisa ser usado antes de planejar ações."])
+	var hand: Array = player_state.get("hand", []).duplicate()
+	var redraw_count := hand.size()
+	var deck: Array = player_state.get("deck", []).duplicate()
+	for card in hand:
+		card["zone"] = "deck"
+		deck.append(card)
+	player_state["hand"] = []
+	player_state["deck"] = deck
+	player_state["mulligan_used"] = true
+	_set_player(player_index, player_state)
+	_shuffle(deck)
+	player_state = _player(player_index)
+	player_state["deck"] = deck
+	_set_player(player_index, player_state)
+	_emit("mulligan_taken", {"player": player_index, "hand_size": redraw_count})
+	_draw_cards(player_index, redraw_count)
+	return _operation_result(event_start, true, [])
 
 func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 	var event_start := _event_count()
@@ -185,6 +222,9 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 	if requires_sacrifice:
 		var sacrifice_uid := int(action.get("sacrifice_uid", -1))
 		if bool(action.get("defer_sacrifice", false)):
+			if not has_available_sacrifice(player_index):
+				errors.append("Não há criatura aliada disponível para sacrificar.")
+				return _operation_result(event_start, false, errors)
 			normalized_action["awaiting_sacrifice"] = true
 		elif not _sacrifice_target_is_available(player_index, sacrifice_uid, -1):
 			errors.append("Escolha outra criatura aliada para sacrificar como custo.")
@@ -198,7 +238,8 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 		if not _is_location_index(location) or not _is_slot_index(slot):
 			errors.append("Criaturas precisam de um local e espaço válidos.")
 			return _operation_result(event_start, false, errors)
-		if (_get_board_unit(player_index, location, slot) != null and not _slot_has_planned_sacrifice(player_index, location, slot, int(normalized_action.get("sacrifice_uid", -1)))) or _planned_slot_is_taken(player_index, location, slot):
+		var preview_board: Array = get_snapshot(player_index)["players"][player_index]["board"]
+		if (preview_board[location][slot] != null and not _slot_has_planned_sacrifice(player_index, location, slot, int(normalized_action.get("sacrifice_uid", -1)))) or _planned_slot_is_taken(player_index, location, slot):
 			errors.append("Esse espaço já está ocupado ou reservado por outra ação.")
 			return _operation_result(event_start, false, errors)
 		normalized_action["location"] = location
@@ -215,6 +256,29 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 	if bool(normalized_action.get("creatures_only_prelude", false)):
 		_gain_temporary_mana(player_index, 1, "eletroad")
 	return _operation_result(event_start, true, [])
+
+## Mobility is planned privately; the authoritative board changes at reveal.
+func queue_mobility(player_index: int, uid: int, location: int, slot: int) -> Dictionary:
+	var start := _event_count()
+	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
+		return _operation_result(start, false, ["Movimentação indisponível."])
+	var player := _player(player_index)
+	if bool(player.get("committed", false)) or not player.get("plan", []).is_empty():
+		return _operation_result(start, false, ["Mobilidade deve ser a primeira ação da preparação."])
+	var unit := _find_unit(uid)
+	var pos := _find_unit_position(uid)
+	if unit.is_empty() or pos.is_empty() or int(pos.player) != player_index:
+		return _operation_result(start, false, ["Criatura inválida."])
+	if not _definition_has_keyword(_definition(String(unit.get("card_id", ""))), "mobilidade") or bool(unit.get("mobility_used", false)):
+		return _operation_result(start, false, ["Esta criatura não pode usar Mobilidade."])
+	# Any empty slot is valid, in the same Local or in the other one.
+	if not _is_location_index(location) or not _is_slot_index(slot) or _get_board_unit(player_index, location, slot) != null:
+		return _operation_result(start, false, ["Escolha um espaço vazio."])
+	var plan: Array = player.get("plan", [])
+	plan.append({"kind": "mobility", "uid": uid, "card_id": unit.get("card_id", ""), "from_location": pos.location, "from_slot": pos.slot, "location": location, "slot": slot})
+	player["plan"] = plan
+	_set_player(player_index, player)
+	return _operation_result(start, true, [])
 
 func set_action_sacrifice(player_index: int, action_index: int, sacrifice_uid: int) -> Dictionary:
 	var event_start := _event_count()
@@ -251,6 +315,26 @@ func _sacrifice_target_is_available(player_index: int, sacrifice_uid: int, excep
 		if int(queued.get("sacrifice_uid", -1)) == sacrifice_uid:
 			return false
 	return true
+
+func can_sacrifice_unit(player_index: int, sacrifice_uid: int) -> bool:
+	if not _is_player_index(player_index):
+		return false
+	return _sacrifice_target_is_available(player_index, sacrifice_uid, -1)
+
+func has_available_sacrifice(player_index: int) -> bool:
+	if not _is_player_index(player_index):
+		return false
+	var pending_choices := 0
+	for action in _player(player_index).get("plan", []):
+		if bool(action.get("awaiting_sacrifice", false)):
+			pending_choices += 1
+	var available_count := 0
+	for location in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = _get_board_unit(player_index, location, slot)
+			if unit != null and can_sacrifice_unit(player_index, int(unit.get("uid", -1))):
+				available_count += 1
+	return available_count > pending_choices
 
 func unqueue_action(player_index: int, action_index: int) -> Dictionary:
 	var event_start := _event_count()
@@ -325,26 +409,37 @@ func commit_plan(player_index: int) -> Dictionary:
 func _resolve_revealed_plans() -> void:
 	state["phase"] = "resolving_creatures"
 	var revealed_plans: Array = [_player(0).get("plan", []).duplicate(true), _player(1).get("plan", []).duplicate(true)]
+	for owner in [int(state.get("initiative", 0)), 1 - int(state.get("initiative", 0))]:
+		for action in revealed_plans[owner]:
+			if String(action.get("kind", "")) != "mobility":
+				continue
+			var pos := _find_unit_position(int(action.get("uid", -1)))
+			if pos.is_empty():
+				continue
+			var moving: Dictionary = _get_board_unit(owner, int(pos.location), int(pos.slot))
+			var boards := [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
+			_set_board_unit(owner, int(pos.location), int(pos.slot), null)
+			moving["mobility_used"] = true
+			_set_board_unit(owner, int(action.location), int(action.slot), moving)
+			_emit("mobility_resolved", {"player": owner, "uid": action.uid, "card_id": action.card_id, "from_location": pos.location, "from_slot": pos.slot, "location": action.location, "slot": action.slot, "boards": boards})
 	_emit("plans_revealed", {"initiative": int(state.get("initiative", 0)), "plans": revealed_plans})
 	_pay_revealed_sacrifice_costs(revealed_plans)
 	# Put every planned creature from both players onto the board before any effect resolves.
 	var plans: Array = _enter_creatures_simultaneously(revealed_plans)
 	_flush_pending_deaths()
 	state["phase"] = "resolving_actions"
-	var positions: Array[int] = [0, 0]
-	var next_player := int(state.get("initiative", 0))
+	var initiative := int(state.get("initiative", 0))
 	var resolved_count := 0
-	while resolved_count < 128:
-		var selected_player := next_player
-		if int(positions[selected_player]) >= plans[selected_player].size():
-			selected_player = 1 - selected_player
-		if int(positions[selected_player]) >= plans[selected_player].size():
+	for order_index in range(2):
+		var selected_player: int = initiative if order_index == 0 else 1 - initiative
+		var player_actions: Array = plans[selected_player]
+		for queued_action in player_actions:
+			if resolved_count >= 128:
+				break
+			_resolve_action(selected_player, queued_action)
+			resolved_count += 1
+		if resolved_count >= 128:
 			break
-		var queued_action: Dictionary = plans[selected_player][positions[selected_player]]
-		positions[selected_player] = int(positions[selected_player]) + 1
-		_resolve_action(selected_player, queued_action)
-		resolved_count += 1
-		next_player = 1 - selected_player
 	if resolved_count >= 128:
 		_emit("resolution_stopped", {"reason": "action_safety_limit"})
 	if _check_victory():
@@ -423,6 +518,7 @@ func _enter_creatures_simultaneously(revealed_plans: Array) -> Array:
 				_emit("action_fizzled", {"player": player_index, "card_id": card_id, "reason": "slot_became_occupied"})
 				continue
 			card["zone"] = "board"
+			card.erase("mobility_used")
 			card["entered_turn"] = int(state.get("turn", 1))
 			_set_board_unit(player_index, location, slot, card)
 			entered_cards[player_index][card_uid] = card.duplicate(true)
@@ -541,7 +637,7 @@ func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 		"life": Rules.STARTING_LIFE,
 		"mana": Rules.STARTING_MANA_SOURCES,
 		"max_mana": Rules.STARTING_MANA_SOURCES,
-		"mana_sources": [true],
+		"mana_sources": [true, true],
 		"temporary_mana": 0,
 		"hand": [],
 		"deck": deck,
@@ -551,6 +647,7 @@ func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 		"reserved_mana": 0,
 		"reserved_card_uids": [],
 		"committed": false,
+		"mulligan_used": false,
 	}
 
 func _make_card_instance(card_id: String, owner: int) -> Dictionary:
@@ -882,7 +979,7 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 		"voltexz_charge":
 			_resolve_voltexz(int(context.get("owner", 0)), context.get("source_card", {}), effect, context)
 		"revive_self_delayed":
-			_schedule_delayed_return(context, maxi(1, int(effect.get("turns", 1))))
+			_schedule_delayed_return(context, maxi(1, int(effect.get("turns", 1))), effect)
 		_:
 			_emit("effect_unimplemented", {"op": operation, "source_card": _source_card_id(context)})
 	if not visual_before.is_empty():
@@ -1066,10 +1163,10 @@ func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> voi
 			return
 		var player_state := _player(player_index)
 		var previous_life := int(player_state.get("life", 0))
-		var damage_dealt := mini(previous_life, amount)
-		player_state["life"] = maxi(0, previous_life - amount)
+		var damage_dealt := amount
+		player_state["life"] = previous_life - amount
 		_set_player(player_index, player_state)
-		_emit("player_damaged", {"player": player_index, "amount": mini(previous_life, amount), "life": player_state["life"], "source": _source_card_id(context)})
+		_emit("player_damaged", {"player": player_index, "amount": amount, "life": player_state["life"], "source": _source_card_id(context)})
 		_apply_lifesteal(context, damage_dealt)
 
 func _apply_lifesteal(context: Dictionary, amount: int) -> void:
@@ -1324,7 +1421,7 @@ func _queue_death_trigger(player_index: int, dead_card: Dictionary) -> void:
 	context["source_card"] = dead_card.duplicate(true)
 	_pending_triggers.append({"owner": player_index, "card_id": dead_card.get("card_id", ""), "effects": death_effects, "context": context})
 
-func _schedule_delayed_return(context: Dictionary, turns: int) -> void:
+func _schedule_delayed_return(context: Dictionary, turns: int, effect: Dictionary) -> void:
 	var source: Dictionary = context.get("source_card", {}).duplicate(true)
 	var owner := int(context.get("owner", -1))
 	var uid := int(source.get("uid", -1))
@@ -1340,6 +1437,7 @@ func _schedule_delayed_return(context: Dictionary, turns: int) -> void:
 		"due_turn": int(state.get("turn", 1)) + turns,
 		"location": int(source.get("last_location", 0)),
 		"preferred_slot": int(source.get("last_slot", 0)),
+		"random_anywhere": bool(effect.get("random_anywhere", false)),
 	})
 	player_state["scheduled_returns"] = returns
 	_set_player(owner, player_state)
@@ -1354,15 +1452,27 @@ func _resolve_scheduled_returns() -> void:
 			if int(scheduled.get("due_turn", 999999)) > int(state.get("turn", 1)):
 				remaining.append(scheduled)
 				continue
-			var location := int(scheduled.get("location", 0))
 			var discard: Array = player_state.get("discard", [])
 			var card_index := _find_card_index(discard, int(scheduled.get("uid", -1)))
-			var slot := _find_return_slot(player_index, location, int(scheduled.get("preferred_slot", -1)))
-			if card_index < 0 or slot < 0:
-				_emit("delayed_return_fizzled", {"player": player_index, "uid": scheduled.get("uid", -1), "reason": "card_missing" if card_index < 0 else "no_open_slot"})
+			if card_index < 0:
+				_emit("delayed_return_fizzled", {"player": player_index, "uid": scheduled.get("uid", -1), "reason": "card_missing"})
 				continue
+			var return_position: Dictionary = {}
+			if bool(scheduled.get("random_anywhere", false)):
+				return_position = _pick_random_open_slot(player_index)
+			else:
+				var return_location := int(scheduled.get("location", 0))
+				var return_slot := _find_return_slot(player_index, return_location, int(scheduled.get("preferred_slot", -1)))
+				if return_slot >= 0:
+					return_position = {"location": return_location, "slot": return_slot}
+			if return_position.is_empty():
+				_emit("delayed_return_fizzled", {"player": player_index, "uid": scheduled.get("uid", -1), "reason": "no_open_slot"})
+				continue
+			var location := int(return_position["location"])
+			var slot := int(return_position["slot"])
 			var card: Dictionary = discard.pop_at(card_index)
 			card["zone"] = "board"
+			card.erase("mobility_used")
 			card["damage"] = 0
 			card["destroyed"] = false
 			card["permanent_power_bonus"] = 0
@@ -1389,6 +1499,16 @@ func _find_return_slot(player_index: int, location: int, preferred_slot: int) ->
 			return slot
 	return -1
 
+func _pick_random_open_slot(player_index: int) -> Dictionary:
+	var open_slots: Array[Dictionary] = []
+	for location in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			if _get_board_unit(player_index, location, slot) == null:
+				open_slots.append({"location": location, "slot": slot})
+	if open_slots.is_empty():
+		return {}
+	return open_slots[rng.randi_range(0, open_slots.size() - 1)]
+
 func _resolve_combat_and_finish_round() -> void:
 	state["phase"] = "combat"
 	_emit("combat_started", {"turn": state.get("turn", 1)})
@@ -1398,7 +1518,21 @@ func _resolve_combat_and_finish_round() -> void:
 			return
 	_cleanup_creature_damage()
 	_resolve_scheduled_returns()
+	_enforce_hand_size_limit()
 	_begin_next_turn()
+
+func _enforce_hand_size_limit() -> void:
+	for player_index in range(2):
+		var player_state := _player(player_index)
+		var hand: Array = player_state.get("hand", [])
+		while hand.size() > Rules.MAX_HAND_SIZE:
+			var card: Dictionary = hand.pop_back()
+			player_state["hand"] = hand
+			_set_player(player_index, player_state)
+			_discard_card(player_index, card)
+			_emit("card_discarded", {"player": player_index, "card_id": card.get("card_id", ""), "uid": card.get("uid", -1), "source_card": "hand_size_limit"})
+			player_state = _player(player_index)
+			hand = player_state.get("hand", [])
 
 func _resolve_location_combat(location: int) -> void:
 	_emit("location_combat_started", {"turn": int(state.get("turn", 1)), "location": location, "name": Rules.LOCATION_ORDER[location], "life": [int(_player(0)["life"]), int(_player(1)["life"])], "boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]})
@@ -1471,6 +1605,8 @@ func _resolve_location_combat(location: int) -> void:
 			"target_slot": int(clash.get("target_slot", clash.get("slot", -1))),
 			"player_0_power": player_0_power,
 			"player_1_power": player_1_power,
+			"first_damage": first_damage,
+			"second_damage": second_damage,
 			"provoked": bool(clash.get("provoked", false)),
 			"first_strike_uid": first_strike_uid,
 			"retaliation_uid": retaliation_uid,
@@ -1502,9 +1638,9 @@ func _resolve_location_combat(location: int) -> void:
 			continue
 		var player_state := _player(player_index)
 		var previous_life := int(player_state.get("life", 0))
-		player_state["life"] = maxi(0, previous_life - damage)
+		player_state["life"] = previous_life - damage
 		_set_player(player_index, player_state)
-		_emit("player_damaged", {"player": player_index, "amount": mini(previous_life, damage), "life": player_state["life"], "source": "combat", "location": location})
+		_emit("player_damaged", {"player": player_index, "amount": damage, "life": player_state["life"], "source": "combat", "location": location})
 	for player_index in range(2):
 		var amount := life_healing[player_index]
 		if amount <= 0:
@@ -1566,8 +1702,9 @@ func _apply_provocation_to_clashes(location: int, clashes: Array[Dictionary]) ->
 			})
 			_emit("provocation_resolved", {"player": player_index, "uid": provoker_uid, "card_id": provoker.get("card_id", ""), "target_uid": target_uid, "target_card_id": target.get("card_id", ""), "slot": provoker_slot, "target_slot": target_slot, "added_clash": true})
 
-func can_fight_in_current_combat(unit: Dictionary) -> bool:
-	return int(unit.get("entered_turn", 0)) != int(state.get("turn", 1)) or _unit_has_keyword(unit, "rompante")
+func can_fight_in_current_combat(unit: Dictionary, turn_override: int = -1) -> bool:
+	var combat_turn := int(state.get("turn", 1)) if turn_override < 0 else turn_override
+	return int(unit.get("entered_turn", 0)) != combat_turn or _unit_has_keyword(unit, "rompante")
 
 func _unit_has_keyword(unit: Variant, keyword: String) -> bool:
 	if typeof(unit) != TYPE_DICTIONARY:

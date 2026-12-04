@@ -13,6 +13,7 @@ var panel: RichTextLabel
 var close: Button
 
 const GLOSSARY := {
+	"mobilidade": ["Mobilidade", "#a8e5f3", "Uma vez enquanto estiver em campo, antes de qualquer outra ação na preparação, arraste esta criatura para qualquer espaço vazio, neste Local ou no outro."],
 	"preludio": ["Prelúdio", "#9fd9ff", "Habilidade que resolve imediatamente durante a preparação, antes da confirmação do plano. Seus efeitos podem ser usados no plano deste turno."],
 	"rapidez": ["Rapidez X", "#ffe18a", "Em um confronto, se esta criatura tiver Rapidez maior que a oponente, causa dano primeiro. Se esse golpe for letal, a criatura atingida não revida; se não for, revida com o Poder que restaria após recebê-lo. Rapidez igual ou ausente: os danos são simultâneos."],
 	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
@@ -131,7 +132,7 @@ func _escape(text: String) -> String:
 
 func _colorize_rules(body: String) -> String:
 	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao fim do turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
-	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Escudo Mágico|Roubo de Vida|Indestrutível|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
+	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Roubo de Vida|Indestrutível|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):
 		spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ff9a4a"})

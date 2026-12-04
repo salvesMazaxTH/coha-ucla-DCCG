@@ -87,8 +87,12 @@ func _draw_life_shield() -> void:
 	var text := str(life)
 	var font_size := 19 if absi(life) < 100 else 15
 	var text_width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	while font_size > 9 and text_width > 28.0:
+		font_size -= 1
+		text_width = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	draw_string_outline(font, Vector2(c.x - text_width / 2.0, c.y + 6 * ART_SCALE), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color(0, 0, 0, 0.8))
-	draw_string(font, Vector2(c.x - text_width / 2.0, c.y + 6 * ART_SCALE), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	var life_color := Color("#ffaaa1") if life < 0 else Color.WHITE
+	draw_string(font, Vector2(c.x - text_width / 2.0, c.y + 6 * ART_SCALE), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, life_color)
 
 
 func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:

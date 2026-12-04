@@ -21,6 +21,9 @@ const SpellDropZone := preload("res://scripts/game/spell_drop_zone.gd")
 const LocationFurniture := preload("res://scripts/game/location_furniture.gd")
 const PileView := preload("res://scripts/game/pile_view.gd")
 const PlayerHud := preload("res://scripts/game/player_hud.gd")
+const InitiativeMarker := preload("res://scripts/game/initiative_marker.gd")
+const HandLimitWarning := preload("res://scripts/ui/hand_limit_warning.gd")
+const DeckStoreScript := preload("res://scripts/net/deck_store.gd")
 const ArtFadeShader := preload("res://scripts/ui/shaders/art_fade.gdshader")
 const TableShader := preload("res://scripts/ui/shaders/table.gdshader")
 const FreshUnitShader := preload("res://scripts/ui/shaders/fresh_unit.gdshader")
@@ -38,7 +41,20 @@ var combat_visual_snapshot: Dictionary = {}
 var game_engine: RefCounted
 var card_catalog: Dictionary = {}
 var deck_catalog: Dictionary = {}
+var deck_store: Node
+var supabase_auth: Node
+var auth_entry_mode := false
+var last_auth_signed_in := false
+var deck_hub_visible := false
+var account_button: Button
+var auth_status_label: Label
+var google_logo_texture: Texture2D
 var selected_deck_id := ""
+var ai_deck_id := ""
+var choosing_ai_deck := false
+var hub_first_choice := -1
+var hub_collapsed := {}
+var hub_scroll_position := 0
 var target_arrow: Control
 var deck_views: Dictionary = {}
 var pending_draw_uids: Dictionary = {}
@@ -60,15 +76,33 @@ var graveyard_panel: PanelContainer
 var graveyard_scroll: ScrollContainer
 var graveyard_owner := -1
 var graveyard_filter := "all"
+var hand_limit_warning_open := false
 
 func _ready() -> void:
+	DisplayServer.window_set_title("UCLA 3")
 	theme = UI.make()
 	game_engine = EngineScript.new()
+	deck_store = DeckStoreScript.new()
+	deck_store.name = "UCLA3DeckStore"
+	add_child(deck_store)
+	deck_store.changed.connect(_on_deck_store_changed)
+	supabase_auth = get_node_or_null("/root/SupabaseAuth")
+	if supabase_auth != null:
+		supabase_auth.state_changed.connect(_on_auth_state_changed)
+		last_auth_signed_in = supabase_auth.is_signed_in()
 	card_catalog = CardCatalog.load_cards()
-	deck_catalog["raizes_do_trovao"] = _load_json(ROOTS_DECK_PATH)
-	deck_catalog["cinzas_e_sangue"] = _load_json(ASHES_DECK_PATH)
+	for file_name in DirAccess.get_files_at("res://data/decks/prebuilt"):
+		if not file_name.ends_with(".json"):
+			continue
+		var deck := _load_json("res://data/decks/prebuilt/" + file_name)
+		var id := String(deck.get("id", file_name.trim_suffix(".json")))
+		deck_catalog[id] = deck
 	_load_custom_decks()
-	_build_menu()
+	if supabase_auth != null and supabase_auth.is_signed_in():
+		_build_menu()
+	else:
+		auth_entry_mode = true
+		_build_account_entry()
 
 func _load_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -84,6 +118,20 @@ func _load_custom_decks() -> void:
 	for id in deck_catalog.keys():
 		if String(id).begins_with("custom_"):
 			deck_catalog.erase(id)
+	if deck_store != null:
+		for row in deck_store.list():
+			var raw_id := String(row.get("id", ""))
+			if raw_id.is_empty():
+				continue
+			var id := raw_id if raw_id.begins_with("custom_") else "custom_" + raw_id
+			deck_catalog[id] = {
+				"id": id,
+				"database_id": String(row.get("database_id", "")),
+				"name": String(row.get("name", "Deck sem nome")),
+				"cards": row.get("cards", {}).duplicate(true),
+				"description": String(row.get("description", "Deck criado por você.")),
+			}
+		return
 	if FileAccess.file_exists(DeckBuilder.SAVE_PATH):
 		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(DeckBuilder.SAVE_PATH))
 		if saved is Dictionary:
@@ -93,15 +141,198 @@ func _load_custom_decks() -> void:
 
 func _open_deck_builder() -> void:
 	var builder := DeckBuilder.new()
-	builder.decks_changed.connect(_load_custom_decks)
 	add_child(builder)
-	builder.setup(card_catalog)
+	builder.setup(card_catalog, deck_store)
 
 func _clear_screen() -> void:
 	_close_graveyard()
+	account_button = null
+	auth_status_label = null
 	for child in get_children():
+		if child == deck_store:
+			continue
 		remove_child(child)
 		child.queue_free()
+	deck_hub_visible = false
+
+func _on_deck_store_changed() -> void:
+	_load_custom_decks()
+	if auth_entry_mode:
+		return
+	if deck_hub_visible:
+		_build_deck_hub()
+
+func _on_auth_state_changed(state: Dictionary) -> void:
+	var signed_in := bool(state.get("signed_in", false))
+	if auth_entry_mode:
+		if signed_in:
+			auth_entry_mode = false
+			_build_menu()
+		elif bool(state.get("session_checked", false)):
+			_build_account_entry()
+		else:
+			_sync_auth_controls(state)
+	elif not auth_entry_mode and last_auth_signed_in and not signed_in:
+		auth_entry_mode = true
+		_build_account_entry()
+	else:
+		_sync_auth_controls(state)
+	last_auth_signed_in = signed_in
+
+func _sync_auth_controls(state: Dictionary = {}) -> void:
+	if state.is_empty() and supabase_auth != null:
+		state = supabase_auth.state
+	if is_instance_valid(account_button):
+		if bool(state.get("signed_in", false)):
+			var profile: Dictionary = state.get("profile", {})
+			var user: Dictionary = state.get("user", {})
+			var account := String(profile.get("username", ""))
+			if account.is_empty():
+				account = String(profile.get("display_name", ""))
+			if account.is_empty():
+				account = String(user.get("email", "Conta Google"))
+			if account.is_empty():
+				account = "Conta Google"
+			account = account.left(25)
+			account_button.text = "SAIR DA CONTA · %s" % account.to_upper()
+			account_button.tooltip_text = "Sessão Google ativa. Clique para sair."
+		else:
+			account_button.text = "ENTRAR COM GOOGLE"
+			account_button.tooltip_text = "Vincule sua conta para salvar decks na nuvem."
+	if is_instance_valid(auth_status_label):
+		var message := String(state.get("error", ""))
+		if message.is_empty() and bool(state.get("signed_in", false)):
+			message = "Decks salvos na conta Google de %s." % deck_store.account_name()
+		auth_status_label.text = message
+		auth_status_label.visible = not message.is_empty()
+
+func _on_account_button_pressed() -> void:
+	if supabase_auth == null:
+		return
+	if supabase_auth.is_signed_in():
+		supabase_auth.sign_out()
+	else:
+		_start_google_sign_in()
+
+func _start_google_sign_in() -> void:
+	if supabase_auth == null:
+		if is_instance_valid(auth_status_label):
+			auth_status_label.text = "Autenticação Google indisponível nesta versão."
+			auth_status_label.visible = true
+		return
+	supabase_auth.sign_in_with_google()
+	if is_instance_valid(auth_status_label):
+		auth_status_label.text = "Conectando com o Google…" if OS.has_feature("web") else "Abrimos o navegador. Entre com o Google e volte ao jogo."
+		auth_status_label.visible = true
+
+func _build_account_entry() -> void:
+	_clear_screen()
+	_add_portrait_background("naira_raiz_do_trovao", "irina_lancachamas", 0.72)
+	var title := _label("UCLA", 120, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
+	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	title.position = Vector2(-800, 140)
+	title.size = Vector2(1600, 140)
+	title.add_theme_constant_override("outline_size", 14)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	add_child(title)
+	var full_name := _label("ULTIMATE CLASH OF LEGENDS OF ATECRA", 24, Color(UI.GOLD, 0.85), HORIZONTAL_ALIGNMENT_CENTER, "title")
+	full_name.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	full_name.position = Vector2(-800, 284)
+	full_name.size = Vector2(1600, 34)
+	add_child(full_name)
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.position = Vector2(-290, 360)
+	panel.size = Vector2(580, 310)
+	panel.custom_minimum_size = Vector2(580, 310)
+	panel.add_theme_stylebox_override("panel", UI.panel(14))
+	add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	content.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(content)
+	content.add_child(_label("SALVE SEUS DECKS", 32, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	var explanation := _label("Entre com o Google para guardar seus decks na nuvem. Você também pode continuar como convidado.", 17, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body")
+	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(explanation)
+	auth_status_label = _label("", 16, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body")
+	auth_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	content.add_child(auth_status_label)
+	if supabase_auth != null and not bool(supabase_auth.state.get("session_checked", false)):
+		var checking := _label("Verificando sua conta Google…", 17, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body")
+		content.add_child(checking)
+	else:
+		var google := _google_sign_in_button()
+		google.pressed.connect(_start_google_sign_in)
+		content.add_child(google)
+		var guest := _button("CONTINUAR COMO CONVIDADO", true)
+		guest.custom_minimum_size = Vector2(420, 54)
+		guest.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		guest.pressed.connect(func():
+			auth_entry_mode = false
+			_build_menu())
+		content.add_child(guest)
+		content.add_child(_label("Seus decks de convidado ficam salvos neste dispositivo.", 15, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	_sync_auth_controls()
+
+func _google_sign_in_button() -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(420, 58)
+	button.tooltip_text = "Entrar com a sua conta Google."
+	button.add_theme_stylebox_override("normal", UI.box(Color.WHITE, 6, Color("#747775"), 1))
+	button.add_theme_stylebox_override("hover", UI.box(Color("#f2f2f2"), 6, Color("#747775"), 1))
+	button.add_theme_stylebox_override("pressed", UI.box(Color("#e3e3e3"), 6, Color("#747775"), 1))
+	var row := HBoxContainer.new()
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	button.add_child(row)
+	var logo := TextureRect.new()
+	logo.texture = _google_logo()
+	logo.custom_minimum_size = Vector2(26, 26)
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(logo)
+	var text_label := Label.new()
+	text_label.text = "Entrar com o Google"
+	text_label.add_theme_font_size_override("font_size", 19)
+	text_label.add_theme_color_override("font_color", Color("#1f1f1f"))
+	text_label.add_theme_font_override("font", UI.font("bold"))
+	text_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(text_label)
+	return button
+
+func _google_logo() -> Texture2D:
+	if google_logo_texture != null:
+		return google_logo_texture
+	var svg_source := """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+<path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+<path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+<path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+</svg>"""
+	var image := Image.new()
+	if image.load_svg_from_string(svg_source, 2.0) == OK:
+		google_logo_texture = ImageTexture.create_from_image(image)
+	return google_logo_texture
+
+func _add_account_control() -> void:
+	account_button = _button("ENTRAR COM GOOGLE", false)
+	account_button.pressed.connect(_on_account_button_pressed)
+	account_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	account_button.position = Vector2(-366, 24)
+	account_button.size = Vector2(340, 48)
+	add_child(account_button)
+	auth_status_label = _label("", 14, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_RIGHT, "body")
+	auth_status_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	auth_status_label.position = Vector2(-366, 76)
+	auth_status_label.size = Vector2(340, 42)
+	auth_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(auth_status_label)
+	_sync_auth_controls()
 
 func _add_background(match_table: bool = false) -> void:
 	var background := ColorRect.new()
@@ -123,6 +354,7 @@ func _add_background(match_table: bool = false) -> void:
 func _build_menu() -> void:
 	_clear_screen()
 	_add_portrait_background("naira_raiz_do_trovao", "irina_lancachamas", 0.72)
+	_add_account_control()
 	var title := _label("UCLA", 120, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
 	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	title.position = Vector2(-800, 140)
@@ -151,9 +383,9 @@ func _build_menu() -> void:
 	add_child(content)
 	var play := _button("JOGAR CONTRA A IA", true)
 	play.custom_minimum_size = Vector2(420, 58)
-	play.pressed.connect(_build_deck_hub)
+	play.pressed.connect(_open_deck_hub)
 	content.add_child(play)
-	content.add_child(_label("Escolha o seu deck", 18, Color(0.93, 0.9, 0.84, 0.85), HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	content.add_child(_label("Escolha o seu deck e o da IA", 18, Color(0.93, 0.9, 0.84, 0.85), HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	for option in [["HOT-SEAT", "Dois jogadores no mesmo aparelho"], ["ONLINE", "Jogar contra outra pessoa por código de sala"], ["MEUS DECKS", "Crie, edite e guarde seus próprios decks"]]:
 		var mode := _button(String(option[0]), false)
 		mode.custom_minimum_size = Vector2(420, 58)
@@ -226,64 +458,184 @@ func _add_portrait_background(left_card_id: String, right_card_id: String, darkn
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
 
+func _open_deck_hub() -> void:
+	_load_custom_decks()
+	choosing_ai_deck = false
+	ai_deck_id = ""
+	hub_scroll_position = 0
+	_build_deck_hub()
+
+func _hub_playable_ids(custom: bool) -> Array[String]:
+	var ids: Array[String] = []
+	for key in deck_catalog:
+		var id := String(key)
+		if id.begins_with("custom_") != custom:
+			continue
+		if bool(Rules.validate_deck(_expand_deck(deck_catalog[id]), card_catalog).get("valid", false)):
+			ids.append(id)
+	ids.sort()
+	return ids
+
 func _build_deck_hub() -> void:
 	_clear_screen()
-	if selected_deck_id.is_empty():
-		selected_deck_id = "raizes_do_trovao"
+	deck_hub_visible = true
+	var prebuilt := _hub_playable_ids(false)
+	var custom := _hub_playable_ids(true)
+	var incomplete_count := 0
+	for key in deck_catalog:
+		if String(key).begins_with("custom_") and not custom.has(String(key)):
+			incomplete_count += 1
+	var playable := prebuilt + custom
+	if not playable.has(selected_deck_id):
+		selected_deck_id = String(playable[0]) if not playable.is_empty() else ""
+	if not ai_deck_id.is_empty() and not playable.has(ai_deck_id):
+		ai_deck_id = ""
 	_add_portrait_background("naira_raiz_do_trovao", "irina_lancachamas", 0.87)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_%s" % side, 42)
+		margin.add_theme_constant_override("margin_%s" % side, 40)
 	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 24)
+		margin.add_theme_constant_override("margin_%s" % side, 22)
 	add_child(margin)
 	var page := VBoxContainer.new()
-	page.add_theme_constant_override("separation", 14)
+	page.add_theme_constant_override("separation", 10)
 	margin.add_child(page)
-	var top := HBoxContainer.new()
-	var back := _button("‹  INÍCIO", false)
-	back.custom_minimum_size = Vector2(180, 46)
-	back.pressed.connect(_build_menu)
-	top.add_child(back)
-	var heading := VBoxContainer.new()
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_child(_label("CONTRA A IA", 42, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
-	heading.add_child(_ornament())
-	heading.add_child(_label("Escolha o seu deck", 20, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
-	top.add_child(heading)
-	var spacer := Control.new()
-	spacer.custom_minimum_size.x = 180
-	top.add_child(spacer)
-	page.add_child(top)
+	page.add_child(_label("CONTRA A IA", 48, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	page.add_child(_ornament())
+	page.add_child(_label("Escolha o deck da IA (ou deixe no aleatório)" if choosing_ai_deck else "Escolha o seu deck", 22, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 32)
 	page.add_child(body)
-	body.add_child(_deck_showcase(selected_deck_id))
+	var current := ai_deck_id if choosing_ai_deck else selected_deck_id
+	body.add_child(_deck_showcase(current))
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
 	var gallery := VBoxContainer.new()
 	gallery.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gallery.add_theme_constant_override("separation", 14)
-	gallery.add_child(_label("DECKS PRÉ-PRONTOS", 20, UI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, "heavy"))
-	for deck_id in ["raizes_do_trovao", "cinzas_e_sangue"]:
-		gallery.add_child(_build_deck_tile(deck_id, deck_id == selected_deck_id))
-	for deck_id in deck_catalog:
-		if not String(deck_id).begins_with("custom_"):
-			continue
-		if Rules.validate_deck(_expand_deck(deck_catalog[deck_id]), card_catalog).get("valid", false):
-			gallery.add_child(_build_deck_tile(deck_id, deck_id == selected_deck_id))
-	body.add_child(gallery)
-	var start := _button("JOGAR COM ESTE DECK", true)
-	start.custom_minimum_size = Vector2(350, 58)
-	start.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	start.pressed.connect(_start_game.bind(selected_deck_id))
-	page.add_child(start)
+	gallery.add_theme_constant_override("separation", 12)
+	scroll.add_child(gallery)
+	gallery.add_child(_hub_section_button("DECKS PRÉ-PRONTOS", "prebuilt", scroll, true))
+	if not bool(hub_collapsed.get("prebuilt", false)):
+		gallery.add_child(_hub_section_button("ESSENCIAIS CLÁSSICOS", "classic", scroll, false))
+		if not bool(hub_collapsed.get("classic", false)):
+			var ids: Array = prebuilt.duplicate()
+			if choosing_ai_deck:
+				ids.push_front("")
+			gallery.add_child(_hub_deck_grid(ids, current, scroll))
+	var custom_title := "MEUS DECKS"
+	if incomplete_count > 0:
+		custom_title += " · %d incompleto%s em MEUS DECKS" % [incomplete_count, "" if incomplete_count == 1 else "s"]
+	gallery.add_child(_hub_section_button(custom_title, "custom", scroll, true))
+	if not bool(hub_collapsed.get("custom", false)):
+		if custom.is_empty():
+			var hint := _label("Você ainda não tem nenhum deck pronto. Monte um em MEUS DECKS no menu inicial.", 18, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "body")
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			gallery.add_child(hint)
+		else:
+			gallery.add_child(_hub_deck_grid(custom, current, scroll))
+	_set_hub_scroll.call_deferred(scroll, hub_scroll_position)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 24)
+	page.add_child(actions)
+	var back := _button("‹ VOLTAR", false)
+	back.custom_minimum_size = Vector2(210, 60)
+	back.pressed.connect(_hub_back)
+	actions.add_child(back)
+	if choosing_ai_deck:
+		var first := _button(_hub_first_label(), false)
+		first.custom_minimum_size = Vector2(300, 60)
+		first.pressed.connect(func():
+			hub_first_choice = 0 if hub_first_choice == -1 else 1 if hub_first_choice == 0 else -1
+			first.text = _hub_first_label())
+		actions.add_child(first)
+	var next := _button("JOGAR" if choosing_ai_deck else "PRÓXIMO: DECK DA IA", true)
+	next.custom_minimum_size = Vector2(350, 60)
+	next.disabled = selected_deck_id.is_empty()
+	next.pressed.connect(_hub_next)
+	actions.add_child(next)
+
+func _hub_first_label() -> String:
+	return "QUEM COMEÇA: " + ("ALEATÓRIO" if hub_first_choice == -1 else "VOCÊ" if hub_first_choice == 0 else "A IA")
+
+func _hub_back() -> void:
+	if choosing_ai_deck:
+		choosing_ai_deck = false
+		hub_scroll_position = 0
+		_build_deck_hub()
+	else:
+		_build_menu()
+
+func _hub_next() -> void:
+	if not choosing_ai_deck:
+		choosing_ai_deck = true
+		hub_scroll_position = 0
+		_build_deck_hub()
+		return
+	var opponent := ai_deck_id
+	if opponent.is_empty():
+		var choices: Array = _hub_playable_ids(false) + _hub_playable_ids(true)
+		choices.erase(selected_deck_id)
+		opponent = String(choices.pick_random()) if not choices.is_empty() else selected_deck_id
+	_start_game(selected_deck_id, opponent, hub_first_choice)
+
+func _set_hub_scroll(scroll: ScrollContainer, value: int) -> void:
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = value
+
+func _hub_section_button(title: String, key: String, scroll: ScrollContainer, major: bool) -> Button:
+	var button := _button(("▸  " if bool(hub_collapsed.get(key, false)) else "▾  ") + title, false)
+	button.custom_minimum_size.y = 48 if major else 40
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.add_theme_font_size_override("font_size", 20 if major else 16)
+	button.pressed.connect(func():
+		hub_scroll_position = scroll.scroll_vertical
+		hub_collapsed[key] = not bool(hub_collapsed.get(key, false))
+		_build_deck_hub.call_deferred())
+	return button
+
+func _hub_deck_grid(ids: Array, current: String, scroll: ScrollContainer) -> Control:
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 20)
+	flow.add_theme_constant_override("v_separation", 20)
+	for value in ids:
+		var id := String(value)
+		var tile := _build_deck_tile(id, id == current)
+		tile.pressed.connect(func():
+			hub_scroll_position = scroll.scroll_vertical
+			if choosing_ai_deck:
+				ai_deck_id = id
+			else:
+				selected_deck_id = id
+			_build_deck_hub.call_deferred())
+		flow.add_child(tile)
+	return flow
 
 func _deck_showcase(deck_id: String) -> Control:
+	if deck_id.is_empty():
+		var random_frame := PanelContainer.new()
+		random_frame.custom_minimum_size.x = 560
+		random_frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		random_frame.add_theme_stylebox_override("panel", UI.box(Color("#100e16"), 16, UI.GOLD, 3, 20))
+		var random_content := VBoxContainer.new()
+		random_content.alignment = BoxContainer.ALIGNMENT_CENTER
+		random_content.add_theme_constant_override("separation", 16)
+		random_frame.add_child(random_content)
+		random_content.add_child(_label("?", 180, Color(UI.GOLD_LIGHT, 0.5), HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+		random_content.add_child(_label("DECK DA IA" if choosing_ai_deck else "SEU DECK", 15, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+		random_content.add_child(_label("Deck Aleatório" if choosing_ai_deck else "Nenhum deck pronto", 40, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+		var hint := _label("A IA joga com um dos outros decks, sorteado ao começar." if choosing_ai_deck else "Monte um deck válido em MEUS DECKS.", 23, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body")
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		random_content.add_child(hint)
+		return random_frame
 	var deck: Dictionary = deck_catalog.get(deck_id, {})
-	var cover_id := "naira_raiz_do_trovao" if deck_id == "raizes_do_trovao" else "irina_lancachamas"
-	if deck_id.begins_with("custom_") and not deck.get("cards", {}).is_empty():
-		cover_id = String(deck["cards"].keys()[0])
+	var cover_id := _hub_cover_id(deck_id)
 	var cover: Dictionary = card_catalog.get(cover_id, {})
 	var accent := Color("#4a9a3c") if deck_id == "raizes_do_trovao" else Color("#cf4a20")
 	var frame := PanelContainer.new()
@@ -336,16 +688,16 @@ func _deck_showcase(deck_id: String) -> Control:
 	details.size_flags_stretch_ratio = 1.0
 	details.add_theme_constant_override("separation", 10)
 	content.add_child(details)
-	details.add_child(_label("SEU DECK", 15, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	details.add_child(_label("DECK DA IA" if choosing_ai_deck else "SEU DECK", 15, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
 	details.add_child(_label(String(deck.get("name", deck_id)), 40, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
-	var profile := "SEU DECK" if deck_id.begins_with("custom_") else ("NATUREZA · TORMENTA" if deck_id == "raizes_do_trovao" else "FÚRIA · TREVAS")
-	details.add_child(_label("%s · %s" % [cover.get("name", ""), profile], 19, accent.lightened(0.4), HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	var profile := "DECK PERSONALIZADO" if deck_id.begins_with("custom_") else "DECK PRÉ-PRONTO"
+	details.add_child(_label(profile, 19, accent.lightened(0.4), HORIZONTAL_ALIGNMENT_CENTER, "bold"))
 	details.add_child(_ornament())
 	var description := _label(String(deck.get("description", "")), 23, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "bold")
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	details.add_child(description)
-	details.add_child(_label("25 cartas", 17, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	details.add_child(_label("%d cartas" % _expand_deck(deck).size(), 17, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
 	return frame
 
 func _open_decklist(deck_id: String) -> void:
@@ -356,47 +708,112 @@ func _open_decklist(deck_id: String) -> void:
 		_open_card_overlay(card, int(card.get("cost", 0)), int(card.get("power", 0)), ""))
 	add_child(view)
 
-func _build_deck_tile(deck_id: String, selected: bool) -> Control:
+func _hub_cover_id(deck_id: String) -> String:
+	if deck_id == "raizes_do_trovao":
+		return "naira_raiz_do_trovao"
+	if deck_id == "cinzas_e_sangue":
+		return "irina_lancachamas"
+	var cards: Dictionary = deck_catalog.get(deck_id, {}).get("cards", {})
+	for id in cards:
+		if card_catalog.has(id):
+			return String(id)
+	return ""
+
+func _build_deck_tile(deck_id: String, selected: bool) -> Button:
 	var deck: Dictionary = deck_catalog.get(deck_id, {})
-	var cover_card_id := "naira_raiz_do_trovao" if deck_id == "raizes_do_trovao" else "irina_lancachamas"
-	if deck_id.begins_with("custom_") and not deck.get("cards", {}).is_empty():
-		cover_card_id = String(deck["cards"].keys()[0])
+	var cover_card_id := _hub_cover_id(deck_id)
 	var tile := Button.new()
 	tile.text = ""
-	tile.custom_minimum_size = Vector2(460, 118)
-	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.custom_minimum_size = Vector2(210, 236)
+	tile.clip_contents = true
+	tile.focus_mode = Control.FOCUS_NONE
+	tile.pivot_offset = Vector2(105, 118)
 	tile.add_theme_stylebox_override("normal", UI.box(Color("#15131b", 0.94), 8, UI.GOLD if selected else Color(UI.GOLD, 0.34), 2 if selected else 1, 8))
 	tile.add_theme_stylebox_override("hover", UI.box(Color("#25202b", 0.98), 8, UI.GOLD_LIGHT, 2, 10))
 	tile.add_theme_stylebox_override("pressed", UI.box(Color("#0c0a10", 0.98), 8, UI.GOLD_LIGHT, 2, 2))
-	tile.pressed.connect(_select_deck.bind(deck_id))
 	var art_path := String(card_catalog.get(cover_card_id, {}).get("art", ""))
 	var art := TextureRect.new()
-	if ResourceLoader.exists(art_path):
+	if not deck_id.is_empty() and ResourceLoader.exists(art_path):
 		art.texture = load(art_path)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	art.anchor_right = 0.32
-	art.anchor_bottom = 1
+	art.anchor_right = 1.0
+	art.anchor_bottom = 0.64
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(art)
+	if deck_id.is_empty():
+		var question := _label("?", 100, Color(UI.GOLD_LIGHT, 0.55), HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
+		question.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		question.offset_bottom = -80
+		question.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(question)
 	var tint := ColorRect.new()
-	tint.color = Color(0.04, 0.035, 0.05, 0.34)
-	tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	tint.color = Color(0.04, 0.035, 0.05, 0.28)
+	tint.anchor_right = 1.0
+	tint.anchor_bottom = 0.64
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(tint)
+	if not deck_id.is_empty():
+		var fade_gradient := Gradient.new()
+		fade_gradient.colors = PackedColorArray([Color(0.06, 0.055, 0.085, 0.0), Color(0.06, 0.055, 0.085, 1.0)])
+		var fade_texture := GradientTexture2D.new()
+		fade_texture.gradient = fade_gradient
+		fade_texture.fill_from = Vector2(0, 0)
+		fade_texture.fill_to = Vector2(0, 1)
+		var fade := TextureRect.new()
+		fade.texture = fade_texture
+		fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		fade.anchor_right = 1.0
+		fade.anchor_top = 0.31
+		fade.anchor_bottom = 0.68
+		fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(fade)
 	var text := VBoxContainer.new()
-	text.anchor_left = 0.34
-	text.anchor_right = 0.97
-	text.anchor_top = 0.08
-	text.anchor_bottom = 0.92
+	text.anchor_left = 0.04
+	text.anchor_right = 0.96
+	text.anchor_top = 0.60
+	text.anchor_bottom = 0.97
 	text.alignment = BoxContainer.ALIGNMENT_CENTER
 	text.add_theme_constant_override("separation", 4)
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(text)
-	text.add_child(_label(String(deck.get("name", deck_id)), 21, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, "title_bold"))
-	var profile := "NATUREZA · TORMENTA" if deck_id == "raizes_do_trovao" else "FÚRIA · TREVAS"
-	text.add_child(_label(profile, 14, UI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, "heavy"))
-	text.add_child(_label("25 cartas", 13, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "bold"))
+	var name_label := _label("Aleatório" if deck_id.is_empty() else String(deck.get("name", deck_id)), 21, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_child(name_label)
+	text.add_child(_label("sorteado ao jogar" if deck_id.is_empty() else "%d cartas" % _expand_deck(deck).size(), 14, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	if not deck_id.is_empty():
+		var elements := []
+		for id in deck.get("cards", {}):
+			var element := String(card_catalog.get(id, {}).get("element", ""))
+			if not element.is_empty() and not elements.has(element):
+				elements.append(element)
+		var element_paths := {"fogo": "fire", "raio": "lightning", "vegetal": "plant", "veneno": "poison", "agua": "water", "luz": "light", "terra": "earth", "gelo": "ice", "vento": "air"}
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 3)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for element in elements:
+			if not element_paths.has(element):
+				continue
+			var icon_path := "res://assets/elements/%s_element_icon.svg" % element_paths[element]
+			if not ResourceLoader.exists(icon_path):
+				continue
+			var icon := TextureRect.new()
+			icon.texture = load(icon_path)
+			icon.custom_minimum_size = Vector2(21, 21)
+			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			row.add_child(icon)
+		text.add_child(row)
+	if selected:
+		var check := _label("✓", 24, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+		check.position = Vector2(174, 6)
+		check.size = Vector2(28, 28)
+		check.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(check)
+	tile.mouse_entered.connect(func(): tile.create_tween().tween_property(tile, "scale", Vector2.ONE * 1.04, 0.12))
+	tile.mouse_exited.connect(func(): tile.create_tween().tween_property(tile, "scale", Vector2.ONE, 0.12))
 	return tile
 
 func _select_deck(deck_id: String) -> void:
@@ -425,22 +842,23 @@ func _toggle_fullscreen() -> void:
 	var mode := DisplayServer.window_get_mode()
 	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
 
-func _start_game(deck_id: String) -> void:
-	if not deck_catalog.has(deck_id) or card_catalog.is_empty():
+func _start_game(deck_id: String, opponent_deck_id: String, first_player: int = -1) -> void:
+	if not deck_catalog.has(deck_id) or not deck_catalog.has(opponent_deck_id) or card_catalog.is_empty():
 		status_message = "Não foi possível carregar os dados desta partida."
 		return
 	selected_deck_id = deck_id
 	game_over_sound_played = false
-	var opponent_deck_id := "cinzas_e_sangue" if deck_id == "raizes_do_trovao" else "raizes_do_trovao"
 	var own_deck := _expand_deck(deck_catalog[deck_id])
 	var ai_deck := _expand_deck(deck_catalog[opponent_deck_id])
-	var result: Dictionary = game_engine.new_game(own_deck, ai_deck, card_catalog)
+	var result: Dictionary = game_engine.new_game(own_deck, ai_deck, card_catalog, 0, first_player)
 	if not bool(result.get("ok", false)):
 		push_error("Deck inválido: %s" % " ".join(result.get("errors", [])))
+		status_message = "Não foi possível iniciar: %s" % " ".join(result.get("errors", []))
+		_build_deck_hub()
 		return
 	pending_target_action_index = -1
 	pending_sacrifice_action_index = -1
-	status_message = "Escolha uma carta da sua mão. Planeje em segredo; confirme quando terminar."
+	status_message = "Mão inicial de 3 cartas: você pode trocar as três uma vez, sem penalidade, antes de jogar."
 	event_log.clear()
 	processed_event_count = 0
 	_mark_pending_draws(0)
@@ -478,11 +896,11 @@ func _render_game() -> void:
 	content.add_theme_constant_override("separation", 8)
 	margin.add_child(content)
 	var players: Array = snapshot.get("players", [])
-	content.add_child(_build_player_row(1, players[1]))
+	content.add_child(_build_player_row(1, players[1], int(snapshot.get("initiative", 0)) == 1))
 	var turn_info := HBoxContainer.new()
 	turn_info.alignment = BoxContainer.ALIGNMENT_CENTER
 	turn_info.add_child(_label("TURNO %d" % int(snapshot.get("turn", 1)), 16, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
-	turn_info.add_child(_label("  ·  INICIATIVA: %s  ·  REVELAÇÃO SIMULTÂNEA" % ("VOCÊ" if int(snapshot.get("initiative", 0)) == 0 else "IA"), 11, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "heavy"))
+	turn_info.add_child(_label("  ·  REVELAÇÃO SIMULTÂNEA", 11, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "heavy"))
 	content.add_child(turn_info)
 	var board := HBoxContainer.new()
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -491,7 +909,7 @@ func _render_game() -> void:
 	board.add_child(_build_location(snapshot, 0))
 	board.add_child(_build_location(snapshot, 1))
 	board.add_child(_build_action_stack(players[0]))
-	content.add_child(_build_player_row(0, players[0]))
+	content.add_child(_build_player_row(0, players[0], int(snapshot.get("initiative", 0)) == 0))
 	content.add_child(_build_hand(snapshot))
 	content.add_child(_build_planning_controls(snapshot))
 	content.add_child(_build_event_log())
@@ -556,7 +974,21 @@ func _show_game_over(winner: int) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_BEGIN:
 		var drag_data: Variant = get_viewport().gui_get_drag_data()
-		if typeof(drag_data) == TYPE_DICTIONARY and String(drag_data.get("source", "")) == "hand_card":
+		if typeof(drag_data) == TYPE_DICTIONARY and String(drag_data.get("source", "")) == "mobility":
+			active_drag_payload = drag_data.duplicate(true)
+			var moving_uid := int(active_drag_payload.get("uid", -1))
+			for target in drop_views:
+				if int(target.get_meta("unit_uid", -1)) == moving_uid:
+					# The dragged preview stands in for the unit while it is being moved.
+					active_drag_source = target
+					active_drag_source_modulate = target.modulate
+					active_drag_source_mouse_filter = target.mouse_filter
+					var faded: Color = target.modulate
+					faded.a = 0.0
+					target.modulate = faded
+				target.set_drag_glow(active_drag_payload, true)
+				target.mouse_filter = Control.MOUSE_FILTER_PASS
+		elif typeof(drag_data) == TYPE_DICTIONARY and String(drag_data.get("source", "")) == "hand_card":
 			active_drag_payload = drag_data.duplicate(true)
 			var source_uid := int(active_drag_payload.get("uid", -1))
 			if target_hand_views.has(source_uid) and is_instance_valid(target_hand_views[source_uid]):
@@ -594,12 +1026,12 @@ func _notification(what: int) -> void:
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	# Neutral fallback for card drags: invalid drops do nothing instead of showing a blocked cursor.
-	return typeof(data) == TYPE_DICTIONARY and String(data.get("source", "")) == "hand_card"
+	return typeof(data) == TYPE_DICTIONARY and String(data.get("source", "")) in ["hand_card", "mobility"]
 
 func _drop_data(_at_position: Vector2, _data: Variant) -> void:
 	pass
 
-func _build_player_row(player_index: int, player_state: Dictionary) -> Control:
+func _build_player_row(player_index: int, player_state: Dictionary, has_initiative: bool = false) -> Control:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.y = 137
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -618,6 +1050,8 @@ func _build_player_row(player_index: int, player_state: Dictionary) -> Control:
 	hud.data_dropped.connect(_on_player_hud_drop)
 	combat_huds[player_index] = hud
 	avatar_center.add_child(hud)
+	if has_initiative:
+		hud.add_child(InitiativeMarker.new().setup(player_index))
 	row.add_child(avatar_center)
 	var pile_area := CenterContainer.new()
 	pile_area.custom_minimum_size = Vector2(236, 137)
@@ -968,8 +1402,13 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			var visual_definition := definition.duplicate(true)
 			visual_definition["visual_statuses"] = unit.get("statuses", {}).duplicate(true)
 			view.set_card(caption_text, game_engine.get_card_cost(player_index, definition, unit), power, true, String(definition.get("rules_text", "")), is_pending_target, "", card_status, true, true, String(definition.get("art", "")), visual_definition)
+			if _definition_has_keyword(definition, "mobilidade") and not bool(unit.get("mobility_used", false)):
+				view.show_mobility_wind()
+				if player_index == 0:
+					var can_move: bool = not drop_blocked and own_state.get("plan", []).is_empty() and not bool(own_state.get("committed", false))
+					view.configure_drag({"source": "mobility", "uid": int(unit.get("uid", -1))}, can_move)
 			view.set_protection_shields(_definition_has_keyword(definition, "salvaguarda"), bool(unit.get("statuses", {}).get("magic_shield", false)))
-			if not game_engine.can_fight_in_current_combat(unit):
+			if not game_engine.can_fight_in_current_combat(unit, int(snapshot.get("turn", 1))):
 				var fresh_material := ShaderMaterial.new()
 				fresh_material.shader = FreshUnitShader
 				view.material = fresh_material
@@ -989,6 +1428,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			"slot": slot,
 			"available_mana": available_mana,
 			"blocked": drop_blocked,
+			"sacrifice_available": unit != null and game_engine.can_sacrifice_unit(0, int(unit.get("uid", -1))),
 			"safeguarded": unit != null and player_index == 1 and _definition_has_keyword(card_catalog.get(String(unit.get("card_id", "")), {}), "salvaguarda"),
 		})
 		drop_views.append(view)
@@ -1010,6 +1450,7 @@ func _build_hand(snapshot: Dictionary) -> Control:
 		if not reserved_uids.has(int(card.get("uid", -1))):
 			visible_cards.append(card)
 	var available_mana := _available_mana(own)
+	var sacrifice_available: bool = game_engine.has_available_sacrifice(0)
 	var planning_open := String(snapshot.get("phase", "")) == "planning" and pending_target_action_index < 0 and pending_sacrifice_action_index < 0
 	var creatures_only := false
 	for planned in own.get("plan", []):
@@ -1022,8 +1463,22 @@ func _build_hand(snapshot: Dictionary) -> Control:
 		var cost: int = game_engine.get_card_cost(0, definition, card)
 		var blocked_spell := creatures_only and Rules.canonical_card_type(definition.get("type", "")) == "spell"
 		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _has_enemy_spell_target(snapshot)
-		var can_drag := planning_open and cost <= available_mana and not blocked_spell and not no_target
-		var unavailable_note := "" if can_drag else ("SÓ CRIATURAS NESTE TURNO" if blocked_spell else "SEM ALVO VÁLIDO" if no_target and cost <= available_mana else "ALVO PENDENTE" if pending_target_action_index >= 0 else "SACRIFÍCIO PENDENTE" if pending_sacrifice_action_index >= 0 else "MANA INSUFICIENTE" if cost > available_mana else "")
+		var needs_sacrifice := bool(definition.get("cost_sacrifice", false))
+		var no_sacrifice: bool = needs_sacrifice and not sacrifice_available
+		var can_drag: bool = planning_open and cost <= available_mana and not blocked_spell and not no_target and not no_sacrifice
+		var unavailable_note := ""
+		if no_sacrifice:
+			unavailable_note = "SEM CRIATURA PARA SACRIFICAR"
+		elif blocked_spell:
+			unavailable_note = "SÓ CRIATURAS NESTE TURNO"
+		elif no_target and cost <= available_mana:
+			unavailable_note = "SEM ALVO VÁLIDO"
+		elif pending_target_action_index >= 0:
+			unavailable_note = "ALVO PENDENTE"
+		elif pending_sacrifice_action_index >= 0:
+			unavailable_note = "SACRIFÍCIO PENDENTE"
+		elif cost > available_mana:
+			unavailable_note = "MANA INSUFICIENTE"
 		var view := CardView.new()
 		target_hand_views[card_uid] = view
 		view.inspected.connect(_inspect_card.bind(view))
@@ -1037,7 +1492,8 @@ func _build_hand(snapshot: Dictionary) -> Control:
 			"card_type": Rules.canonical_card_type(definition.get("type", "")),
 			"cost": cost,
 			"needs_target": _definition_needs_chosen_unit(definition),
-			"needs_sacrifice": bool(definition.get("cost_sacrifice", false)),
+			"needs_sacrifice": needs_sacrifice,
+			"sacrifice_available": sacrifice_available,
 		}, can_drag)
 		view.size = Vector2(112, 150)
 		view.pivot_offset = Vector2(56, 150)
@@ -1105,6 +1561,14 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(status)
+	var own_state: Dictionary = snapshot.get("players", [])[0]
+	if int(snapshot.get("turn", 1)) == 1:
+		var mulligan_used := bool(own_state.get("mulligan_used", false))
+		var mulligan := _button("MULLIGAN USADO" if mulligan_used else "TROCAR MÃO", false)
+		mulligan.disabled = mulligan_used or not plan.is_empty() or bool(own_state.get("committed", false)) or pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0
+		mulligan.tooltip_text = "Devolva as 3 cartas, embaralhe e compre outras 3. Uma vez, sem penalidade."
+		mulligan.pressed.connect(_on_mulligan)
+		row.add_child(mulligan)
 	var undo := _button("DESFAZER ÚLTIMA", false)
 	undo.disabled = String(snapshot.get("phase", "")) != "planning" or plan.is_empty()
 	undo.pressed.connect(_undo_last_action)
@@ -1121,6 +1585,21 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 	confirm.pressed.connect(_build_menu if is_game_over else _on_confirm_turn)
 	row.add_child(confirm)
 	return row
+
+func _on_mulligan() -> void:
+	if combat_animating:
+		return
+	var event_start: int = game_engine.state.get("events", []).size()
+	var result: Dictionary = game_engine.mulligan_initial_hand(0)
+	if not bool(result.get("ok", false)):
+		status_message = "Não foi possível trocar a mão: %s" % " ".join(result.get("errors", []))
+		_render_game()
+		return
+	status_message = "Mão trocada: 3 cartas sorteadas novamente, sem penalidade."
+	_mark_pending_draws(event_start)
+	_append_new_events()
+	_render_game()
+	await _animate_draw_events(event_start, "mulligan")
 
 func _build_event_log() -> Control:
 	var label := _label(" · ".join(event_log.slice(maxi(0, event_log.size() - 4))), 12, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "bold")
@@ -1190,6 +1669,10 @@ func _on_field_card_activated(player_index: int, location: int, slot: int) -> vo
 func _on_card_drop(payload: Dictionary, role: String, context: Dictionary) -> void:
 	if String(game_engine.get_snapshot(0).get("phase", "")) != "planning" or pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0:
 		return
+	if String(payload.get("source", "")) == "mobility":
+		if role == "unit_slot":
+			_queue_mobility_drop(int(payload.get("uid", -1)), int(context.get("location", -1)), int(context.get("slot", -1)))
+		return
 	var action: Dictionary = {"card_uid":int(payload.get("uid", -1)),"targets":[]}
 	match role:
 		"unit_slot":
@@ -1211,6 +1694,11 @@ func _on_card_drop(payload: Dictionary, role: String, context: Dictionary) -> vo
 		_:
 			return
 	_queue_dropped_card(payload, action)
+
+func _queue_mobility_drop(uid: int, location: int, slot: int) -> void:
+	var movement: Dictionary = game_engine.queue_mobility(0, uid, location, slot)
+	status_message = "Mobilidade planejada." if movement.get("ok", false) else " ".join(movement.get("errors", []))
+	_render_game()
 
 func _on_spell_zone_drop(payload: Dictionary) -> void:
 	if String(game_engine.get_snapshot(0).get("phase", "")) != "planning" or pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0:
@@ -1283,7 +1771,7 @@ func _undo_last_action() -> void:
 		pending_sacrifice_action_index = -1
 	_render_game()
 
-func _on_confirm_turn() -> void:
+func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 	if String(game_engine.get_snapshot(0).get("phase", "")) != "planning":
 		return
 	if pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0:
@@ -1292,6 +1780,21 @@ func _on_confirm_turn() -> void:
 		return
 	if combat_animating:
 		return
+	if not skip_hand_limit_warning and not hand_limit_warning_open:
+		var own_state: Dictionary = game_engine.get_snapshot(0).get("players", [])[0]
+		var hand: Array = own_state.get("hand", [])
+		if hand.size() >= Rules.MAX_HAND_SIZE:
+			var warning := HandLimitWarning.new()
+			warning.hand_size = hand.size()
+			warning.hand_limit = Rules.MAX_HAND_SIZE
+			warning.confirmed.connect(func():
+				hand_limit_warning_open = false
+				_on_confirm_turn(true)
+			)
+			warning.cancelled.connect(func(): hand_limit_warning_open = false)
+			hand_limit_warning_open = true
+			add_child(warning)
+			return
 	var combat_event_start: int = game_engine.state.get("events", []).size()
 	_plan_ai()
 	var ai_commit: Dictionary = game_engine.commit_plan(1)
@@ -1314,6 +1817,7 @@ func _on_confirm_turn() -> void:
 			preparation_start = index + 1
 			break
 	await _animate_draw_events(preparation_start, "preparation")
+	await _animate_mobility_replay(combat_event_start)
 	await _animate_sacrifice_replay(combat_event_start)
 	await _animate_creature_entries(combat_event_start)
 	await _animate_draw_events(combat_event_start, "effects")
@@ -1323,6 +1827,39 @@ func _on_confirm_turn() -> void:
 	_append_new_events()
 	_render_game()
 	await _animate_draw_events(combat_event_start, "turn")
+
+func _animate_mobility_replay(event_start: int) -> void:
+	for event in game_engine.state.get("events", []).slice(event_start):
+		if String(event.get("type", "")) != "mobility_resolved":
+			continue
+		var data: Dictionary = event.get("data", {})
+		if int(data.get("player", -1)) == 0:
+			continue
+		combat_animating = true
+		combat_visual_snapshot = game_engine.get_snapshot(0)
+		combat_visual_snapshot["phase"] = "resolving_actions"
+		for owner in range(2):
+			combat_visual_snapshot["players"][owner]["board"] = data.boards[owner].duplicate(true)
+			combat_visual_snapshot["players"][owner]["plan"] = []
+		_render_game()
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var source: Control = null
+		var destination: Control = null
+		for view in drop_views:
+			var ctx: Dictionary = view.drop_context
+			if int(view.get_meta("unit_uid", -1)) == int(data.uid):
+				source = view
+			if int(ctx.get("player", -1)) == int(data.player) and int(ctx.get("location", -1)) == int(data.location) and int(ctx.get("slot", -1)) == int(data.slot):
+				destination = view
+		if is_instance_valid(source) and is_instance_valid(destination):
+			source.z_index = 50
+			var tween := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tween.tween_property(source, "global_position", destination.global_position, 0.75)
+			await tween.finished
+			await get_tree().create_timer(0.25).timeout
+	combat_visual_snapshot = {}
+	combat_animating = false
 
 ## UCLA Card 2 "play" motion: each revealed enemy creature leaves the opponent's hand
 ## face up, arcs to its slot and lands with a small bounce. Our planned creatures are
@@ -1443,6 +1980,25 @@ func _solidify_own_entry(view: Control, delay: float) -> Tween:
 	return tween
 
 func _plan_ai() -> void:
+	var mobility_snapshot: Dictionary = game_engine.get_snapshot(1)
+	var mobility_players: Array = mobility_snapshot.get("players", [])
+	if mobility_players.size() == 2:
+		var moved := false
+		for location in range(2):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = mobility_players[1]["board"][location][slot]
+				if unit == null or bool(unit.get("mobility_used", false)) or not _definition_has_keyword(card_catalog.get(String(unit.get("card_id", "")), {}), "mobilidade"):
+					continue
+				if mobility_players[0]["board"][location][slot] == null:
+					continue
+				for destination in range(Rules.SLOTS_PER_LOCATION):
+					if mobility_players[1]["board"][1 - location][destination] == null and mobility_players[0]["board"][1 - location][destination] == null:
+						moved = bool(game_engine.queue_mobility(1, int(unit.uid), 1 - location, destination).get("ok", false))
+						break
+				if moved:
+					break
+			if moved:
+				break
 	for _planned_action in range(8):
 		var snapshot: Dictionary = game_engine.get_snapshot(1)
 		if String(snapshot.get("phase", "")) != "planning":
@@ -1688,10 +2244,19 @@ func _format_event(event: Dictionary) -> String:
 			return "Turno %d começa." % int(data.get("turn", 1))
 		"unit_entered":
 			return "%s colocou %s." % [who, card_name]
+		"mulligan_taken":
+			return "%s trocou a mão inicial inteira e comprou %d cartas, sem penalidade." % [who, int(data.get("hand_size", 0))]
+		"unit_returned":
+			return "%s retornou ao Local %d, espaço %d: %s." % [who, int(data.get("location", 0)) + 1, int(data.get("slot", 0)) + 1, card_name]
+		"delayed_return_fizzled":
+			return "%s não retornou: não havia espaço vazio no campo." % card_name
 		"unit_combat_skipped":
 			return "%s ainda não luta no turno em que entra." % card_name
 		"spell_resolved":
 			return "%s resolveu %s." % [who, card_name]
+		"card_discarded":
+			var discard_reason := "por exceder o limite de 7 cartas" if String(data.get("source_card", "")) == "hand_size_limit" else "por um efeito"
+			return "%s descartou %s %s." % [who, card_name, discard_reason]
 		"unit_died":
 			return "%s morreu: %s." % [who, card_name]
 		"provocation_resolved":
@@ -1984,15 +2549,28 @@ func _animate_combat_events(event_start: int) -> void:
 					var strike := create_tween().set_parallel(true)
 					_schedule_clash(strike, actors[first_striker], actors[first_target], true)
 					await strike.finished
+					var strike_damage := int(pair.get("first_damage", 0)) if first_striker == first else int(pair.get("second_damage", 0))
+					if strike_damage > 0:
+						await _combat_damage_float(actors[first_target], strike_damage).finished
 					var retaliation := int(pair.get("retaliation_uid", -1))
 					if retaliation >= 0:
 						var reply := create_tween().set_parallel(true)
 						_schedule_clash(reply, actors[retaliation], actors[first_striker], true)
 						await reply.finished
+						var reply_damage := int(pair.get("first_damage", 0)) if retaliation == first else int(pair.get("second_damage", 0))
+						if reply_damage > 0:
+							await _combat_damage_float(actors[first_striker], reply_damage).finished
 				else:
 					var motion := create_tween().set_parallel(true)
 					_schedule_clash(motion, actors[first], actors[second])
 					await motion.finished
+					var floats: Array[Tween] = []
+					if int(pair.get("first_damage", 0)) > 0:
+						floats.append(_combat_damage_float(actors[second], int(pair["first_damage"])))
+					if int(pair.get("second_damage", 0)) > 0:
+						floats.append(_combat_damage_float(actors[first], int(pair["second_damage"])))
+					if not floats.is_empty():
+						await floats.back().finished
 				if redirected:
 					var return_motion := create_tween()
 					return_motion.tween_property(provoker, "global_position", provoker_origin, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -2146,6 +2724,21 @@ func _schedule_clash(motion: Tween, first: Control, second: Control, attacker_on
 			second.modulate = Color.WHITE
 	)
 
+func _combat_damage_float(target: Control, amount: int) -> Tween:
+	var number := _label("−%d" % amount, 34, Color("#ff796c"), HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	number.z_index = 120
+	number.size = Vector2(100, 54)
+	number.position = get_global_transform().affine_inverse() * (target.get_global_transform() * (target.size / 2.0)) - number.size / 2.0
+	number.add_theme_constant_override("outline_size", 5)
+	number.add_theme_color_override("font_outline_color", Color(0.08, 0.01, 0.015, 0.95))
+	add_child(number)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(number, "position:y", number.position.y - 40.0, 0.8).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(number, "modulate:a", 0.0, 0.3).set_delay(0.5)
+	tween.finished.connect(number.queue_free)
+	return tween
+
 ## UCLA Card 2 heal impact (FxLibrary.hit_impact without the hurt shake): a green "+N"
 ## pops in with a springy scale, floats up over the player and fades, with the heal chime.
 func _player_heal_float(target: Control, amount: int) -> Tween:
@@ -2183,6 +2776,7 @@ func _animate_player_heal(player_index: int, amount: int, life_after: int) -> Tw
 	hud.life = life_after
 	hud.queue_redraw()
 	return _player_heal_float(hud, amount)
+
 func _animate_overflow(source: Control, target: Control, amount: int) -> void:
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2212,7 +2806,7 @@ func _animate_overflow(source: Control, target: Control, amount: int) -> void:
 	flight.tween_property(bolt, "position", destination - bolt.size / 2, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	await flight.finished
 	bolt.queue_free()
-	target.life = maxi(0, int(target.life) - amount)
+	target.life = int(target.life) - amount
 	target.queue_redraw()
 	var number := _label("−%d" % amount, 30, Color("#ff7e63"), HORIZONTAL_ALIGNMENT_CENTER, "heavy")
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2416,7 +3010,9 @@ func _animate_draw_events(event_start: int, stage: String) -> void:
 		var preparation_draw := String(data.get("phase", "")) == "planning"
 		if stage == "preparation" and (not preparation_draw or int(data.get("player", -1)) != 1):
 			continue
-		if stage != "preparation" and preparation_draw:
+		if stage == "mulligan" and (not preparation_draw or int(data.get("player", -1)) != 0):
+			continue
+		if stage not in ["preparation", "mulligan"] and preparation_draw:
 			continue
 		var turn_draw := String(data.get("phase", "")) == "turn_start"
 		if stage == "effects" and turn_draw or stage == "turn" and not turn_draw:

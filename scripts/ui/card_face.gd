@@ -25,6 +25,7 @@ const STYLES := {
 }
 
 const KEYWORD_BADGES := {
+	"mobilidade": Color("#a8e5f3"),
 	"provocacao": Color("#ffc66b"), "rompante": Color("#ff9c68"), "voo": Color("#bfe6ff"),
 	"furtividade": Color("#cdb6ff"),
 	"vigilancia": Color("#ffe39a"), "obsessao": Color("#ff7f6e"),
@@ -70,6 +71,50 @@ func _draw_full_art_name(card_name: String, card_size: Vector2, trim: Color) -> 
 		draw_polygon(PackedVector2Array([Vector2(outer_x, rule_y - thickness), Vector2(center_x, rule_y - thickness),
 			Vector2(center_x, rule_y + thickness), Vector2(outer_x, rule_y + thickness)]), PackedColorArray([faded, rule_color, rule_color, faded]))
 	_diamond(Vector2(center_x, rule_y), 2.2 * pixel_scale, rule_color)
+
+## A cut metal frame and an engraved casting seal give spells their own silhouette.
+func _spell_outline(inset: float) -> PackedVector2Array:
+	var left := inset
+	var right := BASE.x - inset
+	var top := inset
+	var bottom := BASE.y - inset
+	return PackedVector2Array([
+		Vector2(left + 14, top), Vector2(right - 14, top),
+		Vector2(right, top + 14), Vector2(right, bottom - 18),
+		Vector2(right - 13, bottom), Vector2(left + 13, bottom),
+		Vector2(left, bottom - 18), Vector2(left, top + 14),
+	])
+
+func _draw_spell_frame(trim: Color) -> void:
+	var ink := Color("#100e18")
+	var steel := trim.lerp(Color("#b6c4d1"), 0.42)
+	var outer := _spell_outline(0.0)
+	var inner := _spell_outline(3.0)
+	draw_colored_polygon(outer, Color("#09090f"))
+	draw_colored_polygon(inner, ink)
+	draw_polyline(outer + PackedVector2Array([outer[0]]), Color(steel.darkened(0.25), 0.9), 1.5, true)
+	# Four narrow facets read as an engraved metal bevel, not a rectangular border.
+	for side in [-1.0, 1.0]:
+		var x: float = 60.0 + side * 57.0
+		draw_line(Vector2(x, 17), Vector2(x, 148), Color(steel, 0.45), 0.7, true)
+		draw_line(Vector2(x - side * 1.2, 25), Vector2(x - side * 1.2, 139), Color(0.02, 0.02, 0.04, 0.8), 0.7, true)
+		draw_line(Vector2(60 + side * 47, 5), Vector2(60 + side * 54, 12), Color(steel.lightened(0.35), 0.8), 0.8, true)
+		draw_line(Vector2(60 + side * 47, 165), Vector2(60 + side * 54, 156), Color(steel, 0.6), 0.8, true)
+
+func _draw_spell_seal(trim: Color) -> void:
+	var center := Vector2(60, 143)
+	var light := trim.lerp(Color("#c2d8ef"), 0.68)
+	# A quiet circular diagram set into the shaded lower art, with a slit of light.
+	for radius in [16.0, 13.0]:
+		draw_arc(center, radius, 0.18, PI - 0.18, 36, Color(light, 0.46), 0.65, true)
+		draw_arc(center, radius, PI + 0.18, TAU - 0.18, 36, Color(light, 0.46), 0.65, true)
+	for side in [-1.0, 1.0]:
+		draw_line(center + Vector2(side * 19, 0), center + Vector2(side * 10, 0), Color(light, 0.7), 0.7, true)
+		draw_line(center + Vector2(side * 23, 0), center + Vector2(side * 21, 0), Color(light, 0.45), 0.7, true)
+	var mark := PackedVector2Array([center + Vector2(0, -9), center + Vector2(6, 0), center + Vector2(0, 9), center + Vector2(-6, 0)])
+	draw_colored_polygon(mark, Color("#101724"))
+	draw_polyline(mark + PackedVector2Array([mark[0]]), Color(light, 0.95), 0.9, true)
+	draw_line(center + Vector2(0, -6), center + Vector2(0, 6), Color(light.lightened(0.35), 0.75), 0.65, true)
 
 ## Crossed blades identify creature Power; the dark medallion keeps its value legible.
 static func draw_power_badge(canvas: CanvasItem, c: Vector2, r: float, value: int, value_color: Color = Color.WHITE) -> void:
@@ -256,16 +301,20 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	var style: Dictionary = STYLES.get(domain, STYLES["neutra"])
 	var trim := Color(style["trim"])
 	var border := _bright_border_style(style)
+	var is_spell := String(definition.get("type", "")) == "spell"
 	var r := Rect2(Vector2.ZERO, BASE)
 	for i in 5:
 		var shadow := r.grow(i * 2.2 + 1)
 		shadow.position.y += 4
 		_rrect_fill(shadow, 10 + i * 2, Color(0, 0, 0, 0.11))
-	_rrect_grad(r, 10, Color(border["top"]), Color(border["bot"]))
-	_rrect_line(r.grow(-0.5), 10, Color("#07060a"), 1.6)
-	draw_line(Vector2(10, 1.6), Vector2(110, 1.6), Color(1, 1, 1, 0.3), 1)
+	if is_spell:
+		_draw_spell_frame(trim)
+	else:
+		_rrect_grad(r, 10, Color(border["top"]), Color(border["bot"]))
+		_rrect_line(r.grow(-0.5), 10, Color("#07060a"), 1.6)
+		draw_line(Vector2(10, 1.6), Vector2(110, 1.6), Color(1, 1, 1, 0.3), 1)
 	var art := r.grow(-FULL_ART_BORDER)
-	_art_window = _rrect_pts(art, 7)
+	_art_window = _spell_outline(FULL_ART_BORDER) if is_spell else _rrect_pts(art, 7)
 	var ts := texture.get_size()
 	var source := art_source_rect(ts, art.size, definition.get("art_crop", {}))
 	var k := art.size.x / source.size.x
@@ -276,6 +325,9 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	_draw_full_art_shading(art, 1)
 	var outline := Geometry2D.offset_polygon(_art_window, 0.5)[0]
 	draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2, true)
+	if is_spell:
+		_draw_spell_frame_details(trim)
+		_draw_spell_seal(trim)
 	draw_set_transform(Vector2.ZERO)
 	_draw_full_art_name(title, size, trim)
 	var badge_scale := minf(sx, sy)
@@ -296,9 +348,21 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, power_color)
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
 	draw_rarity_gem(self, Vector2(60, 167), 5.5, String(definition.get("rarity", "common")), trim, 0.4)
-	_draw_keyword_tags(definition)
+	_draw_keyword_badges(definition, sx, sy)
 	_draw_status_medallions(definition.get("visual_statuses", {}))
 	draw_set_transform(Vector2.ZERO)
+	_draw_keyword_tags(definition, sx, sy)
+	if is_spell:
+		var type_font := UITheme.font("heavy")
+		_text(type_font, "FEITIÇO", Vector2(size.x / 2.0, 159.0 * sy), 7.5 * minf(sx, sy), Color("#c7d5df"))
+
+func _draw_spell_frame_details(trim: Color) -> void:
+	var metal := trim.lerp(Color("#b6c4d1"), 0.42)
+	for side in [-1.0, 1.0]:
+		var x: float = 60.0 + side * 57.0
+		draw_line(Vector2(x, 17), Vector2(x, 148), Color(metal, 0.65), 0.8, true)
+		draw_line(Vector2(60 + side * 47, 5), Vector2(60 + side * 54, 12), Color(metal.lightened(0.35), 0.85), 0.9, true)
+		draw_line(Vector2(60 + side * 47, 165), Vector2(60 + side * 54, 156), Color(metal, 0.7), 0.9, true)
 
 func _draw_status_medallions(statuses: Dictionary) -> void:
 	var index := 0
@@ -334,8 +398,8 @@ func _draw_status_medallions(statuses: Dictionary) -> void:
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#120a18"))
 		index += 1
 
-func _draw_keyword_tags(definition: Dictionary) -> void:
-	var names := {"provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível"}
+func _draw_keyword_tags(definition: Dictionary, sx: float, sy: float) -> void:
+	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível"}
 	var tags: Array[String] = []
 	for keyword in definition.get("keywords", []):
 		var id := String(keyword).to_lower()
@@ -344,17 +408,18 @@ func _draw_keyword_tags(definition: Dictionary) -> void:
 	var rapidez := int(definition.get("rapidez", 0))
 	if rapidez > 0:
 		tags.append("Rapidez %d" % rapidez)
-	var font := UITheme.font("bold")
-	var y := 136.0
+	var scale_factor := minf(sx, sy)
+	var y := 136.0 * sy
 	for tag in tags:
-		var font_size := int(_fit(font, tag, 11, 106))
-		_text(font, tag, Vector2(60, y), font_size, Color("#ffe7a0"))
-		y += 12
+		var font := UITheme.font_for_text("bold", tag)
+		var font_size := int(_fit(font, tag, 11.0 * scale_factor, 106.0 * sx))
+		_text(font, tag, Vector2(60.0 * sx, y), font_size, Color("#ffe7a0"))
+		y += 12.0 * sy
 
 ## UCLA Card 2's keyword medallions, adapted to UCLA 3's extended-art frame.
 func _draw_keyword_badges(definition: Dictionary, sx: float, sy: float) -> void:
 	var keywords: Array = definition.get("keywords", [])
-	var shown: Array = KEYWORD_BADGES.keys().filter(func(id: String) -> bool: return keywords.has(id))
+	var shown: Array = ["mobilidade"] if keywords.has("mobilidade") else []
 	if shown.is_empty():
 		return
 	var shrink := 0.9 if shown.size() >= 3 else 1.0
@@ -375,6 +440,11 @@ func _draw_keyword_medallion(id: String, center: Vector2, radius: float) -> void
 	draw_arc(center, radius * 1.07, 0, TAU, 32, Color(UITheme.GOLD_LIGHT, 0.78), maxf(0.7, radius * 0.08), true)
 	var lit := color.lightened(0.18)
 	match id:
+		"mobilidade":
+			draw_colored_polygon(_keyword_poly(center, g, [[-0.8, -0.45], [-0.35, -0.48], [-0.1, 0.0], [0.58, 0.18], [0.82, 0.43], [0.76, 0.65], [-0.8, 0.65]]), lit)
+			draw_line(center + Vector2(-g * 0.7, g * 0.43), center + Vector2(g * 0.75, g * 0.43), Color("#22405a"), g * 0.13, true)
+			for x in [-0.2, 0.0, 0.2]:
+				draw_line(center + Vector2(g * x, g * 0.04), center + Vector2(g * (x + 0.12), g * 0.19), Color("#22405a"), g * 0.08, true)
 		"provocacao":
 			draw_line(center + Vector2(-g * 0.65, g * 0.65), center + Vector2(-g * 0.65, -g * 0.72), lit, g * 0.16, true)
 			draw_line(center + Vector2(g * 0.65, g * 0.65), center + Vector2(g * 0.65, -g * 0.72), lit, g * 0.16, true)

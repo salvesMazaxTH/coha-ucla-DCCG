@@ -7,6 +7,7 @@ signal data_dropped(payload: Dictionary, role: String, context: Dictionary)
 
 const GlowShader := preload("res://scripts/ui/shaders/card_glow.gdshader")
 const ShieldDomeShader := preload("res://scripts/ui/shaders/shield_dome.gdshader")
+const MobilityWindShader := preload("res://scripts/ui/shaders/mobility_wind.gdshader")
 var _card_glow: ColorRect
 var _shield_dome: ColorRect
 var _plain_shield_active := false
@@ -37,6 +38,21 @@ var drop_enabled := false
 var drop_role := ""
 var drop_context: Dictionary = {}
 var drag_glowing := false
+var _drag_glow_is_mobility := false
+
+const PLAYABLE_GLOW := Color("#4dff88")
+const DROP_GLOW := Color("#ffd23f")
+const MOBILITY_GLOW := Color("#4daaff")
+
+func show_mobility_wind() -> void:
+	var wind := ColorRect.new()
+	wind.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	wind.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	wind.z_index = 5
+	var wind_material := ShaderMaterial.new()
+	wind_material.shader = MobilityWindShader
+	wind.material = wind_material
+	add_child(wind)
 
 func setup(cost: int, power: int, is_occupied: bool = true, label_for_slot: String = "") -> void:
 	set_card(label_for_slot if is_occupied else "", cost, power, is_occupied, "", false, label_for_slot)
@@ -73,6 +89,7 @@ func configure_drop(role: String, context: Dictionary, enabled: bool = true) -> 
 
 func set_drag_glow(payload: Dictionary, active: bool) -> void:
 	drag_glowing = active and _accepts_drag_payload(payload)
+	_drag_glow_is_mobility = drag_glowing and String(payload.get("source", "")) == "mobility"
 	queue_redraw()
 
 func set_protection_shields(plain_shield: bool, magic_shield: bool) -> void:
@@ -135,16 +152,22 @@ func _drop_data(_at_position: Vector2, data: Variant) -> void:
 		data_dropped.emit(data.duplicate(true), drop_role, drop_context.duplicate(true))
 
 func _accepts_drag_payload(data: Variant) -> bool:
-	if not drop_enabled or typeof(data) != TYPE_DICTIONARY:
+	if not drop_enabled or typeof(data) != TYPE_DICTIONARY or bool(drop_context.get("blocked", false)):
 		return false
-	if String(data.get("source", "")) != "hand_card" or bool(drop_context.get("blocked", false)):
+	if String(data.get("source", "")) == "mobility":
+		# Mobility: any empty own slot, in either Local.
+		return drop_role == "unit_slot" and int(drop_context.get("player", -1)) == 0 and bool(drop_context.get("empty", false))
+	if String(data.get("source", "")) != "hand_card":
 		return false
 	if int(data.get("cost", 0)) > int(drop_context.get("available_mana", 0)):
 		return false
+	if bool(data.get("needs_sacrifice", false)) and not bool(data.get("sacrifice_available", false)):
+		return false
 	match drop_role:
 		"unit_slot":
-			var normal_empty_slot := bool(drop_context.get("empty", false))
-			var sacrifice_replacement := bool(data.get("needs_sacrifice", false)) and bool(drop_context.get("occupied", false)) and int(drop_context.get("uid", -1)) >= 0
+			var needs_sacrifice := bool(data.get("needs_sacrifice", false))
+			var normal_empty_slot := bool(drop_context.get("empty", false)) and (not needs_sacrifice or bool(data.get("sacrifice_available", false)))
+			var sacrifice_replacement := needs_sacrifice and bool(drop_context.get("occupied", false)) and int(drop_context.get("uid", -1)) >= 0 and bool(drop_context.get("sacrifice_available", false))
 			return String(data.get("card_type", "")) == "creature" and int(drop_context.get("player", -1)) == 0 and (normal_empty_slot or sacrifice_replacement)
 		"unit_target":
 			return String(data.get("card_type", "")) == "spell" and bool(data.get("needs_target", false)) and int(drop_context.get("player", -1)) == 1 and bool(drop_context.get("occupied", false)) and not bool(drop_context.get("safeguarded", false))
@@ -159,7 +182,7 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 	elif event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
-			_inspect_press = occupied
+			_inspect_press = occupied or clickable
 			_inspect_origin = event.position
 		elif _inspect_press and event.position.distance_to(_inspect_origin) < 14:
 			_inspect_press = false
@@ -186,7 +209,9 @@ func _art_texture() -> Texture2D:
 
 
 func _update_card_glow() -> void:
-	var active := highlighted or drag_glowing or drag_enabled
+	# Only hand cards show the green "playable" glow; a Mobility unit keeps its wind effect instead.
+	var playable := drag_enabled and String(drag_payload.get("source", "")) == "hand_card"
+	var active := highlighted or drag_glowing or playable
 	if not active:
 		if is_instance_valid(_card_glow):
 			_card_glow.hide()
@@ -209,8 +234,15 @@ func _update_card_glow() -> void:
 	shader_material.set_shader_parameter("margin", margin)
 	shader_material.set_shader_parameter("corner_radius", 10.0 * base_pixel)
 	shader_material.set_shader_parameter("base_pixel", base_pixel)
-	shader_material.set_shader_parameter("ring0_color", Color("#4dff88") if drag_enabled and not drag_glowing and not highlighted else Color("#ffd23f"))
+	shader_material.set_shader_parameter("ring0_color", _glow_color(playable))
 	shader_material.set_shader_parameter("ring0_shape", Vector4(4, 2.0, 2.2, 2.2))
 	shader_material.set_shader_parameter("ring0_fade", Vector2(0.9, 0.22))
 	shader_material.set_shader_parameter("ring0_wave", Vector4(0.825, 0.175, 4.0, 0.0))
 	_card_glow.show()
+
+func _glow_color(playable: bool) -> Color:
+	if drag_glowing and _drag_glow_is_mobility:
+		return MOBILITY_GLOW
+	if playable and not drag_glowing and not highlighted:
+		return PLAYABLE_GLOW
+	return DROP_GLOW
