@@ -9,7 +9,7 @@
   ],
   "cost": 2,
   "power": 3,
-  "rules_text": "Ao entrar, cause 1 de dano ao jogador inimigo.",
+  "rules_text": "Ao Entrar: cause 1 de dano ao jogador inimigo.",
   "etb": [
     {
       "op": "damage_player",

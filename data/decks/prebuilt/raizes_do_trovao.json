@@ -5,11 +5,10 @@
   "source": "Adaptação do prebuilt Naira Big Ramp de UCLA Card 2",
   "profile": "midrange",
   "cards": {
-    "naira_raiz_do_trovao": 1,
-    "plantio_acelerado": 2,
+    "naira_raiz_do_trovao": 2,
     "raizes_profundas": 2,
     "naja_cobradora": 2,
-    "tox_vipranna": 1,
+    "tox_vipranna": 2,
     "carneiro_das_copas": 2,
     "primevo_colossal": 2,
     "anciao_do_primeiro_bosque": 2,

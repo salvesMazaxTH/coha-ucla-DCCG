@@ -13,7 +13,7 @@
   "keywords": [
     "provocacao"
   ],
-  "rules_text": "Ao entrar, fortaleça em 1 as criaturas aliadas até o fim do turno. Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio.",
+  "rules_text": "Ao Entrar: fortaleça em 1 as criaturas aliadas até o fim do turno. Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio.",
   "etb": [
     {
       "op": "buff_power",

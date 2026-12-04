@@ -9,8 +9,9 @@
     "titã"
   ],
   "cost": 11,
-  "power": 10,
-  "rules_text": "Ao fim do turno, se sobrar mana, custa 1 a menos (mín. 5).\nAtivar (5), uma vez em campo: bane todas as criaturas inimigas aqui.",
+  "power": 9,
+  "rapidez": 1,
+  "rules_text": "Ao fim do turno: se sobrar mana, custa 1 a menos (mín. 5).\nAtivar (5) (uma vez em campo): bane todas as criaturas inimigas aqui.",
   "art": "res://assets/portraits/tormenta/fulgurvoltz.webp",
   "cost_reduction": {
     "per": "unspent_mana_turns",

@@ -9,11 +9,12 @@
     "elemental"
   ],
   "cost": 12,
-  "power": 11,
+  "power": 10,
+  "rapidez": 2,
   "keywords": [
     "escudo_magico"
   ],
-  "rules_text": "Escudo Mágico.\nAo fim do turno, se sobrar mana, custa 1 a menos (mín. 6).\nAo entrar, pode gastar toda a mana restante: as outras aliadas aqui ganham +X Poder permanente, sendo X a mana gasta + 1.",
+  "rules_text": "Escudo Mágico.\nAo fim do turno: se sobrar mana, custa 1 a menos (mín. 6).\nAo Entrar: pode gastar toda a mana restante: as outras aliadas aqui ganham +X Poder permanente, sendo X a mana gasta + 1.",
   "etb": [
     {
       "op": "voltexz_charge"

@@ -1,0 +1,20 @@
+{
+  "id": "cientista_da_morte",
+  "name": "Cientista da Morte",
+  "type": "creature",
+  "rarity": "epic",
+  "element": "sombra",
+  "tribes": ["humano"],
+  "cost": 3,
+  "power": 3,
+  "keywords": [],
+  "rules_text": "Aliado Morre (exceto ficha): invoque um Esqueleto Guerreiro (ficha 1/1 com Provocação).",
+  "on_ally_death": [
+    {
+      "op": "summon_token",
+      "card_id": "esqueleto_guerreiro",
+      "not_token": true
+    }
+  ],
+  "art": "res://assets/portraits/trevas/cientista_da_morte.webp"
+}

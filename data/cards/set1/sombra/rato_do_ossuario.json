@@ -11,7 +11,7 @@
   ],
   "cost": 1,
   "power": 2,
-  "rules_text": "Ao morrer, cause 2 de dano ao jogador inimigo.",
+  "rules_text": "Ao Morrer: cause 2 de dano ao jogador inimigo.",
   "on_death": [
     {
       "op": "damage_player",

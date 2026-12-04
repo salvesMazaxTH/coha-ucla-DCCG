@@ -12,7 +12,7 @@
   "keywords": [
     "rompante"
   ],
-  "rules_text": "Rompante. Ao morrer, cause 1 de dano ao jogador inimigo. Aliado Morre (1x por turno): cause 1 de dano ao jogador inimigo, compre 1 carta e descarte 1 carta.",
+  "rules_text": "Rompante. Ao Morrer: cause 1 de dano ao jogador inimigo. Aliado Morre (1x por turno): cause 1 de dano ao jogador inimigo, compre 1 carta e descarte 1 carta.",
   "on_death": [
     {
       "op": "damage_player",
@@ -35,5 +35,6 @@
     {
       "op": "discard_hand_pick"
     }
-  ]
+  ],
+  "on_ally_death_once_per_turn": true
 }

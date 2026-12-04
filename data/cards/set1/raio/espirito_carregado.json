@@ -8,12 +8,16 @@
     "espírito"
   ],
   "cost": 4,
-  "power": 4,
-  "rules_text": "Ao entrar, compre 1 carta.",
+  "power": 3,
+  "rapidez": 2,
+  "rules_text": "Ao Entrar: se você não tiver mais orbes de mana que o oponente, ganhe 1 orbe de mana vazio.",
   "etb": [
     {
-      "op": "draw",
-      "amount": 1
+      "op": "gain_empty_mana_source",
+      "amount": 1,
+      "condition": {
+        "own_sources_at_most_opponent": true
+      }
     }
   ],
   "art": "res://assets/portraits/tormenta/espirito_carregado.webp"

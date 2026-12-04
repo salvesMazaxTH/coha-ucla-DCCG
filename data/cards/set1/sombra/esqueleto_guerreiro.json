@@ -1,0 +1,14 @@
+{
+  "id": "esqueleto_guerreiro",
+  "name": "Esqueleto Guerreiro",
+  "type": "creature",
+  "rarity": "common",
+  "token": true,
+  "element": "sombra",
+  "tribes": ["morto_vivo"],
+  "cost": 0,
+  "power": 1,
+  "keywords": ["provocacao"],
+  "rules_text": "Ficha: não vai para o cemitério ao morrer.",
+  "art": "res://assets/portraits/trevas/esqueleto_guerreiro.webp"
+}

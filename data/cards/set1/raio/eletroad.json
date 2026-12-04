@@ -9,7 +9,7 @@
   ],
   "cost": 4,
   "power": 4,
-  "rules_text": "Prelúdio — Ao planejar esta criatura, se você tem mais orbes de mana que o adversário, você pode ganhar 1 orbe temporário cheio neste turno. Se fizer isso, neste turno você só pode jogar criaturas.",
+  "rules_text": "Prelúdio: Ao planejar esta criatura, se você tem mais orbes de mana que o adversário, você pode ganhar 1 orbe temporário cheio neste turno. Se fizer isso, neste turno você só pode jogar criaturas.",
   "preparation": {
     "resolutionPhase": "preparation",
     "op": "gain_temporary_mana",

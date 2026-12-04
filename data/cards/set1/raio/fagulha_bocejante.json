@@ -9,11 +9,10 @@
   ],
   "cost": 2,
   "power": 2,
-  "rules_text": "Prelúdio — Ativar (0), exaure esta criatura: ganhe 1 de mana neste turno.",
+  "rules_text": "Prelúdio: Ativar (0) (uma vez por turno): ganhe 1 de mana temporária neste turno.",
   "activated": {
     "cost": 0,
     "once_per_turn": true,
-    "exhaust": true,
     "resolutionPhase": "preparation",
     "effects": [
       {

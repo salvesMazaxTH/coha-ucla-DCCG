@@ -9,7 +9,7 @@
   ],
   "cost": 6,
   "power": 5,
-  "rules_text": "Ao entrar, ganha 1 orbe de mana vazio e compra 1 carta.",
+  "rules_text": "Ao Entrar: ganha 1 orbe de mana vazio e compra 1 carta.",
   "etb": [
     {
       "op": "gain_empty_mana_source",

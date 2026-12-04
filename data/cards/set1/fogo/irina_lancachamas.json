@@ -9,7 +9,7 @@
   ],
   "cost": 4,
   "power": 4,
-  "rules_text": "Ao entrar, cause 3 de dano e aplique Queimadura a uma criatura inimiga.",
+  "rules_text": "Ao Entrar: cause 3 de dano e aplique Queimadura a uma criatura inimiga.",
   "etb": [
     {
       "op": "damage",

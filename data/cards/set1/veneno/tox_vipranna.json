@@ -10,7 +10,7 @@
   ],
   "cost": 5,
   "power": 5,
-  "rules_text": "Ao entrar, envenene uma criatura inimiga com 2 acúmulos.",
+  "rules_text": "Ao Entrar: envenene uma criatura inimiga com 2 acúmulos.",
   "etb": [
     {
       "op": "add_status",
