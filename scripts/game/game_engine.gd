@@ -1,0 +1,1631 @@
+class_name GameEngine
+extends RefCounted
+## UI-free rules engine. Both players submit ordered, hidden plans; the second
+## commit reveals them and resolves the full round deterministically.
+
+const Rules := preload("res://scripts/game/game_rules.gd")
+const MAX_EVENTS := 5000
+const MAX_TRIGGER_RESOLUTIONS_PER_BATCH := 100
+
+var _planning_preview_mode := false
+var state: Dictionary = {}
+var card_catalog: Dictionary = {}
+var rng := RandomNumberGenerator.new()
+var _next_card_uid := 1
+var _resolving_triggers := false
+var _pending_triggers: Array[Dictionary] = []
+var _pending_discard_choices: Array[Dictionary] = []
+
+## Decks are arrays of card IDs; the catalog maps each ID to a card definition.
+## starting_initiative = -1 chooses randomly; 0/1 fixes the first initiative.
+func new_game(deck_a: Array, deck_b: Array, catalog: Dictionary, seed_value: int = 0, starting_initiative: int = -1) -> Dictionary:
+	var validation_a := Rules.validate_deck(deck_a, catalog)
+	var validation_b := Rules.validate_deck(deck_b, catalog)
+	var errors: Array[String] = []
+	errors.append_array(validation_a["errors"])
+	errors.append_array(validation_b["errors"])
+	if not errors.is_empty():
+		return {"ok": false, "errors": errors, "events": []}
+	if starting_initiative < -1 or starting_initiative > 1:
+		return {"ok": false, "errors": ["A iniciativa inicial deve ser -1, 0 ou 1."], "events": []}
+
+	card_catalog = catalog.duplicate(true)
+	_next_card_uid = 1
+	_pending_triggers.clear()
+	_pending_discard_choices.clear()
+	_resolving_triggers = false
+	if seed_value == 0:
+		rng.randomize()
+	else:
+		rng.seed = seed_value
+	var first_player := starting_initiative if starting_initiative >= 0 else rng.randi_range(0, 1)
+	state = {
+		"turn": 1,
+		"phase": "setup",
+		"initiative": first_player,
+		"winner": -1, # -1 = none, 0/1 = player index, 2 = draw
+		"players": [],
+		"events": [],
+	}
+	_emit("game_started", {"turn": 1, "initiative": first_player, "starting_life": Rules.STARTING_LIFE})
+	for player_index in range(2):
+		var deck_ids: Array = deck_a if player_index == 0 else deck_b
+		state["players"].append(_make_player(player_index, deck_ids))
+		var player_state := _player(player_index)
+		_shuffle(player_state["deck"])
+		_set_player(player_index, player_state)
+	for player_index in range(2):
+		_draw_cards(player_index, Rules.STARTING_HAND_SIZE)
+	state["phase"] = "planning"
+	_emit("turn_started", {"turn": 1, "initiative": first_player})
+	return {"ok": true, "errors": [], "events": state["events"].duplicate(true)}
+
+func get_snapshot(viewer_index: int = 0) -> Dictionary:
+	if state.is_empty():
+		return {}
+	var snapshot := state.duplicate(true)
+	if not _is_player_index(viewer_index):
+		return snapshot
+	if state.get("phase", "") == "planning" and not _planning_preview_mode:
+		snapshot = _private_sacrifice_preview(viewer_index, snapshot)
+	# Preparation choices are private even when the historical event log is requested.
+	var visible_events: Array = []
+	for event in snapshot.get("events", []):
+		var private_choice := String(event.get("type", "")) in ["action_sacrifice_chosen", "action_targets_chosen"]
+		var still_secret: bool = int(event.get("turn", -1)) == int(state.get("turn", 0)) and state.get("phase", "") == "planning"
+		if private_choice and still_secret and int(event.get("data", {}).get("player", -1)) != viewer_index:
+			continue
+		if String(event.get("type", "")) == "card_drawn" and int(event.get("data", {}).get("player", -1)) != viewer_index:
+			event = event.duplicate(true)
+			event["data"] = {"player": int(event["data"].get("player", -1))}
+		visible_events.append(event)
+	snapshot["events"] = visible_events
+	var all_committed := true
+	for player_state in snapshot.get("players", []):
+		all_committed = all_committed and bool(player_state.get("committed", false))
+	var players: Array = snapshot.get("players", [])
+	for player_index in range(2):
+		if player_index == viewer_index:
+			continue
+		var opponent: Dictionary = players[player_index]
+		opponent["hand_count"] = opponent.get("hand", []).size()
+		var hidden_hand: Array = []
+		for _card in opponent.get("hand", []):
+			hidden_hand.append({"hidden": true})
+		opponent["hand"] = hidden_hand
+		opponent["deck_count"] = opponent.get("deck", []).size()
+		opponent["deck"] = []
+		if not all_committed:
+			opponent["plan"] = []
+			opponent["reserved_card_uids"] = []
+			opponent["reserved_mana"] = 0
+		players[player_index] = opponent
+	snapshot["players"] = players
+	return snapshot
+
+func queue_action(player_index: int, action: Dictionary) -> Dictionary:
+	var event_start := _event_count()
+	var errors: Array[String] = []
+	if state.is_empty() or state.get("phase", "") != "planning":
+		errors.append("A partida não está numa fase de planejamento.")
+		return _operation_result(event_start, false, errors)
+	if not _is_player_index(player_index):
+		errors.append("Jogador inválido.")
+		return _operation_result(event_start, false, errors)
+	var player_state := _player(player_index)
+	if bool(player_state.get("committed", false)):
+		errors.append("O plano deste jogador já foi confirmado.")
+		return _operation_result(event_start, false, errors)
+	var card_uid := int(action.get("card_uid", -1))
+	var hand: Array = player_state.get("hand", [])
+	var hand_index := _find_card_index(hand, card_uid)
+	if hand_index < 0:
+		errors.append("A carta escolhida não está na mão.")
+		return _operation_result(event_start, false, errors)
+	if player_state.get("reserved_card_uids", []).has(card_uid):
+		errors.append("A mesma carta já está em outra ação deste plano.")
+		return _operation_result(event_start, false, errors)
+
+	var card: Dictionary = hand[hand_index]
+	var definition := _definition(String(card.get("card_id", "")))
+	var card_type := _canonical_card_type(definition.get("type", ""))
+	if card_type not in ["creature", "spell"]:
+		errors.append("Tipo de carta não suportado pelo motor: %s." % String(definition.get("type", "")))
+		return _operation_result(event_start, false, errors)
+	var cost := get_card_cost(player_index, definition)
+	if int(player_state.get("reserved_mana", 0)) + cost > int(player_state.get("mana", 0)):
+		errors.append("Mana insuficiente para todas as ações deste plano.")
+		return _operation_result(event_start, false, errors)
+
+	var normalized_action: Dictionary = {
+		"kind": "play_card",
+		"card_uid": card_uid,
+		"card_id": String(card.get("card_id", "")),
+		"card_type": card_type,
+		"cost": cost,
+		"targets": [],
+		"use_entry_effect": bool(action.get("use_entry_effect", true)),
+	}
+	var targets: Variant = action.get("targets", [])
+	if typeof(targets) != TYPE_ARRAY:
+		errors.append("targets deve ser uma lista de alvos.")
+		return _operation_result(event_start, false, errors)
+	for target in targets:
+		if typeof(target) != TYPE_DICTIONARY or not _target_reference_is_valid(target):
+			errors.append("Um dos alvos escolhidos não existe ou não é válido.")
+			return _operation_result(event_start, false, errors)
+		normalized_action["targets"].append(target.duplicate(true))
+	var requires_missing_target := _action_requires_missing_target(definition, normalized_action)
+	var defer_target := bool(action.get("defer_target", false))
+	if requires_missing_target and not defer_target:
+		errors.append("Esta carta exige um alvo escolhido durante o planejamento.")
+		return _operation_result(event_start, false, errors)
+	if requires_missing_target and defer_target:
+		normalized_action["awaiting_target"] = true
+	var requires_sacrifice := bool(definition.get("cost_sacrifice", false))
+	if requires_sacrifice:
+		var sacrifice_uid := int(action.get("sacrifice_uid", -1))
+		if bool(action.get("defer_sacrifice", false)):
+			normalized_action["awaiting_sacrifice"] = true
+		elif not _sacrifice_target_is_available(player_index, sacrifice_uid, -1):
+			errors.append("Escolha outra criatura aliada para sacrificar como custo.")
+			return _operation_result(event_start, false, errors)
+		else:
+			normalized_action["sacrifice_uid"] = sacrifice_uid
+
+	if card_type == "creature":
+		var location := int(action.get("location", -1))
+		var slot := int(action.get("slot", -1))
+		if not _is_location_index(location) or not _is_slot_index(slot):
+			errors.append("Criaturas precisam de um local e espaço válidos.")
+			return _operation_result(event_start, false, errors)
+		if (_get_board_unit(player_index, location, slot) != null and not _slot_has_planned_sacrifice(player_index, location, slot, int(normalized_action.get("sacrifice_uid", -1)))) or _planned_slot_is_taken(player_index, location, slot):
+			errors.append("Esse espaço já está ocupado ou reservado por outra ação.")
+			return _operation_result(event_start, false, errors)
+		normalized_action["location"] = location
+		normalized_action["slot"] = slot
+
+	var plan: Array = player_state.get("plan", [])
+	plan.append(normalized_action)
+	player_state["plan"] = plan
+	player_state["reserved_mana"] = int(player_state.get("reserved_mana", 0)) + cost
+	var reserved_uids: Array = player_state.get("reserved_card_uids", [])
+	reserved_uids.append(card_uid)
+	player_state["reserved_card_uids"] = reserved_uids
+	_set_player(player_index, player_state)
+	return _operation_result(event_start, true, [])
+
+func set_action_sacrifice(player_index: int, action_index: int, sacrifice_uid: int) -> Dictionary:
+	var event_start := _event_count()
+	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
+		return _operation_result(event_start, false, ["Não é possível escolher um sacrifício neste momento."])
+	var player_state := _player(player_index)
+	if bool(player_state.get("committed", false)):
+		return _operation_result(event_start, false, ["O plano deste jogador já foi confirmado."])
+	var plan: Array = player_state.get("plan", [])
+	if action_index < 0 or action_index >= plan.size():
+		return _operation_result(event_start, false, ["Índice de ação inválido."])
+	var action: Dictionary = plan[action_index].duplicate(true)
+	if not bool(action.get("awaiting_sacrifice", false)):
+		return _operation_result(event_start, false, ["Esta ação não está aguardando um sacrifício."])
+	if not _sacrifice_target_is_available(player_index, sacrifice_uid, action_index):
+		return _operation_result(event_start, false, ["Escolha outra criatura aliada que ainda não esteja reservada como custo."])
+	action["sacrifice_uid"] = sacrifice_uid
+	action.erase("awaiting_sacrifice")
+	action.erase("defer_sacrifice")
+	plan[action_index] = action
+	player_state["plan"] = plan
+	_set_player(player_index, player_state)
+	_emit("action_sacrifice_chosen", {"player": player_index, "card_id": action.get("card_id", ""), "sacrifice_uid": sacrifice_uid, "action_index": action_index})
+	return _operation_result(event_start, true, [])
+
+func _sacrifice_target_is_available(player_index: int, sacrifice_uid: int, except_action_index: int) -> bool:
+	var unit := _find_unit(sacrifice_uid)
+	if unit.is_empty() or int(unit.get("owner", -1)) != player_index:
+		return false
+	for index in range(_player(player_index).get("plan", []).size()):
+		if index == except_action_index:
+			continue
+		var queued: Dictionary = _player(player_index)["plan"][index]
+		if int(queued.get("sacrifice_uid", -1)) == sacrifice_uid:
+			return false
+	return true
+
+func unqueue_action(player_index: int, action_index: int) -> Dictionary:
+	var event_start := _event_count()
+	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
+		return _operation_result(event_start, false, ["Ação de plano inválida neste momento."])
+	var player_state := _player(player_index)
+	if bool(player_state.get("committed", false)):
+		return _operation_result(event_start, false, ["O plano já foi confirmado."])
+	var plan: Array = player_state.get("plan", [])
+	if action_index < 0 or action_index >= plan.size():
+		return _operation_result(event_start, false, ["Índice de ação inválido."])
+	plan.remove_at(action_index)
+	player_state["plan"] = plan
+	_recalculate_reservations(player_state)
+	_set_player(player_index, player_state)
+	return _operation_result(event_start, true, [])
+
+func set_action_targets(player_index: int, action_index: int, targets: Array) -> Dictionary:
+	var event_start := _event_count()
+	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
+		return _operation_result(event_start, false, ["Não é possível escolher alvos neste momento."])
+	var player_state := _player(player_index)
+	if bool(player_state.get("committed", false)):
+		return _operation_result(event_start, false, ["O plano deste jogador já foi confirmado."])
+	var plan: Array = player_state.get("plan", [])
+	if action_index < 0 or action_index >= plan.size():
+		return _operation_result(event_start, false, ["Índice de ação inválido."])
+	var action: Dictionary = plan[action_index].duplicate(true)
+	var definition := _definition(String(action.get("card_id", "")))
+	var normalized_targets: Array = []
+	for target in targets:
+		if typeof(target) != TYPE_DICTIONARY or not _target_reference_is_valid(target):
+			return _operation_result(event_start, false, ["Um dos alvos escolhidos não existe ou não é válido."])
+		normalized_targets.append(target.duplicate(true))
+	action["targets"] = normalized_targets
+	if _action_requires_missing_target(definition, action):
+		return _operation_result(event_start, false, ["A ação ainda precisa de um alvo válido."])
+	action.erase("awaiting_target")
+	action.erase("defer_target")
+	plan[action_index] = action
+	player_state["plan"] = plan
+	_set_player(player_index, player_state)
+	_emit("action_targets_chosen", {"player": player_index, "card_id": action.get("card_id", ""), "action_index": action_index})
+	return _operation_result(event_start, true, [])
+
+func commit_plan(player_index: int) -> Dictionary:
+	var event_start := _event_count()
+	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
+		return _operation_result(event_start, false, ["Não é possível confirmar este plano agora."])
+	var player_state := _player(player_index)
+	if bool(player_state.get("committed", false)):
+		return _operation_result(event_start, false, ["Este plano já foi confirmado."])
+	for action in player_state.get("plan", []):
+		if bool(action.get("awaiting_target", false)):
+			return _operation_result(event_start, false, ["Escolha o alvo pendente antes de confirmar o plano."])
+		if bool(action.get("awaiting_sacrifice", false)):
+			return _operation_result(event_start, false, ["Escolha a criatura aliada a sacrificar antes de confirmar o plano."])
+	player_state["committed"] = true
+	_set_player(player_index, player_state)
+	_emit("plan_committed", {"player": player_index})
+	if bool(_player(0).get("committed", false)) and bool(_player(1).get("committed", false)):
+		_resolve_revealed_plans()
+	return _operation_result(event_start, true, [])
+
+func _resolve_revealed_plans() -> void:
+	state["phase"] = "resolving_creatures"
+	var revealed_plans: Array = [_player(0).get("plan", []).duplicate(true), _player(1).get("plan", []).duplicate(true)]
+	_emit("plans_revealed", {"initiative": int(state.get("initiative", 0)), "plans": revealed_plans})
+	_pay_revealed_sacrifice_costs(revealed_plans)
+	# Put every planned creature from both players onto the board before any effect resolves.
+	var plans: Array = _enter_creatures_simultaneously(revealed_plans)
+	_flush_pending_deaths()
+	state["phase"] = "resolving_actions"
+	var positions: Array[int] = [0, 0]
+	var next_player := int(state.get("initiative", 0))
+	var resolved_count := 0
+	while resolved_count < 128:
+		var selected_player := next_player
+		if int(positions[selected_player]) >= plans[selected_player].size():
+			selected_player = 1 - selected_player
+		if int(positions[selected_player]) >= plans[selected_player].size():
+			break
+		var queued_action: Dictionary = plans[selected_player][positions[selected_player]]
+		positions[selected_player] = int(positions[selected_player]) + 1
+		_resolve_action(selected_player, queued_action)
+		resolved_count += 1
+		next_player = 1 - selected_player
+	if resolved_count >= 128:
+		_emit("resolution_stopped", {"reason": "action_safety_limit"})
+	if _check_victory():
+		return
+	_resolve_combat_and_finish_round()
+
+func _pay_revealed_sacrifice_costs(revealed_plans: Array) -> void:
+	var victims: Array[Dictionary] = []
+	var reserved_victims: Array[int] = []
+	for player_index in range(2):
+		for action in revealed_plans[player_index]:
+			if not action.has("sacrifice_uid"):
+				continue
+			var victim_uid := int(action.get("sacrifice_uid", -1))
+			var victim := _find_unit(victim_uid)
+			var position := _find_unit_position(victim_uid)
+			if victim.is_empty() or int(victim.get("owner", -1)) != player_index or position.is_empty() or reserved_victims.has(victim_uid):
+				action["cost_failed"] = true
+				_emit("action_fizzled", {"player": player_index, "card_id": action.get("card_id", ""), "reason": "sacrifice_unavailable"})
+				continue
+			reserved_victims.append(victim_uid)
+			victims.append({"owner": player_index, "unit": victim.duplicate(true), "position": position, "uid": victim_uid})
+			action["sacrifice_paid"] = true
+	if not victims.is_empty() and not _planning_preview_mode:
+		_emit("sacrifices_revealed", {"boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)], "life": [int(_player(0)["life"]), int(_player(1)["life"])], "victims": victims})
+	# All costs leave the board as one batch before any planned creature enters.
+	for record in victims:
+		var owner := int(record["owner"])
+		var position: Dictionary = record["position"]
+		var unit: Dictionary = record["unit"]
+		_set_board_unit(owner, int(position["location"]), int(position["slot"]), null)
+		unit["zone"] = "discard"
+		unit["last_location"] = int(position["location"])
+		unit["last_slot"] = int(position["slot"])
+		var player_state := _player(owner)
+		var discard: Array = player_state.get("discard", [])
+		discard.append(unit)
+		player_state["discard"] = discard
+		_set_player(owner, player_state)
+		_emit("unit_died", {"player": owner, "card_id": unit.get("card_id", ""), "uid": unit.get("uid"), "location": position["location"], "slot": position["slot"], "cause": "sacrifice"})
+		_queue_death_trigger(owner, unit)
+		_queue_ally_death_triggers(owner, unit)
+
+func _find_unit_position(uid: int) -> Dictionary:
+	for player_index in range(2):
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit != null and int(unit.get("uid", -1)) == uid:
+					return {"player": player_index, "location": location, "slot": slot}
+	return {}
+
+func _enter_creatures_simultaneously(revealed_plans: Array) -> Array:
+	var entered_cards: Array = [{}, {}]
+	var entered_events: Array[Dictionary] = []
+	for player_index in range(2):
+		for action in revealed_plans[player_index]:
+			if String(action.get("card_type", "")) != "creature":
+				continue
+			if bool(action.get("cost_failed", false)):
+				continue
+			var card := _consume_action_card(player_index, action)
+			var card_uid := int(action.get("card_uid", -1))
+			if card.is_empty():
+				_emit("action_fizzled", {"player": player_index, "card_uid": card_uid, "reason": "card_missing"})
+				continue
+			var card_id := String(card.get("card_id", ""))
+			var location := int(action.get("location", -1))
+			var slot := int(action.get("slot", -1))
+			if _get_board_unit(player_index, location, slot) != null:
+				_discard_card(player_index, card)
+				_emit("action_fizzled", {"player": player_index, "card_id": card_id, "reason": "slot_became_occupied"})
+				continue
+			card["zone"] = "board"
+			card["entered_turn"] = int(state.get("turn", 1))
+			_set_board_unit(player_index, location, slot, card)
+			entered_cards[player_index][card_uid] = card.duplicate(true)
+			entered_events.append({"player": player_index, "card_id": card_id, "uid": card_uid, "location": location, "slot": slot})
+	for entry in entered_events:
+		_emit("unit_entered", entry)
+
+	var effect_plans: Array = [[], []]
+	for player_index in range(2):
+		for action in revealed_plans[player_index]:
+			if String(action.get("kind", "")) == "activate" or String(action.get("card_type", "")) == "spell":
+				effect_plans[player_index].append(action)
+				continue
+			var card_uid := int(action.get("card_uid", -1))
+			if not entered_cards[player_index].has(card_uid):
+				continue
+			var definition := _definition(String(action.get("card_id", "")))
+			var etb_effects := _card_effects(definition, ["etb", "on_enter"])
+			if etb_effects.is_empty():
+				continue
+			var etb_action: Dictionary = action.duplicate(true)
+			etb_action["_resolve_etb"] = true
+			etb_action["_entered_card"] = entered_cards[player_index][card_uid].duplicate(true)
+			effect_plans[player_index].append(etb_action)
+	return effect_plans
+
+func _consume_action_card(player_index: int, action: Dictionary) -> Dictionary:
+	var player_state := _player(player_index)
+	var card_uid := int(action.get("card_uid", -1))
+	var hand: Array = player_state.get("hand", [])
+	var hand_index := _find_card_index(hand, card_uid)
+	if hand_index < 0:
+		return {}
+	var cost := int(action.get("cost", 0))
+	if int(player_state.get("mana", 0)) < cost:
+		return {}
+	var card: Dictionary = hand.pop_at(hand_index)
+	_spend_mana_sources(player_state, cost)
+	player_state["hand"] = hand
+	player_state["reserved_mana"] = maxi(0, int(player_state.get("reserved_mana", 0)) - cost)
+	var reserved_uids: Array = player_state.get("reserved_card_uids", [])
+	reserved_uids.erase(card_uid)
+	player_state["reserved_card_uids"] = reserved_uids
+	_set_player(player_index, player_state)
+	return card
+
+func _spend_mana_sources(player_state: Dictionary, amount: int) -> void:
+	var sources: Array = player_state.get("mana_sources", []).duplicate()
+	var remaining := maxi(0, amount)
+	for index in range(sources.size()):
+		if remaining <= 0:
+			break
+		if bool(sources[index]):
+			sources[index] = false
+			remaining -= 1
+	player_state["mana_sources"] = sources
+	player_state["max_mana"] = sources.size()
+	player_state["mana"] = _count_full_mana_sources(sources)
+
+func _count_full_mana_sources(sources: Array) -> int:
+	var full_count := 0
+	for source_is_full in sources:
+		if bool(source_is_full):
+			full_count += 1
+	return full_count
+
+func _resolve_action(player_index: int, action: Dictionary) -> void:
+	if String(action.get("kind", "")) == "activate":
+		_resolve_activation(player_index, action)
+		return
+	var card_uid := int(action.get("card_uid", -1))
+	var card_id := String(action.get("card_id", ""))
+	var definition := _definition(card_id)
+	if bool(action.get("_resolve_etb", false)):
+		var source_card: Dictionary = action.get("_entered_card", {})
+		if source_card.is_empty():
+			_emit("action_fizzled", {"player": player_index, "card_uid": card_uid, "reason": "entry_missing"})
+			return
+		var live_source := _find_unit(card_uid)
+		if not live_source.is_empty():
+			source_card = live_source
+		var context := _make_effect_context(player_index, source_card, action)
+		context["source_uid"] = card_uid
+		context["source_card"] = source_card.duplicate(true)
+		if card_id == "voltexz":
+			if bool(action.get("use_entry_effect", true)) and not live_source.is_empty():
+				_resolve_voltexz(player_index, live_source)
+			return
+		_emit("etb_resolved", {"player": player_index, "card_id": card_id, "uid": card_uid})
+		_run_effect_list(_card_effects(definition, ["etb", "on_enter"]), context)
+		return
+	var card := _consume_action_card(player_index, action)
+	if card.is_empty():
+		_emit("action_fizzled", {"player": player_index, "card_uid": card_uid, "reason": "card_missing"})
+		return
+	var context := _make_effect_context(player_index, card, action)
+	_emit("spell_resolved", {"player": player_index, "card_id": card_id, "uid": card_uid})
+	_run_effect_list(_card_effects(definition, ["effects", "spell_effects"]), context)
+	_discard_card(player_index, card)
+
+func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
+	var deck: Array = []
+	for card_id_value in deck_ids:
+		deck.append(_make_card_instance(String(card_id_value), player_index))
+	var empty_location: Array = [null, null, null, null]
+	return {
+		"index": player_index,
+		"life": Rules.STARTING_LIFE,
+		"mana": Rules.STARTING_MANA_SOURCES,
+		"max_mana": Rules.STARTING_MANA_SOURCES,
+		"mana_sources": [true],
+		"hand": [],
+		"deck": deck,
+		"discard": [],
+		"board": [empty_location.duplicate(), empty_location.duplicate()],
+		"plan": [],
+		"reserved_mana": 0,
+		"reserved_card_uids": [],
+		"committed": false,
+	}
+
+func _make_card_instance(card_id: String, owner: int) -> Dictionary:
+	var definition := _definition(card_id)
+	var initial_statuses := {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico")}
+	var card := {
+		"uid": _next_card_uid,
+		"card_id": card_id,
+		"owner": owner,
+		"zone": "deck",
+		"base_power": maxi(0, int(definition.get("power", definition.get("base_power", 0)))),
+		"permanent_power_bonus": 0,
+		"temporary_power_bonus": 0,
+		"damage": 0,
+		"destroyed": false,
+		"statuses": initial_statuses,
+		"entered_turn": 0,
+	}
+	_next_card_uid += 1
+	return card
+
+func _shuffle(cards: Array) -> void:
+	for index in range(cards.size() - 1, 0, -1):
+		var other_index := rng.randi_range(0, index)
+		var temporary: Variant = cards[index]
+		cards[index] = cards[other_index]
+		cards[other_index] = temporary
+
+func _draw_cards(player_index: int, amount: int) -> int:
+	if not _is_player_index(player_index) or amount <= 0:
+		return 0
+	var player_state := _player(player_index)
+	var deck: Array = player_state.get("deck", [])
+	var hand: Array = player_state.get("hand", [])
+	var drawn := 0
+	for _draw_index in range(amount):
+		if deck.is_empty():
+			_emit("deck_empty", {"player": player_index})
+			break
+		var card: Dictionary = deck.pop_back()
+		card["zone"] = "hand"
+		hand.append(card)
+		drawn += 1
+		_emit("card_drawn", {"player": player_index, "uid": int(card.get("uid", -1)), "card_id": String(card.get("card_id", "")), "phase": String(state.get("phase", ""))})
+	player_state["deck"] = deck
+	player_state["hand"] = hand
+	_set_player(player_index, player_state)
+	return drawn
+
+func _player(player_index: int) -> Dictionary:
+	if not _is_player_index(player_index):
+		return {}
+	var players: Array = state.get("players", [])
+	return players[player_index]
+
+func _set_player(player_index: int, player_state: Dictionary) -> void:
+	if not _is_player_index(player_index):
+		return
+	var players: Array = state.get("players", [])
+	players[player_index] = player_state
+	state["players"] = players
+
+func _find_card_index(cards: Array, card_uid: int) -> int:
+	for index in range(cards.size()):
+		if int(cards[index].get("uid", -1)) == card_uid:
+			return index
+	return -1
+
+func _definition(card_id: String) -> Dictionary:
+	var value: Variant = card_catalog.get(card_id, {})
+	return value if typeof(value) == TYPE_DICTIONARY else {}
+
+func _canonical_card_type(card_type: Variant) -> String:
+	return Rules.canonical_card_type(card_type)
+
+func _is_player_index(player_index: int) -> bool:
+	return player_index >= 0 and player_index < 2
+
+func _is_location_index(location: int) -> bool:
+	return location >= 0 and location < Rules.LOCATION_ORDER.size()
+
+func _is_slot_index(slot: int) -> bool:
+	return slot >= 0 and slot < Rules.SLOTS_PER_LOCATION
+
+func _get_board_unit(player_index: int, location: int, slot: int) -> Variant:
+	if not _is_player_index(player_index) or not _is_location_index(location) or not _is_slot_index(slot):
+		return null
+	var board: Array = _player(player_index).get("board", [])
+	var lane: Array = board[location]
+	return lane[slot]
+
+func _set_board_unit(player_index: int, location: int, slot: int, unit: Variant) -> void:
+	if not _is_player_index(player_index) or not _is_location_index(location) or not _is_slot_index(slot):
+		return
+	var player_state := _player(player_index)
+	var board: Array = player_state.get("board", [])
+	var lane: Array = board[location]
+	lane[slot] = unit
+	board[location] = lane
+	player_state["board"] = board
+	_set_player(player_index, player_state)
+
+func _find_unit(card_uid: int) -> Dictionary:
+	for player_index in range(2):
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit != null and int(unit.get("uid", -1)) == card_uid:
+					return unit
+	return {}
+
+func _target_reference_is_valid(target: Dictionary) -> bool:
+	var kind := String(target.get("kind", ""))
+	if kind == "unit":
+		return not _find_unit(int(target.get("uid", -1))).is_empty()
+	if kind == "player":
+		return _is_player_index(int(target.get("index", -1)))
+	return false
+
+func _planned_slot_is_taken(player_index: int, location: int, slot: int) -> bool:
+	for action in _player(player_index).get("plan", []):
+		if String(action.get("card_type", "")) == "creature" \
+				and int(action.get("location", -1)) == location \
+				and int(action.get("slot", -1)) == slot:
+			return true
+	return false
+
+func _recalculate_reservations(player_state: Dictionary) -> void:
+	var mana := 0
+	var card_uids: Array = []
+	for action in player_state.get("plan", []):
+		mana += int(action.get("cost", 0))
+		card_uids.append(int(action.get("card_uid", -1)))
+	player_state["reserved_mana"] = mana
+	player_state["reserved_card_uids"] = card_uids
+
+func _action_requires_missing_target(definition: Dictionary, action: Dictionary) -> bool:
+	var target_count: int = action.get("targets", []).size()
+	var effect_groups: Array = []
+	for key in ["etb", "on_enter", "effects", "spell_effects"]:
+		var effects: Variant = definition.get(key, [])
+		if typeof(effects) == TYPE_ARRAY:
+			effect_groups.append_array(effects)
+	for effect in effect_groups:
+		if typeof(effect) != TYPE_DICTIONARY:
+			continue
+		var operation := String(effect.get("op", effect.get("type", ""))).to_lower()
+		var target_spec := String(effect.get("target", ""))
+		var needs_target := operation in ["damage", "deal_damage", "damage_unit", "heal", "heal_unit", "destroy", "destroy_unit", "add_status", "apply_status", "remove_status", "cleanse_status", "buff_power", "modify_power"]
+		if not effect.has("target") and not needs_target:
+			continue
+		if target_spec not in ["chosen", "selected"] and effect.has("target"):
+			continue
+		var target_index := int(effect.get("target_index", 0))
+		if target_index < 0 or target_index >= target_count:
+			return true
+	return false
+
+func _card_effects(definition: Dictionary, candidate_keys: Array) -> Array:
+	for key in candidate_keys:
+		var effects: Variant = definition.get(String(key), null)
+		if typeof(effects) == TYPE_ARRAY:
+			return effects
+	return []
+
+func _make_effect_context(owner: int, source_card: Dictionary, action: Dictionary) -> Dictionary:
+	return {
+		"owner": owner,
+		"opponent": 1 - owner,
+		"source_uid": int(source_card.get("uid", -1)),
+		"source_card": source_card.duplicate(true),
+		"targets": action.get("targets", []).duplicate(true),
+		"action": action.duplicate(true),
+	}
+
+func _run_effect_list(effects: Array, context: Dictionary) -> void:
+	_apply_effect_list_body(effects, context)
+	_flush_pending_deaths()
+
+func _apply_effect_list_body(effects: Array, context: Dictionary) -> void:
+	for effect in effects:
+		if typeof(effect) == TYPE_DICTIONARY:
+			_apply_effect(effect, context)
+
+func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
+	if not _effect_condition_met(effect, context):
+		return
+	var operation := String(effect.get("op", effect.get("type", ""))).strip_edges().to_lower()
+	var default_target := "chosen"
+	if operation in ["draw", "draw_cards", "heal_player"] and not effect.has("target"):
+		default_target = "friendly_player"
+	elif operation == "damage_player" and not effect.has("target"):
+		default_target = "enemy_player"
+	if operation == "discard_hand_pick":
+		_queue_discard_choice(int(context.get("owner", 0)), _source_card_id(context))
+		return
+	var targets := _resolve_effect_targets(effect, context, default_target)
+	var allowed_targets: Array = []
+	for target in targets:
+		if typeof(target) == TYPE_DICTIONARY and _targeted_effect_is_blocked(effect, context, target):
+			continue
+		allowed_targets.append(target)
+	targets = allowed_targets
+	match operation:
+		"damage", "deal_damage", "damage_unit":
+			for target in targets:
+				_damage_target(target, _resolve_effect_amount(effect, context, target), context)
+		"damage_player":
+			for target in targets:
+				if String(target.get("kind", "")) == "player":
+					_damage_target(target, _resolve_effect_amount(effect, context, target), context)
+		"heal", "heal_unit", "heal_player":
+			for target in targets:
+				_heal_target(target, _resolve_effect_amount(effect, context, target))
+		"destroy", "destroy_unit":
+			for target in targets:
+				if String(target.get("kind", "")) == "unit":
+					var unit := _find_unit(int(target.get("uid", -1)))
+					if not unit.is_empty():
+						unit["destroyed"] = true
+		"add_status", "apply_status":
+			for target in targets:
+				_add_status(target, String(effect.get("status", "")), maxi(1, int(effect.get("stacks", effect.get("amount", 1)))))
+		"remove_status", "cleanse_status":
+			for target in targets:
+				_remove_status(target, String(effect.get("status", "")), maxi(1, int(effect.get("stacks", effect.get("amount", 999999)))))
+		"buff_power", "modify_power":
+			for target in targets:
+				if String(target.get("kind", "")) == "unit":
+					var unit := _find_unit(int(target.get("uid", -1)))
+					if not unit.is_empty():
+						var amount := _resolve_effect_amount(effect, context, target)
+						if String(effect.get("duration", "turn")) == "permanent":
+							unit["permanent_power_bonus"] = int(unit.get("permanent_power_bonus", 0)) + amount
+						else:
+							unit["temporary_power_bonus"] = int(unit.get("temporary_power_bonus", 0)) + amount
+		"draw", "draw_cards":
+			for target in targets:
+				var player_target := int(target.get("index", context.get("owner", 0)))
+				_draw_cards(player_target, maxi(0, _resolve_effect_amount(effect, context, target)))
+		"gain_empty_mana_source", "gain_empty_mana_sources":
+			_gain_empty_mana_sources(int(context.get("owner", 0)), maxi(0, int(effect.get("amount", 1))), _source_card_id(context))
+		"revive_self_delayed":
+			_schedule_delayed_return(context, maxi(1, int(effect.get("turns", 1))))
+		_:
+			_emit("effect_unimplemented", {"op": operation, "source_card": _source_card_id(context)})
+	if not operation.is_empty():
+		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
+
+func _targeted_effect_is_blocked(effect: Dictionary, context: Dictionary, target: Dictionary) -> bool:
+	if String(target.get("kind", "")) != "unit" or not _effect_selects_a_specific_unit(effect):
+		return false
+	var unit := _find_unit(int(target.get("uid", -1)))
+	if unit.is_empty() or int(unit.get("owner", -1)) == int(context.get("owner", -2)):
+		return false
+	var source_id := _source_card_id(context)
+	if _unit_has_keyword(unit, "salvaguarda"):
+		_emit("safeguard_blocked", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "source_card": source_id})
+		return true
+	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
+	if bool(statuses.get("magic_shield", false)):
+		statuses["magic_shield"] = false
+		unit["statuses"] = statuses
+		_emit("magic_shield_blocked", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "source_card": source_id})
+		return true
+	return false
+
+func _effect_selects_a_specific_unit(effect: Dictionary) -> bool:
+	if not effect.has("target"):
+		return true
+	var target_spec: Variant = effect.get("target")
+	if typeof(target_spec) == TYPE_DICTIONARY:
+		return String(target_spec.get("kind", "")) == "unit"
+	return String(target_spec).strip_edges().to_lower() in ["chosen", "selected"]
+
+func _effect_condition_met(effect: Dictionary, context: Dictionary) -> bool:
+	var condition: Variant = effect.get("condition", {})
+	if typeof(condition) != TYPE_DICTIONARY or condition.is_empty():
+		return true
+	var owner := int(context.get("owner", 0))
+	var own_sources: Array = _player(owner).get("mana_sources", [])
+	var opponent_sources: Array = _player(1 - owner).get("mana_sources", [])
+	var meets_any_condition := false
+	if condition.has("own_sources_at_most"):
+		meets_any_condition = own_sources.size() <= int(condition.get("own_sources_at_most", 0))
+	if bool(condition.get("or_if_behind", false)):
+		meets_any_condition = meets_any_condition or own_sources.size() < opponent_sources.size()
+	return meets_any_condition
+
+func _gain_empty_mana_sources(player_index: int, amount: int, source_card_id: String) -> void:
+	if not _is_player_index(player_index) or amount <= 0:
+		return
+	var player_state := _player(player_index)
+	var sources: Array = player_state.get("mana_sources", []).duplicate()
+	var added := mini(amount, maxi(0, Rules.MAX_MANA - sources.size()))
+	for _source_index in range(added):
+		sources.append(false)
+	player_state["mana_sources"] = sources
+	player_state["max_mana"] = sources.size()
+	player_state["mana"] = _count_full_mana_sources(sources)
+	_set_player(player_index, player_state)
+	if added > 0:
+		_emit("mana_sources_gained", {"player": player_index, "amount": added, "source_card": source_card_id, "total": sources.size(), "filled": player_state["mana"]})
+
+func _resolve_effect_targets(effect: Dictionary, context: Dictionary, default_target: String = "chosen") -> Array:
+	var resolved: Array = []
+	var target_spec: Variant = effect.get("target", default_target)
+	if typeof(target_spec) == TYPE_DICTIONARY:
+		if _target_reference_is_valid(target_spec):
+			resolved.append(target_spec.duplicate(true))
+		return resolved
+	var target_name := String(target_spec)
+	var owner := int(context.get("owner", 0))
+	match target_name:
+		"chosen", "selected":
+			var chosen: Array = context.get("targets", [])
+			var target_index := int(effect.get("target_index", 0))
+			if target_index >= 0 and target_index < chosen.size() and _target_reference_is_valid(chosen[target_index]):
+				resolved.append(chosen[target_index])
+		"source", "self":
+			var source_uid := int(context.get("source_uid", -1))
+			if not _find_unit(source_uid).is_empty():
+				resolved.append({"kind": "unit", "uid": source_uid})
+		"friendly_player", "owner":
+			resolved.append({"kind": "player", "index": owner})
+		"enemy_player", "opponent":
+			resolved.append({"kind": "player", "index": 1 - owner})
+		"all_units", "all_friendly_units", "all_enemy_units", "friendly_units", "enemy_units":
+			var owner_filter := -1
+			if target_name in ["all_friendly_units", "friendly_units"]:
+				owner_filter = owner
+			elif target_name in ["all_enemy_units", "enemy_units"]:
+				owner_filter = 1 - owner
+			for player_index in range(2):
+				if owner_filter >= 0 and player_index != owner_filter:
+					continue
+				for location in range(Rules.LOCATION_ORDER.size()):
+					for slot in range(Rules.SLOTS_PER_LOCATION):
+						var unit: Variant = _get_board_unit(player_index, location, slot)
+						if unit != null:
+							resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
+	return resolved
+
+func _resolve_effect_amount(effect: Dictionary, context: Dictionary, target: Dictionary) -> int:
+	var amount: Variant = effect.get("amount", effect.get("value", 0))
+	if typeof(amount) == TYPE_INT or typeof(amount) == TYPE_FLOAT:
+		return int(amount)
+	var mode := String(amount)
+	var source: Dictionary = context.get("source_card", {})
+	var source_power := _current_power(source) if not source.is_empty() else 0
+	var source_max_power := _maximum_power(source) if not source.is_empty() else 0
+	var target_unit := _find_unit(int(target.get("uid", -1))) if String(target.get("kind", "")) == "unit" else {}
+	var target_power := _current_power(target_unit) if not target_unit.is_empty() else 0
+	match mode:
+		"source_power":
+			return source_power
+		"source_max_power":
+			return source_max_power
+		"half_source_power":
+			return floori(float(source_power) / 2.0)
+		"half_source_max_power":
+			return floori(float(source_max_power) / 2.0)
+		"target_power":
+			return target_power
+		"half_target_power":
+			return floori(float(target_power) / 2.0)
+		"source_power_plus_one":
+			return source_power + 1
+		_:
+			return 0
+
+func _source_card_id(context: Dictionary) -> String:
+	var source: Variant = context.get("source_card", {})
+	if typeof(source) == TYPE_DICTIONARY:
+		return String(source.get("card_id", ""))
+	return ""
+
+func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> void:
+	if amount <= 0:
+		return
+	var kind := String(target.get("kind", ""))
+	if kind == "unit":
+		var unit := _find_unit(int(target.get("uid", -1)))
+		if unit.is_empty():
+			return
+		var damage_dealt := mini(amount, maxi(0, _current_power(unit)))
+		unit["damage"] = int(unit.get("damage", 0)) + amount
+		_emit("unit_damaged", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "amount": amount, "power": _current_power(unit), "source": _source_card_id(context)})
+		_apply_lifesteal(context, damage_dealt)
+	elif kind == "player":
+		var player_index := int(target.get("index", -1))
+		if not _is_player_index(player_index):
+			return
+		var player_state := _player(player_index)
+		var previous_life := int(player_state.get("life", 0))
+		var damage_dealt := mini(previous_life, amount)
+		player_state["life"] = maxi(0, previous_life - amount)
+		_set_player(player_index, player_state)
+		_emit("player_damaged", {"player": player_index, "amount": mini(previous_life, amount), "life": player_state["life"], "source": _source_card_id(context)})
+		_apply_lifesteal(context, damage_dealt)
+
+func _apply_lifesteal(context: Dictionary, amount: int) -> void:
+	if amount <= 0:
+		return
+	var source: Variant = context.get("source_card", {})
+	if typeof(source) != TYPE_DICTIONARY or not _unit_has_keyword(source, "roubo_de_vida"):
+		return
+	var owner := int(source.get("owner", context.get("owner", -1)))
+	if not _is_player_index(owner):
+		return
+	var player_state := _player(owner)
+	var previous_life := int(player_state.get("life", 0))
+	var restored := mini(amount, maxi(0, Rules.STARTING_LIFE - previous_life))
+	if restored <= 0:
+		return
+	player_state["life"] = previous_life + restored
+	_set_player(owner, player_state)
+	_emit("lifesteal_healed", {"player": owner, "amount": restored, "life": player_state["life"], "source": _source_card_id(context)})
+
+func _heal_target(target: Dictionary, amount: int) -> void:
+	if amount <= 0:
+		return
+	var kind := String(target.get("kind", ""))
+	if kind == "unit":
+		var unit := _find_unit(int(target.get("uid", -1)))
+		if unit.is_empty():
+			return
+		var old_damage := int(unit.get("damage", 0))
+		unit["damage"] = maxi(0, old_damage - amount)
+		_emit("unit_healed", {"uid": unit.get("uid"), "amount": old_damage - int(unit["damage"]), "power": _current_power(unit)})
+	elif kind == "player":
+		var player_index := int(target.get("index", -1))
+		if not _is_player_index(player_index):
+			return
+		var player_state := _player(player_index)
+		player_state["life"] = int(player_state.get("life", 0)) + amount
+		_set_player(player_index, player_state)
+		_emit("player_healed", {"player": player_index, "amount": amount, "life": player_state["life"]})
+
+func _add_status(target: Dictionary, status_name: String, stacks: int) -> void:
+	if String(target.get("kind", "")) != "unit":
+		return
+	var unit := _find_unit(int(target.get("uid", -1)))
+	if unit.is_empty():
+		return
+	var status := Rules.normalize_status_name(status_name)
+	if status.is_empty():
+		return
+	if status not in ["bleeding", "poison", "burning"]:
+		_emit("status_unimplemented", {"uid": unit.get("uid"), "status": status})
+		return
+	if _unit_is_immune(unit, status):
+		return
+	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
+	if status == "burning":
+		statuses["burning"] = true
+	elif status in ["bleeding", "poison"]:
+		statuses[status] = int(statuses.get(status, 0)) + maxi(1, stacks)
+	else:
+		statuses[status] = int(statuses.get(status, 0)) + maxi(1, stacks)
+	unit["statuses"] = statuses
+	_emit("status_applied", {"uid": unit.get("uid"), "status": status, "stacks": statuses.get(status, 1)})
+
+func _remove_status(target: Dictionary, status_name: String, stacks: int) -> void:
+	if String(target.get("kind", "")) != "unit":
+		return
+	var unit := _find_unit(int(target.get("uid", -1)))
+	if unit.is_empty():
+		return
+	var status := Rules.normalize_status_name(status_name)
+	if status.is_empty():
+		return
+	if status not in ["bleeding", "poison", "burning"]:
+		_emit("status_unimplemented", {"uid": unit.get("uid"), "status": status})
+		return
+	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
+	if status == "burning":
+		statuses["burning"] = false
+	elif statuses.has(status) and typeof(statuses[status]) in [TYPE_INT, TYPE_FLOAT]:
+		statuses[status] = maxi(0, int(statuses[status]) - maxi(1, stacks))
+	else:
+		statuses.erase(status)
+	unit["statuses"] = statuses
+	_emit("status_removed", {"uid": unit.get("uid"), "status": status})
+
+func _unit_is_immune(unit: Dictionary, status: String) -> bool:
+	var definition := _definition(String(unit.get("card_id", "")))
+	var immunities: Variant = definition.get("status_immunities", definition.get("immune_statuses", []))
+	if typeof(immunities) != TYPE_ARRAY:
+		return false
+	for immunity in immunities:
+		if Rules.normalize_status_name(String(immunity)) == status:
+			return true
+	return false
+
+func _current_power(unit: Dictionary) -> int:
+	return int(get_power_breakdown(unit)["current_power"])
+
+func _maximum_power(unit: Dictionary) -> int:
+	return int(get_power_breakdown(unit)["maximum_power"])
+
+func get_power_breakdown(unit: Dictionary) -> Dictionary:
+	var definition := _definition(String(unit.get("card_id", "")))
+	var owner := int(unit.get("owner", -1))
+	var graveyard_power := _own_graveyard_creature_count(owner) * int(definition.get("power_per_own_graveyard_creature", 0))
+	var maximum_power := int(unit.get("base_power", 0)) \
+		+ int(unit.get("permanent_power_bonus", 0)) \
+		+ int(unit.get("temporary_power_bonus", 0)) \
+		+ graveyard_power
+	var damage_marked := maxi(0, int(unit.get("damage", 0)))
+	return {
+		"damage_marked": damage_marked,
+		"maximum_power": maximum_power,
+		"current_power": maximum_power - damage_marked,
+		"graveyard_power": graveyard_power,
+	}
+
+func _own_graveyard_creature_count(player_index: int) -> int:
+	if not _is_player_index(player_index):
+		return 0
+	var count := 0
+	for card in _player(player_index).get("discard", []):
+		var definition := _definition(String(card.get("card_id", "")))
+		if _canonical_card_type(definition.get("type", "")) == "creature":
+			count += 1
+	return count
+
+func _discard_card(player_index: int, card: Dictionary) -> void:
+	var player_state := _player(player_index)
+	var discard: Array = player_state.get("discard", [])
+	card["zone"] = "discard"
+	discard.append(card)
+	player_state["discard"] = discard
+	_set_player(player_index, player_state)
+
+func _flush_pending_deaths() -> void:
+	_collect_pending_deaths()
+	if _resolving_triggers:
+		return
+	_resolving_triggers = true
+	var resolved := 0
+	while not _pending_triggers.is_empty() and resolved < MAX_TRIGGER_RESOLUTIONS_PER_BATCH:
+		var trigger: Dictionary = _pending_triggers.pop_front()
+		_emit("death_trigger_resolving", {"player": trigger.get("owner", -1), "card_id": trigger.get("card_id", "")})
+		_apply_effect_list_body(trigger.get("effects", []), trigger.get("context", {}))
+		_collect_pending_deaths()
+		resolved += 1
+	if not _pending_triggers.is_empty():
+		_pending_triggers.clear()
+		_emit("resolution_stopped", {"reason": "death_trigger_safety_limit"})
+	_resolving_triggers = false
+
+func _collect_pending_deaths() -> void:
+	var initiative := int(state.get("initiative", 0))
+	var deaths: Array[Dictionary] = []
+	for player_index in [initiative, 1 - initiative]:
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit == null:
+					continue
+				var power_state := get_power_breakdown(unit)
+				var dead_from_damage := int(power_state["damage_marked"]) > 0 and int(power_state["current_power"]) <= 0
+				if not bool(unit.get("destroyed", false)) and not dead_from_damage:
+					continue
+				deaths.append({"player": player_index, "location": location, "slot": slot, "unit": unit})
+	for record in deaths:
+		var player_index := int(record["player"])
+		var location := int(record["location"])
+		var slot := int(record["slot"])
+		var dead_card: Dictionary = record["unit"]
+		_set_board_unit(player_index, location, slot, null)
+		dead_card["zone"] = "discard"
+		dead_card["last_location"] = location
+		dead_card["last_slot"] = slot
+		var player_state := _player(player_index)
+		var discard: Array = player_state.get("discard", [])
+		discard.append(dead_card)
+		player_state["discard"] = discard
+		_set_player(player_index, player_state)
+		_emit("unit_died", {"player": player_index, "card_id": dead_card.get("card_id", ""), "uid": dead_card.get("uid"), "location": location, "slot": slot})
+		_queue_death_trigger(player_index, dead_card)
+		_queue_ally_death_triggers(player_index, dead_card)
+
+func _queue_death_trigger(player_index: int, dead_card: Dictionary) -> void:
+	var definition := _definition(String(dead_card.get("card_id", "")))
+	var death_effects := _card_effects(definition, ["on_death", "death_effects"])
+	if death_effects.is_empty():
+		return
+	var context := _make_effect_context(player_index, dead_card, {"targets": []})
+	context["source_card"] = dead_card.duplicate(true)
+	_pending_triggers.append({"owner": player_index, "card_id": dead_card.get("card_id", ""), "effects": death_effects, "context": context})
+
+func _schedule_delayed_return(context: Dictionary, turns: int) -> void:
+	var source: Dictionary = context.get("source_card", {}).duplicate(true)
+	var owner := int(context.get("owner", -1))
+	var uid := int(source.get("uid", -1))
+	if not _is_player_index(owner) or uid < 0:
+		return
+	var player_state := _player(owner)
+	var returns: Array = player_state.get("scheduled_returns", [])
+	for existing in returns:
+		if int(existing.get("uid", -2)) == uid:
+			return
+	returns.append({
+		"uid": uid,
+		"due_turn": int(state.get("turn", 1)) + turns,
+		"location": int(source.get("last_location", 0)),
+		"preferred_slot": int(source.get("last_slot", 0)),
+	})
+	player_state["scheduled_returns"] = returns
+	_set_player(owner, player_state)
+	_emit("delayed_return_scheduled", {"player": owner, "uid": uid, "card_id": source.get("card_id", ""), "due_turn": int(state.get("turn", 1)) + turns})
+
+func _resolve_scheduled_returns() -> void:
+	for player_index in range(2):
+		var player_state := _player(player_index)
+		var pending: Array = player_state.get("scheduled_returns", [])
+		var remaining: Array = []
+		for scheduled in pending:
+			if int(scheduled.get("due_turn", 999999)) > int(state.get("turn", 1)):
+				remaining.append(scheduled)
+				continue
+			var location := int(scheduled.get("location", 0))
+			var discard: Array = player_state.get("discard", [])
+			var card_index := _find_card_index(discard, int(scheduled.get("uid", -1)))
+			var slot := _find_return_slot(player_index, location, int(scheduled.get("preferred_slot", -1)))
+			if card_index < 0 or slot < 0:
+				_emit("delayed_return_fizzled", {"player": player_index, "uid": scheduled.get("uid", -1), "reason": "card_missing" if card_index < 0 else "no_open_slot"})
+				continue
+			var card: Dictionary = discard.pop_at(card_index)
+			card["zone"] = "board"
+			card["damage"] = 0
+			card["destroyed"] = false
+			card["permanent_power_bonus"] = 0
+			card["temporary_power_bonus"] = 0
+			card["activation_used"] = false
+			card["entered_turn"] = int(state.get("turn", 1))
+			var definition := _definition(String(card.get("card_id", "")))
+			card["statuses"] = {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico")}
+			player_state["discard"] = discard
+			_set_player(player_index, player_state)
+			_set_board_unit(player_index, location, slot, card)
+			_emit("unit_returned", {"player": player_index, "uid": card.get("uid", -1), "card_id": card.get("card_id", ""), "location": location, "slot": slot})
+		player_state = _player(player_index)
+		player_state["scheduled_returns"] = remaining
+		_set_player(player_index, player_state)
+
+func _find_return_slot(player_index: int, location: int, preferred_slot: int) -> int:
+	if not _is_location_index(location):
+		return -1
+	if _is_slot_index(preferred_slot) and _get_board_unit(player_index, location, preferred_slot) == null:
+		return preferred_slot
+	for slot in range(Rules.SLOTS_PER_LOCATION):
+		if _get_board_unit(player_index, location, slot) == null:
+			return slot
+	return -1
+
+func _resolve_combat_and_finish_round() -> void:
+	state["phase"] = "combat"
+	_emit("combat_started", {"turn": state.get("turn", 1)})
+	for location in range(Rules.LOCATION_ORDER.size()):
+		_resolve_location_combat(location)
+		if _check_victory():
+			return
+	_cleanup_creature_damage()
+	_resolve_scheduled_returns()
+	_begin_next_turn()
+
+func _resolve_location_combat(location: int) -> void:
+	_emit("location_combat_started", {"turn": int(state.get("turn", 1)), "location": location, "name": Rules.LOCATION_ORDER[location], "life": [int(_player(0)["life"]), int(_player(1)["life"])], "boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]})
+	var clashes: Array[Dictionary] = []
+	for slot in range(Rules.SLOTS_PER_LOCATION):
+		var first_unit: Variant = _get_board_unit(0, location, slot)
+		var second_unit: Variant = _get_board_unit(1, location, slot)
+		for entry in [[0, first_unit], [1, second_unit]]:
+			var recent_unit: Variant = entry[1]
+			if recent_unit != null and not can_fight_in_current_combat(recent_unit):
+				_emit("unit_combat_skipped", {"player": int(entry[0]), "uid": recent_unit.get("uid", -1), "card_id": recent_unit.get("card_id", ""), "location": location, "slot": slot})
+		if first_unit == null or second_unit == null:
+			continue
+		if not can_fight_in_current_combat(first_unit) or not can_fight_in_current_combat(second_unit):
+			continue
+		clashes.append({
+			"first_uid": int(first_unit.get("uid", -1)),
+			"second_uid": int(second_unit.get("uid", -1)),
+			"slot": slot,
+			"provoked": false,
+		})
+	_apply_provocation_to_clashes(location, clashes)
+
+	var incoming_damage: Array[Dictionary] = [{}, {}]
+	var life_healing: Array[int] = [0, 0]
+	for clash in clashes:
+		var first_unit := _find_unit(int(clash.get("first_uid", -1)))
+		var second_unit := _find_unit(int(clash.get("second_uid", -1)))
+		if first_unit.is_empty() or second_unit.is_empty():
+			continue
+		var first_uid := int(first_unit.get("uid", -1))
+		var second_uid := int(second_unit.get("uid", -1))
+		var first_owner := int(first_unit.get("owner", 0))
+		var second_owner := int(second_unit.get("owner", 1))
+		var first_power := _current_power(first_unit)
+		var second_power := _current_power(second_unit)
+		var first_damage := maxi(0, first_power)
+		var second_damage := maxi(0, second_power)
+		incoming_damage[first_owner][first_uid] = int(incoming_damage[first_owner].get(first_uid, 0)) + second_damage
+		incoming_damage[second_owner][second_uid] = int(incoming_damage[second_owner].get(second_uid, 0)) + first_damage
+		if _unit_has_keyword(first_unit, "roubo_de_vida"):
+			life_healing[first_owner] += mini(first_damage, second_damage)
+		if _unit_has_keyword(second_unit, "roubo_de_vida"):
+			life_healing[second_owner] += mini(second_damage, first_damage)
+		var player_0_power := first_power if first_owner == 0 else second_power
+		var player_1_power := first_power if first_owner == 1 else second_power
+		_emit("clash", {
+			"first_uid": first_uid,
+			"second_uid": second_uid,
+			"location": location,
+			"slot": int(clash.get("slot", -1)),
+			"target_slot": int(clash.get("target_slot", clash.get("slot", -1))),
+			"player_0_power": player_0_power,
+			"player_1_power": player_1_power,
+			"provoked": bool(clash.get("provoked", false)),
+		})
+	for player_index in range(2):
+		for unit_uid in incoming_damage[player_index]:
+			var unit := _find_unit(int(unit_uid))
+			if not unit.is_empty():
+				unit["damage"] = int(unit.get("damage", 0)) + int(incoming_damage[player_index][unit_uid])
+				_emit("unit_damaged", {"uid": unit_uid, "amount": incoming_damage[player_index][unit_uid], "power": _current_power(unit), "source": "combat"})
+	_flush_pending_deaths()
+	var life_damage: Array[int] = [0, 0]
+	for player_index in range(2):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = _get_board_unit(player_index, location, slot)
+			if unit == null or not can_fight_in_current_combat(unit) or _get_board_unit(1 - player_index, location, slot) != null:
+				continue
+			var face_damage := maxi(0, _current_power(unit))
+			life_damage[player_index] += face_damage
+			if face_damage > 0:
+				_emit("combat_overflow", {"uid": int(unit.get("uid", -1)), "player": 1 - player_index, "amount": face_damage, "slot": slot, "location": location})
+			if _unit_has_keyword(unit, "roubo_de_vida"):
+				life_healing[player_index] += face_damage
+	for player_index in range(2):
+		var damage := int(life_damage[1 - player_index])
+		if damage <= 0:
+			continue
+		var player_state := _player(player_index)
+		var previous_life := int(player_state.get("life", 0))
+		player_state["life"] = maxi(0, previous_life - damage)
+		_set_player(player_index, player_state)
+		_emit("player_damaged", {"player": player_index, "amount": mini(previous_life, damage), "life": player_state["life"], "source": "combat", "location": location})
+	for player_index in range(2):
+		var amount := life_healing[player_index]
+		if amount <= 0:
+			continue
+		var player_state := _player(player_index)
+		var previous_life := int(player_state.get("life", 0))
+		var restored := mini(amount, maxi(0, Rules.STARTING_LIFE - previous_life))
+		if restored <= 0:
+			continue
+		player_state["life"] = previous_life + restored
+		_set_player(player_index, player_state)
+		_emit("lifesteal_healed", {"player": player_index, "amount": restored, "life": player_state["life"], "source": "combat", "location": location})
+	_emit("location_combat_ended", {"location": location, "life_damage": life_damage})
+
+func _apply_provocation_to_clashes(location: int, clashes: Array[Dictionary]) -> void:
+	var provocation_targets: Array[int] = []
+	var initiative := int(state.get("initiative", 0))
+	for player_index in [initiative, 1 - initiative]:
+		for provoker_slot in range(Rules.SLOTS_PER_LOCATION):
+			var provoker: Variant = _get_board_unit(player_index, location, provoker_slot)
+			if provoker == null or not can_fight_in_current_combat(provoker) or not _unit_has_keyword(provoker, "provocation"):
+				continue
+			var provoker_uid := int(provoker.get("uid", -1))
+			var target: Variant = null
+			var target_slot := -1
+			for enemy_slot in range(Rules.SLOTS_PER_LOCATION):
+				var candidate: Variant = _get_board_unit(1 - player_index, location, enemy_slot)
+				if candidate == null or not can_fight_in_current_combat(candidate) or provocation_targets.has(int(candidate.get("uid", -1))):
+					continue
+				target = candidate
+				target_slot = enemy_slot
+				break
+			if target == null:
+				continue
+			var target_uid := int(target.get("uid", -1))
+			var already_paired := false
+			for candidate_clash in clashes:
+				var same_pair := (int(candidate_clash.get("first_uid", -1)) == provoker_uid and int(candidate_clash.get("second_uid", -1)) == target_uid) or (int(candidate_clash.get("first_uid", -1)) == target_uid and int(candidate_clash.get("second_uid", -1)) == provoker_uid)
+				already_paired = already_paired or same_pair
+			if already_paired:
+				# A direct opposing-slot clash already represents the Provocation duel.
+				provocation_targets.append(target_uid)
+				_emit("provocation_resolved", {"player": player_index, "uid": provoker_uid, "card_id": provoker.get("card_id", ""), "target_uid": target_uid, "target_card_id": target.get("card_id", ""), "slot": provoker_slot, "target_slot": target_slot, "added_clash": false})
+				continue
+			for clash_index in range(clashes.size() - 1, -1, -1):
+				var normal_clash: Dictionary = clashes[clash_index]
+				if bool(normal_clash.get("provoked", false)):
+					continue
+				# Keep the unit in its slot; replace only its default clash pairing.
+				if int(normal_clash.get("first_uid", -1)) == target_uid or int(normal_clash.get("second_uid", -1)) == target_uid:
+					clashes.remove_at(clash_index)
+			provocation_targets.append(target_uid)
+			clashes.append({
+				"first_uid": provoker_uid,
+				"second_uid": target_uid,
+				"slot": provoker_slot,
+				"target_slot": target_slot,
+				"provoked": true,
+			})
+			_emit("provocation_resolved", {"player": player_index, "uid": provoker_uid, "card_id": provoker.get("card_id", ""), "target_uid": target_uid, "target_card_id": target.get("card_id", ""), "slot": provoker_slot, "target_slot": target_slot, "added_clash": true})
+
+func can_fight_in_current_combat(unit: Dictionary) -> bool:
+	return int(unit.get("entered_turn", 0)) != int(state.get("turn", 1)) or _unit_has_keyword(unit, "rompante")
+
+func _unit_has_keyword(unit: Variant, keyword: String) -> bool:
+	if typeof(unit) != TYPE_DICTIONARY:
+		return false
+	var unit_data: Dictionary = unit
+	var definition := _definition(String(unit_data.get("card_id", "")))
+	var normalized_keyword := _normalize_keyword_name(keyword)
+	if normalized_keyword == "escudo_magico":
+		return bool(unit_data.get("statuses", {}).get("magic_shield", false))
+	if _definition_has_keyword(definition, keyword):
+		return true
+	return false
+
+func _definition_has_keyword(definition: Dictionary, keyword: String) -> bool:
+	var keywords: Variant = definition.get("keywords", [])
+	if typeof(keywords) != TYPE_ARRAY:
+		return false
+	var requested := _normalize_keyword_name(keyword)
+	for value in keywords:
+		if _normalize_keyword_name(String(value)) == requested:
+			return true
+	return false
+
+func _normalize_keyword_name(keyword: String) -> String:
+	var normalized := keyword.strip_edges().to_lower()
+	match normalized:
+		"provocation", "provocação":
+			return "provocacao"
+		"lifesteal", "life_steal", "roubo de vida":
+			return "roubo_de_vida"
+		"safeguard":
+			return "salvaguarda"
+		"magic_shield", "escudo mágico":
+			return "escudo_magico"
+	return normalized
+
+func _cleanup_creature_damage() -> void:
+	for player_index in range(2):
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit == null:
+					continue
+				var cleared_damage := int(unit.get("damage", 0))
+				unit["damage"] = 0
+				unit["temporary_power_bonus"] = 0
+				if cleared_damage > 0:
+					_emit("unit_damage_cleared", {"uid": unit.get("uid"), "amount": cleared_damage, "power": _current_power(unit)})
+
+func _begin_next_turn() -> void:
+	var next_turn := int(state.get("turn", 1)) + 1
+	state["turn"] = next_turn
+	state["initiative"] = Rules.next_initiative_player(int(state.get("initiative", 0)))
+	state["phase"] = "turn_start"
+	for player_index in range(2):
+		var player_state := _player(player_index)
+		var sources: Array = player_state.get("mana_sources", []).duplicate()
+		var unspent := _count_full_mana_sources(sources)
+		if unspent > 0:
+			player_state["unspent_mana_turns"] = int(player_state.get("unspent_mana_turns", 0)) + 1
+		for source_index in range(sources.size()):
+			sources[source_index] = true
+		for _natural_source in range(Rules.NATURAL_MANA_SOURCES_PER_TURN):
+			if sources.size() >= Rules.MAX_MANA:
+				break
+			sources.append(true)
+		player_state["mana_sources"] = sources
+		player_state["max_mana"] = sources.size()
+		player_state["mana"] = _count_full_mana_sources(sources)
+		player_state["plan"] = []
+		player_state["reserved_mana"] = 0
+		player_state["reserved_card_uids"] = []
+		player_state["committed"] = false
+		_set_player(player_index, player_state)
+	_emit("turn_started", {"turn": next_turn, "initiative": state["initiative"]})
+	_tick_persistent_statuses()
+	if _check_victory():
+		return
+	_draw_cards(0, Rules.DRAW_PER_TURN)
+	_draw_cards(1, Rules.DRAW_PER_TURN)
+	state["phase"] = "planning"
+
+func _tick_persistent_statuses() -> void:
+	var tick_records: Array[Dictionary] = []
+	for player_index in range(2):
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit == null:
+					continue
+				var status_damage := Rules.status_tick_damage(unit.get("statuses", {}), _current_power(unit))
+				if int(status_damage.get("total", 0)) > 0:
+					tick_records.append({"uid": int(unit.get("uid", -1)), "amount": int(status_damage["total"]), "status_damage": status_damage})
+	for tick in tick_records:
+		var unit := _find_unit(int(tick["uid"]))
+		if unit.is_empty():
+			continue
+		unit["damage"] = int(unit.get("damage", 0)) + int(tick["amount"])
+		_emit("status_tick", {"uid": tick["uid"], "damage": tick["status_damage"], "power": _current_power(unit)})
+	_flush_pending_deaths()
+
+func _check_victory() -> bool:
+	if state.is_empty() or int(state.get("winner", -1)) != -1:
+		return not state.is_empty() and int(state.get("winner", -1)) != -1
+	var first_life := int(_player(0).get("life", 0))
+	var second_life := int(_player(1).get("life", 0))
+	if first_life > 0 and second_life > 0:
+		return false
+	if first_life <= 0 and second_life <= 0:
+		state["winner"] = 2
+	else:
+		state["winner"] = 1 if first_life <= 0 else 0
+	state["phase"] = "game_over"
+	_emit("game_over", {"winner": state["winner"], "life": [first_life, second_life]})
+	return true
+
+func _emit(event_name: String, data: Dictionary) -> void:
+	if state.is_empty():
+		return
+	var events: Array = state.get("events", [])
+	events.append({"turn": int(state.get("turn", 0)), "type": event_name, "data": data.duplicate(true)})
+	if events.size() > MAX_EVENTS:
+		events.pop_front()
+	state["events"] = events
+
+func _event_count() -> int:
+	return state.get("events", []).size()
+
+func _operation_result(event_start: int, ok: bool, errors: Array) -> Dictionary:
+	var events: Array = state.get("events", []).slice(event_start)
+	return {"ok": ok, "errors": errors.duplicate(), "events": events.duplicate(true)}
+
+
+
+func get_card_cost(player_index: int, definition: Dictionary) -> int:
+	var printed := maxi(0, int(definition.get("cost", 0)))
+	var reduction: Dictionary = definition.get("cost_reduction", {})
+	if reduction.is_empty():
+		return printed
+	var player_state := _player(player_index)
+	var count := int(player_state.get(String(reduction.get("per", "")), 0))
+	return maxi(int(reduction.get("min_cost", 0)), printed - count * int(reduction.get("amount", 1)))
+
+func queue_activation(player_index: int, uid: int) -> Dictionary:
+	var event_start := _event_count()
+	if not _is_player_index(player_index) or state.get("phase", "") != "planning":
+		return _operation_result(event_start, false, ["Ativação disponível apenas no planejamento."])
+	var player_state := _player(player_index)
+	var unit := _find_unit(uid)
+	if unit.is_empty() or int(unit.get("owner", -1)) != player_index or String(unit.get("card_id", "")) != "fulgurvoltz" or bool(unit.get("activation_used", false)):
+		return _operation_result(event_start, false, ["Habilidade indisponível."])
+	if bool(player_state.get("committed", false)):
+		return _operation_result(event_start, false, ["Plano já confirmado."])
+	for action in player_state.get("plan", []):
+		if String(action.get("kind", "")) == "activate" and int(action.get("card_uid", -1)) == uid:
+			return _operation_result(event_start, false, ["Habilidade já planejada."])
+	if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < 5:
+		return _operation_result(event_start, false, ["A ativação custa 5 de mana."])
+	player_state["plan"].append({"kind":"activate", "card_uid":uid, "card_id":"fulgurvoltz", "card_type":"ability", "cost":5, "targets":[]})
+	player_state["reserved_mana"] = int(player_state.get("reserved_mana", 0)) + 5
+	_set_player(player_index, player_state)
+	return _operation_result(event_start, true, [])
+
+func _resolve_activation(player_index: int, action: Dictionary) -> void:
+	var unit := _find_unit(int(action.get("card_uid", -1)))
+	var player_state := _player(player_index)
+	player_state["reserved_mana"] = maxi(0, int(player_state.get("reserved_mana", 0)) - 5)
+	if unit.is_empty() or bool(unit.get("activation_used", false)) or int(player_state.get("mana", 0)) < 5:
+		_set_player(player_index, player_state)
+		_emit("action_fizzled", {"player":player_index, "reason":"activation_unavailable"})
+		return
+	_spend_mana_sources(player_state, 5)
+	_set_player(player_index, player_state)
+	unit["activation_used"] = true
+	var location := int(unit.get("location", -1))
+	# Find the actual slot; banishment never triggers death effects.
+	for loc in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var candidate: Variant = _get_board_unit(player_index, loc, slot)
+			if candidate != null and int(candidate.get("uid", -1)) == int(unit.get("uid", -2)):
+				location = loc
+	if location < 0:
+		return
+	for owner in [1 - player_index]:
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var victim: Variant = _get_board_unit(owner, location, slot)
+			if victim == null:
+				continue
+			_set_board_unit(owner, location, slot, null)
+			victim["zone"] = "banished"
+			var victim_owner := _player(owner)
+			if not victim_owner.has("banished"):
+				victim_owner["banished"] = []
+			victim_owner["banished"].append(victim)
+			_set_player(owner, victim_owner)
+			_emit("unit_banished", {"player":owner, "uid":victim["uid"], "card_id":victim["card_id"], "location":location})
+
+func _resolve_voltexz(owner: int, source: Dictionary) -> void:
+	var location := -1
+	for loc in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var candidate: Variant = _get_board_unit(owner, loc, slot)
+			if candidate != null and int(candidate.get("uid", -1)) == int(source.get("uid", -2)):
+				location = loc
+	if location < 0:
+		return
+	var player_state := _player(owner)
+	var remaining := int(player_state.get("mana", 0))
+	for slot in range(Rules.SLOTS_PER_LOCATION):
+		var ally: Variant = _get_board_unit(owner, location, slot)
+		if ally != null and int(ally.get("uid", -1)) != int(source.get("uid", -2)):
+			ally["permanent_power_bonus"] = int(ally.get("permanent_power_bonus", 0)) + remaining + 1
+	_spend_mana_sources(player_state, remaining)
+	_set_player(owner, player_state)
+
+func _private_sacrifice_preview(owner: int, original: Dictionary) -> Dictionary:
+	var actions: Array = []
+	for action in _player(owner).get("plan", []):
+		if action.has("sacrifice_uid") and not bool(action.get("awaiting_sacrifice", false)):
+			actions.append(action.duplicate(true))
+	if actions.is_empty():
+		return original
+	# Resolve in an isolated engine. No board, death trigger, RNG or event mutation
+	# escapes into the other player's preparation state.
+	var preview = get_script().new()
+	preview._planning_preview_mode = true
+	preview.state = state.duplicate(true)
+	preview.state["events"] = []
+	preview.card_catalog = card_catalog
+	preview._next_card_uid = _next_card_uid
+	preview.rng.state = rng.state
+	var plans: Array = [[], []]
+	plans[owner] = actions
+	preview._pay_revealed_sacrifice_costs(plans)
+	preview._flush_pending_deaths()
+	var result: Dictionary = preview.state.duplicate(true)
+	result["events"] = original.get("events", [])
+	return result
+
+func _slot_has_planned_sacrifice(owner: int, location: int, slot: int, additional_uid: int) -> bool:
+	var unit: Variant = _get_board_unit(owner, location, slot)
+	if unit == null:
+		return false
+	var uid := int(unit.get("uid", -1))
+	if uid == additional_uid:
+		return true
+	for action in _player(owner).get("plan", []):
+		if int(action.get("sacrifice_uid", -2)) == uid:
+			return true
+	return false
+
+func _queue_ally_death_triggers(owner: int, dead_card: Dictionary) -> void:
+	if String(dead_card.get("card_id", "")) == "diabrete_sombrio":
+		return
+	var turn := int(state.get("turn", 0))
+	for location in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = _get_board_unit(owner, location, slot)
+			if unit == null or String(unit.get("card_id", "")) != "diabrete_sombrio":
+				continue
+			if int(unit.get("last_ally_death_trigger_turn", -1)) == turn:
+				continue
+			unit["last_ally_death_trigger_turn"] = turn
+			_set_board_unit(owner, location, slot, unit)
+			var definition := _definition("diabrete_sombrio")
+			var effects := _card_effects(definition, ["on_ally_death"])
+			if effects.is_empty():
+				continue
+			var context := _make_effect_context(owner, unit, {"targets": []})
+			context["source_card"] = unit.duplicate(true)
+			_pending_triggers.append({"owner": owner, "card_id": "diabrete_sombrio", "effects": effects, "context": context})
+			_emit("ally_death_trigger_queued", {"player": owner, "card_id": "diabrete_sombrio", "uid": unit.get("uid"), "turn": turn})
+
+func _queue_discard_choice(owner: int, source_card_id: String) -> void:
+	if not _is_player_index(owner):
+		return
+	var hand: Array = _player(owner).get("hand", [])
+	if hand.is_empty():
+		_emit("discard_skipped", {"player": owner, "source_card": source_card_id, "reason": "hand_empty"})
+		return
+	_pending_discard_choices.append({"player": owner, "source_card": source_card_id})
+	_emit("discard_choice_requested", {"player": owner, "source_card": source_card_id})
+
+func pending_discard_choices() -> Array:
+	return _pending_discard_choices.duplicate(true)
+
+func complete_pending_discard(owner: int, card_uid: int) -> Dictionary:
+	if _pending_discard_choices.is_empty() or int(_pending_discard_choices[0].get("player", -1)) != owner:
+		return {"ok": false, "errors": ["Não há descarte aguardando este jogador."]}
+	var player_state := _player(owner)
+	var hand: Array = player_state.get("hand", [])
+	var index := _find_card_index(hand, card_uid)
+	if index < 0:
+		return {"ok": false, "errors": ["A carta escolhida não está mais na mão."]}
+	var card: Dictionary = hand.pop_at(index)
+	card["zone"] = "discard"
+	var discard: Array = player_state.get("discard", [])
+	discard.append(card)
+	player_state["hand"] = hand
+	player_state["discard"] = discard
+	_set_player(owner, player_state)
+	var request: Dictionary = _pending_discard_choices.pop_front()
+	_emit("card_discarded", {"player": owner, "card_id": card.get("card_id", ""), "uid": card_uid, "source_card": request.get("source_card", "")})
+	return {"ok": true, "errors": []}

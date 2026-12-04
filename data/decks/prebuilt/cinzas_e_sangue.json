@@ -1,0 +1,24 @@
+{
+  "id": "cinzas_e_sangue",
+  "name": "Cinzas e Sangue",
+  "description": "Fúria e Trevas: criaturas baratas pressionam enquanto feitiços removem bloqueios e atingem a Vida.",
+  "source": "Adaptação do prebuilt aggro Fúria/Trevas de UCLA Card 2",
+  "profile": "aggro",
+  "cards": {
+    "esther": 1,
+    "faisca_errante": 2,
+    "rato_do_ossuario": 2,
+    "visconde_mordisco": 2,
+    "labareda": 2,
+    "bola_de_fogo": 2,
+    "lamento_funebre": 2,
+    "guerreiro_igneo": 2,
+    "estrondador_igneo": 2,
+    "diabrete_sombrio": 2,
+    "fenix_menor": 2,
+    "irina_lancachamas": 1,
+    "erupcao": 1,
+    "vulcaozinho_malcriado": 1,
+    "reduzir_a_cinzas": 1
+  }
+}

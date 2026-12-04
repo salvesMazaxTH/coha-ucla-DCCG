@@ -1,0 +1,23 @@
+{
+  "id": "raizes_do_trovao",
+  "name": "Raízes do Trovão",
+  "description": "Natureza e Tormenta: compre cartas, desenvolva criaturas grandes e fortaleça seu campo.",
+  "source": "Adaptação do prebuilt Naira Big Ramp de UCLA Card 2",
+  "profile": "midrange",
+  "cards": {
+    "naira_raiz_do_trovao": 1,
+    "plantio_acelerado": 2,
+    "raizes_profundas": 2,
+    "naja_cobradora": 2,
+    "tox_vipranna": 1,
+    "carneiro_das_copas": 2,
+    "primevo_colossal": 2,
+    "anciao_do_primeiro_bosque": 2,
+    "sylvar_cerne_andante": 2,
+    "fagulha_bocejante": 2,
+    "espirito_carregado": 2,
+    "eletroad": 2,
+    "fulgurvoltz": 1,
+    "voltexz": 2
+  }
+}

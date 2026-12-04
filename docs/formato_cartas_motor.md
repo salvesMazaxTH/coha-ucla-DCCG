@@ -1,0 +1,58 @@
+# Formato de cartas e motor
+
+O catálogo ativo está em `data/cards.json`. Os decks são arquivos JSON com mapa de `card_id` para quantidade. O menu expande cada quantidade em uma lista de 25 IDs; o motor valida o deck antes de iniciar.
+
+## Campos de carta
+
+```json
+{
+  "nome_da_carta": {
+    "name": "Carta Exemplo",
+    "type": "creature",
+    "rarity": "common",
+    "cost": 2,
+    "power": 4,
+    "element": "vegetal",
+    "tribes": ["druida"],
+    "rules_text": "Ao entrar, compre 1 carta.",
+    "etb": [{"op": "draw", "amount": 1}],
+    "on_death": []
+  }
+}
+```
+
+Feitiços usam `"type": "spell"` e uma lista `effects`. Criaturas podem ter `etb` e `on_death`. Elementos e tribos são rótulos e não restringem o deck. Para validar uma lista de IDs, o motor exige 25 cartas, até duas cópias por ID, até 12 cartas `rarity: "champion"`, tipos criatura/feitiço, custos não negativos e Poder inicial positivo para criaturas.
+
+## Alvos e operações
+
+Alvo escolhido é uma referência `{ "kind": "unit", "uid": 123 }` ou `{ "kind": "player", "index": 0 }`, enviada no array `targets` da ação. Um alvo que saiu do campo antes da resolução não recebe o efeito; carta e custo continuam gastos. Alvos nomeados incluem `chosen`, `source`, `friendly_player`, `enemy_player`, `friendly_units`, `enemy_units`, `all_friendly_units`, `all_enemy_units` e `all_units`.
+
+Operações usadas pelos dois prebuilt:
+
+- `damage`: reduz o Poder atual da criatura pela quantidade de dano.
+- `damage_player`: reduz a Vida do jogador alvo.
+- `destroy`: elimina a criatura e dispara seu Ao Morrer.
+- `heal` / `heal_player`: remove dano da criatura ou recupera Vida.
+- `add_status` / `remove_status`: adiciona ou remove Sangramento, Veneno e Queimadura.
+- `buff_power`: altera o Poder; `duration: "permanent"` mantém o bônus, caso contrário ele termina na limpeza do turno.
+- `draw`: compra cartas para o jogador alvo.
+
+Números podem ser literais ou derivados de Poder: `source_power`, `source_max_power`, `half_source_power`, `half_source_max_power`, `target_power`, `half_target_power` e `source_power_plus_one`. Efeitos desconhecidos geram o evento `effect_unimplemented`; nenhum dos efeitos das cartas nos dois decks atuais usa uma operação desconhecida.
+
+## API principal
+
+```gdscript
+var engine = preload("res://scripts/game/game_engine.gd").new()
+var result = engine.new_game(deck_a_ids, deck_b_ids, catalog, seed_value)
+engine.queue_action(player_index, {
+    "card_uid": uid_from_hand,
+    "location": 0,
+    "slot": 1,
+    "targets": []
+})
+engine.commit_plan(player_index)
+```
+
+Uma criatura exige local e espaço. O custo e o espaço ficam reservados durante o planejamento; uma carta não pode entrar em duas ações do mesmo plano. `unqueue_action` desfaz uma ação. Confirmar com fila vazia equivale a passar. Quando ambos confirmam, o motor revela e resolve a fila alternada, combate nos dois locais, limpa dano e começa o próximo turno.
+
+`get_snapshot(player_index)` mostra a mão e o plano do jogador indicado, oculta mão e plano ainda não revelado do oponente e deixa o tabuleiro público. `get_snapshot(-1)` retorna o estado completo para ferramentas confiáveis. A IA usa a visão do jogador 1 e escolhe cartas, alvos e espaços sem ler a mão do jogador.

@@ -1,0 +1,328 @@
+extends Control
+## Drawing primitives copied from ucla-card2/scripts/ui/card_view.gd.
+## UCLA 3 uses the champion extended-art layout for every card.
+const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const BASE := Vector2(120, 170)
+const FRAME_CORNER_MIN := 5.0
+const FULL_ART_BORDER := 3.0
+var _face_size := BASE
+var _chamfer_frame := false
+var _art_window := PackedVector2Array()
+
+const STYLES := {
+	"furia": {"top": "#cf4a20", "bot": "#4a120a", "trim": "#e0a862", "glow": "#ff8a3c"},
+	"fluxo": {"top": "#2d7cc4", "bot": "#0b2448", "trim": "#c4dcec", "glow": "#5cc8ff"},
+	"natureza": {"top": "#4a9a3c", "bot": "#12301a", "trim": "#c9d89a", "glow": "#8cf06a"},
+	"tormenta": {"top": "#9446f2", "bot": "#1a0a4d", "trim": "#fff2a0", "glow": "#c58cff"}, ## saturated storm violet fading into deep indigo, with a pale lightning-yellow trim: the only vivid violet, so it never reads as the blue of Fluxo (periwinkle "vento" and the indigo card back are both paler / duller)
+	"trevas": {"top": "#34343a", "bot": "#030304", "trim": "#7c7c85", "glow": "#8a8a96"}, ## near-black gradient, dark-grey trim
+	"devocao": {"top": "#fffaee", "bot": "#b8a676", "trim": "#e6c25a", "glow": "#fff6c8"}, ## pearl white over champagne, gold trim: the only frame that stays light all the way down (legendary is saturated gold)
+	"neutra": {"top": "#7b7a78", "bot": "#1f1f20", "trim": "#b49b72", "glow": "#dcd8d0"}, ## colourless dark grey with a bronze trim
+	# Free hue for a future domain: periwinkle lilac, the only violet frame
+	# "vento": {"top": "#c4bdf2", "bot": "#37336a", "trim": "#f2f0ff", "glow": "#cfc8ff"},
+	"legendary": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold leaning toward the orange rarity gem, but only slightly: it must not read as Fúria to new players
+	"back": {"top": "#2e2658", "bot": "#100c22", "trim": "#c9a24e", "glow": "#9d86ff"},
+	"back_fonte": {"top": "#fdfbf4", "bot": "#c9c3b0", "trim": "#c9a24e", "glow": "#ffffff"}, ## the back of a Fonte: white, so it never gets mixed up with a main-deck card
+}
+
+static func art_source_rect(texture_size: Vector2, window_size: Vector2, crop: Dictionary, default_x := 0.5, default_y := 0.0) -> Rect2:
+	var fill_scale := maxf(window_size.x / texture_size.x, window_size.y / texture_size.y)
+	var zoom := maxf(float(crop.get("zoom", 1.0)), 1.0)
+	var region_size := window_size / (fill_scale * zoom)
+	var spare_room := (texture_size - region_size).max(Vector2.ZERO)
+	var focus := Vector2(clampf(float(crop.get("x", default_x)), 0.0, 1.0), clampf(float(crop.get("y", default_y)), 0.0, 1.0))
+	return Rect2(spare_room * focus, region_size)
+
+func _bright_border_style(style: Dictionary) -> Dictionary:
+	var top := Color(style["top"])
+	return {"top": top, "bot": top.lerp(Color(style["bot"]), 0.4)}
+
+func _draw_full_art_shading(art: Rect2, s: float) -> void:
+	var shade := Color(0.02, 0.015, 0.03)
+	_window_vgrad(Rect2(art.position, Vector2(art.size.x, 30 * s)), Color(shade, 0.5), Color(shade, 0))
+	_window_vgrad(Rect2(Vector2(art.position.x, 62 * s), Vector2(art.size.x, 50 * s)), Color(shade, 0), Color(shade, 0.6))
+	_window_vgrad(Rect2(Vector2(art.position.x, 112 * s), Vector2(art.size.x, art.end.y - 112 * s)), Color(shade, 0.6), Color(shade, 0.9))
+
+func _draw_full_art_name(card_name: String, card_size: Vector2, trim: Color) -> void:
+	var pixel_scale := minf(card_size.x / BASE.x, card_size.y / BASE.y)
+	var name_font := UITheme.font_for_text("title_bold", card_name)
+	var font_size := _fit(name_font, card_name, 15.0 * pixel_scale, card_size.x - 14 * pixel_scale)
+	var center_x := card_size.x / 2
+	var name_y := 117.0 * card_size.y / BASE.y
+	_text(name_font, card_name, Vector2(center_x, name_y + 1.8 * pixel_scale), font_size, Color(0, 0, 0, 0.6)) # drop shadow
+	_text(name_font, card_name, Vector2(center_x, name_y), font_size, Color("#fff4dc"))
+	var rule_y := 122.0 * card_size.y / BASE.y
+	var half_length := 36.0 * pixel_scale
+	var thickness := 0.5 * pixel_scale
+	var rule_color := Color(trim.lightened(0.3), 0.9)
+	var faded := Color(rule_color, 0.0)
+	for direction in [-1.0, 1.0]:
+		var outer_x: float = center_x + direction * half_length
+		draw_polygon(PackedVector2Array([Vector2(outer_x, rule_y - thickness), Vector2(center_x, rule_y - thickness),
+			Vector2(center_x, rule_y + thickness), Vector2(outer_x, rule_y + thickness)]), PackedColorArray([faded, rule_color, rule_color, faded]))
+	_diamond(Vector2(center_x, rule_y), 2.2 * pixel_scale, rule_color)
+
+static func draw_gem(canvas: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t: String, tcol: Color, s: float, outline_width := -1) -> void:
+	var pts := _shape(kind, c, r)
+	var shadow_pts := _grow(pts, c, 1.18)
+	for i in shadow_pts.size():
+		shadow_pts[i] += Vector2(0, 2 * s)
+	canvas.draw_colored_polygon(shadow_pts, Color(0, 0, 0, 0.55))
+	canvas.draw_colored_polygon(_grow(pts, c, 1.16), UITheme.GOLD_DARK.darkened(0.3))
+	canvas.draw_colored_polygon(_grow(pts, c, 1.1), UITheme.GOLD)
+	canvas.draw_colored_polygon(pts, col.darkened(0.35))
+	canvas.draw_colored_polygon(_grow(pts, c - Vector2(0, r * 0.1), 0.86), col)
+	canvas.draw_colored_polygon(_grow(pts, c - Vector2(0, r * 0.55), 0.5), Color(col.lightened(0.5), 0.45))
+	canvas.draw_circle(c + Vector2(-r * 0.32, -r * 0.42), r * 0.14, Color(1, 1, 1, 0.55))
+	var rim := _grow(pts, c, 1.1)
+	canvas.draw_polyline(rim + PackedVector2Array([rim[0]]), Color(UITheme.GOLD_LIGHT, 0.7), 0.9 * s, true)
+	var f := UITheme.font("heavy")
+	var fs := r * 1.3
+	var outline: int = outline_width if outline_width >= 0 else maxi(3, int(fs / 4))
+	var baseline_y := c.y + fs * 0.34 - (r * 0.1 if kind == "shield" else 0.0)
+	if t == "*":
+		# The font's asterisk hangs high on the line and is small (a digit is ~0.52 em tall, the star ~0.37 em, its
+		# middle ~0.57 em above the baseline versus ~0.255 em for a digit): bigger, and dropped so its middle
+		# lands where the middle of a digit would.
+		const STAR_SCALE := 1.4
+		const STAR_MIDDLE_ABOVE_BASELINE := 0.567 # em, measured on AlegreyaSans-ExtraBold
+		const DIGIT_MIDDLE_ABOVE_BASELINE := 0.255
+		var star_fs := fs * STAR_SCALE
+		var star_w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(star_fs)).x
+		var digit_middle_y := baseline_y - fs * DIGIT_MIDDLE_ABOVE_BASELINE
+		var star_pos := Vector2(c.x - star_w / 2, digit_middle_y + star_fs * STAR_MIDDLE_ABOVE_BASELINE)
+		canvas.draw_string_outline(f, star_pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(star_fs), outline, Color(0, 0, 0, 0.9))
+		canvas.draw_string(f, star_pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(star_fs), tcol)
+		return
+	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
+	var pos := Vector2(c.x - w / 2, baseline_y)
+	canvas.draw_string_outline(f, pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), outline, Color(0, 0, 0, 0.9))
+	canvas.draw_string(f, pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), tcol)
+
+static func _shape(kind: String, c: Vector2, r: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	match kind:
+		"diamond":
+			for p in [[0, -1.08], [1.0, 0], [0, 1.08], [-1.0, 0]]:
+				pts.append(c + Vector2(p[0], p[1]) * r)
+		"shield":
+			for p in [[-0.9, -0.88], [0.9, -0.88], [0.92, 0.08], [0, 1.02], [-0.92, 0.08]]:
+				pts.append(c + Vector2(p[0], p[1]) * r)
+		"hexagon": # point up
+			for i in 6:
+				pts.append(c + Vector2.from_angle(-PI / 2.0 + i * TAU / 6.0) * r)
+		_:
+			for i in 28:
+				var a := i * TAU / 28
+				pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+# ---------------------------------------------------------------- helpers
+
+func _rrect_pts(r: Rect2, rad: float) -> PackedVector2Array:
+	rad = min(rad, min(r.size.x, r.size.y) / 2)
+	var pts := PackedVector2Array()
+	if _chamfer_frame and rad >= FRAME_CORNER_MIN * _face_size.x / BASE.x:
+		# never cut past the middle of a side, or the outline crosses itself
+		var cut := minf(rad * 2.0, min(r.size.x, r.size.y) / 2)
+		pts.append_array([Vector2(r.position.x + cut, r.position.y), Vector2(r.end.x - cut, r.position.y),
+			Vector2(r.end.x, r.position.y + cut), Vector2(r.end.x, r.end.y - cut),
+			Vector2(r.end.x - cut, r.end.y), Vector2(r.position.x + cut, r.end.y),
+			Vector2(r.position.x, r.end.y - cut), Vector2(r.position.x, r.position.y + cut)])
+		return pts
+	var corners := [[r.position + Vector2(rad, rad), PI], [Vector2(r.end.x - rad, r.position.y + rad), PI * 1.5],
+		[r.end - Vector2(rad, rad), 0.0], [Vector2(r.position.x + rad, r.end.y - rad), PI * 0.5]]
+	for cn in corners:
+		for i in 6:
+			var a: float = cn[1] + PI / 2 * i / 5.0
+			var point: Vector2 = cn[0] + Vector2(cos(a), sin(a)) * rad
+			# a fully rounded pill makes neighbouring corners meet at the same point; repeated
+			# points make the polygon impossible to fill (triangulation fails), so skip them
+			if pts.is_empty() or not point.is_equal_approx(pts[pts.size() - 1]):
+				pts.append(point)
+	if pts.size() > 1 and pts[0].is_equal_approx(pts[pts.size() - 1]):
+		pts.remove_at(pts.size() - 1)
+	return pts
+
+func _rrect_fill(r: Rect2, rad: float, col: Color) -> void:
+	draw_colored_polygon(_rrect_pts(r, rad), col)
+
+func _rrect_line(r: Rect2, rad: float, col: Color, w: float) -> void:
+	var pts := _rrect_pts(r, rad)
+	pts.append(pts[0])
+	draw_polyline(pts, col, w, true)
+
+func _rrect_grad(r: Rect2, rad: float, top: Color, bot: Color) -> void:
+	var pts := _rrect_pts(r, rad)
+	var cols := PackedColorArray()
+	for p in pts:
+		cols.append(top.lerp(bot, clamp((p.y - r.position.y) / r.size.y, 0.0, 1.0)))
+	draw_polygon(pts, cols)
+
+func _window_vgrad(band: Rect2, top: Color, bot: Color) -> void:
+	var band_pts := PackedVector2Array([band.position, Vector2(band.end.x, band.position.y), band.end, Vector2(band.position.x, band.end.y)])
+	for poly in Geometry2D.intersect_polygons(band_pts, _art_window):
+		var cols := PackedColorArray()
+		for p in poly:
+			cols.append(top.lerp(bot, clamp((p.y - band.position.y) / band.size.y, 0.0, 1.0)))
+		draw_polygon(poly, cols)
+
+func _diamond(c: Vector2, r: float, col: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -r), c + Vector2(r * 0.8, 0), c + Vector2(0, r), c + Vector2(-r * 0.8, 0)]), col)
+
+static func _grow(pts: PackedVector2Array, c: Vector2, k: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(c + (p - c) * k)
+	return out
+
+func _fit(font: Font, t: String, fs: float, max_w: float) -> float:
+	var fit_size := int(fs)
+	while fit_size > 7 and font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fit_size).x > max_w:
+		fit_size -= 1
+	return float(fit_size)
+
+func _snap(p: Vector2) -> Vector2:
+	return p.round()
+
+func _text(font: Font, t: String, center: Vector2, fs: float, col: Color) -> void:
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
+	var pos := _snap(Vector2(center.x - w / 2, center.y))
+	draw_string_outline(font, pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), max(2, int(fs / 5)), Color(0, 0, 0, 0.85))
+	draw_string(font, pos, t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs), col)
+
+func _wrap_words(font: Font, t: String, fs: int, max_w: float) -> PackedStringArray:
+	var lines := PackedStringArray()
+	var cur := ""
+	for w in t.split(" ", false):
+		var trial: String = w if cur == "" else cur + " " + w
+		if cur != "" and font.get_string_size(trial, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > max_w:
+			lines.append(cur)
+			cur = w
+		else:
+			cur = trial
+	if cur != "":
+		lines.append(cur)
+	return lines
+
+func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _rules: String, definition: Dictionary, _show_name: bool, _status: String) -> void:
+	# The original renderer uses a 120 x 170 canvas. Scale it to the slot.
+	var sx := size.x / BASE.x
+	var sy := size.y / BASE.y
+	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
+	_face_size = BASE
+	var domain := String(definition.get("domain", ""))
+	if domain.is_empty():
+		domain = String({"vegetal": "natureza", "raio": "tormenta", "fogo": "furia", "sombra": "trevas", "agua": "fluxo", "luz": "devocao"}.get(String(definition.get("element", "")), "neutra"))
+	var style: Dictionary = STYLES.get(domain, STYLES["neutra"])
+	var trim := Color(style["trim"])
+	var border := _bright_border_style(style)
+	var r := Rect2(Vector2.ZERO, BASE)
+	for i in 5:
+		var shadow := r.grow(i * 2.2 + 1)
+		shadow.position.y += 4
+		_rrect_fill(shadow, 10 + i * 2, Color(0, 0, 0, 0.11))
+	_rrect_grad(r, 10, Color(border["top"]), Color(border["bot"]))
+	_rrect_line(r.grow(-0.5), 10, Color("#07060a"), 1.6)
+	draw_line(Vector2(10, 1.6), Vector2(110, 1.6), Color(1, 1, 1, 0.3), 1)
+	var art := r.grow(-FULL_ART_BORDER)
+	_art_window = _rrect_pts(art, 7)
+	var ts := texture.get_size()
+	var source := art_source_rect(ts, art.size, definition.get("art_crop", {}))
+	var k := art.size.x / source.size.x
+	var uvs := PackedVector2Array()
+	for p in _art_window:
+		uvs.append((source.position + (p - art.position) / k) / ts)
+	draw_polygon(_art_window, PackedColorArray([Color.WHITE]), uvs, texture)
+	_draw_full_art_shading(art, 1)
+	var outline := Geometry2D.offset_polygon(_art_window, 0.5)[0]
+	draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2, true)
+	draw_set_transform(Vector2.ZERO)
+	_draw_full_art_name(title, size, trim)
+	var badge_scale := minf(sx, sy)
+	draw_gem(self, "orb", Vector2(106 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), Color.WHITE, badge_scale)
+	if String(definition.get("type", "creature")) == "creature":
+		draw_gem(self, "diamond", Vector2(14 * sx, 14 * sy), 13 * badge_scale, Color("#c8402e"), str(power), Color.WHITE, badge_scale)
+	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
+	draw_rarity_gem(self, Vector2(60, 167), 5.5, String(definition.get("rarity", "common")), trim, 0.4)
+	draw_set_transform(Vector2.ZERO)
+
+func _draw_rules(text: String, box: Rect2) -> void:
+	if text.is_empty():
+		return
+	var font := UITheme.font("bold")
+	var fs := 11
+	var lines := _wrap_words(font, text, fs, box.size.x)
+	while fs > 5 and float(lines.size()) * fs * 1.08 > box.size.y:
+		fs -= 1
+		lines = _wrap_words(font, text, fs, box.size.x)
+	var y := box.get_center().y - (lines.size() - 1) * fs * 1.08 / 2 + fs * 0.34
+	for line in lines:
+		_text(font, line, Vector2(box.get_center().x, y), fs, Color("#f1e8d4"))
+		y += fs * 1.08
+
+static func _fill_clipped(canvas: CanvasItem, poly: PackedVector2Array, clip: PackedVector2Array, col: Color) -> void:
+	if clip.is_empty():
+		canvas.draw_colored_polygon(poly, col)
+		return
+	for piece in Geometry2D.intersect_polygons(poly, clip):
+		canvas.draw_colored_polygon(piece, col)
+
+static func draw_rarity_gem(canvas: CanvasItem, c: Vector2, r: float, rarity: String, trim: Color, time := 0.0) -> void:
+	if rarity == "champion":
+		_champion_gem(canvas, c, r, trim, time)
+		return
+	var col := Color("#f2f2f2")
+	if rarity == "epic":
+		col = Color("#9b4fd6")
+	elif rarity == "legendary":
+		col = Color("#ff8a1c")
+	var pts := PackedVector2Array()
+	for p in [[0, -1.0], [0.85, -0.3], [0.85, 0.3], [0, 1.0], [-0.85, 0.3], [-0.85, -0.3]]:
+		pts.append(c + Vector2(p[0], p[1]) * r)
+	canvas.draw_colored_polygon(_grow(pts, c, 1.3), Color("#07060a"))
+	canvas.draw_colored_polygon(pts, col.darkened(0.4))
+	# facets
+	canvas.draw_colored_polygon(PackedVector2Array([pts[0], pts[1], c, pts[5]]), col.lightened(0.25))
+	canvas.draw_colored_polygon(PackedVector2Array([pts[1], pts[2], pts[3], c]), col)
+	canvas.draw_colored_polygon(PackedVector2Array([pts[5], c, pts[3], pts[4]]), col.darkened(0.2))
+	canvas.draw_polyline(pts + PackedVector2Array([pts[0]]), trim, 1.0, true)
+	canvas.draw_circle(c + Vector2(-r * 0.3, -r * 0.4), r * 0.16, Color(1, 1, 1, 0.8))
+
+static func _champion_gem(canvas: CanvasItem, c: Vector2, r: float, trim: Color, time: float) -> void:
+	c.y += r * 0.35 # sits lower on the frame so it stays clear of the card text
+	r *= 1.2
+	var outline := PackedVector2Array()
+	for p in [[0, -1.15], [0.6, -0.7], [1.0, 0], [0.6, 0.7], [0, 1.15], [-0.6, 0.7], [-1.0, 0], [-0.6, -0.7]]:
+		outline.append(c + Vector2(p[0], p[1]) * r)
+	# soft pulsing aura behind the gem
+	var pulse := 0.5 + 0.5 * sin(time * 3.0)
+	canvas.draw_circle(c, r * (1.9 + 0.2 * pulse), Color(1, 1, 1, 0.10 + 0.08 * pulse))
+	canvas.draw_colored_polygon(_grow(outline, c, 1.25), Color("#07060a"))
+	# one triangle per side, each with its own hue that slowly rotates around the colour wheel;
+	# the facets facing up-left are lighter, the ones facing down-right darker
+	for i in outline.size():
+		var hue := fposmod(time * 0.2 + i / float(outline.size()) * 0.6, 1.0)
+		var facing_light := 0.5 + 0.5 * cos((float(i) - 6.5) / outline.size() * TAU)
+		var facet_color := Color.from_hsv(hue, 0.8, 0.6 + 0.4 * facing_light)
+		canvas.draw_colored_polygon(PackedVector2Array([outline[i], outline[(i + 1) % outline.size()], c]), facet_color)
+	canvas.draw_polyline(outline + PackedVector2Array([outline[0]]), trim, 1.0, true)
+	# white glint sweeping left to right once every 2.8 s (the rest of the cycle it rests)
+	var sweep := fposmod(time, 2.8) / 0.9
+	if sweep < 1.0:
+		var band_x := lerpf(-1.4, 1.4, sweep) * r
+		var band := PackedVector2Array([c + Vector2(band_x - 0.35 * r, -1.3 * r), c + Vector2(band_x + 0.1 * r, -1.3 * r),
+			c + Vector2(band_x - 0.1 * r, 1.3 * r), c + Vector2(band_x - 0.55 * r, 1.3 * r)])
+		_fill_clipped(canvas, band, outline, Color(1, 1, 1, 0.75))
+	canvas.draw_circle(c + Vector2(-r * 0.3, -r * 0.45), r * 0.14, Color(1, 1, 1, 0.9))
+	# twinkling four-point stars, each on its own rhythm
+	for star in [[Vector2(-1.5, -0.8), 0.0], [Vector2(1.5, -1.1), 2.1], [Vector2(0.9, -1.9), 4.2]]:
+		var twinkle := maxf(0.0, sin(time * 4.0 + float(star[1])))
+		if twinkle > 0.05:
+			_sparkle(canvas, c + Vector2(star[0]) * r, r * 0.55 * twinkle, Color(1, 1, 1, 0.5 + 0.5 * twinkle))
+
+static func _sparkle(canvas: CanvasItem, c: Vector2, radius: float, col: Color) -> void:
+	var pts := PackedVector2Array()
+	for i in 8:
+		var angle := i * TAU / 8.0 - PI / 2.0
+		pts.append(c + Vector2(cos(angle), sin(angle)) * (radius if i % 2 == 0 else radius * 0.25))
+	canvas.draw_colored_polygon(pts, col)

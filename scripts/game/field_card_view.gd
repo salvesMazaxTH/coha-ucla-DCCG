@@ -1,0 +1,174 @@
+extends "res://scripts/ui/card_face.gd"
+## Compact, clickable card view used both on the battlefield and in hand.
+
+signal inspected
+signal activated
+signal data_dropped(payload: Dictionary, role: String, context: Dictionary)
+
+const GlowShader := preload("res://scripts/ui/shaders/card_glow.gdshader")
+var _card_glow: ColorRect
+
+const UI := preload("res://scripts/ui/ui_theme.gd")
+const ART := preload("res://assets/card_art/forest_sentinel.svg")
+static var _art_cache: Dictionary = {}
+
+var card_definition: Dictionary = {}
+
+var _inspect_press := false
+var _inspect_origin := Vector2.ZERO
+
+var mana_cost := 0
+var card_power := 0
+var card_name := ""
+var card_text := ""
+var card_art_path := ""
+var occupied := false
+var highlighted := false
+var clickable := false
+var card_status := ""
+var show_name_on_face := true
+var drag_enabled := false
+var drag_payload: Dictionary = {}
+var drop_enabled := false
+var drop_role := ""
+var drop_context: Dictionary = {}
+var drag_glowing := false
+
+func setup(cost: int, power: int, is_occupied: bool = true, label_for_slot: String = "") -> void:
+	set_card(label_for_slot if is_occupied else "", cost, power, is_occupied, "", false, label_for_slot)
+
+func set_card(title: String, cost: int, power: int, is_occupied: bool, rules_text: String = "", selected: bool = false, empty_label: String = "LIVRE", status_text: String = "", can_click: bool = true, name_on_face: bool = true, artwork: String = "", definition: Dictionary = {}) -> void:
+	card_definition = definition.duplicate(true)
+	card_name = title
+	mana_cost = cost
+	card_power = power
+	occupied = is_occupied
+	card_text = rules_text
+	card_art_path = artwork
+	highlighted = selected
+	card_status = status_text
+	clickable = can_click
+	show_name_on_face = name_on_face
+	if custom_minimum_size == Vector2.ZERO:
+		custom_minimum_size = Vector2(112, 156)
+	_update_mouse_filter()
+	tooltip_text = "Clique para inspecionar · botão direito durante a seleção de alvo" if is_occupied else empty_label
+	queue_redraw()
+
+func configure_drag(payload: Dictionary, enabled: bool) -> void:
+	drag_payload = payload.duplicate(true)
+	drag_enabled = enabled
+	_update_mouse_filter()
+	queue_redraw()
+
+func configure_drop(role: String, context: Dictionary, enabled: bool = true) -> void:
+	drop_role = role
+	drop_context = context.duplicate(true)
+	drop_enabled = enabled
+	_update_mouse_filter()
+
+func set_drag_glow(payload: Dictionary, active: bool) -> void:
+	drag_glowing = active and _accepts_drag_payload(payload)
+	queue_redraw()
+
+func _update_mouse_filter() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP if occupied or clickable or drag_enabled or drop_enabled or not drag_payload.is_empty() else Control.MOUSE_FILTER_IGNORE
+
+func _get_drag_data(_at_position: Vector2) -> Variant:
+	if not drag_enabled:
+		return null
+	_inspect_press = false
+	var preview: Variant = get_script().new()
+	preview.set_card(card_name, mana_cost, card_power, occupied, card_text, false, "", card_status, false, show_name_on_face, card_art_path, card_definition)
+	preview.custom_minimum_size = size
+	set_drag_preview(preview)
+	get_viewport().gui_set_drag_description(card_name)
+	return drag_payload.duplicate(true)
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	return _accepts_drag_payload(data)
+
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if _accepts_drag_payload(data):
+		data_dropped.emit(data.duplicate(true), drop_role, drop_context.duplicate(true))
+
+func _accepts_drag_payload(data: Variant) -> bool:
+	if not drop_enabled or typeof(data) != TYPE_DICTIONARY:
+		return false
+	if String(data.get("source", "")) != "hand_card" or bool(drop_context.get("blocked", false)):
+		return false
+	if int(data.get("cost", 0)) > int(drop_context.get("available_mana", 0)):
+		return false
+	match drop_role:
+		"unit_slot":
+			var normal_empty_slot := bool(drop_context.get("empty", false))
+			var sacrifice_replacement := bool(data.get("needs_sacrifice", false)) and bool(drop_context.get("occupied", false)) and int(drop_context.get("uid", -1)) >= 0
+			return String(data.get("card_type", "")) == "creature" and int(drop_context.get("player", -1)) == 0 and (normal_empty_slot or sacrifice_replacement)
+		"unit_target":
+			return String(data.get("card_type", "")) == "spell" and bool(data.get("needs_target", false)) and int(drop_context.get("player", -1)) == 1 and bool(drop_context.get("occupied", false)) and not bool(drop_context.get("safeguarded", false))
+		_:
+			return false
+
+func _gui_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton):
+		return
+	if event.button_index == MOUSE_BUTTON_RIGHT and event.pressed and occupied:
+		inspected.emit()
+		accept_event()
+	elif event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_inspect_press = occupied
+			_inspect_origin = event.position
+		elif _inspect_press and event.position.distance_to(_inspect_origin) < 14:
+			_inspect_press = false
+			if clickable:
+				activated.emit()
+			else:
+				inspected.emit()
+			accept_event()
+
+func _draw() -> void:
+	if occupied:
+		draw_card_face(_art_texture(), card_name, mana_cost, card_power, card_text, card_definition, show_name_on_face, card_status)
+	else:
+		draw_style_box(UI.box(Color(0.03, 0.025, 0.04, 0.25), 10, Color(UI.GOLD, 0.16)), Rect2(Vector2.ZERO, size))
+	_update_card_glow()
+
+func _art_texture() -> Texture2D:
+	if card_art_path.is_empty():
+		return ART
+	if not _art_cache.has(card_art_path):
+		_art_cache[card_art_path] = load(card_art_path) if ResourceLoader.exists(card_art_path) else ART
+	var texture: Variant = _art_cache[card_art_path]
+	return texture if texture is Texture2D else ART
+
+
+func _update_card_glow() -> void:
+	var active := highlighted or drag_glowing or drag_enabled
+	if not active:
+		if is_instance_valid(_card_glow):
+			_card_glow.hide()
+		return
+	if not is_instance_valid(_card_glow):
+		_card_glow = ColorRect.new()
+		_card_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var shader_material := ShaderMaterial.new()
+		shader_material.shader = GlowShader
+		shader_material.set_shader_parameter("phase", randf() * 10.0)
+		_card_glow.material = shader_material
+		add_child(_card_glow)
+	var base_pixel := size.x / 120.0
+	# Original UCLA 2 highlight: four exterior rings, with its exact fade and pulse.
+	var margin := (2.0 + 3.0 * 2.2 + 2.2 / 2.0) * base_pixel + 1.0
+	_card_glow.position = -Vector2.ONE * margin
+	_card_glow.size = size + Vector2.ONE * margin * 2
+	var shader_material := _card_glow.material as ShaderMaterial
+	shader_material.set_shader_parameter("rect_size", _card_glow.size)
+	shader_material.set_shader_parameter("margin", margin)
+	shader_material.set_shader_parameter("corner_radius", 10.0 * base_pixel)
+	shader_material.set_shader_parameter("base_pixel", base_pixel)
+	shader_material.set_shader_parameter("ring0_color", Color("#4dff88") if drag_enabled and not drag_glowing and not highlighted else Color("#ffd23f"))
+	shader_material.set_shader_parameter("ring0_shape", Vector4(4, 2.0, 2.2, 2.2))
+	shader_material.set_shader_parameter("ring0_fade", Vector2(0.9, 0.22))
+	shader_material.set_shader_parameter("ring0_wave", Vector4(0.825, 0.175, 4.0, 0.0))
+	_card_glow.show()
