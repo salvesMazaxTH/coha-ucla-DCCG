@@ -131,7 +131,7 @@ func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 func _colorize_rules(body: String) -> String:
-	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao fim do turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
+	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
 	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Roubo de Vida|Indestrutível|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):

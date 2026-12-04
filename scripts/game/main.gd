@@ -23,6 +23,7 @@ const PileView := preload("res://scripts/game/pile_view.gd")
 const PlayerHud := preload("res://scripts/game/player_hud.gd")
 const InitiativeMarker := preload("res://scripts/game/initiative_marker.gd")
 const HandLimitWarning := preload("res://scripts/ui/hand_limit_warning.gd")
+const ConfirmDialog := preload("res://scripts/ui/confirm_dialog.gd")
 const DeckStoreScript := preload("res://scripts/net/deck_store.gd")
 const ArtFadeShader := preload("res://scripts/ui/shaders/art_fade.gdshader")
 const TableShader := preload("res://scripts/ui/shaders/table.gdshader")
@@ -35,7 +36,17 @@ const ROOTS_DECK_PATH := "res://data/decks/prebuilt/raizes_do_trovao.json"
 const ASHES_DECK_PATH := "res://data/decks/prebuilt/cinzas_e_sangue.json"
 
 var combat_huds: Dictionary = {}
-var combat_animating := false
+var combat_animating := false:
+	set(value):
+		combat_animating = value
+		_refresh_confirm_lock()
+## True from the confirmed commit until the whole turn replay finishes, so the
+## confirm button stays locked even in the gaps between animation steps.
+var turn_resolving := false:
+	set(value):
+		turn_resolving = value
+		_refresh_confirm_lock()
+var confirm_button: Button
 var combat_visual_snapshot: Dictionary = {}
 
 var game_engine: RefCounted
@@ -840,7 +851,32 @@ func _ornament() -> Control:
 
 func _toggle_fullscreen() -> void:
 	var mode := DisplayServer.window_get_mode()
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if mode == DisplayServer.WINDOW_MODE_FULLSCREEN else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	var is_fullscreen := mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN
+	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if is_fullscreen else DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+## F11 toggles fullscreen on every screen (menu, deck builder and match), even with a
+## focused control, so it is read in _input before the GUI can consume it.
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key != null and key.pressed and not key.echo and key.keycode == KEY_F11:
+		get_viewport().set_input_as_handled()
+		_toggle_fullscreen()
+
+## Leaving mid-match abandons it, so ask first; the engine state is replaced by the next game.
+func _confirm_leave_match() -> void:
+	if combat_animating:
+		return
+	var dialog := ConfirmDialog.new()
+	dialog.heading_text = "VOLTAR AO MENU?"
+	dialog.message_text = "A partida atual será abandonada e não poderá ser retomada."
+	dialog.cancel_text = "CONTINUAR JOGANDO"
+	dialog.confirm_text = "SAIR DA PARTIDA"
+	dialog.confirmed.connect(_leave_match)
+	add_child(dialog)
+
+func _leave_match() -> void:
+	combat_visual_snapshot = {}
+	_build_menu()
 
 func _start_game(deck_id: String, opponent_deck_id: String, first_player: int = -1) -> void:
 	if not deck_catalog.has(deck_id) or not deck_catalog.has(opponent_deck_id) or card_catalog.is_empty():
@@ -858,6 +894,7 @@ func _start_game(deck_id: String, opponent_deck_id: String, first_player: int = 
 		return
 	pending_target_action_index = -1
 	pending_sacrifice_action_index = -1
+	turn_resolving = false
 	status_message = "Mão inicial de 3 cartas: você pode trocar as três uma vez, sem penalidade, antes de jogar."
 	event_log.clear()
 	processed_event_count = 0
@@ -1400,7 +1437,9 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			caption_text = String(definition.get("name", unit.get("card_id", "")))
 			var is_pending_target := pending_target_action_index >= 0 and player_index == 1
 			var visual_definition := definition.duplicate(true)
-			visual_definition["visual_statuses"] = unit.get("statuses", {}).duplicate(true)
+			var visual_statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
+			visual_statuses["burning_damage"] = int(Rules.status_tick_damage(visual_statuses, power)["burning"])
+			visual_definition["visual_statuses"] = visual_statuses
 			view.set_card(caption_text, game_engine.get_card_cost(player_index, definition, unit), power, true, String(definition.get("rules_text", "")), is_pending_target, "", card_status, true, true, String(definition.get("art", "")), visual_definition)
 			if _definition_has_keyword(definition, "mobilidade") and not bool(unit.get("mobility_used", false)):
 				view.show_mobility_wind()
@@ -1559,6 +1598,11 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 9)
 	var snapshot_players: Array = snapshot.get("players", [])
 	var plan: Array = snapshot_players[0].get("plan", [])
+	if String(snapshot.get("phase", "")) != "game_over":
+		var leave := _button("MENU", false)
+		leave.tooltip_text = "Abandonar a partida e voltar ao menu principal."
+		leave.pressed.connect(_confirm_leave_match)
+		row.add_child(leave)
 	var status := _label(_current_prompt(snapshot, plan), 14, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "bold")
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1589,9 +1633,18 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 		target_pending = target_pending or bool(action.get("awaiting_target", false))
 		target_pending = target_pending or bool(action.get("awaiting_sacrifice", false))
 	confirm.disabled = (String(snapshot.get("phase", "")) != "planning" or target_pending) and not is_game_over
+	confirm.set_meta("rule_disabled", confirm.disabled)
 	confirm.pressed.connect(_build_menu if is_game_over else _on_confirm_turn)
 	row.add_child(confirm)
+	confirm_button = confirm
+	_refresh_confirm_lock()
 	return row
+
+## Keeps the confirm button disabled while any resolution animation is playing.
+func _refresh_confirm_lock() -> void:
+	if not is_instance_valid(confirm_button):
+		return
+	confirm_button.disabled = bool(confirm_button.get_meta("rule_disabled", false)) or combat_animating or turn_resolving
 
 func _pending_sacrifice_is_optional() -> bool:
 	if pending_sacrifice_action_index < 0:
@@ -1813,7 +1866,7 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 		status_message = "Complete a seleção pendente antes de confirmar o turno."
 		_render_game()
 		return
-	if combat_animating:
+	if combat_animating or turn_resolving:
 		return
 	if not skip_hand_limit_warning and not hand_limit_warning_open:
 		var own_state: Dictionary = game_engine.get_snapshot(0).get("players", [])[0]
@@ -1843,6 +1896,7 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 		_render_game()
 		return
 	status_message = ""
+	turn_resolving = true
 	await _resolve_pending_discards_ui()
 	_mark_pending_draws(combat_event_start)
 	var preparation_start := combat_event_start
@@ -1859,9 +1913,11 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 	await _animate_effect_events(combat_event_start)
 	await _animate_shield_block_events(combat_event_start)
 	await _animate_combat_events(combat_event_start)
+	await _animate_status_ticks(combat_event_start)
 	_append_new_events()
 	_render_game()
 	await _animate_draw_events(combat_event_start, "turn")
+	turn_resolving = false
 
 func _animate_mobility_replay(event_start: int) -> void:
 	for event in game_engine.state.get("events", []).slice(event_start):
@@ -2655,6 +2711,87 @@ func _animate_combat_events(event_start: int) -> void:
 	combat_visual_snapshot.clear()
 	combat_animating = false
 
+## Start-of-turn Queimadura/Veneno/Sangramento damage. Every creature ticks at once in the engine,
+## so all of them float together: one number per status, in its medallion color, a beat apart.
+## Then the Poder drops and the creatures the ticks killed dissolve.
+func _animate_status_ticks(event_start: int) -> void:
+	var events: Array = game_engine.state.get("events", []).slice(event_start)
+	var start := -1
+	for index in range(events.size()):
+		if String(events[index].get("type", "")) == "status_ticks_started":
+			start = index
+			break
+	if start < 0:
+		return
+	var start_data: Dictionary = events[start].get("data", {})
+	var boards: Array = start_data.get("boards", [])
+	if boards.size() != 2:
+		return
+	var ticks: Array = []
+	var dead_uids: Array = []
+	for index in range(start + 1, events.size()):
+		var event_type := String(events[index].get("type", ""))
+		if event_type == "turn_started":
+			break
+		if event_type == "status_tick":
+			ticks.append(events[index].get("data", {}))
+		elif event_type == "unit_died":
+			dead_uids.append(int(events[index].get("data", {}).get("uid", -1)))
+	if ticks.is_empty():
+		return
+	combat_animating = true
+	combat_visual_snapshot = game_engine.get_snapshot(0)
+	combat_visual_snapshot["phase"] = "resolving_actions"
+	combat_visual_snapshot["turn"] = int(start_data.get("turn", combat_visual_snapshot.get("turn", 1)))
+	for owner in range(2):
+		combat_visual_snapshot["players"][owner]["board"] = boards[owner].duplicate(true)
+		combat_visual_snapshot["players"][owner]["life"] = int(start_data.get("life", [30, 30])[owner])
+		combat_visual_snapshot["players"][owner]["plan"] = []
+	_render_game()
+	var blocker := Control.new()
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.z_index = 100
+	add_child(blocker)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await get_tree().create_timer(0.3).timeout
+	var actors: Dictionary = {}
+	for view in drop_views:
+		var uid := int(view.get_meta("unit_uid", -1))
+		if uid >= 0:
+			actors[uid] = view
+	var status_colors := [["burning", Color("#ff7043")], ["poison", Color("#86d95b")], ["bleeding", Color("#e8484a")]]
+	var last_float: Tween = null
+	for step in status_colors.size():
+		var any := false
+		for tick in ticks:
+			var amount := int(tick.get("damage", {}).get(status_colors[step][0], 0))
+			var actor: Control = actors.get(int(tick.get("uid", -1)))
+			if amount > 0 and is_instance_valid(actor):
+				last_float = _combat_damage_float(actor, amount, status_colors[step][1])
+				any = true
+		if any:
+			await get_tree().create_timer(0.35).timeout
+	if last_float != null and last_float.is_running():
+		await last_float.finished
+	for tick in ticks:
+		var actor: Control = actors.get(int(tick.get("uid", -1)))
+		if is_instance_valid(actor):
+			actor.card_power = int(tick.get("power", actor.card_power))
+			actor.queue_redraw()
+	await get_tree().create_timer(0.45).timeout
+	var death_tweens: Array = []
+	for uid in dead_uids:
+		if actors.has(uid) and is_instance_valid(actors[uid]):
+			death_tweens.append(_dissolve_card(actors[uid]))
+	if not death_tweens.is_empty():
+		await death_tweens.back().finished
+		await get_tree().create_timer(0.25).timeout
+	blocker.queue_free()
+	combat_visual_snapshot.clear()
+	combat_animating = false
+
 func _animate_shield_block_events(event_start: int) -> void:
 	var events: Array = game_engine.state.get("events", []).slice(event_start)
 	var blocks: Array = []
@@ -2759,8 +2896,8 @@ func _schedule_clash(motion: Tween, first: Control, second: Control, attacker_on
 			second.modulate = Color.WHITE
 	)
 
-func _combat_damage_float(target: Control, amount: int) -> Tween:
-	var number := _label("−%d" % amount, 34, Color("#ff796c"), HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+func _combat_damage_float(target: Control, amount: int, color: Color = Color("#ff796c")) -> Tween:
+	var number := _label("−%d" % amount, 34, color, HORIZONTAL_ALIGNMENT_CENTER, "heavy")
 	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	number.z_index = 120
 	number.size = Vector2(100, 54)

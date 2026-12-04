@@ -364,31 +364,33 @@ func _draw_spell_frame_details(trim: Color) -> void:
 		draw_line(Vector2(60 + side * 47, 5), Vector2(60 + side * 54, 12), Color(metal.lightened(0.35), 0.85), 0.9, true)
 		draw_line(Vector2(60 + side * 47, 165), Vector2(60 + side * 54, 156), Color(metal, 0.7), 0.9, true)
 
+## Status medallions hanging off the right edge, in UCLA Card 2's order and look: Queimadura (flame),
+## Veneno and Sangramento (drops). Queimadura does not stack, so its number is the damage of its next
+## tick (`burning_damage`, filled by the arena from the engine rule); 0 still shows the medallion.
 func _draw_status_medallions(statuses: Dictionary) -> void:
-	var index := 0
+	var entries: Array = []
+	if bool(statuses.get("burning", false)):
+		entries.append(["burning", maxi(0, int(statuses.get("burning_damage", 0))), Color("#ff7043"), Color("#7d2114")])
 	for entry in [["poison", Color("#86d95b"), Color("#241332")], ["bleeding", Color("#e8484a"), Color("#5d1723")]]:
-		var amount := int(statuses.get(entry[0], 0))
-		if amount <= 0:
-			continue
+		var stacks := int(statuses.get(entry[0], 0))
+		if stacks > 0:
+			entries.append([entry[0], stacks, entry[1], entry[2]])
+	for index in entries.size():
+		var status_id: String = entries[index][0]
+		var amount: int = entries[index][1]
+		var col: Color = entries[index][2]
+		var deep: Color = entries[index][3]
 		var center := Vector2(116, 36 + index * 25)
 		var radius := 10.0
-		var col: Color = entry[1]
 		draw_circle(center + Vector2(0, 1.4), radius * 1.2, Color(0, 0, 0, 0.62))
-		draw_circle(center, radius * 1.16, entry[2])
-		draw_circle(center, radius * 1.08, col)
+		draw_circle(center, radius * 1.16, deep)
+		draw_circle(center, radius * 1.08, Color("#ffb04d") if status_id == "burning" else col)
 		draw_circle(center, radius, col.darkened(0.58))
 		draw_arc(center, radius * 1.07, 0, TAU, 28, Color(col.lightened(0.32), 0.9), 1.4, true)
-		var tip := center + Vector2(0, -0.82 * radius)
-		var body_center := center + Vector2(0, 0.2 * radius)
-		var body_radius := 0.46 * radius
-		var side_angle := acos(body_radius / tip.distance_to(body_center))
-		var outline := PackedVector2Array([tip])
-		for step in 41:
-			var angle := lerpf(-PI / 2.0 + side_angle, 3.0 * PI / 2.0 - side_angle, float(step) / 40.0)
-			outline.append(body_center + Vector2(cos(angle), sin(angle)) * body_radius)
-		draw_colored_polygon(outline, col.lightened(0.2) if entry[0] == "poison" else Color("#ff3348"))
-		draw_polyline(outline + PackedVector2Array([tip]), entry[2], 1.0, true)
-		draw_arc(body_center, body_radius * 0.62, PI * 1.05, PI * 1.42, 12, Color(1, 1, 1, 0.75), 1.3, true)
+		if status_id == "burning":
+			_draw_flame(center, radius)
+		else:
+			_draw_drop(center, radius, col.lightened(0.2) if status_id == "poison" else Color("#ff3348"), deep)
 		var font := UITheme.font("heavy")
 		var label := str(amount)
 		var font_size := int(radius * (1.12 if amount < 10 else 0.88))
@@ -396,7 +398,54 @@ func _draw_status_medallions(statuses: Dictionary) -> void:
 		var pos := center + Vector2(-width / 2.0, radius * 0.46)
 		draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color(col.lightened(0.7), 0.95))
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#120a18"))
-		index += 1
+
+## Sangramento/Veneno icon from UCLA Card 2: a smooth drop with a dark rim and a glossy shine.
+func _draw_drop(center: Vector2, radius: float, fill_color: Color, rim_color: Color) -> void:
+	var tip := center + Vector2(0, -0.82 * radius)
+	var body_center := center + Vector2(0, 0.2 * radius)
+	var body_radius := 0.46 * radius
+	var side_angle := acos(body_radius / tip.distance_to(body_center))
+	var outline := PackedVector2Array([tip])
+	for step in 41:
+		var angle := lerpf(-PI / 2.0 + side_angle, 3.0 * PI / 2.0 - side_angle, float(step) / 40.0)
+		outline.append(body_center + Vector2(cos(angle), sin(angle)) * body_radius)
+	draw_colored_polygon(outline, fill_color)
+	draw_polyline(outline + PackedVector2Array([tip]), rim_color, 1.0, true)
+	draw_arc(body_center, body_radius * 0.62, PI * 1.05, PI * 1.42, 12, Color(1, 1, 1, 0.75), 1.3, true)
+
+## Queimadura icon from UCLA Card 2: a flame of cubic curves (tall tongue leaning right, a smaller
+## tongue on each side, round bottom) with an orange middle layer and a yellow core.
+func _draw_flame(center: Vector2, radius: float) -> void:
+	var outer_curves := [
+		[Vector2(0.06, -0.92), Vector2(0.22, -0.7), Vector2(0.3, -0.46), Vector2(0.24, -0.28)],
+		[Vector2(0.24, -0.28), Vector2(0.34, -0.34), Vector2(0.46, -0.42), Vector2(0.5, -0.56)],
+		[Vector2(0.5, -0.56), Vector2(0.7, -0.22), Vector2(0.5, 0.76), Vector2(0.0, 0.76)],
+		[Vector2(0.0, 0.76), Vector2(-0.48, 0.76), Vector2(-0.7, 0.0), Vector2(-0.5, -0.4)],
+		[Vector2(-0.5, -0.4), Vector2(-0.42, -0.3), Vector2(-0.3, -0.22), Vector2(-0.2, -0.22)],
+		[Vector2(-0.2, -0.22), Vector2(-0.22, -0.52), Vector2(-0.08, -0.7), Vector2(0.06, -0.92)],
+	]
+	var core_curves := [
+		[Vector2(0.02, -0.2), Vector2(0.16, 0.04), Vector2(0.34, 0.64), Vector2(0.0, 0.64)],
+		[Vector2(0.0, 0.64), Vector2(-0.34, 0.64), Vector2(-0.16, 0.04), Vector2(0.02, -0.2)],
+	]
+	var outer := _curves_to_polygon(outer_curves, center, radius)
+	var middle_anchor := center + Vector2(0, 0.62 * radius)
+	var middle := PackedVector2Array()
+	for point in outer:
+		middle.append(middle_anchor + (point - middle_anchor) * 0.7)
+	draw_colored_polygon(outer, Color("#ff4a1c"))
+	draw_colored_polygon(middle, Color("#ff8f1f"))
+	draw_colored_polygon(_curves_to_polygon(core_curves, center, radius), Color("#ffd94a"))
+	draw_polyline(outer + PackedVector2Array([outer[0]]), Color("#4a0c04"), 0.9, true)
+
+## Chain of cubic Bézier curves ([start, control 1, control 2, end] in radius units) as one closed polygon.
+static func _curves_to_polygon(curves: Array, center: Vector2, radius: float) -> PackedVector2Array:
+	var polygon := PackedVector2Array()
+	for curve in curves:
+		for step in 10: # each curve's end is the next one's start, so it is skipped
+			var point: Vector2 = curve[0].bezier_interpolate(curve[1], curve[2], curve[3], float(step) / 10.0)
+			polygon.append(center + point * radius)
+	return polygon
 
 func _draw_keyword_tags(definition: Dictionary, sx: float, sy: float) -> void:
 	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível"}

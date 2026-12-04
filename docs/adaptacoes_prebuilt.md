@@ -20,7 +20,7 @@ Plano preservado: Natureza/Tormenta com começo de jogo estável, compra e criat
 | Espírito Carregado | 4 / 3 | Ao entrar, se você tiver a mesma quantidade ou menos orbes que o oponente, ganha 1 orbe vazio. Rapidez, Voo, Esquiva e Obsessão foram removidos. |
 | Eletroad | 4 / 4 | Prelúdio opcional ao planejar: com mais orbes que o adversário, ganha 1 orbe temporário cheio e só pode jogar criaturas nesse turno. |
 | Fulgurvoltz | 11 / 7 | Se sobrar qualquer mana ao fim do turno, acumula desconto de 1 (mínimo 5). Ativação por 5, uma vez em campo: bane todas as criaturas inimigas aqui. |
-| Voltexz | 12 / 8 | Se sobrar qualquer mana ao fim do turno, acumula desconto de 1 (mínimo 6). Ao entrar, pode gastar toda a mana restante para dar às outras aliadas aqui +X Poder permanente, sendo X a mana gasta + 1. Escudo Mágico. |
+| Voltexz | 12 / 8 | Se sobrar qualquer mana ao fim do turno, acumula desconto de 1 (mínimo 6). Ao entrar, pode gastar toda a mana restante para dar às outras aliadas aqui +2 Poder permanente por mana gasta (mínimo +2). Escudo Mágico. |
 
 ## Cinzas e Sangue
 

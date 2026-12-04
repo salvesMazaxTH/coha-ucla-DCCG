@@ -1863,6 +1863,10 @@ func _tick_persistent_statuses() -> void:
 				var status_damage := Rules.status_tick_damage(unit.get("statuses", {}), _current_power(unit))
 				if int(status_damage.get("total", 0)) > 0:
 					tick_records.append({"uid": int(unit.get("uid", -1)), "amount": int(status_damage["total"]), "status_damage": status_damage})
+	if tick_records.is_empty():
+		return
+	# Board before any tick, so the arena replay can show the damage landing.
+	_emit("status_ticks_started", {"turn": int(state.get("turn", 1)), "life": [int(_player(0)["life"]), int(_player(1)["life"])], "boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]})
 	for tick in tick_records:
 		var unit := _find_unit(int(tick["uid"]))
 		if unit.is_empty():
@@ -1991,12 +1995,13 @@ func _resolve_voltexz(owner: int, source: Dictionary, effect: Dictionary, contex
 		return
 	var player_state := _player(owner)
 	var remaining := int(player_state.get("mana", 0))
+	var bonus := maxi(2, remaining * 2) # +2 per mana spent, never less than +2
 	for location_value in locations:
 		var location := int(location_value)
 		for slot in range(Rules.SLOTS_PER_LOCATION):
 			var ally: Variant = _get_board_unit(owner, location, slot)
 			if ally != null and int(ally.get("uid", -1)) != int(source.get("uid", -2)):
-				ally["permanent_power_bonus"] = int(ally.get("permanent_power_bonus", 0)) + remaining + 1
+				ally["permanent_power_bonus"] = int(ally.get("permanent_power_bonus", 0)) + bonus
 	_spend_mana_sources(player_state, remaining)
 	_set_player(owner, player_state)
 
