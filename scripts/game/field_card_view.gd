@@ -167,7 +167,8 @@ func _accepts_drag_payload(data: Variant) -> bool:
 		"unit_slot":
 			var needs_sacrifice := bool(data.get("needs_sacrifice", false))
 			var normal_empty_slot := bool(drop_context.get("empty", false)) and (not needs_sacrifice or bool(data.get("sacrifice_available", false)))
-			var sacrifice_replacement := needs_sacrifice and bool(drop_context.get("occupied", false)) and int(drop_context.get("uid", -1)) >= 0 and bool(drop_context.get("sacrifice_available", false))
+			var may_sacrifice := needs_sacrifice or bool(data.get("optional_sacrifice", false))
+			var sacrifice_replacement := may_sacrifice and bool(drop_context.get("occupied", false)) and int(drop_context.get("uid", -1)) >= 0 and bool(drop_context.get("sacrifice_available", false))
 			return String(data.get("card_type", "")) == "creature" and int(drop_context.get("player", -1)) == 0 and (normal_empty_slot or sacrifice_replacement)
 		"unit_target":
 			return String(data.get("card_type", "")) == "spell" and bool(data.get("needs_target", false)) and int(drop_context.get("player", -1)) == 1 and bool(drop_context.get("occupied", false)) and not bool(drop_context.get("safeguarded", false))

@@ -218,14 +218,17 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 		return _operation_result(event_start, false, errors)
 	if requires_missing_target and defer_target:
 		normalized_action["awaiting_target"] = true
-	var requires_sacrifice := bool(definition.get("cost_sacrifice", false))
-	if requires_sacrifice:
+	var sacrifice_mode := get_sacrifice_mode(definition)
+	var sacrifice_requested := action.has("sacrifice_uid") or bool(action.get("defer_sacrifice", false))
+	if sacrifice_mode == "required" or (sacrifice_mode == "optional" and sacrifice_requested):
 		var sacrifice_uid := int(action.get("sacrifice_uid", -1))
 		if bool(action.get("defer_sacrifice", false)):
 			if not has_available_sacrifice(player_index):
 				errors.append("Não há criatura aliada disponível para sacrificar.")
 				return _operation_result(event_start, false, errors)
 			normalized_action["awaiting_sacrifice"] = true
+			if sacrifice_mode == "optional":
+				normalized_action["sacrifice_optional"] = true
 		elif not _sacrifice_target_is_available(player_index, sacrifice_uid, -1):
 			errors.append("Escolha outra criatura aliada para sacrificar como custo.")
 			return _operation_result(event_start, false, errors)
@@ -298,10 +301,42 @@ func set_action_sacrifice(player_index: int, action_index: int, sacrifice_uid: i
 	action["sacrifice_uid"] = sacrifice_uid
 	action.erase("awaiting_sacrifice")
 	action.erase("defer_sacrifice")
+	action.erase("sacrifice_optional")
 	plan[action_index] = action
 	player_state["plan"] = plan
 	_set_player(player_index, player_state)
 	_emit("action_sacrifice_chosen", {"player": player_index, "card_id": action.get("card_id", ""), "sacrifice_uid": sacrifice_uid, "action_index": action_index})
+	return _operation_result(event_start, true, [])
+
+## "required": the card cannot be played without a victim ("cost_sacrifice": true).
+## "optional": the player may name a victim or play it without one ("optional_sacrifice": true).
+func get_sacrifice_mode(definition: Dictionary) -> String:
+	if bool(definition.get("cost_sacrifice", false)):
+		return "required"
+	if bool(definition.get("optional_sacrifice", false)):
+		return "optional"
+	return "none"
+
+## Resolves a pending optional sacrifice by playing the card without a victim.
+func skip_action_sacrifice(player_index: int, action_index: int) -> Dictionary:
+	var event_start := _event_count()
+	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
+		return _operation_result(event_start, false, ["Não é possível dispensar o sacrifício neste momento."])
+	var player_state := _player(player_index)
+	if bool(player_state.get("committed", false)):
+		return _operation_result(event_start, false, ["O plano deste jogador já foi confirmado."])
+	var plan: Array = player_state.get("plan", [])
+	if action_index < 0 or action_index >= plan.size():
+		return _operation_result(event_start, false, ["Índice de ação inválido."])
+	var action: Dictionary = plan[action_index].duplicate(true)
+	if not bool(action.get("awaiting_sacrifice", false)) or not bool(action.get("sacrifice_optional", false)):
+		return _operation_result(event_start, false, ["Esta ação exige um sacrifício."])
+	action.erase("awaiting_sacrifice")
+	action.erase("defer_sacrifice")
+	action.erase("sacrifice_optional")
+	plan[action_index] = action
+	player_state["plan"] = plan
+	_set_player(player_index, player_state)
 	return _operation_result(event_start, true, [])
 
 func _sacrifice_target_is_available(player_index: int, sacrifice_uid: int, except_action_index: int) -> bool:
@@ -463,6 +498,8 @@ func _pay_revealed_sacrifice_costs(revealed_plans: Array) -> void:
 			reserved_victims.append(victim_uid)
 			victims.append({"owner": player_index, "unit": victim.duplicate(true), "position": position, "uid": victim_uid})
 			action["sacrifice_paid"] = true
+			# Snapshot taken before removal so entry effects can scale with the victim (amount "sacrificed_power").
+			action["sacrificed_power"] = maxi(0, _current_power(victim))
 	if not victims.is_empty() and not _planning_preview_mode:
 		_emit("sacrifices_revealed", {"boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)], "life": [int(_player(0)["life"]), int(_player(1)["life"])], "victims": victims})
 	# All costs leave the board as one batch before any planned creature enters.
@@ -1034,6 +1071,14 @@ func _effect_condition_met(effect: Dictionary, context: Dictionary) -> bool:
 	var owner := int(context.get("owner", 0))
 	var own_sources: Array = _player(owner).get("mana_sources", [])
 	var opponent_sources: Array = _player(1 - owner).get("mana_sources", [])
+	if condition.has("sacrificed"):
+		# Entry effects that only happen when the optional sacrifice was actually paid.
+		var action: Variant = context.get("action", {})
+		var paid := typeof(action) == TYPE_DICTIONARY and bool(action.get("sacrifice_paid", false))
+		if paid != bool(condition.get("sacrificed", true)):
+			return false
+		if condition.size() == 1:
+			return true
 	var meets_any_condition := false
 	if condition.has("own_sources_at_most"):
 		meets_any_condition = own_sources.size() <= int(condition.get("own_sources_at_most", 0))
@@ -1136,6 +1181,9 @@ func _resolve_effect_amount(effect: Dictionary, context: Dictionary, target: Dic
 			return floori(float(target_power) / 2.0)
 		"source_power_plus_one":
 			return source_power + 1
+		"sacrificed_power":
+			var action: Variant = context.get("action", {})
+			return int(action.get("sacrificed_power", 0)) if typeof(action) == TYPE_DICTIONARY else 0
 		_:
 			return 0
 

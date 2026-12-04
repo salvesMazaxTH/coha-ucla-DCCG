@@ -8,13 +8,29 @@
     "dragão"
   ],
   "cost": 4,
-  "power": 4,
-  "rules_text": "Ao Entrar: cause 2 de dano ao jogador inimigo.",
+  "power": 2,
+  "keywords": [
+    "rompante"
+  ],
+  "optional_sacrifice": true,
+  "rules_text": "Rompante. Ao jogá-la, você pode sacrificar outra criatura aliada. Se o fizer, Ao Entrar: você sofre 2 de dano e Esther ganha Poder permanente igual ao Poder da sacrificada.",
   "etb": [
     {
       "op": "damage_player",
-      "target": "enemy_player",
-      "amount": 2
+      "target": "friendly_player",
+      "amount": 2,
+      "condition": {
+        "sacrificed": true
+      }
+    },
+    {
+      "op": "buff_power",
+      "target": "source",
+      "amount": "sacrificed_power",
+      "duration": "permanent",
+      "condition": {
+        "sacrificed": true
+      }
     }
   ],
   "art": "res://assets/portraits/trevas/esther.webp"

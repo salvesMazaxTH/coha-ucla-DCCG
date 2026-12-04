@@ -1463,7 +1463,8 @@ func _build_hand(snapshot: Dictionary) -> Control:
 		var cost: int = game_engine.get_card_cost(0, definition, card)
 		var blocked_spell := creatures_only and Rules.canonical_card_type(definition.get("type", "")) == "spell"
 		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _has_enemy_spell_target(snapshot)
-		var needs_sacrifice := bool(definition.get("cost_sacrifice", false))
+		var sacrifice_mode: String = game_engine.get_sacrifice_mode(definition)
+		var needs_sacrifice := sacrifice_mode == "required"
 		var no_sacrifice: bool = needs_sacrifice and not sacrifice_available
 		var can_drag: bool = planning_open and cost <= available_mana and not blocked_spell and not no_target and not no_sacrifice
 		var unavailable_note := ""
@@ -1493,6 +1494,7 @@ func _build_hand(snapshot: Dictionary) -> Control:
 			"cost": cost,
 			"needs_target": _definition_needs_chosen_unit(definition),
 			"needs_sacrifice": needs_sacrifice,
+			"optional_sacrifice": sacrifice_mode == "optional",
 			"sacrifice_available": sacrifice_available,
 		}, can_drag)
 		view.size = Vector2(112, 150)
@@ -1569,6 +1571,11 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 		mulligan.tooltip_text = "Devolva as 3 cartas, embaralhe e compre outras 3. Uma vez, sem penalidade."
 		mulligan.pressed.connect(_on_mulligan)
 		row.add_child(mulligan)
+	if _pending_sacrifice_is_optional():
+		var skip_sacrifice := _button("SEM SACRIFÍCIO", false)
+		skip_sacrifice.tooltip_text = "Jogar a carta sem sacrificar nenhuma criatura."
+		skip_sacrifice.pressed.connect(_skip_pending_sacrifice)
+		row.add_child(skip_sacrifice)
 	var undo := _button("DESFAZER ÚLTIMA", false)
 	undo.disabled = String(snapshot.get("phase", "")) != "planning" or plan.is_empty()
 	undo.pressed.connect(_undo_last_action)
@@ -1585,6 +1592,23 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 	confirm.pressed.connect(_build_menu if is_game_over else _on_confirm_turn)
 	row.add_child(confirm)
 	return row
+
+func _pending_sacrifice_is_optional() -> bool:
+	if pending_sacrifice_action_index < 0:
+		return false
+	var plan: Array = game_engine.get_snapshot(0).get("players", [])[0].get("plan", [])
+	if pending_sacrifice_action_index >= plan.size():
+		return false
+	return bool(plan[pending_sacrifice_action_index].get("sacrifice_optional", false))
+
+func _skip_pending_sacrifice() -> void:
+	var result: Dictionary = game_engine.skip_action_sacrifice(0, pending_sacrifice_action_index)
+	if bool(result.get("ok", false)):
+		pending_sacrifice_action_index = -1
+		status_message = "Jogada sem sacrifício."
+	else:
+		status_message = "Não foi possível dispensar o sacrifício: %s" % " ".join(result.get("errors", []))
+	_render_game()
 
 func _on_mulligan() -> void:
 	if combat_animating:
@@ -1614,6 +1638,8 @@ func _current_prompt(snapshot: Dictionary, plan: Array) -> String:
 	if pending_target_action_index >= 0:
 		return "A criatura está no espaço escolhido. Agora selecione o alvo do Ao Entrar antes de continuar."
 	if pending_sacrifice_action_index >= 0:
+		if _pending_sacrifice_is_optional():
+			return "Clique em outra criatura sua para sacrificá-la, ou em SEM SACRIFÍCIO para jogar sem sacrificar. O sacrifício é mostrado agora só para você; o adversário vê na resolução."
 		return "Clique em outra criatura sua no campo para sacrificá-la como custo. O sacrifício é mostrado agora só para você; o adversário vê na resolução."
 	if not status_message.is_empty():
 		return status_message
@@ -1687,6 +1713,12 @@ func _on_card_drop(payload: Dictionary, role: String, context: Dictionary) -> vo
 					action["sacrifice_uid"] = int(context.get("uid", -1))
 				else:
 					action["defer_sacrifice"] = true
+			elif bool(payload.get("optional_sacrifice", false)):
+				# Dropping on an ally sacrifices it; an empty slot asks, with the option to skip.
+				if bool(context.get("occupied", false)):
+					action["sacrifice_uid"] = int(context.get("uid", -1))
+				elif game_engine.has_available_sacrifice(0):
+					action["defer_sacrifice"] = true
 		"unit_target":
 			if String(payload.get("card_type", "")) != "spell" or not bool(payload.get("needs_target", false)):
 				return
@@ -1749,7 +1781,10 @@ func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
 		elif bool(action.get("defer_sacrifice", false)):
 			var sacrifice_players: Array = game_engine.get_snapshot(0).get("players", [])
 			pending_sacrifice_action_index = sacrifice_players[0].get("plan", []).size() - 1
-			status_message = "%s saiu da mão e entrou no plano. Escolha outra criatura aliada para sacrificar." % card_name
+			if _pending_sacrifice_is_optional():
+				status_message = "%s entrou no plano. Clique numa criatura aliada para sacrificá-la ou em SEM SACRIFÍCIO." % card_name
+			else:
+				status_message = "%s saiu da mão e entrou no plano. Escolha outra criatura aliada para sacrificar." % card_name
 		elif action.has("sacrifice_uid"):
 			status_message = "%s foi planejado no espaço da criatura sacrificada." % card_name
 		else:

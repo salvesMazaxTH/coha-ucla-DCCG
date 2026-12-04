@@ -21,7 +21,7 @@ Cada carta tem um JSON próprio em `data/cards/set1/<elemento>/`, com seu `id` e
 }
 ```
 
-Feitiços usam `"type": "spell"` e uma lista `effects`. Criaturas podem ter `etb` e `on_death`. Elementos e tribos são rótulos e não restringem o deck. Para validar uma lista de IDs, o motor exige 25 cartas, até duas cópias por ID, até 12 cartas `rarity: "champion"`, tipos criatura/feitiço, custos não negativos e Poder inicial positivo para criaturas.
+Feitiços usam `"type": "spell"` e uma lista `effects`. Criaturas podem ter `etb` e `on_death`. `"cost_sacrifice": true` exige sacrificar outra criatura aliada como custo adicional: a vítima é escolhida ao planejar e sai do campo antes de qualquer criatura planejada entrar. `"optional_sacrifice": true` torna esse sacrifício opcional: soltar a carta sobre uma aliada a sacrifica; num espaço vazio o jogador escolhe a vítima ou clica em SEM SACRIFÍCIO. Efeitos podem usar `"condition": {"sacrificed": true}` (ou `false`) para só resolverem quando o sacrifício foi (ou não foi) pago. Elementos e tribos são rótulos e não restringem o deck. Para validar uma lista de IDs, o motor exige 25 cartas, até duas cópias por ID, até 12 cartas `rarity: "champion"`, tipos criatura/feitiço, custos não negativos e Poder inicial positivo para criaturas.
 
 ## Alvos e operações
 
@@ -48,7 +48,7 @@ Operações usadas pelos dois prebuilt:
 - `draw`: compra cartas para o jogador alvo.
 - `revive_self_delayed`: agenda o retorno da própria criatura do cemitério após `turns` turnos (mínimo 1). Com `random_anywhere: true`, escolhe uniformemente um dos espaços vazios dos dois locais quando o retorno acontece; sem espaço livre, o retorno falha e a carta continua no cemitério.
 
-Números podem ser literais ou derivados de Poder: `source_power`, `source_max_power`, `half_source_power`, `half_source_max_power`, `target_power`, `half_target_power` e `source_power_plus_one`. Efeitos desconhecidos geram o evento `effect_unimplemented`; nenhum dos efeitos das cartas nos dois decks atuais usa uma operação desconhecida.
+Números podem ser literais ou derivados de Poder: `source_power`, `source_max_power`, `half_source_power`, `half_source_max_power`, `target_power`, `half_target_power`, `source_power_plus_one` e `sacrificed_power` (Poder atual da criatura sacrificada como custo, medido antes de ela sair do campo; vale 0 sem sacrifício). Efeitos desconhecidos geram o evento `effect_unimplemented`; nenhum dos efeitos das cartas nos dois decks atuais usa uma operação desconhecida.
 
 ## API principal
 

@@ -28,7 +28,7 @@ Plano preservado: Fúria/Trevas aggro, com criaturas baratas, dano direto e feit
 
 | Carta | Custo / Poder | Conversão de efeito |
 |---|---:|---|
-| Esther | 4 / 4 | Sacrificar outra criatura para ganhar marcadores e Rompante virou causar 2 de dano à Vida inimiga ao entrar; não exige sacrifício nem causa dano à própria Vida. |
+| Esther | 4 / 2 | Sacrificar outra criatura aliada é opcional. Se sacrificar, ao entrar você sofre 2 de dano e ela ganha Poder permanente igual ao Poder da sacrificada (os marcadores +X/+X viraram Poder). Rompante é keyword fixa, mesmo sem sacrifício (na origem ela só o ganhava ao sacrificar). |
 | Faísca Errante | 1 / 2 | O 1/1 virou Poder 2. Rompante foi mantido: ela pode lutar no turno em que entra. |
 | Rato do Ossuário | 1 / 2 | Mantém Ao Morrer: 2 de dano à Vida inimiga. O 2/1 virou Poder 2. |
 | Visconde Mordisco | 2 / 3 | O 2/1 virou Poder 3. Rompante e Roubo de Vida foram mantidos. O Roubo de Vida cura o jogador controlador pelo dano causado, até 30 de Vida; não cura a criatura. |
