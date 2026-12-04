@@ -1,0 +1,19 @@
+{
+  "id": "lamento_funebre",
+  "name": "Lamento Fúnebre",
+  "type": "spell",
+  "rarity": "common",
+  "element": "sombra",
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Cause 3 de dano ao jogador inimigo.",
+  "effects": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 3
+    }
+  ],
+  "art": "res://assets/portraits/trevas/lamento_funebre.webp"
+}

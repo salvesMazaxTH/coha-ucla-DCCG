@@ -1,6 +1,6 @@
 # Formato de cartas e motor
 
-O catálogo ativo está em `data/cards.json`. Os decks são arquivos JSON com mapa de `card_id` para quantidade. O menu expande cada quantidade em uma lista de 25 IDs; o motor valida o deck antes de iniciar.
+Cada carta tem um JSON próprio em `data/cards/set1/<elemento>/`, com seu `id` exclusivo. O catálogo é montado a partir desses arquivos ao iniciar o jogo. Os decks são arquivos JSON com mapa de `card_id` para quantidade. O menu expande cada quantidade em uma lista de 25 IDs; o motor valida o deck antes de iniciar.
 
 ## Campos de carta
 

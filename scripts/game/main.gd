@@ -13,6 +13,7 @@ const CardView := preload("res://scripts/game/field_card_view.gd")
 const PowerDamageBadge := preload("res://scripts/game/power_damage_badge.gd")
 const CombatReadinessBadge := preload("res://scripts/game/combat_readiness_badge.gd")
 const EngineScript := preload("res://scripts/game/game_engine.gd")
+const CardCatalog := preload("res://scripts/game/card_catalog.gd")
 const SpellDropZone := preload("res://scripts/game/spell_drop_zone.gd")
 const LocationFurniture := preload("res://scripts/game/location_furniture.gd")
 const PileView := preload("res://scripts/game/pile_view.gd")
@@ -21,7 +22,6 @@ const ArtFadeShader := preload("res://scripts/ui/shaders/art_fade.gdshader")
 const TableShader := preload("res://scripts/ui/shaders/table.gdshader")
 const FreshUnitShader := preload("res://scripts/ui/shaders/fresh_unit.gdshader")
 
-const CARD_DATA_PATH := "res://data/cards.json"
 const ROOTS_DECK_PATH := "res://data/decks/prebuilt/raizes_do_trovao.json"
 const ASHES_DECK_PATH := "res://data/decks/prebuilt/cinzas_e_sangue.json"
 
@@ -45,11 +45,14 @@ var processed_event_count := 0
 var drop_views: Array = []
 var field_furniture_views: Array = []
 var active_drag_payload: Dictionary = {}
+var active_drag_source: Control = null
+var active_drag_source_modulate := Color.WHITE
+var active_drag_source_mouse_filter := Control.MOUSE_FILTER_STOP
 
 func _ready() -> void:
 	theme = UI.make()
 	game_engine = EngineScript.new()
-	card_catalog = _load_json(CARD_DATA_PATH)
+	card_catalog = CardCatalog.load_cards()
 	deck_catalog["raizes_do_trovao"] = _load_json(ROOTS_DECK_PATH)
 	deck_catalog["cinzas_e_sangue"] = _load_json(ASHES_DECK_PATH)
 	_build_menu()
@@ -416,12 +419,20 @@ func _notification(what: int) -> void:
 		var drag_data: Variant = get_viewport().gui_get_drag_data()
 		if typeof(drag_data) == TYPE_DICTIONARY and String(drag_data.get("source", "")) == "hand_card":
 			active_drag_payload = drag_data.duplicate(true)
+			var source_uid := int(active_drag_payload.get("uid", -1))
+			if target_hand_views.has(source_uid) and is_instance_valid(target_hand_views[source_uid]):
+				active_drag_source = target_hand_views[source_uid]
+				active_drag_source_modulate = active_drag_source.modulate
+				active_drag_source_mouse_filter = active_drag_source.mouse_filter
+				var hidden_modulate := active_drag_source_modulate
+				hidden_modulate.a = 0.0
+				active_drag_source.modulate = hidden_modulate
+				active_drag_source.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			var direct_spell := String(active_drag_payload.get("card_type", "")) == "spell" and not bool(active_drag_payload.get("needs_target", false))
 			for target in drop_views:
 				target.set_drag_glow(active_drag_payload, true)
-				if direct_spell:
-					# Let the invisible location receiver catch a spell dropped over a card face.
-					target.mouse_filter = Control.MOUSE_FILTER_PASS
+				# Valid card slots still receive the drop; invalid areas can bubble to the neutral root target.
+				target.mouse_filter = Control.MOUSE_FILTER_PASS
 			for furniture in field_furniture_views:
 				furniture.set_spell_drop_glow(direct_spell)
 	elif what == NOTIFICATION_DRAG_END:
@@ -430,7 +441,24 @@ func _notification(what: int) -> void:
 			target.mouse_filter = Control.MOUSE_FILTER_STOP
 		for furniture in field_furniture_views:
 			furniture.set_spell_drop_glow(false)
+		var dragged_uid := int(active_drag_payload.get("uid", -1))
+		var queued_uids: Array = []
+		if game_engine != null:
+			var players: Array = game_engine.get_snapshot(0).get("players", [])
+			if not players.is_empty():
+				queued_uids = players[0].get("reserved_card_uids", [])
+		if not queued_uids.has(dragged_uid) and is_instance_valid(active_drag_source):
+			active_drag_source.modulate = active_drag_source_modulate
+			active_drag_source.mouse_filter = active_drag_source_mouse_filter
+		active_drag_source = null
 		active_drag_payload.clear()
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	# Neutral fallback for card drags: invalid drops do nothing instead of showing a blocked cursor.
+	return typeof(data) == TYPE_DICTIONARY and String(data.get("source", "")) == "hand_card"
+
+func _drop_data(_at_position: Vector2, _data: Variant) -> void:
+	pass
 
 func _build_player_row(player_index: int, player_state: Dictionary) -> Control:
 	var row := HBoxContainer.new()
@@ -519,14 +547,18 @@ func _show_graveyard(player_index: int, discarded: Array) -> void:
 	add_child(popup)
 	popup.popup_centered(Vector2i(500, 400))
 
+func _available_mana(player_state: Dictionary) -> int:
+	return int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0))
+
 func _build_mana_orbs(player_state: Dictionary, show_reserved: bool) -> Control:
 	var display := VBoxContainer.new()
 	display.add_theme_constant_override("separation", 1)
-	display.tooltip_text = "Orbes cheios / total de orbes"
+	display.tooltip_text = "Orbes com borda violeta são temporários e desaparecem ao fim do turno."
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 1)
 	row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	var sources: Array = player_state.get("mana_sources", [])
+	var temporary_mana := int(player_state.get("temporary_mana", 0))
 	var reserved := int(player_state.get("reserved_mana", 0)) if show_reserved else 0
 	var used_reservations := 0
 	var full_count := 0
@@ -541,8 +573,20 @@ func _build_mana_orbs(player_state: Dictionary, show_reserved: bool) -> Control:
 		token.filled = is_available
 		token.tooltip_text = "Orbe cheio" if is_available else ("Mana reservada para as ações planejadas" if full else "Orbe vazio: enche no próximo turno")
 		row.add_child(token)
+	for _index in range(temporary_mana):
+		var token := ManaOrb.new()
+		token.temporary = true
+		token.filled = used_reservations >= reserved
+		if not token.filled:
+			used_reservations += 1
+		token.tooltip_text = "Orbe temporário cheio: desaparece ao fim do turno" if token.filled else "Orbe temporário reservado para ações planejadas"
+		row.add_child(token)
 	display.add_child(row)
-	var count_label := _label("%d/%d" % [full_count, sources.size()], 14, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+	var count_text := "%d/%d" % [full_count, sources.size()]
+	if temporary_mana > 0:
+		count_text += " +%d" % temporary_mana
+	var count_label := _label(count_text, 14, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+	count_label.tooltip_text = "Fontes cheias / total de fontes; +N indica mana temporária neste turno."
 	count_label.custom_minimum_size.x = row.get_combined_minimum_size().x
 	display.add_child(count_label)
 	return display
@@ -571,7 +615,7 @@ func _build_location(snapshot: Dictionary, location: int) -> PanelContainer:
 	var own_state: Dictionary = players[0]
 	arena.configure({
 		"enabled": String(snapshot.get("phase", "")) == "planning" and pending_target_action_index < 0 and pending_sacrifice_action_index < 0,
-		"available_mana": int(own_state.get("mana", 0)) - int(own_state.get("reserved_mana", 0)),
+		"available_mana": _available_mana(own_state),
 	})
 	arena.data_dropped.connect(_on_spell_zone_drop)
 	body.add_child(arena)
@@ -592,7 +636,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 	var accent := Color("#e8484a") if player_index == 0 else Color("#68a9ff")
 	var players: Array = snapshot.get("players", [])
 	var own_state: Dictionary = players[0]
-	var available_mana := int(own_state.get("mana", 0)) - int(own_state.get("reserved_mana", 0))
+	var available_mana := _available_mana(own_state)
 	var drop_blocked := String(snapshot.get("phase", "")) != "planning" or pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0
 	var lane := VBoxContainer.new()
 	lane.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -623,7 +667,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 		var caption_text := "ESPAÇO %d" % (slot + 1)
 		if unit == null and not planned.is_empty():
 			var planned_definition: Dictionary = card_catalog.get(String(planned.get("card_id", "")), {})
-			view.set_card(String(planned_definition.get("name", "")), int(planned_definition.get("cost", 0)), int(planned_definition.get("power", 0)), true, String(planned_definition.get("rules_text", "")), false, "", "PLANEJADA", false, true, String(planned_definition.get("art", "")), planned_definition)
+			view.set_card(String(planned_definition.get("name", "")), int(planned.get("cost", planned_definition.get("cost", 0))), int(planned_definition.get("power", 0)), true, String(planned_definition.get("rules_text", "")), false, "", "PLANEJADA", false, true, String(planned_definition.get("art", "")), planned_definition)
 			view.modulate = Color(1, 1, 1, 0.7)
 		elif unit == null:
 			view.set_card("", 0, 0, false, "", false, caption_text, "", true, false)
@@ -638,7 +682,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 				card_status = "ESCUDO" if card_status.is_empty() else card_status + " · ESCUDO"
 			caption_text = String(definition.get("name", unit.get("card_id", "")))
 			var is_pending_target := pending_target_action_index >= 0 and player_index == 1
-			view.set_card(caption_text, int(definition.get("cost", 0)), power, true, String(definition.get("rules_text", "")), is_pending_target, "", card_status, true, true, String(definition.get("art", "")), definition)
+			view.set_card(caption_text, game_engine.get_card_cost(player_index, definition, unit), power, true, String(definition.get("rules_text", "")), is_pending_target, "", card_status, true, true, String(definition.get("art", "")), definition)
 			if not game_engine.can_fight_in_current_combat(unit):
 				var fresh_material := ShaderMaterial.new()
 				fresh_material.shader = FreshUnitShader
@@ -679,16 +723,20 @@ func _build_hand(snapshot: Dictionary) -> Control:
 	for card in own.get("hand", []):
 		if not reserved_uids.has(int(card.get("uid", -1))):
 			visible_cards.append(card)
-	var available_mana := int(own.get("mana", 0)) - int(own.get("reserved_mana", 0))
+	var available_mana := _available_mana(own)
 	var planning_open := String(snapshot.get("phase", "")) == "planning" and pending_target_action_index < 0 and pending_sacrifice_action_index < 0
+	var creatures_only := false
+	for planned in own.get("plan", []):
+		creatures_only = creatures_only or bool(planned.get("creatures_only_prelude", false))
 	for card in visible_cards:
 		var card_uid := int(card.get("uid", -1))
 		if reserved_uids.has(card_uid):
 			continue
 		var definition: Dictionary = card_catalog.get(String(card.get("card_id", "")), {})
-		var cost: int = game_engine.get_card_cost(0, definition)
-		var can_drag := planning_open and cost <= available_mana
-		var unavailable_note := "" if can_drag else ("ALVO PENDENTE" if pending_target_action_index >= 0 else "SACRIFÍCIO PENDENTE" if pending_sacrifice_action_index >= 0 else "MANA INSUFICIENTE" if cost > available_mana else "")
+		var cost: int = game_engine.get_card_cost(0, definition, card)
+		var blocked_spell := creatures_only and Rules.canonical_card_type(definition.get("type", "")) == "spell"
+		var can_drag := planning_open and cost <= available_mana and not blocked_spell
+		var unavailable_note := "" if can_drag else ("SÓ CRIATURAS NESTE TURNO" if blocked_spell else "ALVO PENDENTE" if pending_target_action_index >= 0 else "SACRIFÍCIO PENDENTE" if pending_sacrifice_action_index >= 0 else "MANA INSUFICIENTE" if cost > available_mana else "")
 		var view := CardView.new()
 		target_hand_views[card_uid] = view
 		view.inspected.connect(_inspect_card.bind(view))
@@ -790,7 +838,7 @@ func _current_prompt(snapshot: Dictionary, plan: Array) -> String:
 		var winner := int(snapshot.get("winner", -1))
 		return "EMPATE" if winner == 2 else ("VOCÊ VENCEU!" if winner == 0 else "A IA VENCEU")
 	if pending_target_action_index >= 0:
-		return "A criatura já saiu da mão e está no plano. Clique numa criatura inimiga para completar o alvo do Ao Entrar."
+		return "A criatura está no espaço escolhido. Agora selecione o alvo do Ao Entrar antes de continuar."
 	if pending_sacrifice_action_index >= 0:
 		return "Clique em outra criatura sua no campo para sacrificá-la como custo. O sacrifício é mostrado agora só para você; o adversário vê na resolução."
 	if not status_message.is_empty():
@@ -826,7 +874,7 @@ func _on_field_card_activated(player_index: int, location: int, slot: int) -> vo
 		if unit != null:
 			var definition: Dictionary = card_catalog.get(String(unit.get("card_id", "")), {})
 			var power := int(game_engine.get_power_breakdown(unit)["current_power"])
-			_open_card_overlay(definition, game_engine.get_card_cost(player_index, definition), power, _status_summary(unit.get("statuses", {})), int(unit.get("uid", -1)) if player_index == 0 else -1)
+			_open_card_overlay(definition, game_engine.get_card_cost(player_index, definition, unit), power, _status_summary(unit.get("statuses", {})), int(unit.get("uid", -1)) if player_index == 0 else -1)
 		return
 	var target: Variant = _board_unit(snapshot, player_index, location, slot)
 	if target == null:
@@ -877,6 +925,19 @@ func _on_spell_zone_drop(payload: Dictionary) -> void:
 	_queue_dropped_card(payload, {"card_uid":int(payload.get("uid", -1)),"targets":[]})
 
 func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
+	if String(payload.get("card_id", "")) == "eletroad" and not action.has("use_prelude"):
+		var players: Array = game_engine.get_snapshot(0).get("players", [])
+		if players.size() == 2 and players[0].get("mana_sources", []).size() > players[1].get("mana_sources", []).size():
+			var choice := ConfirmationDialog.new()
+			choice.title = "Eletroad · Prelúdio"
+			choice.dialog_text = "Ganhar 1 orbe temporário cheio? Neste turno você só poderá jogar criaturas."
+			choice.ok_button_text = "Ganhar orbe"
+			choice.cancel_button_text = "Não usar"
+			choice.confirmed.connect(func(): action["use_prelude"] = true; choice.queue_free(); _queue_dropped_card(payload, action))
+			choice.canceled.connect(func(): action["use_prelude"] = false; choice.queue_free(); _queue_dropped_card(payload, action))
+			add_child(choice)
+			choice.popup_centered(Vector2i(570, 200))
+			return
 	if String(payload.get("card_id", "")) == "voltexz" and not action.has("use_entry_effect"):
 		var choice := ConfirmationDialog.new()
 		choice.title = "Voltexz · Ao Entrar"
@@ -895,7 +956,7 @@ func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
 		if bool(action.get("defer_target", false)):
 			var players: Array = game_engine.get_snapshot(0).get("players", [])
 			pending_target_action_index = players[0].get("plan", []).size() - 1
-			status_message = "%s saiu da mão e entrou no plano. Escolha o alvo do Ao Entrar no campo." % card_name
+			status_message = "%s está reservado no espaço escolhido. Agora escolha o alvo do Ao Entrar." % card_name
 		elif bool(action.get("defer_sacrifice", false)):
 			var sacrifice_players: Array = game_engine.get_snapshot(0).get("players", [])
 			pending_sacrifice_action_index = sacrifice_players[0].get("plan", []).size() - 1
@@ -945,6 +1006,13 @@ func _on_confirm_turn() -> void:
 	status_message = ""
 	await _resolve_pending_discards_ui()
 	_mark_pending_draws(combat_event_start)
+	var preparation_start := combat_event_start
+	var events: Array = game_engine.state.get("events", [])
+	for index in range(combat_event_start - 1, -1, -1):
+		if String(events[index].get("type", "")) == "turn_started":
+			preparation_start = index + 1
+			break
+	await _animate_draw_events(preparation_start, "preparation")
 	await _animate_sacrifice_replay(combat_event_start)
 	await _animate_draw_events(combat_event_start, "effects")
 	await _animate_combat_events(combat_event_start)
@@ -962,15 +1030,20 @@ func _plan_ai() -> void:
 		var hand: Array = ai.get("hand", [])
 		var best_action: Dictionary = {}
 		var best_score := -100000.0
+		var ai_creatures_only := false
+		for planned in ai.get("plan", []):
+			ai_creatures_only = ai_creatures_only or bool(planned.get("creatures_only_prelude", false))
 		for card in hand:
 			var card_id := String(card.get("card_id", ""))
 			if ai.get("reserved_card_uids", []).has(int(card.get("uid", -1))):
 				continue
 			var definition: Dictionary = card_catalog.get(card_id, {})
-			var cost: int = game_engine.get_card_cost(1, definition)
+			var cost: int = game_engine.get_card_cost(1, definition, card)
 			if cost > available_mana:
 				continue
 			var card_type := Rules.canonical_card_type(definition.get("type", ""))
+			if ai_creatures_only and card_type == "spell":
+				continue
 			if card_type == "creature":
 				var target := _best_ai_target(snapshot, definition)
 				if _definition_needs_chosen_unit(definition) and target.is_empty():
@@ -1001,6 +1074,16 @@ func _plan_ai() -> void:
 					best_action = {"card_uid":int(card.get("uid", -1)),"targets":[target] if not target.is_empty() else []}
 		if best_action.is_empty():
 			return
+		var chosen_card: Dictionary = {}
+		for card in hand:
+			if int(card.get("uid", -1)) == int(best_action.get("card_uid", -1)):
+				chosen_card = card
+				break
+		if String(chosen_card.get("card_id", "")) == "eletroad":
+			var has_spell := false
+			for planned in ai.get("plan", []):
+				has_spell = has_spell or String(planned.get("card_type", "")) == "spell"
+			best_action["use_prelude"] = not has_spell and ai.get("mana_sources", []).size() > snapshot["players"][0].get("mana_sources", []).size()
 		var queued: Dictionary = game_engine.queue_action(1, best_action)
 		if not bool(queued.get("ok", false)):
 			return
@@ -1160,6 +1243,8 @@ func _format_event(event: Dictionary) -> String:
 			var orb_label := "orbe de mana vazio" if amount == 1 else "orbes de mana vazios"
 			var fill_label := "ele enche" if amount == 1 else "eles enchem"
 			return "%s ganhou %d %s; %s no próximo turno." % [who, amount, orb_label, fill_label]
+		"temporary_mana_gained":
+			return "%s ganhou %d de mana temporária com Fagulha Bocejante." % [who, int(data.get("amount", 0))]
 		"lifesteal_healed":
 			return "%s recuperou %d de Vida com Roubo de Vida." % [who, int(data.get("amount", 0))]
 		"safeguard_blocked":
@@ -1208,7 +1293,8 @@ func _open_card_overlay(definition: Dictionary, cost: int, power: int, status: S
 	if source_uid >= 0 and definition.has("activated") and not combat_animating:
 		overlay.activate_callback = func():
 			var result: Dictionary = game_engine.queue_activation(0, source_uid)
-			status_message = "Ativação planejada." if bool(result.get("ok", false)) else " ".join(result.get("errors", []))
+			var activation: Dictionary = definition.get("activated", {})
+			status_message = "Prelúdio resolvido agora; seus efeitos já podem ser usados." if bool(result.get("ok", false)) and String(activation.get("resolutionPhase", "")) == "preparation" else ("Ativação planejada." if bool(result.get("ok", false)) else " ".join(result.get("errors", [])))
 			_render_game()
 	add_child(overlay)
 
@@ -1366,8 +1452,9 @@ func _animate_overflow(source: Control, target: Control, amount: int) -> void:
 	number.queue_free()
 
 func _process(_delta: float) -> void:
-	var dragging_target := not active_drag_payload.is_empty() and bool(active_drag_payload.get("needs_target", false))
-	var aiming := not combat_animating and (pending_target_action_index >= 0 or dragging_target)
+	var dragging_spell_target := not active_drag_payload.is_empty() and String(active_drag_payload.get("card_type", "")) == "spell" and bool(active_drag_payload.get("needs_target", false))
+	var pending_target_ready := pending_target_action_index >= 0 and active_drag_payload.is_empty()
+	var aiming := not combat_animating and (pending_target_ready or dragging_spell_target)
 	if not aiming:
 		if is_instance_valid(target_arrow):
 			target_arrow.hide()
@@ -1378,13 +1465,13 @@ func _process(_delta: float) -> void:
 		add_child(target_arrow)
 	var origin := Vector2.ZERO
 	var found := false
-	if dragging_target:
+	if dragging_spell_target:
 		var uid := int(active_drag_payload.get("uid", -1))
 		if target_hand_views.has(uid) and is_instance_valid(target_hand_views[uid]):
 			var source: Control = target_hand_views[uid]
 			origin = source.get_global_transform() * (source.size / 2)
 			found = true
-	elif pending_target_action_index >= 0:
+	elif pending_target_ready:
 		var snapshot: Dictionary = game_engine.get_snapshot(0)
 		var plan: Array = snapshot.get("players", [])[0].get("plan", [])
 		if pending_target_action_index < plan.size():
@@ -1403,7 +1490,7 @@ func _process(_delta: float) -> void:
 	for view in drop_views:
 		if not view.get_global_rect().has_point(pointer):
 			continue
-		if dragging_target:
+		if dragging_spell_target:
 			locked = view._accepts_drag_payload(active_drag_payload)
 		else:
 			var context: Dictionary = view.drop_context
@@ -1462,6 +1549,11 @@ func _animate_draw_events(event_start: int, stage: String) -> void:
 		if String(event.get("type", "")) != "card_drawn":
 			continue
 		var data: Dictionary = event["data"]
+		var preparation_draw := String(data.get("phase", "")) == "planning"
+		if stage == "preparation" and (not preparation_draw or int(data.get("player", -1)) != 1):
+			continue
+		if stage != "preparation" and preparation_draw:
+			continue
 		var turn_draw := String(data.get("phase", "")) == "turn_start"
 		if stage == "effects" and turn_draw or stage == "turn" and not turn_draw:
 			continue

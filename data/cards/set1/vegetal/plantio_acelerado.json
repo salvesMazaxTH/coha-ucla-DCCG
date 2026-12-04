@@ -1,0 +1,18 @@
+{
+  "id": "plantio_acelerado",
+  "name": "Plantio Acelerado",
+  "type": "spell",
+  "rarity": "common",
+  "element": "vegetal",
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Ganha 1 orbe de mana vazio.",
+  "effects": [
+    {
+      "op": "gain_empty_mana_source",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/natureza/plantio_acelerado.webp"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "bola_de_fogo",
+  "name": "Bola de Fogo",
+  "type": "spell",
+  "rarity": "common",
+  "element": "fogo",
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Cause 3 de dano a uma criatura inimiga.",
+  "effects": [
+    {
+      "op": "damage",
+      "target": "chosen",
+      "amount": 3
+    }
+  ],
+  "art": "res://assets/portraits/furia/bola_de_fogo.webp"
+}

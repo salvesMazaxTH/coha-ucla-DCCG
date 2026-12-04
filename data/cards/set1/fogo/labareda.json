@@ -1,0 +1,19 @@
+{
+  "id": "labareda",
+  "name": "Labareda",
+  "type": "spell",
+  "rarity": "common",
+  "element": "fogo",
+  "tribes": [],
+  "cost": 1,
+  "power": 0,
+  "rules_text": "Cause 2 de dano a uma criatura inimiga.",
+  "effects": [
+    {
+      "op": "damage",
+      "target": "chosen",
+      "amount": 2
+    }
+  ],
+  "art": "res://assets/portraits/furia/labareda.webp"
+}

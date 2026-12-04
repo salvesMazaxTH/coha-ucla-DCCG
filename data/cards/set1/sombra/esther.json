@@ -1,0 +1,22 @@
+{
+  "id": "esther",
+  "name": "Esther",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "sombra",
+  "tribes": [
+    "dragonoide",
+    "dragão"
+  ],
+  "cost": 4,
+  "power": 4,
+  "rules_text": "Ao entrar, cause 2 de dano ao jogador inimigo.",
+  "etb": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 2
+    }
+  ],
+  "art": "res://assets/portraits/trevas/esther.webp"
+}

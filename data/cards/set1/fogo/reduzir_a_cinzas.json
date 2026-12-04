@@ -1,0 +1,28 @@
+{
+  "id": "reduzir_a_cinzas",
+  "name": "Reduzir a Cinzas",
+  "type": "spell",
+  "rarity": "common",
+  "element": "fogo",
+  "tribes": [],
+  "cost": 5,
+  "power": 0,
+  "rules_text": "Destrua uma criatura inimiga e cause 1 de dano a cada jogador.",
+  "effects": [
+    {
+      "op": "destroy",
+      "target": "chosen"
+    },
+    {
+      "op": "damage_player",
+      "target": "friendly_player",
+      "amount": 1
+    },
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/furia/reduzir_a_cinzas.webp"
+}

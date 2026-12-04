@@ -1,0 +1,23 @@
+{
+  "id": "tox_vipranna",
+  "name": "Tox Vipranna",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "veneno",
+  "tribes": [
+    "fada",
+    "dríade"
+  ],
+  "cost": 5,
+  "power": 5,
+  "rules_text": "Ao entrar, envenene uma criatura inimiga com 2 acúmulos.",
+  "etb": [
+    {
+      "op": "add_status",
+      "target": "chosen",
+      "status": "poison",
+      "stacks": 2
+    }
+  ],
+  "art": "res://assets/portraits/natureza/tox_vipranna.webp"
+}

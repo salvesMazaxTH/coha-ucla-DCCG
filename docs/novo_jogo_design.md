@@ -21,7 +21,7 @@
 - Tela de título, hub dos dois prebuilt, partida contra IA, mão com arrastar e soltar, colocação de criaturas, escolha de alvos de feitiços/ETBs, desfazer ação, confirmação simultânea, combate, status, vitória/empate e retorno ao menu. Não há sistema ou posição de Líder.
 - Dois decks adaptados: **Raízes do Trovão** e **Cinzas e Sangue**. Cada um tem 25 cartas e respeita os limites de cópias e Champion.
 - Card-view vertical com arte quase integral, moldura estreita dourada, custo em vermelho no canto superior esquerdo e Poder atual em azul no canto superior direito. O nome fica abaixo da imagem; o texto completo aparece na dica ao passar o cursor.
-- O motor está em `scripts/game/game_engine.gd`; a interface e IA em `scripts/game/main.gd`; o catálogo em `data/cards.json`.
+- O motor está em `scripts/game/game_engine.gd`; a interface e IA em `scripts/game/main.gd`; as cartas individuais em `data/cards/`.
 
 ## Suposições de regra ainda abertas
 

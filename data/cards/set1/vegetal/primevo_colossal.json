@@ -1,0 +1,22 @@
+{
+  "id": "primevo_colossal",
+  "name": "Primevo Colossal",
+  "type": "creature",
+  "rarity": "common",
+  "element": "vegetal",
+  "tribes": [
+    "titã"
+  ],
+  "cost": 6,
+  "power": 6,
+  "rules_text": "Ao entrar, fortalece em 1 todas as suas criaturas.",
+  "etb": [
+    {
+      "op": "buff_power",
+      "target": "friendly_units",
+      "amount": 1,
+      "duration": "permanent"
+    }
+  ],
+  "art": "res://assets/portraits/natureza/primevo_colossal.webp"
+}

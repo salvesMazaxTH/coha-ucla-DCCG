@@ -1,0 +1,39 @@
+{
+  "id": "diabrete_sombrio",
+  "name": "Diabrete Sombrio",
+  "type": "creature",
+  "rarity": "common",
+  "element": "sombra",
+  "tribes": [
+    "demônio"
+  ],
+  "cost": 2,
+  "power": 2,
+  "keywords": [
+    "rompante"
+  ],
+  "rules_text": "Rompante. Ao morrer, cause 1 de dano ao jogador inimigo. Aliado Morre (1x por turno): cause 1 de dano ao jogador inimigo, compre 1 carta e descarte 1 carta.",
+  "on_death": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/trevas/diabrete_sombrio.webp",
+  "on_ally_death": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 1
+    },
+    {
+      "op": "draw",
+      "target": "friendly_player",
+      "amount": 1
+    },
+    {
+      "op": "discard_hand_pick"
+    }
+  ]
+}

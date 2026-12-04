@@ -1,0 +1,17 @@
+{
+  "id": "guerreiro_igneo",
+  "name": "Guerreiro Ígneo",
+  "type": "creature",
+  "rarity": "common",
+  "element": "fogo",
+  "tribes": [
+    "humano"
+  ],
+  "cost": 2,
+  "power": 3,
+  "keywords": [
+    "rompante"
+  ],
+  "rules_text": "Rompante. Uma criatura agressiva de Fúria.",
+  "art": "res://assets/portraits/furia/guerreiro_igneo.webp"
+}

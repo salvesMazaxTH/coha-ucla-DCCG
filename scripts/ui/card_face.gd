@@ -61,6 +61,36 @@ func _draw_full_art_name(card_name: String, card_size: Vector2, trim: Color) -> 
 			Vector2(center_x, rule_y + thickness), Vector2(outer_x, rule_y + thickness)]), PackedColorArray([faded, rule_color, rule_color, faded]))
 	_diamond(Vector2(center_x, rule_y), 2.2 * pixel_scale, rule_color)
 
+## Crossed blades identify creature Power; the dark medallion keeps its value legible.
+static func draw_power_badge(canvas: CanvasItem, c: Vector2, r: float, value: int) -> void:
+	for direction in [-1.0, 1.0]:
+		var axis := Vector2(direction, -1).normalized()
+		var side := Vector2(-axis.y, axis.x)
+		var tip := c + axis * r * 1.30
+		var base := c - axis * r * 0.86
+		var blade := PackedVector2Array([tip, c + axis * r * 0.83 + side * r * 0.17, base + side * r * 0.17, base - side * r * 0.17, c + axis * r * 0.83 - side * r * 0.17])
+		canvas.draw_colored_polygon(blade, Color("#15101b"))
+		var steel := PackedVector2Array([tip - axis * r * 0.08, c + axis * r * 0.79 + side * r * 0.10, base + side * r * 0.10, base - side * r * 0.10, c + axis * r * 0.79 - side * r * 0.10])
+		canvas.draw_colored_polygon(steel, Color("#b9c4c9"))
+		canvas.draw_line(tip - axis * r * 0.12, base, Color("#f5e8c7"), maxf(0.6, r * 0.045), true)
+		var guard := c - axis * r * 0.70
+		canvas.draw_line(guard - side * r * 0.32, guard + side * r * 0.32, UITheme.GOLD_DARK, r * 0.19, true)
+		canvas.draw_line(guard - side * r * 0.27, guard + side * r * 0.27, UITheme.GOLD_LIGHT, r * 0.07, true)
+	canvas.draw_circle(c + Vector2(0, r * 0.08), r * 0.84, Color(0, 0, 0, 0.8))
+	canvas.draw_circle(c, r * 0.79, UITheme.GOLD_DARK)
+	canvas.draw_circle(c, r * 0.69, Color("#391d1c"))
+	canvas.draw_circle(c + Vector2(0, -r * 0.13), r * 0.54, Color("#743e2a"))
+	canvas.draw_arc(c, r * 0.72, 0, TAU, 32, UITheme.GOLD_LIGHT, maxf(0.8, r * 0.07), true)
+	var font := UITheme.font("heavy")
+	var text := str(value)
+	var font_size := int(r * 1.28)
+	while font_size > int(r * 0.65) and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > r * 1.25:
+		font_size -= 1
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var baseline := c + Vector2(-width / 2.0, font_size * 0.34)
+	canvas.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, int(r * 0.18)), Color(0, 0, 0, 0.95))
+	canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+
 static func draw_gem(canvas: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t: String, tcol: Color, s: float, outline_width := -1) -> void:
 	var pts := _shape(kind, c, r)
 	var shadow_pts := _grow(pts, c, 1.18)
@@ -239,9 +269,9 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	draw_set_transform(Vector2.ZERO)
 	_draw_full_art_name(title, size, trim)
 	var badge_scale := minf(sx, sy)
-	draw_gem(self, "orb", Vector2(106 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), Color.WHITE, badge_scale)
+	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), Color.WHITE, badge_scale)
 	if String(definition.get("type", "creature")) == "creature":
-		draw_gem(self, "diamond", Vector2(14 * sx, 14 * sy), 13 * badge_scale, Color("#c8402e"), str(power), Color.WHITE, badge_scale)
+		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power)
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
 	draw_rarity_gem(self, Vector2(60, 167), 5.5, String(definition.get("rarity", "common")), trim, 0.4)
 	draw_set_transform(Vector2.ZERO)

@@ -8,7 +8,7 @@ Plano preservado: Natureza/Tormenta com começo de jogo estável, compra e criat
 
 | Carta | Custo / Poder | Conversão de efeito |
 |---|---:|---|
-| Naira, Raiz do Trovão | 6 / 4 | Ao entrar, ganha 1 orbe de mana vazio e compra 1 carta. |
+| Naira, Raiz do Trovão | 6 / 5 | Ao entrar, ganha 1 orbe de mana vazio e compra 1 carta. |
 | Plantio Acelerado | 2 / — | Ganha 1 orbe de mana vazio. |
 | Raízes Profundas | 4 / — | Ganha até 2 orbes vazios. Eles não dão mana no turno em que entram. |
 | Naja Cobradora de Impostos | 3 / 3 | Mantida como criatura; o Tóxico que disparava ao atingir jogador foi removido. |
@@ -17,9 +17,9 @@ Plano preservado: Natureza/Tormenta com começo de jogo estável, compra e criat
 | Primevo Colossal | 6 / 6 | Seu efeito de recurso/Tributo virou +1 Poder permanente para as criaturas aliadas ao entrar. |
 | Ancião do Primeiro Bosque | 7 / 7 | Comprar 2 e pôr marcador nas outras criaturas virou comprar 1 e dar +1 Poder permanente às criaturas aliadas. Provocação redireciona para o Ancião a luta normal da criatura inimiga no menor espaço ocupado; o Ancião mantém sua luta normal. O dano à Vida ainda é calculado pela coluna original depois do combate. Salvaguarda bloqueia efeitos inimigos direcionados. Sobrepujança foi removida. |
 | Sylvar, Cerne Andante | 8 / 7 | As duas fichas e o bônus no começo do combate viraram +1 Poder temporário para as criaturas aliadas ao entrar. Provocação foi mantida com o mesmo redirecionamento do Ancião; as fichas, Sobrepujança e Regeneração foram removidas. |
-| Fagulha Bocejante | 2 / 2 | A habilidade de ganhar mana foi removida; fica como criatura barata de Tormenta. |
+| Fagulha Bocejante | 2 / 2 | Prelúdio (`resolutionPhase: preparation`): resolve na hora durante a preparação. Ao ativar sem custo, exaure e ganha 1 de mana temporária, disponível antes de confirmar o plano. |
 | Espírito Carregado | 4 / 4 | O efeito de gerar recurso virou comprar 1 carta ao entrar. Rapidez, Voo, Esquiva e Obsessão foram removidos. |
-| Eletroad | 4 / 4 | O ganho condicional de 2 manas virou +1 Poder permanente para as criaturas aliadas ao entrar. |
+| Eletroad | 4 / 4 | Prelúdio opcional ao planejar: com mais orbes que o adversário, ganha 1 orbe temporário cheio e só pode jogar criaturas nesse turno. |
 | Fulgurvoltz | 11 / 7 | Se sobrar qualquer mana ao fim do turno, acumula desconto de 1 (mínimo 5). Ativação por 5, uma vez em campo: bane todas as criaturas inimigas aqui. |
 | Voltexz | 12 / 8 | Se sobrar qualquer mana ao fim do turno, acumula desconto de 1 (mínimo 6). Ao entrar, pode gastar toda a mana restante para dar às outras aliadas aqui +X Poder permanente, sendo X a mana gasta + 1. Escudo Mágico. |
 
@@ -50,6 +50,7 @@ Plano preservado: Fúria/Trevas aggro, com criaturas baratas, dano direto e feit
 - **Tóxico:** o gatilho de Naja Cobradora ao causar dano ao jogador não existe no motor atual e foi removido. Tox Vipranna conserva o efeito de aplicar 2 Venenos por ser Ao Entrar. Cada acúmulo de Veneno causa 1 de dano no começo de cada turno e não é consumido.
 - **Sobrepujança:** removida. Qualquer criatura que sobreviva diante de um espaço vazio já causa dano à Vida; não há um dano excedente separado.
 - **Provocação:** mantida e adaptada ao combate simultâneo por espaços. Cada criatura com a keyword escolhe a criatura inimiga no menor espaço ocupado ainda não escolhida. Se ela já tinha uma luta normal, troca essa luta pelo confronto contra a provocadora; a provocadora mantém seu confronto normal. As unidades não mudam de espaço e todo o dano é calculado antes de aplicar qualquer dano. Depois, cada sobrevivente causa à Vida seu Poder restante sempre que o espaço oposto da coluna original estiver vazio, inclusive uma criatura que enfrentou uma provocadora.
+- **Prelúdio:** uma habilidade ativada com `resolutionPhase: preparation` resolve imediatamente na fase de preparação, antes da confirmação dos planos. Seus efeitos ficam disponíveis ao montar o plano daquele turno; não são adiados até a resolução dos planos.
 - **Rompante:** permite lutar no turno em que a criatura entra, ignorando a regra de enjoo de invocação. Ela ainda usa o combate normal por espaços opostos; se sobreviver e o espaço oposto estiver vazio, também causa transbordo à Vida pelo Poder restante. Rompante não protege a criatura de feitiços ou efeitos antes do combate. Foi preservado na Faísca Errante, no Visconde Mordisco e no Guerreiro Ígneo, além do Diabrete Sombrio.
 - **Regeneração e retorno da Fênix:** não há prevenção de morte nem retorno de carta nesta versão. O Ao Morrer da Fênix foi convertido em dano à Vida.
 - **Rapidez, Longo Alcance e Voo:** removidos; não há declaração de ataque, bloqueio, prioridade de golpe ou evasão de bloqueador.

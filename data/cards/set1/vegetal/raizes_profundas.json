@@ -1,0 +1,18 @@
+{
+  "id": "raizes_profundas",
+  "name": "Raízes Profundas",
+  "type": "spell",
+  "rarity": "epic",
+  "element": "vegetal",
+  "tribes": [],
+  "cost": 4,
+  "power": 0,
+  "rules_text": "Ganhe até 2 orbes de mana vazios. Eles não fornecem mana neste turno.",
+  "effects": [
+    {
+      "op": "gain_empty_mana_sources",
+      "amount": 2
+    }
+  ],
+  "art": "res://assets/portraits/natureza/raizes_profundas.webp"
+}

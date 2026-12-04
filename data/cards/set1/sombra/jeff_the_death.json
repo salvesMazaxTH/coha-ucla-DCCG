@@ -1,0 +1,24 @@
+{
+  "id": "jeff_the_death",
+  "name": "Jeff The Death",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "sombra",
+  "tribes": [
+    "divindade"
+  ],
+  "cost": 6,
+  "power": 2,
+  "keywords": [
+    "roubo_de_vida"
+  ],
+  "power_per_own_graveyard_creature": 1,
+  "rules_text": "Poder base 2. +1 Poder por criatura no seu cemitério. Roubo de Vida. Ao morrer, retorna no fim do seu próximo turno.",
+  "on_death": [
+    {
+      "op": "revive_self_delayed",
+      "turns": 1
+    }
+  ],
+  "art": "res://assets/portraits/trevas/jeff_the_death.webp"
+}

@@ -12,6 +12,18 @@ var big: Control
 var panel: RichTextLabel
 var close: Button
 
+const GLOSSARY := {
+	"preludio": ["Prelúdio", "#9fd9ff", "Habilidade que resolve imediatamente durante a preparação, antes da confirmação do plano. Seus efeitos podem ser usados no plano deste turno."],
+	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
+	"rompante": ["Rompante", "#ff9c68", "Esta criatura pode lutar e causar dano à Vida inimiga no turno em que entra."],
+	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura cura seu controlador, até 30 de Vida."],
+	"salvaguarda": ["Salvaguarda", "#a5e4b4", "Impede efeitos inimigos que escolham esta criatura como alvo."],
+	"escudo_magico": ["Escudo Mágico", "#99d8ff", "Bloqueia o primeiro efeito inimigo que escolher esta criatura como alvo e então é consumido."],
+	"veneno": ["Veneno", "#a3db82", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
+	"sangramento": ["Sangramento", "#ef8b8b", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
+	"queimadura": ["Queimadura", "#ffae72", "Causa dano igual à metade do Poder atual, arredondada para baixo, no começo do turno. Não acumula."]
+}
+
 func _ready() -> void:
 	layer = 100
 	content = Control.new()
@@ -40,7 +52,18 @@ func _ready() -> void:
 	panel.text = "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n[color=#aaaaaa]%s · %s · custo %d[/color]\n\n" % [_escape(String(definition.get("name", ""))), kind, rarity, cost]
 	if kind == "Criatura":
 		panel.text += "[b]Poder atual: %d[/b]\n\n" % power
-	panel.text += _escape(String(definition.get("rules_text", "")))
+	var body := String(definition.get("rules_text", ""))
+	var explanation := "Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio."
+	body = body.replace(explanation, "Provocação.")
+	panel.text += "[font_size=32]%s[/font_size]" % _escape(body)
+	var glossary_ids: Array = definition.get("keywords", []).duplicate()
+	for id in GLOSSARY:
+		if body.to_lower().contains(String(GLOSSARY[id][0]).to_lower()) and not glossary_ids.has(id):
+			glossary_ids.append(id)
+	for id in glossary_ids:
+		if GLOSSARY.has(id):
+			var entry: Array = GLOSSARY[id]
+			panel.text += "\n\n[color=%s][b]%s[/b][/color] — %s" % [entry[1], entry[0], entry[2]]
 	if not status.is_empty():
 		panel.text += "\n\n[color=#aff2e0]%s[/color]" % _escape(status)
 	var flavor := String(definition.get("flavor_text", ""))
@@ -56,7 +79,12 @@ func _ready() -> void:
 	close.grab_focus()
 	if activate_callback.is_valid():
 		var activate := Button.new()
-		activate.text = "PLANEJAR ATIVAÇÃO · 5 mana"
+		var activated: Dictionary = definition.get("activated", {})
+		var activation_cost := maxi(0, int(activated.get("cost", 0)))
+		if String(activated.get("resolutionPhase", "")) == "preparation":
+			activate.text = "PRELÚDIO · ATIVAR (%d)" % activation_cost
+		else:
+			activate.text = "PLANEJAR ATIVAÇÃO · %d mana" % activation_cost
 		activate.position = Vector2(panel.position.x, content.size.y - 65)
 		activate.size = Vector2(330, 45)
 		activate.pressed.connect(func(): activate_callback.call(); queue_free())

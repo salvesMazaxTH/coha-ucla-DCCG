@@ -1,0 +1,17 @@
+{
+  "id": "faisca_errante",
+  "name": "Faísca Errante",
+  "type": "creature",
+  "rarity": "common",
+  "element": "fogo",
+  "tribes": [
+    "elemental"
+  ],
+  "cost": 1,
+  "power": 2,
+  "keywords": [
+    "rompante"
+  ],
+  "rules_text": "Rompante. Criatura pequena de Fúria.",
+  "art": "res://assets/portraits/furia/faisca_errante.webp"
+}

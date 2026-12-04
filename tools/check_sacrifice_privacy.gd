@@ -1,8 +1,9 @@
 extends SceneTree
 const EngineScript = preload("res://scripts/game/game_engine.gd")
+const CardCatalog = preload("res://scripts/game/card_catalog.gd")
 func _init() -> void:
 	var engine = EngineScript.new()
-	engine.card_catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/cards.json"))
+	engine.card_catalog = CardCatalog.load_cards()
 	engine.state = {"phase":"planning", "turn":1, "initiative":0, "winner":-1, "events":[], "players":[engine._make_player(0, []), engine._make_player(1, [])]}
 	var victim: Dictionary = engine._make_card_instance("rato_do_ossuario", 0)
 	victim["zone"] = "board"

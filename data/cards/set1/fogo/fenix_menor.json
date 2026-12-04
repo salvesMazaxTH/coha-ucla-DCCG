@@ -1,0 +1,22 @@
+{
+  "id": "fenix_menor",
+  "name": "Fênix Menor",
+  "type": "creature",
+  "rarity": "common",
+  "element": "fogo",
+  "tribes": [
+    "fera",
+    "ave"
+  ],
+  "cost": 3,
+  "power": 3,
+  "rules_text": "Ao morrer, cause 1 de dano ao jogador inimigo.",
+  "on_death": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/furia/fenix_menor.webp"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "rato_do_ossuario",
+  "name": "Rato do Ossuário",
+  "type": "creature",
+  "rarity": "common",
+  "element": "sombra",
+  "tribes": [
+    "fera",
+    "rato",
+    "morto-vivo"
+  ],
+  "cost": 1,
+  "power": 2,
+  "rules_text": "Ao morrer, cause 2 de dano ao jogador inimigo.",
+  "on_death": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 2
+    }
+  ],
+  "art": "res://assets/portraits/trevas/rato_do_ossuario.webp"
+}

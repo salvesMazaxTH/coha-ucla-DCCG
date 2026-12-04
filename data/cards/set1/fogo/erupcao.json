@@ -1,0 +1,19 @@
+{
+  "id": "erupcao",
+  "name": "Erupção",
+  "type": "spell",
+  "rarity": "epic",
+  "element": "fogo",
+  "tribes": [],
+  "cost": 4,
+  "power": 0,
+  "rules_text": "Cause 5 de dano a uma criatura inimiga.",
+  "effects": [
+    {
+      "op": "damage",
+      "target": "chosen",
+      "amount": 5
+    }
+  ],
+  "art": "res://assets/portraits/furia/erupcao.webp"
+}

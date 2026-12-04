@@ -1,0 +1,20 @@
+{
+  "id": "espirito_carregado",
+  "name": "Espírito Carregado",
+  "type": "creature",
+  "rarity": "common",
+  "element": "raio",
+  "tribes": [
+    "espírito"
+  ],
+  "cost": 4,
+  "power": 4,
+  "rules_text": "Ao entrar, compre 1 carta.",
+  "etb": [
+    {
+      "op": "draw",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/tormenta/espirito_carregado.webp"
+}

@@ -1,0 +1,26 @@
+{
+  "id": "fagulha_bocejante",
+  "name": "Fagulha Bocejante",
+  "type": "creature",
+  "rarity": "common",
+  "element": "raio",
+  "tribes": [
+    "elemental"
+  ],
+  "cost": 2,
+  "power": 2,
+  "rules_text": "Prelúdio — Ativar (0), exaure esta criatura: ganhe 1 de mana neste turno.",
+  "activated": {
+    "cost": 0,
+    "once_per_turn": true,
+    "exhaust": true,
+    "resolutionPhase": "preparation",
+    "effects": [
+      {
+        "op": "gain_temporary_mana",
+        "amount": 1
+      }
+    ]
+  },
+  "art": "res://assets/portraits/tormenta/fagulha_bocejante.webp"
+}

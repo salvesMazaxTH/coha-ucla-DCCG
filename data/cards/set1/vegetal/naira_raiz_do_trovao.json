@@ -1,0 +1,24 @@
+{
+  "id": "naira_raiz_do_trovao",
+  "name": "Naira, Raiz do Trovão",
+  "type": "creature",
+  "rarity": "legendary",
+  "element": "vegetal",
+  "tribes": [
+    "druida"
+  ],
+  "cost": 6,
+  "power": 5,
+  "rules_text": "Ao entrar, ganha 1 orbe de mana vazio e compra 1 carta.",
+  "etb": [
+    {
+      "op": "gain_empty_mana_source",
+      "amount": 1
+    },
+    {
+      "op": "draw",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/natureza/naira_raiz_do_trovao.webp"
+}

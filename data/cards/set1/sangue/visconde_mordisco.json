@@ -1,0 +1,18 @@
+{
+  "id": "visconde_mordisco",
+  "name": "Visconde Mordisco",
+  "type": "creature",
+  "rarity": "common",
+  "element": "sangue",
+  "tribes": [
+    "vampiro"
+  ],
+  "cost": 2,
+  "power": 3,
+  "keywords": [
+    "rompante",
+    "roubo_de_vida"
+  ],
+  "rules_text": "Rompante. Roubo de Vida — o dano que esta criatura causa cura você, até 30 de Vida.",
+  "art": "res://assets/portraits/furia/visconde_mordisco.webp"
+}

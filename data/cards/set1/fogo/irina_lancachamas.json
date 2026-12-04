@@ -1,0 +1,26 @@
+{
+  "id": "irina_lancachamas",
+  "name": "Irina Lançachamas",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "fogo",
+  "tribes": [
+    "humano"
+  ],
+  "cost": 4,
+  "power": 4,
+  "rules_text": "Ao entrar, cause 3 de dano e aplique Queimadura a uma criatura inimiga.",
+  "etb": [
+    {
+      "op": "damage",
+      "target": "chosen",
+      "amount": 3
+    },
+    {
+      "op": "add_status",
+      "target": "chosen",
+      "status": "burning"
+    }
+  ],
+  "art": "res://assets/portraits/furia/irina_lancachamas.webp"
+}

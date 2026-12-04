@@ -1,0 +1,15 @@
+{
+  "id": "carneiro_das_copas",
+  "name": "Carneiro das Copas",
+  "type": "creature",
+  "rarity": "legendary",
+  "element": "vegetal",
+  "tribes": [],
+  "cost": 6,
+  "power": 6,
+  "keywords": [
+    "provocacao"
+  ],
+  "rules_text": "Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio.",
+  "art": "res://assets/portraits/natureza/carneiro_das_copas.webp"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "naja_cobradora",
+  "name": "Naja Cobradora de Impostos",
+  "type": "creature",
+  "rarity": "common",
+  "element": "veneno",
+  "tribes": [
+    "fera"
+  ],
+  "cost": 3,
+  "power": 3,
+  "rules_text": "Criatura de Natureza e Veneno.",
+  "art": "res://assets/portraits/natureza/naja_cobradora.webp"
+}

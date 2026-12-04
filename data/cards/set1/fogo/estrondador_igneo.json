@@ -1,0 +1,21 @@
+{
+  "id": "estrondador_igneo",
+  "name": "Estrondador Ígneo",
+  "type": "creature",
+  "rarity": "epic",
+  "element": "fogo",
+  "tribes": [
+    "demi-humano"
+  ],
+  "cost": 2,
+  "power": 3,
+  "rules_text": "Ao entrar, cause 1 de dano ao jogador inimigo.",
+  "etb": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 1
+    }
+  ],
+  "art": "res://assets/portraits/furia/estrondador_igneo.webp"
+}
