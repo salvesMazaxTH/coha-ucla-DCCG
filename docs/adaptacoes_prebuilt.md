@@ -1,10 +1,10 @@
 # Adaptações dos dois prebuilt
 
-Os decks foram reduzidos ao formato deste jogo: 25 cartas, até duas cópias de cada carta e sem cartas de recurso. O custo e o Poder abaixo são os valores usados no protótipo; Poder foi reajustado carta a carta, não calculado por uma fórmula única de ATK/HP. A raridade Champion foi mantida nas cartas de raridade `champion` da origem. Os orbes vazios/cheios são marcadores da interface e não ocupam espaço no deck.
+Os decks foram reduzidos ao formato deste jogo: 25 cartas, até duas cópias de cada carta (uma para raridade Champion) e sem cartas de recurso. O custo e o Poder abaixo são os valores usados no protótipo; Poder foi reajustado carta a carta, não calculado por uma fórmula única de ATK/HP. A raridade Champion foi mantida nas cartas de raridade `champion` da origem. Os orbes vazios/cheios são marcadores da interface e não ocupam espaço no deck.
 
 ## Raízes do Trovão
 
-Plano preservado: Natureza/Tormenta com começo de jogo estável, compra e criaturas grandes. As 12 cartas de recurso do deck original saíram. Da lista original de criaturas/feitiços, ficaram 13 nomes; foram removidos Ayra e Cinzagarra, Varkhess, Beemote da Cratera de Jade, Verme Vharzúlico, Despota da Chacina, Carga Acumulada, Gigante Elétrico e Fio Desencapado. Plantio Acelerado também saiu do UCLA 3; suas duas vagas no deck foram para uma segunda Naira e uma segunda Tox Vipranna. As cópias de Naja Cobradora, Raízes Profundas, Fagulha Bocejante, Espírito Carregado e Voltexz foram reduzidas de três para duas.
+Plano preservado: Natureza com começo de jogo estável, compra e criaturas grandes. As 12 cartas de recurso do deck original saíram. Da lista original de criaturas/feitiços, ficaram 13 nomes; foram removidos Ayra e Cinzagarra, Varkhess, Beemote da Cratera de Jade, Verme Vharzúlico, Despota da Chacina, Carga Acumulada, Gigante Elétrico e Fio Desencapado. Plantio Acelerado também saiu do UCLA 3; suas duas vagas no deck foram para uma segunda Naira e uma segunda Tox Vipranna. As cópias de Naja Cobradora, Raízes Profundas, Fagulha Bocejante e Espírito Carregado foram reduzidas de três para duas. Com o limite de uma cópia por carta Champion, Tox Vipranna, Sylvar e Voltexz ficaram com uma cópia cada, e as três vagas foram para Labareda (2) e Bola de Fogo (1). Com a regra dos dois domínios principais, o catálogo atual não tem cartas Natureza/Tormenta suficientes para 25 cartas legais (22 no limite de cópias); o deck passou a ser Natureza + Fúria: as cartas só de Tormenta (Fagulha Bocejante, Espírito Carregado, Eletroad, Fulgurvoltz e Voltexz) saíram e entraram Faísca Errante (2), Guerreiro Ígneo (2), Estrondador Ígneo (2) e Fênix Menor (2), além de Labareda e Bola de Fogo; Naira, de Natureza e Tormenta, continua por cobrir Natureza.
 
 | Carta | Custo / Poder | Conversão de efeito |
 |---|---:|---|
@@ -78,6 +78,7 @@ Cartas da essência Trevas convertidas com operações já existentes no motor. 
 | Sangria Geral | 4 / — | Sem mudança: aplica 1 Sangramento a cada criatura inimiga, nos dois locais. |
 | Replicador Maldito | 3 / 2 | 2/3 virou Poder 2. Ao Morrer, invoca no local onde morreu uma cópia de si mesmo sem o efeito, como no original (que também cria a cópia como ficha). A cópia é a definição `replicador_maldito_copia`: mesmo nome, arte, custo e Poder, com `token: true` e sem `on_death`. |
 | Replicador Maldito (cópia, ficha) | 3 / 2 | Texto "Cópia: sem efeito." Não vai para o cemitério e não aparece no construtor de deck. |
+| Drex (fora do prebuilt) | 4 / 3 | Roubo de Vida e Escudo mantidos. A ativação (1 mana, 1x por turno) aplica 1 Sangramento a cada criatura inimiga AQUI e dá +1 Poder permanente ao Drex. Foram removidos o espalhamento aleatório de Sangramento, a cura condicionada ao dano de status e o custo extra de descarte/sacrifício. |
 
 Ficaram de fora por exigirem capacidade nova do motor ou da interface:
 
@@ -85,6 +86,6 @@ Ficaram de fora por exigirem capacidade nova do motor ou da interface:
 - **Retorno do cemitério para o campo:** Chamado do Além e O Espiritomante.
 - **Moer (mill) e Garimpar:** Cova Rasa, Titânico Morcegalma e Tributo ao Abismo.
 - **Anular:** Oferenda ao Vazio e Elias Mordren.
-- **Outras capacidades sem equivalente:** Coveiro Bis (Ao Morrer duas vezes), Ceifador do Último Toque (condenar e Toque Letal), Banquete Carmesim (contagem de cura no turno) e Drex (kit complexo de Sangramento).
+- **Outras capacidades sem equivalente:** Coveiro Bis (Ao Morrer duas vezes), Ceifador do Último Toque (condenar e Toque Letal), Banquete Carmesim (contagem de cura no turno).
 - **Duplicatas de cartas existentes:** Fênix da Chama Profana repetiria o retorno do Revivente Eterno e perderia Voo.
 - **Tipo não suportado:** Ossuário Sem Fundo é um artefato.

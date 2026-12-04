@@ -1432,8 +1432,10 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			var card_status := _status_summary(unit.get("statuses", {}))
 			if _definition_has_keyword(definition, "salvaguarda"):
 				card_status = "SALV" if card_status.is_empty() else card_status + " · SALV"
-			if bool(unit.get("statuses", {}).get("magic_shield", false)):
+			if bool(unit.get("statuses", {}).get("shield", false)):
 				card_status = "ESCUDO" if card_status.is_empty() else card_status + " · ESCUDO"
+			if bool(unit.get("statuses", {}).get("magic_shield", false)):
+				card_status = "ESC. MÁG" if card_status.is_empty() else card_status + " · ESC. MÁG"
 			caption_text = String(definition.get("name", unit.get("card_id", "")))
 			var is_pending_target := pending_target_action_index >= 0 and player_index == 1
 			var visual_definition := definition.duplicate(true)
@@ -1446,7 +1448,8 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 				if player_index == 0:
 					var can_move: bool = not drop_blocked and own_state.get("plan", []).is_empty() and not bool(own_state.get("committed", false))
 					view.configure_drag({"source": "mobility", "uid": int(unit.get("uid", -1))}, can_move)
-			view.set_protection_shields(_definition_has_keyword(definition, "salvaguarda"), bool(unit.get("statuses", {}).get("magic_shield", false)))
+			view.set_protection_shields(bool(unit.get("statuses", {}).get("shield", false)), bool(unit.get("statuses", {}).get("magic_shield", false)))
+			view.set_safeguard_veil(_definition_has_keyword(definition, "salvaguarda"))
 			if not game_engine.can_fight_in_current_combat(unit, int(snapshot.get("turn", 1))):
 				var fresh_material := ShaderMaterial.new()
 				fresh_material.shader = FreshUnitShader
@@ -2371,6 +2374,8 @@ func _format_event(event: Dictionary) -> String:
 			return "%s regenerou %d de dano." % [card_name, int(data.get("amount", 0))]
 		"safeguard_blocked":
 			return "Salvaguarda protegeu %s de um efeito inimigo direcionado." % card_catalog.get(String(data.get("card_id", "")), {}).get("name", "uma criatura")
+		"shield_blocked":
+			return "Escudo de %s anulou o dano e foi quebrado." % card_catalog.get(String(data.get("card_id", "")), {}).get("name", "uma criatura")
 		"magic_shield_blocked":
 			return "Escudo Mágico de %s bloqueou o efeito e foi quebrado." % card_catalog.get(String(data.get("card_id", "")), {}).get("name", "uma criatura")
 		"player_damaged":
@@ -2645,16 +2650,22 @@ func _animate_combat_events(event_start: int) -> void:
 					_schedule_clash(strike, actors[first_striker], actors[first_target], true)
 					await strike.finished
 					var strike_damage := int(pair.get("first_damage", 0)) if first_striker == first else int(pair.get("second_damage", 0))
+					var strike_blocked := bool(pair.get("second_blocked", false)) if first_striker == first else bool(pair.get("first_blocked", false))
 					if strike_damage > 0:
 						await _combat_damage_float(actors[first_target], strike_damage).finished
+					elif strike_blocked:
+						await _shield_burst(actors[first_target], "BLOQUEADO!", Color("#9fe3ff")).finished
 					var retaliation := int(pair.get("retaliation_uid", -1))
 					if retaliation >= 0:
 						var reply := create_tween().set_parallel(true)
 						_schedule_clash(reply, actors[retaliation], actors[first_striker], true)
 						await reply.finished
 						var reply_damage := int(pair.get("first_damage", 0)) if retaliation == first else int(pair.get("second_damage", 0))
+						var reply_blocked := bool(pair.get("first_blocked", false)) if retaliation == second else bool(pair.get("second_blocked", false))
 						if reply_damage > 0:
 							await _combat_damage_float(actors[first_striker], reply_damage).finished
+						elif reply_blocked:
+							await _shield_burst(actors[first_striker], "BLOQUEADO!", Color("#9fe3ff")).finished
 				else:
 					var motion := create_tween().set_parallel(true)
 					_schedule_clash(motion, actors[first], actors[second])
@@ -2664,6 +2675,10 @@ func _animate_combat_events(event_start: int) -> void:
 						floats.append(_combat_damage_float(actors[second], int(pair["first_damage"])))
 					if int(pair.get("second_damage", 0)) > 0:
 						floats.append(_combat_damage_float(actors[first], int(pair["second_damage"])))
+					if bool(pair.get("second_blocked", false)):
+						floats.append(_shield_burst(actors[second], "BLOQUEADO!", Color("#9fe3ff")))
+					if bool(pair.get("first_blocked", false)):
+						floats.append(_shield_burst(actors[first], "BLOQUEADO!", Color("#9fe3ff")))
 					if not floats.is_empty():
 						await floats.back().finished
 				if redirected:
@@ -2800,7 +2815,8 @@ func _animate_shield_block_events(event_start: int) -> void:
 	var events: Array = game_engine.state.get("events", []).slice(event_start)
 	var blocks: Array = []
 	for event in events:
-		if String(event.get("type", "")) in ["safeguard_blocked", "magic_shield_blocked"]:
+		var block_type := String(event.get("type", ""))
+		if block_type in ["safeguard_blocked", "magic_shield_blocked"] or (block_type == "shield_blocked" and String(event.get("data", {}).get("source_card", "")) != "combat"):
 			blocks.append(event)
 	if blocks.is_empty():
 		return
@@ -2819,31 +2835,42 @@ func _animate_shield_block_events(event_start: int) -> void:
 		var actor: Control = actors.get(int(data.get("uid", -1)))
 		if not is_instance_valid(actor):
 			continue
-		var is_magic := String(event.get("type", "")) == "magic_shield_blocked"
-		var burst := Label.new()
-		burst.text = "ANULADO!" if is_magic else "PROTEGIDO!"
-		burst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		burst.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		burst.add_theme_font_override("font", UI.font("heavy"))
-		burst.add_theme_font_size_override("font_size", 22)
-		burst.add_theme_color_override("font_color", Color("#c9a8ff") if is_magic else Color("#9fe3ff"))
-		burst.add_theme_color_override("font_shadow_color", Color("#09080d"))
-		burst.add_theme_constant_override("shadow_offset_x", 2)
-		burst.add_theme_constant_override("shadow_offset_y", 3)
-		burst.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		burst.size = Vector2(230, 44)
-		var actor_position := get_global_transform().affine_inverse() * actor.global_position
-		burst.position = actor_position + Vector2(actor.size.x / 2 - burst.size.x / 2, actor.size.y / 2 - 22)
-		burst.z_index = 110
-		add_child(burst)
-		var tween := create_tween().set_parallel(true)
-		tween.tween_property(burst, "position:y", burst.position.y - 28, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tween.tween_property(burst, "modulate:a", 0.0, 0.55).set_delay(0.25)
-		await tween.finished
-		burst.queue_free()
+		var block_type := String(event.get("type", ""))
+		if block_type == "shield_blocked":
+			await _shield_burst(actor, "BLOQUEADO!", Color("#9fe3ff")).finished
+		elif block_type == "magic_shield_blocked":
+			await _shield_burst(actor, "ANULADO!", Color("#c9a8ff")).finished
+		else:
+			await _shield_burst(actor, "PROTEGIDO!", Color("#9fe3ff")).finished
 		await get_tree().create_timer(0.12).timeout
 	combat_visual_snapshot.clear()
 	combat_animating = false
+
+## Floating protection word over a creature. An Escudo that breaks also drops its dome.
+func _shield_burst(actor: Control, text: String, color: Color) -> Tween:
+	if text == "BLOQUEADO!" and actor.has_method("set_protection_shields"):
+		actor.call("set_protection_shields", false, bool(actor.get("_magic_shield_active")))
+	var burst := Label.new()
+	burst.text = text
+	burst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	burst.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	burst.add_theme_font_override("font", UI.font("heavy"))
+	burst.add_theme_font_size_override("font_size", 22)
+	burst.add_theme_color_override("font_color", color)
+	burst.add_theme_color_override("font_shadow_color", Color("#09080d"))
+	burst.add_theme_constant_override("shadow_offset_x", 2)
+	burst.add_theme_constant_override("shadow_offset_y", 3)
+	burst.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	burst.size = Vector2(230, 44)
+	var actor_position := get_global_transform().affine_inverse() * actor.global_position
+	burst.position = actor_position + Vector2(actor.size.x / 2 - burst.size.x / 2, actor.size.y / 2 - 22)
+	burst.z_index = 110
+	add_child(burst)
+	var tween := create_tween().set_parallel(true)
+	tween.tween_property(burst, "position:y", burst.position.y - 28, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(burst, "modulate:a", 0.0, 0.55).set_delay(0.25)
+	tween.chain().tween_callback(burst.queue_free)
+	return tween
 
 func _schedule_clash(motion: Tween, first: Control, second: Control, attacker_only: bool = false) -> void:
 	var first_center := first.global_position + first.size / 2

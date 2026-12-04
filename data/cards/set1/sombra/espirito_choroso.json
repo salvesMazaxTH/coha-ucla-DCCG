@@ -5,6 +5,7 @@
   "rarity": "common",
   "token": true,
   "element": "sombra",
+  "domains": ["trevas"],
   "tribes": ["espirito"],
   "cost": 0,
   "power": 1,

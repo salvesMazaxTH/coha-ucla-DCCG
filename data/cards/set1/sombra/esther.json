@@ -3,6 +3,7 @@
   "name": "Esther",
   "type": "creature",
   "rarity": "champion",
+  "domains": ["trevas", "furia"],
   "tribes": [
     "dragonoide",
     "dragão"

@@ -3,6 +3,7 @@
   "name": "Cientista da Morte",
   "type": "creature",
   "rarity": "epic",
+  "domains": ["trevas"],
   "tribes": ["humano"],
   "cost": 3,
   "power": 3,

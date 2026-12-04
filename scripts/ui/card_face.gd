@@ -2,12 +2,24 @@ extends Control
 ## Drawing primitives copied from ucla-card2/scripts/ui/card_view.gd.
 ## UCLA 3 uses the champion extended-art layout for every card.
 const UITheme = preload("res://scripts/ui/ui_theme.gd")
+const Rules = preload("res://scripts/game/game_rules.gd")
 const BASE := Vector2(120, 170)
+const SIGIL_COLOR := Color("#f4efe6") ## domain sigils are one flat off-white shape, never tinted or shaded
+const MAX_SHOWN_DOMAINS := 4
+## Badge fill per domain (UCLA Card 2's data/cards.json colours); the badge darkens the light ones.
+const DOMAIN_COLORS := {
+	"furia": "#e0572b", "fluxo": "#2f8fd6", "natureza": "#58b34a", "tormenta": "#9446f2",
+	"trevas": "#44444c", "devocao": "#f6e7b0", "neutra": "#8a8985",
+}
+const DOMAIN_BADGE_CENTER := Vector2(14, 42) ## below the cost orb, in the 120 x 170 base canvas
+const DOMAIN_BADGE_RADIUS := 9.0
 const FRAME_CORNER_MIN := 5.0
 const FULL_ART_BORDER := 3.0
 var _face_size := BASE
 var _chamfer_frame := false
 var _art_window := PackedVector2Array()
+var _gem_layer: Control = null
+var _gem_trim := Color.WHITE
 
 const STYLES := {
 	"furia": {"top": "#cf4a20", "bot": "#4a120a", "trim": "#e0a862", "glow": "#ff8a3c"},
@@ -201,6 +213,103 @@ static func _shape(kind: String, c: Vector2, r: float) -> PackedVector2Array:
 				pts.append(c + Vector2(cos(a), sin(a)) * r)
 	return pts
 
+## Domain seal (UCLA Card 2's essence badge): metal bezel, flat body in the domain colour (two domains split on a
+## diagonal, three or more in pie slices) and each domain's flat sigil. No domain draws the neutral seal.
+static func draw_domain_badge(canvas: CanvasItem, c: Vector2, r: float, domains: Array, s: float) -> void:
+	var shown: Array = domains.slice(0, MAX_SHOWN_DOMAINS)
+	if shown.is_empty():
+		shown = ["neutra"]
+	var disc := _shape("circle", c, r)
+	var shadow := _grow(disc, c, 1.18)
+	for i in shadow.size():
+		shadow[i] += Vector2(0, 2 * s)
+	canvas.draw_colored_polygon(shadow, Color(0, 0, 0, 0.55))
+	canvas.draw_colored_polygon(_grow(disc, c, 1.16), UITheme.GOLD_DARK.darkened(0.3))
+	canvas.draw_colored_polygon(_grow(disc, c, 1.1), UITheme.GOLD)
+	var slices: Array = [PackedVector2Array()] ## one clip area per domain; an empty one means the whole disc
+	var slice_centers: Array = [c]
+	var slice_sigil_radius := r * 0.62
+	if shown.size() == 2:
+		slices = [
+			PackedVector2Array([c + Vector2(-2, -2) * r, c + Vector2(0.7, -2) * r, c + Vector2(-0.7, 2) * r, c + Vector2(-2, 2) * r]),
+			PackedVector2Array([c + Vector2(0.7, -2) * r, c + Vector2(2, -2) * r, c + Vector2(2, 2) * r, c + Vector2(-0.7, 2) * r])]
+		slice_centers = [c + Vector2(-0.38, 0) * r, c + Vector2(0.38, 0) * r]
+		slice_sigil_radius = r * 0.4
+	elif shown.size() > 2:
+		slices = []
+		slice_centers = []
+		slice_sigil_radius = r * (0.3 if shown.size() == 3 else 0.26)
+		var slice_angle := TAU / shown.size()
+		for k in shown.size():
+			var start_angle := -PI / 2.0 + slice_angle * k
+			var middle_angle := start_angle + slice_angle / 2.0
+			slices.append(PackedVector2Array([c, c + Vector2.from_angle(start_angle) * 2.5 * r,
+				c + Vector2.from_angle(middle_angle) * 2.5 * r, c + Vector2.from_angle(start_angle + slice_angle) * 2.5 * r]))
+			slice_centers.append(c + Vector2.from_angle(middle_angle) * r * (0.5 if shown.size() == 3 else 0.52))
+	for k in shown.size():
+		var kind := String(shown[k])
+		var col := Color("#232328") if kind == "trevas" else Color(String(DOMAIN_COLORS.get(kind, DOMAIN_COLORS["neutra"])))
+		var disc_color := Color("#D0B974") if kind == "devocao" else (col.darkened(0.5) if col.get_luminance() > 0.35 else col) # Devoção keeps its pearl-amber badge fill
+		_fill_clipped(canvas, disc, slices[k], disc_color) # flat colour: no gradient, no highlight
+		_draw_flat_sigil(canvas, kind, slice_centers[k], slice_sigil_radius)
+	var seam_color := Color(UITheme.GOLD_LIGHT, 0.8)
+	if shown.size() == 2:
+		canvas.draw_line(c + Vector2(0.35, -1) * r, c + Vector2(-0.35, 1) * r, seam_color, 1.0 * s, true)
+	elif shown.size() > 2:
+		for k in shown.size():
+			var seam_angle := -PI / 2.0 + TAU / shown.size() * k
+			canvas.draw_line(c, c + Vector2.from_angle(seam_angle) * r, seam_color, 1.0 * s, true)
+	var rim := _grow(disc, c, 1.1)
+	canvas.draw_polyline(rim + PackedVector2Array([rim[0]]), Color(UITheme.GOLD_LIGHT, 0.7), 0.9 * s, true)
+
+## A domain's symbol as one flat SIGIL_COLOR shape: it only says "this domain" and is not literal
+## (Fúria is claw marks, not fire).
+static func _draw_flat_sigil(canvas: CanvasItem, kind: String, c: Vector2, r: float) -> void:
+	if kind == "trevas":
+		_skull(canvas, c, r * 1.15)
+	elif kind == "furia":
+		# three claw slashes, each a triangle that tapers to a point at the bottom-left
+		for i in 3:
+			var shift := (i - 1) * 0.42 - 0.11
+			canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(shift + 0.3, -1) * r, c + Vector2(shift + 0.62, -1) * r,
+					c + Vector2(shift - 0.4, 0.95) * r]), SIGIL_COLOR)
+	else:
+		canvas.draw_colored_polygon(_domain_sigil(kind, c, r), SIGIL_COLOR)
+
+## Trevas sigil: a flat skull (cranium, jaw, dark sockets, nose and teeth gaps).
+static func _skull(canvas: CanvasItem, c: Vector2, r: float) -> void:
+	var hollow := Color("#050506")
+	canvas.draw_circle(c + Vector2(0, -r * 0.22), r * 0.62, SIGIL_COLOR)
+	canvas.draw_rect(Rect2(c + Vector2(-r * 0.34, r * 0.18), Vector2(r * 0.68, r * 0.52)), SIGIL_COLOR)
+	for i in 3: # teeth gaps
+		var tx := c.x - r * 0.12 + i * r * 0.12
+		canvas.draw_line(Vector2(tx, c.y + r * 0.46), Vector2(tx, c.y + r * 0.7), hollow, maxf(r * 0.05, 1.0))
+	for side in [-1.0, 1.0]:
+		canvas.draw_circle(c + Vector2(side * r * 0.27, -r * 0.14), r * 0.19, hollow)
+	canvas.draw_colored_polygon(PackedVector2Array([c + Vector2(0, r * 0.02), c + Vector2(-r * 0.08, r * 0.2), c + Vector2(r * 0.08, r * 0.2)]), hollow)
+
+static func _domain_sigil(kind: String, c: Vector2, r: float) -> PackedVector2Array:
+	var n: Array
+	match kind:
+		"fluxo": # water drop
+			var out := PackedVector2Array([c + Vector2(0, -r)])
+			for i in 13:
+				var a := deg_to_rad(-30 + i * 20)
+				out.append(c + Vector2(0, r * 0.25) + Vector2(cos(a), sin(a)) * r * 0.62)
+			return out
+		"tormenta": # lightning bolt
+			n = [[0.2, -1], [-0.55, 0.12], [-0.05, 0.12], [-0.25, 1], [0.6, -0.2], [0.08, -0.2], [0.5, -1]]
+		"natureza": # leaf
+			n = [[0, -1], [0.55, -0.45], [0.7, 0.15], [0.3, 0.7], [0.04, 0.58], [0.04, 1], [-0.04, 1], [-0.04, 0.58], [-0.3, 0.7], [-0.7, 0.15], [-0.55, -0.45]]
+		"devocao": # four-point radiant star
+			n = [[0, -1], [0.18, -0.38], [0.7, -0.7], [0.38, -0.18], [1, 0], [0.38, 0.18], [0.7, 0.7], [0.18, 0.38], [0, 1], [-0.18, 0.38], [-0.7, 0.7], [-0.38, 0.18], [-1, 0], [-0.38, -0.18], [-0.7, -0.7], [-0.18, -0.38]]
+		_:
+			n = [[0, -1], [0.22, -0.22], [1, 0], [0.22, 0.22], [0, 1], [-0.22, 0.22], [-1, 0], [-0.22, -0.22]]
+	var pts := PackedVector2Array()
+	for p in n:
+		pts.append(c + Vector2(p[0], p[1]) * r)
+	return pts
+
 # ---------------------------------------------------------------- helpers
 
 func _rrect_pts(r: Rect2, rad: float) -> PackedVector2Array:
@@ -295,9 +404,8 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	var sy := size.y / BASE.y
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
 	_face_size = BASE
-	var domain := String(definition.get("domain", ""))
-	if domain.is_empty():
-		domain = String({"vegetal": "natureza", "raio": "tormenta", "fogo": "furia", "sombra": "trevas", "agua": "fluxo", "luz": "devocao"}.get(String(definition.get("element", "")), "neutra"))
+	var domains := Rules.card_domains(definition)
+	var domain: String = domains[0] if not domains.is_empty() else "neutra"
 	var style: Dictionary = STYLES.get(domain, STYLES["neutra"])
 	var trim := Color(style["trim"])
 	var border := _bright_border_style(style)
@@ -338,6 +446,7 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	elif cost > printed_cost:
 		cost_color = Color("#ff625b")
 	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), cost_color, badge_scale)
+	draw_domain_badge(self, Vector2(DOMAIN_BADGE_CENTER.x * sx, DOMAIN_BADGE_CENTER.y * sy), DOMAIN_BADGE_RADIUS * badge_scale, domains, badge_scale)
 	if String(definition.get("type", "creature")) == "creature":
 		var power_color := Color.WHITE
 		var printed_power := int(definition.get("power", power))
@@ -347,7 +456,16 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 			power_color = Color("#ff625b")
 		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, power_color)
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
-	draw_rarity_gem(self, Vector2(60, 167), 5.5, String(definition.get("rarity", "common")), trim, 0.4)
+	var rarity := String(definition.get("rarity", "common"))
+	if rarity == "champion":
+		# The animated champion gem lives on its own small layer so only it redraws every frame.
+		_gem_trim = trim
+		if not is_instance_valid(_gem_layer) or not _gem_layer.visible:
+			call_deferred("_set_champion_gem_layer", true)
+	else:
+		draw_rarity_gem(self, Vector2(60, 167), 5.5, rarity, trim, 0.4)
+		if is_instance_valid(_gem_layer) and _gem_layer.visible:
+			call_deferred("_set_champion_gem_layer", false)
 	_draw_keyword_badges(definition, sx, sy)
 	_draw_status_medallions(definition.get("visual_statuses", {}))
 	draw_set_transform(Vector2.ZERO)
@@ -355,6 +473,34 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	if is_spell:
 		var type_font := UITheme.font("heavy")
 		_text(type_font, "FEITIÇO", Vector2(size.x / 2.0, 159.0 * sy), 7.5 * minf(sx, sy), Color("#c7d5df"))
+
+## Shows or hides the champion gem layer. It shares the card's material (dissolve, fresh unit),
+## so it fades and dissolves together with the card instead of floating over it.
+func _set_champion_gem_layer(active: bool) -> void:
+	if active and not is_instance_valid(_gem_layer):
+		_gem_layer = Control.new()
+		_gem_layer.name = "ChampionGem"
+		_gem_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_gem_layer.use_parent_material = true
+		_gem_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_gem_layer.draw.connect(_draw_champion_gem_layer)
+		add_child(_gem_layer)
+	if is_instance_valid(_gem_layer):
+		_gem_layer.visible = active
+	set_process(active)
+
+func _process(_delta: float) -> void:
+	if not is_instance_valid(_gem_layer) or not _gem_layer.visible:
+		set_process(false) # non-champion cards stop ticking after their first frame
+	elif _gem_layer.is_visible_in_tree():
+		_gem_layer.queue_redraw()
+
+func _draw_champion_gem_layer() -> void:
+	var sx := size.x / BASE.x
+	var sy := size.y / BASE.y
+	_gem_layer.draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
+	_champion_gem(_gem_layer, Vector2(60, 167), 5.5, _gem_trim, Time.get_ticks_msec() / 1000.0)
+	_gem_layer.draw_set_transform(Vector2.ZERO)
 
 func _draw_spell_frame_details(trim: Color) -> void:
 	var metal := trim.lerp(Color("#b6c4d1"), 0.42)
@@ -448,7 +594,7 @@ static func _curves_to_polygon(curves: Array, center: Vector2, radius: float) ->
 	return polygon
 
 func _draw_keyword_tags(definition: Dictionary, sx: float, sy: float) -> void:
-	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração"}
+	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo": "Escudo", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração"}
 	var tags: Array[String] = []
 	for keyword in definition.get("keywords", []):
 		var id := String(keyword).to_lower()
@@ -473,9 +619,10 @@ func _draw_keyword_badges(definition: Dictionary, sx: float, sy: float) -> void:
 		return
 	var shrink := 0.9 if shown.size() >= 3 else 1.0
 	var radius := 10.0 * shrink
-	var spacing := minf(23.0 * shrink, (BASE.y - 40.0 - radius) / maxf(1.0, float(shown.size() - 1)))
+	var first_y := 66.0 ## the domain badge sits between the cost orb and the first medallion
+	var spacing := minf(23.0 * shrink, (BASE.y - first_y - radius) / maxf(1.0, float(shown.size() - 1)))
 	for index in shown.size():
-		var center := Vector2(radius * 0.4, 40.0 + spacing * index)
+		var center := Vector2(radius * 0.4, first_y + spacing * index)
 		_draw_keyword_medallion(String(shown[index]), center, radius)
 
 func _draw_keyword_medallion(id: String, center: Vector2, radius: float) -> void:
@@ -575,11 +722,11 @@ static func draw_rarity_gem(canvas: CanvasItem, c: Vector2, r: float, rarity: St
 	if rarity == "champion":
 		_champion_gem(canvas, c, r, trim, time)
 		return
-	var col := Color("#f2f2f2")
+	var col := Color("#2f5fd0") # Incomum: azul-cobalto
 	if rarity == "epic":
 		col = Color("#9b4fd6")
 	elif rarity == "legendary":
-		col = Color("#ff8a1c")
+		col = Color("#d0103a") # Mítica: vermelho-rubi
 	var pts := PackedVector2Array()
 	for p in [[0, -1.0], [0.85, -0.3], [0.85, 0.3], [0, 1.0], [-0.85, 0.3], [-0.85, -0.3]]:
 		pts.append(c + Vector2(p[0], p[1]) * r)

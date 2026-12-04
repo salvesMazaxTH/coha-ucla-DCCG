@@ -4,6 +4,7 @@
   "type": "spell",
   "rarity": "epic",
   "element": "vegetal",
+  "domains": ["natureza"],
   "tribes": [],
   "cost": 2,
   "power": 0,

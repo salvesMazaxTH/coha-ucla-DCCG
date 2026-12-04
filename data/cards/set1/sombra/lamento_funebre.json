@@ -4,6 +4,7 @@
   "type": "spell",
   "rarity": "common",
   "element": "sombra",
+  "domains": ["trevas"],
   "tribes": [],
   "cost": 2,
   "power": 0,

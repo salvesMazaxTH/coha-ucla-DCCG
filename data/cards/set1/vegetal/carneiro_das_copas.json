@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "legendary",
   "element": "vegetal",
+  "domains": ["natureza"],
   "tribes": [],
   "cost": 6,
   "power": 6,

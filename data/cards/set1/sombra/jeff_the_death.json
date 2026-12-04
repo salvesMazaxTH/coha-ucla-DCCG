@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "champion",
   "element": "sombra",
+  "domains": ["trevas"],
   "tribes": [
     "divindade"
   ],

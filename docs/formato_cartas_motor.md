@@ -13,6 +13,7 @@ Cada carta tem um JSON próprio em `data/cards/set1/<elemento>/`, com seu `id` e
     "cost": 2,
     "power": 4,
     "element": "vegetal",
+    "domains": ["natureza"],
     "tribes": ["druida"],
     "rules_text": "Ao entrar, compre 1 carta.",
     "etb": [{"op": "draw", "amount": 1}],
@@ -21,7 +22,7 @@ Cada carta tem um JSON próprio em `data/cards/set1/<elemento>/`, com seu `id` e
 }
 ```
 
-Feitiços usam `"type": "spell"` e uma lista `effects`. Criaturas podem ter `etb` e `on_death`. `"cost_sacrifice": true` exige sacrificar outra criatura aliada como custo adicional: a vítima é escolhida ao planejar e sai do campo antes de qualquer criatura planejada entrar. `"optional_sacrifice": true` torna esse sacrifício opcional: soltar a carta sobre uma aliada a sacrifica; num espaço vazio o jogador escolhe a vítima ou clica em SEM SACRIFÍCIO. Efeitos podem usar `"condition": {"sacrificed": true}` (ou `false`) para só resolverem quando o sacrifício foi (ou não foi) pago. Elementos e tribos são rótulos e não restringem o deck. Para validar uma lista de IDs, o motor exige 25 cartas, até duas cópias por ID, até 12 cartas `rarity: "champion"`, tipos criatura/feitiço, custos não negativos e Poder inicial positivo para criaturas.
+Feitiços usam `"type": "spell"` e uma lista `effects`. Criaturas podem ter `etb` e `on_death`. `"cost_sacrifice": true` exige sacrificar outra criatura aliada como custo adicional: a vítima é escolhida ao planejar e sai do campo antes de qualquer criatura planejada entrar. `"optional_sacrifice": true` torna esse sacrifício opcional: soltar a carta sobre uma aliada a sacrifica; num espaço vazio o jogador escolhe a vítima ou clica em SEM SACRIFÍCIO. Efeitos podem usar `"condition": {"sacrificed": true}` (ou `false`) para só resolverem quando o sacrifício foi (ou não foi) pago. Elementos e tribos são rótulos e não restringem o deck. O campo `"domains"` (lista com `furia`, `fluxo`, `natureza`, `tormenta`, `trevas`, `devocao`; vazio ou ausente = neutra) mostra o selo abaixo do orbe de custo (o primeiro domínio define a moldura) e restringe o deck: até dois domínios principais devem cobrir todas as cartas não neutras. Para validar uma lista de IDs, o motor exige 25 cartas, até duas cópias por ID, até 12 cartas `rarity: "champion"` (uma cópia de cada Champion), a regra dos dois domínios principais, tipos criatura/feitiço, custos não negativos e Poder inicial positivo para criaturas.
 
 ## Alvos e operações
 

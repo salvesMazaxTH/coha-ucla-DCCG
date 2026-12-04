@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "common",
   "element": "sangue",
+  "domains": ["furia", "trevas"],
   "tribes": [
     "vampiro"
   ],

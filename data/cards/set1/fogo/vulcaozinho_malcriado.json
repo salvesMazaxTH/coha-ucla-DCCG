@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "epic",
   "element": "fogo",
+  "domains": ["furia"],
   "tribes": [
     "elemental"
   ],

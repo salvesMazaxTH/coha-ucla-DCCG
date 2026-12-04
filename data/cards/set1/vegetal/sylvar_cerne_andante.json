@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "champion",
   "element": "vegetal",
+  "domains": ["natureza"],
   "tribes": [
     "elemental",
     "gigante"

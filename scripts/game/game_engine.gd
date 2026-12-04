@@ -689,7 +689,7 @@ func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 
 func _make_card_instance(card_id: String, owner: int) -> Dictionary:
 	var definition := _definition(card_id)
-	var initial_statuses := {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico")}
+	var initial_statuses := {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
 	var card := {
 		"uid": _next_card_uid,
 		"card_id": card_id,
@@ -1201,6 +1201,8 @@ func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> voi
 		var unit := _find_unit(int(target.get("uid", -1)))
 		if unit.is_empty():
 			return
+		if _damage_taken(unit, amount) > 0 and _consume_shield(unit, _source_card_id(context)):
+			return
 		var damage_dealt := mini(_damage_taken(unit, amount), maxi(0, _current_power(unit)))
 		var applied := _mark_damage(unit, amount)
 		if applied <= 0:
@@ -1224,6 +1226,20 @@ func _damage_taken(unit: Dictionary, amount: int) -> int:
 	if amount <= 0 or unit.is_empty() or _unit_has_keyword(unit, "indestrutivel"):
 		return 0
 	return amount
+
+## Escudo: absorbs the next instance of combat or effect damage the unit would take, then breaks.
+## Status ticks do not go through here, so they neither hit nor consume it.
+func _has_shield(unit: Dictionary) -> bool:
+	return not unit.is_empty() and bool(unit.get("statuses", {}).get("shield", false))
+
+func _consume_shield(unit: Dictionary, source: String) -> bool:
+	if not _has_shield(unit):
+		return false
+	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
+	statuses["shield"] = false
+	unit["statuses"] = statuses
+	_emit("shield_blocked", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "source_card": source})
+	return true
 
 ## Single entry point for marking damage on a creature. Marked damage persists across turns
 ## until healed or the creature leaves the board. Returns the damage actually marked.
@@ -1544,7 +1560,7 @@ func _resolve_scheduled_returns() -> void:
 			card["activation_used"] = false
 			card["entered_turn"] = int(state.get("turn", 1))
 			var definition := _definition(String(card.get("card_id", "")))
-			card["statuses"] = {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico")}
+			card["statuses"] = {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
 			player_state["discard"] = discard
 			_set_player(player_index, player_state)
 			_set_board_unit(player_index, location, slot, card)
@@ -1637,25 +1653,34 @@ func _resolve_location_combat(location: int) -> void:
 		var second_power := _current_power(second_unit)
 		var first_rapidez := _unit_rapidez(first_unit)
 		var second_rapidez := _unit_rapidez(second_unit)
-		# Damage each unit actually takes: Indestrutível prevents it before it is marked.
-		var first_damage := _damage_taken(second_unit, maxi(0, first_power))
-		var second_damage := _damage_taken(first_unit, maxi(0, second_power))
+		# Damage each unit actually takes: Indestrutível prevents it before it is marked and
+		# Escudo absorbs the whole hit. *_hit is the damage that would land without the Escudo.
+		var first_shield := _has_shield(first_unit)
+		var second_shield := _has_shield(second_unit)
+		var first_hit := _damage_taken(second_unit, maxi(0, first_power))
+		var second_hit := _damage_taken(first_unit, maxi(0, second_power))
+		var first_damage := 0 if second_shield else first_hit
+		var second_damage := 0 if first_shield else second_hit
 		var first_strike_uid := -1
 		var retaliation_uid := -1
 		if first_rapidez > second_rapidez:
 			first_strike_uid = first_uid
-			second_damage = _damage_taken(first_unit, maxi(0, second_power - first_damage))
+			second_hit = _damage_taken(first_unit, maxi(0, second_power - first_damage))
 			if not _would_die_from_damage(second_unit, first_damage):
 				retaliation_uid = second_uid
 			else:
-				second_damage = 0
+				second_hit = 0
+			second_damage = 0 if first_shield else second_hit
 		elif second_rapidez > first_rapidez:
 			first_strike_uid = second_uid
-			first_damage = _damage_taken(second_unit, maxi(0, first_power - second_damage))
+			first_hit = _damage_taken(second_unit, maxi(0, first_power - second_damage))
 			if not _would_die_from_damage(first_unit, second_damage):
 				retaliation_uid = first_uid
 			else:
-				first_damage = 0
+				first_hit = 0
+			first_damage = 0 if second_shield else first_hit
+		var first_blocked := first_shield and second_hit > 0
+		var second_blocked := second_shield and first_hit > 0
 		incoming_damage[first_owner][first_uid] = int(incoming_damage[first_owner].get(first_uid, 0)) + second_damage
 		incoming_damage[second_owner][second_uid] = int(incoming_damage[second_owner].get(second_uid, 0)) + first_damage
 		if _unit_has_keyword(first_unit, "roubo_de_vida"):
@@ -1679,7 +1704,13 @@ func _resolve_location_combat(location: int) -> void:
 			"retaliation_uid": retaliation_uid,
 			"first_rapidez": first_rapidez,
 			"second_rapidez": second_rapidez,
+			"first_blocked": first_blocked,
+			"second_blocked": second_blocked,
 		})
+		if first_blocked:
+			_consume_shield(first_unit, "combat")
+		if second_blocked:
+			_consume_shield(second_unit, "combat")
 	for player_index in range(2):
 		for unit_uid in incoming_damage[player_index]:
 			var unit := _find_unit(int(unit_uid))
@@ -1781,6 +1812,8 @@ func _unit_has_keyword(unit: Variant, keyword: String) -> bool:
 	var normalized_keyword := _normalize_keyword_name(keyword)
 	if normalized_keyword == "escudo_magico":
 		return bool(unit_data.get("statuses", {}).get("magic_shield", false))
+	if normalized_keyword == "escudo":
+		return bool(unit_data.get("statuses", {}).get("shield", false))
 	if _definition_has_keyword(definition, keyword):
 		return true
 	return false
@@ -1806,6 +1839,8 @@ func _normalize_keyword_name(keyword: String) -> String:
 			return "roubo_de_vida"
 		"safeguard":
 			return "salvaguarda"
+		"shield":
+			return "escudo"
 		"magic_shield", "escudo mágico":
 			return "escudo_magico"
 		"regeneration", "regeneração":

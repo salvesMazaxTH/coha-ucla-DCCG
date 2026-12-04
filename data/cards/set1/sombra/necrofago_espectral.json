@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "common",
   "element": "sombra",
+  "domains": ["trevas"],
   "tribes": [
     "morto_vivo",
     "fera"

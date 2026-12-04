@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "epic",
   "element": "sombra",
+  "domains": ["trevas"],
   "tribes": ["vampiro"],
   "cost": 7,
   "power": 6,

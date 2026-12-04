@@ -6,6 +6,9 @@ const UI = preload("res://scripts/ui/ui_theme.gd")
 const Rules = preload("res://scripts/game/game_rules.gd")
 const CardView = preload("res://scripts/game/field_card_view.gd")
 const Face = preload("res://scripts/ui/card_face.gd")
+const DomainSeal = preload("res://scripts/ui/domain_seal.gd")
+const DomainIconRow = preload("res://scripts/ui/domain_icon_row.gd")
+const NEUTRAL_DOMAIN := "neutra"
 const SAVE_PATH = "user://custom_decks.json"
 var catalog: Dictionary = {}
 var decks: Dictionary = {}
@@ -23,6 +26,8 @@ var element_filter := "all"
 var rarity_filter := "all"
 var tribe_filter := "all"
 var keyword_filter := "all"
+var domain_filter: Dictionary = {} ## selected domain ids (OR within the facet); "neutra" matches cards without domain
+var domain_filter_open := false ## the page is rebuilt on every change, so the folded state lives here
 var cost_filter := -1
 var sort_filter := 0
 var catalog_scroll: ScrollContainer
@@ -306,11 +311,12 @@ func _show_editor() -> void:
 		if elements.get_item_metadata(i) == element_filter: elements.select(i)
 	elements.item_selected.connect(func(index: int): element_filter = String(elements.get_item_metadata(index)); _show_editor())
 	filters.add_child(elements)
+	filters.add_child(_domain_folding_list())
 	_add_catalog_filter(filters, "RARIDADE", "rarity", rarity_filter)
 	_add_catalog_filter(filters, "TRIBO", "tribes", tribe_filter)
 	_add_catalog_filter(filters, "PALAVRA-CHAVE", "keywords", keyword_filter)
 	var clear := _button("LIMPAR FILTROS", func():
-		search = ""; type_filter = "all"; element_filter = "all"; rarity_filter = "all"; tribe_filter = "all"; keyword_filter = "all"; cost_filter = -1; sort_filter = 0
+		search = ""; type_filter = "all"; element_filter = "all"; rarity_filter = "all"; tribe_filter = "all"; keyword_filter = "all"; cost_filter = -1; sort_filter = 0; domain_filter = {}
 		_show_editor())
 	clear.custom_minimum_size = Vector2(0, 42)
 	filters.add_child(clear)
@@ -339,12 +345,14 @@ func _show_editor() -> void:
 		if not search.strip_edges().is_empty() and not searchable.to_lower().contains(search.strip_edges().to_lower()): continue
 		if type_filter != "all" and Rules.canonical_card_type(card.get("type", "")) != type_filter: continue
 		if element_filter != "all" and String(card.get("element", "")) != element_filter: continue
+		if not domain_filter.is_empty() and not _card_matches_domain_filter(card): continue
 		if rarity_filter != "all" and String(card.get("rarity", "")) != rarity_filter: continue
 		if tribe_filter != "all" and not card.get("tribes", []).has(tribe_filter): continue
 		if keyword_filter != "all" and not card.get("keywords", []).has(keyword_filter): continue
 		var card_cost := int(card.get("cost", 0))
 		if cost_filter >= 0 and not (card_cost >= 6 if cost_filter == 6 else card_cost == cost_filter): continue
 		visible_ids.append(id)
+	var deck_ids := _expanded_deck_ids()
 	collection.add_child(_label("%d de %d cartas" % [visible_ids.size(), ids.size()], 20, UI.GOLD_LIGHT))
 	var sc := ScrollContainer.new()
 	catalog_scroll = sc
@@ -374,13 +382,17 @@ func _show_editor() -> void:
 		minus.custom_minimum_size = Vector2(36, 36)
 		minus.disabled = int(cards.get(id, 0)) <= 0
 		controls.add_child(minus)
-		var count := _label("%d/%d" % [int(cards.get(id, 0)), Rules.MAX_COPIES_PER_CARD], 17)
+		var max_copies := Rules.max_copies_for_card(card)
+		var count := _label("%d/%d" % [int(cards.get(id, 0)), max_copies], 17)
 		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		controls.add_child(count)
 		var plus := _button("+", func(): _add_card(String(id)))
 		plus.custom_minimum_size = Vector2(36, 36)
-		plus.disabled = int(cards.get(id, 0)) >= Rules.MAX_COPIES_PER_CARD
+		plus.disabled = int(cards.get(id, 0)) >= max_copies
+		if not plus.disabled and not _deck_accepts_card(deck_ids, String(id)):
+			plus.disabled = true
+			plus.tooltip_text = "Seus dois domínios principais já estão definidos e esta carta não pertence a nenhum deles."
 		controls.add_child(plus)
 		cell.add_child(controls)
 		flow.add_child(cell)
@@ -400,11 +412,19 @@ func _show_editor() -> void:
 	name_edit.placeholder_text = "Nome do deck"
 	name_edit.text_changed.connect(func(value: String): deck_name = value)
 	selected.add_child(name_edit)
-	var total := 0
-	var expanded := []
-	for id in cards:
-		for n in int(cards[id]): expanded.append(id); total += 1
+	var expanded := deck_ids
+	var total := expanded.size()
 	selected.add_child(_label("%d / %d cartas" % [total, Rules.DECK_SIZE], 22, UI.GOLD))
+	var domain_row := HBoxContainer.new()
+	domain_row.add_theme_constant_override("separation", 8)
+	domain_row.add_child(_label("Domínios:", 17, UI.GOLD))
+	var deck_domains: Array = Rules.deck_domain_info(expanded, catalog)["domains"]
+	if deck_domains.is_empty():
+		domain_row.add_child(_label("livres", 17, UI.TEXT_DIM))
+	else:
+		domain_row.add_child(DomainIconRow.new().setup(deck_domains, 26.0, 6))
+		domain_row.add_child(_label(Rules.domain_names(deck_domains), 17, UI.TEXT_DIM))
+	selected.add_child(domain_row)
 	var progress := ProgressBar.new()
 	progress.max_value = Rules.DECK_SIZE
 	progress.value = total
@@ -466,7 +486,7 @@ func _add_catalog_filter(parent: VBoxContainer, title: String, field: String, cu
 			var value := String(entry)
 			if not value.is_empty() and not values.has(value): values.append(value)
 	values.sort()
-	var translations := {"common": "Comum", "epic": "Épica", "legendary": "Lendária", "champion": "Campeão", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração", "escudo_magico": "Escudo Mágico"}
+	var translations := {"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração", "escudo": "Escudo", "escudo_magico": "Escudo Mágico"}
 	for value in values:
 		options.add_item(String(translations.get(value, value.replace("_", " ").capitalize())))
 		options.set_item_metadata(options.item_count - 1, value)
@@ -479,6 +499,125 @@ func _add_catalog_filter(parent: VBoxContainer, title: String, field: String, cu
 			"keywords": keyword_filter = value
 		_show_editor())
 	parent.add_child(options)
+
+func _expanded_deck_ids() -> Array:
+	var expanded := []
+	for id in cards:
+		for n in int(cards[id]): expanded.append(id)
+	return expanded
+
+## The domain rule only: copy limits are checked by the callers.
+func _deck_accepts_card(deck_ids: Array, id: String) -> bool:
+	var probe: Dictionary = catalog.get(id, {}).duplicate()
+	probe["id"] = id
+	return Rules.deck_accepts_domains(deck_ids, catalog, probe)
+
+func _card_matches_domain_filter(card: Dictionary) -> bool:
+	var domains := Rules.card_domains(card)
+	if domains.is_empty():
+		return domain_filter.has(NEUTRAL_DOMAIN)
+	for domain in domains:
+		if domain_filter.has(domain):
+			return true
+	return false
+
+## Domain ids the catalog uses plus "neutra", sorted by their label like the UCLA 2 filter.
+func _domain_filter_values() -> Array:
+	var values: Array = [NEUTRAL_DOMAIN]
+	for card in catalog.values():
+		for domain in Rules.card_domains(card):
+			if domain not in values: values.append(domain)
+	values.sort_custom(func(a, b): return _domain_label(String(a)).naturalnocasecmp_to(_domain_label(String(b))) < 0)
+	return values
+
+func _domain_label(domain: String) -> String:
+	return "Neutra" if domain == NEUTRAL_DOMAIN else Rules.domain_name(domain)
+
+## UCLA 2's folding facet: a header with an arrow that unfolds toggle chips, each carrying the domain seal.
+func _domain_folding_list() -> Control:
+	var holder := VBoxContainer.new()
+	holder.add_theme_constant_override("separation", 6)
+	var header := FoldingHeader.new()
+	header.custom_minimum_size = Vector2(0, 48)
+	header.open = domain_filter_open
+	header.text = "Domínio (%d)" % domain_filter.size() if not domain_filter.is_empty() else "Domínio"
+	holder.add_child(header)
+	var chips := HFlowContainer.new()
+	chips.visible = domain_filter_open
+	chips.add_theme_constant_override("h_separation", 6)
+	chips.add_theme_constant_override("v_separation", 6)
+	holder.add_child(chips)
+	header.pressed.connect(func():
+		chips.visible = not chips.visible
+		domain_filter_open = chips.visible
+		header.open = chips.visible
+		header.queue_redraw())
+	for value in _domain_filter_values():
+		var domain := String(value)
+		var chip := _domain_chip(_domain_label(domain))
+		chip.set_pressed_no_signal(domain_filter.has(domain))
+		chip.toggled.connect(func(on: bool):
+			if on: domain_filter[domain] = true
+			else: domain_filter.erase(domain)
+			_show_editor())
+		_add_domain_seal(chip, domain)
+		chips.add_child(chip)
+	return holder
+
+func _domain_chip(text: String) -> Button:
+	var chip := Button.new()
+	chip.text = text
+	chip.toggle_mode = true
+	chip.custom_minimum_size = Vector2(0, 40)
+	chip.add_theme_font_size_override("font_size", 17)
+	var off := UI.box(Color("#1d1a26"), 16, Color(UI.GOLD, 0.35), 2)
+	var on := UI.box(Color("#c99a3a"), 16, UI.GOLD_LIGHT, 2)
+	for style in [off, on]:
+		style.content_margin_left = 12
+		style.content_margin_right = 12
+		style.content_margin_top = 4
+		style.content_margin_bottom = 4
+	chip.add_theme_stylebox_override("normal", off)
+	chip.add_theme_stylebox_override("hover", off)
+	chip.add_theme_stylebox_override("pressed", on)
+	chip.add_theme_stylebox_override("hover_pressed", on)
+	chip.add_theme_color_override("font_pressed_color", Color("#1a1206"))
+	chip.add_theme_color_override("font_hover_pressed_color", Color("#1a1206"))
+	return chip
+
+## Puts the same seal the cards carry (smaller) at the left of the chip, vertically centered.
+func _add_domain_seal(chip: Button, domain: String) -> void:
+	var seal_size := 25.0
+	chip.add_theme_font_size_override("font_size", 15)
+	for style_name in ["normal", "hover", "pressed", "hover_pressed"]:
+		var style: StyleBoxFlat = chip.get_theme_stylebox(style_name)
+		style.content_margin_left = 10 + seal_size + 6
+	var icon := DomainSeal.new().setup(domain, seal_size)
+	icon.set_anchor(SIDE_LEFT, 0.0)
+	icon.set_anchor(SIDE_RIGHT, 0.0)
+	icon.set_anchor(SIDE_TOP, 0.5)
+	icon.set_anchor(SIDE_BOTTOM, 0.5)
+	icon.offset_left = 10
+	icon.offset_right = 10 + seal_size
+	icon.offset_top = -seal_size / 2.0
+	icon.offset_bottom = seal_size / 2.0
+	chip.add_child(icon)
+
+## The header of a folding list: a big left-aligned button with an arrow on the right.
+class FoldingHeader extends Button:
+	const UITheme = preload("res://scripts/ui/ui_theme.gd")
+	var open := false
+
+	func _init() -> void:
+		alignment = HORIZONTAL_ALIGNMENT_LEFT
+		text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		add_theme_font_size_override("font_size", 20)
+
+	func _draw() -> void:
+		var center := Vector2(size.x - 20, size.y / 2)
+		var arrow := PackedVector2Array([center + Vector2(-7, -4), center + Vector2(7, -4), center + Vector2(0, 5)]) if open \
+			else PackedVector2Array([center + Vector2(-4, -7), center + Vector2(5, 0), center + Vector2(-4, 7)])
+		draw_colored_polygon(arrow, UITheme.GOLD_LIGHT)
 
 func _deck_card_row(id: String) -> Control:
 	var card: Dictionary = catalog.get(id, {})
@@ -533,7 +672,7 @@ func _deck_card_row(id: String) -> Control:
 			if delta == 1: _add_card(id)
 			else: _remove_card(id))
 		button.custom_minimum_size = Vector2(38, 29)
-		button.disabled = delta == 1 and int(cards[id]) >= Rules.MAX_COPIES_PER_CARD
+		button.disabled = delta == 1 and int(cards[id]) >= Rules.max_copies_for_card(card)
 		buttons.add_child(button)
 	row.add_child(buttons)
 	return row
@@ -548,7 +687,7 @@ func _inspect(id: String) -> void:
 	add_child(overlay)
 
 func _add_card(id: String) -> void:
-	if int(cards.get(id, 0)) < Rules.MAX_COPIES_PER_CARD:
+	if int(cards.get(id, 0)) < Rules.max_copies_for_card(catalog.get(id, {})) and _deck_accepts_card(_expanded_deck_ids(), id):
 		cards[id] = int(cards.get(id, 0)) + 1
 	notice = ""
 	_show_editor()

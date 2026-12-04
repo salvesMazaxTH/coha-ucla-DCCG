@@ -5,6 +5,7 @@
   "rarity": "common",
   "token": true,
   "element": "sombra",
+  "domains": ["trevas"],
   "tribes": ["demônio"],
   "cost": 3,
   "power": 2,

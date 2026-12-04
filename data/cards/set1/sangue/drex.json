@@ -1,0 +1,34 @@
+{
+  "id": "drex",
+  "name": "Drex",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "sangue",
+  "domains": ["trevas", "fluxo"],
+  "tribes": ["vampiro"],
+  "cost": 4,
+  "power": 3,
+  "keywords": ["roubo_de_vida", "escudo"],
+  "rules_text": "Roubo de Vida. Escudo.\nAtivar (1 mana, 1x por turno): aplique 1 Sangramento a cada criatura inimiga AQUI e Drex ganha +1 Poder permanente.",
+  "activated": {
+    "cost": 1,
+    "once_per_turn": true,
+    "effects": [
+      {
+        "op": "add_status",
+        "target": "enemy_units",
+        "location": "source",
+        "status": "bleeding",
+        "stacks": 1
+      },
+      {
+        "op": "buff_power",
+        "target": "source",
+        "amount": 1,
+        "duration": "permanent"
+      }
+    ]
+  },
+  "flavor_text": "Ele nunca pede sangue. Só espera você começar a sangrar e agradece pela gentileza.",
+  "art": "res://assets/portraits/trevas/drex.webp"
+}

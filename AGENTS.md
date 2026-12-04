@@ -28,9 +28,10 @@ Estas instruções são a referência de trabalho do repositório. Para regras e
 
 ## Regras de deck (decididas pelo autor)
 
-- **25 cartas por deck**, no máximo **2 cópias de cada carta** e até **12 cópias totais de cartas Champion**. Os tipos suportados são criatura e feitiço.
+- **25 cartas por deck**, no máximo **2 cópias de cada carta** (**1 cópia** para cartas de raridade Champion) e até **12 cópias totais de cartas Champion**. Os tipos suportados são criatura e feitiço.
 - Champion é uma raridade, não um tipo de unidade ou líder; não há sistema nem posição de Líder. Não há classes Campeão/Apoiador para construir o deck.
-- Elementos e tribos são rótulos de carta e não restringem a construção do deck. Domínios e cartas de recurso não existem neste jogo.
+- Elementos e tribos são rótulos de carta e não restringem a construção do deck.
+- **Domínios** (Fúria, Fluxo, Natureza, Tormenta, Trevas, Devoção) existem e **restringem a construção do deck**: um deck tem até **dois domínios principais** e toda carta não neutra precisa ter pelo menos um deles (cartas A, B e C de domínios únicos X, Y e Z tornam o deck ilegal). Cartas sem `domains` são neutras e entram em qualquer deck. O domínio **não substitui o elemento**: os dois coexistem na carta. Efeito em partida é excepcional. Cartas de recurso, Essências e CLAIM não existem neste jogo; o selo de domínio fica abaixo do orbe de custo. A regra vive em `scripts/game/game_rules.gd` (`card_domains`, `deck_domain_info`, `deck_accepts_domains`, `validate_deck`).
 - A mana é automática, representada na interface por orbes cheios e vazios, com limite de 10. Cartas podem conceder orbes vazios; siga o motor para custos e momento em que eles enchem.
 - A mão inicial tem 3 cartas e não há mulligan. Ao alterar regras de deck, mantenha coerentes `scripts/game/game_rules.gd`, o motor, os decks JSON e as telas que os consomem.
 
@@ -44,7 +45,7 @@ Estas instruções são a referência de trabalho do repositório. Para regras e
 ## Direção mecânica: card-game-heavy
 
 - Dê às cartas uma identidade mecânica reconhecível, sem exigir que toda carta tenha habilidade. Considere, quando fizer sentido para o kit, interações com mão, deck, cemitério, orbes de mana, Ao Entrar/Ao Morrer, locais, elementos e tribos.
-- Não inclua sistemas que UCLA 3 não possui, como Momentum, Energia anexada a criaturas, CLAIM ou domínio como restrição de deck.
+- Não inclua sistemas que UCLA 3 não possui, como Momentum, Energia anexada a criaturas ou CLAIM.
 - Não tente incluir todos esses sistemas em cada carta. Escolha sinergias coerentes com a criatura e o kit, usando gatilhos, alvos, custos e limites claros.
 - Implemente apenas interações sustentadas pelas regras e APIs existentes do motor. Confira o fluxo real antes de criar um efeito novo e teste seus gatilhos e resultados; não trate texto de carta sem comportamento implementado como habilidade funcional.
 
@@ -52,12 +53,12 @@ Estas instruções são a referência de trabalho do repositório. Para regras e
 
 - Use o repositório de origem indicado pelo autor e confirme a carta, sua raridade, texto, custo, atributos e arte antes de propor a versão UCLA 3.
 - Não imponha a classificação Campeão/Apoiador da origem como categoria de deck aqui. Mapeie a raridade para o campo `rarity` do JSON e adapte atributos ao Poder único e custos à mana de UCLA 3.
-- Preserve elementos/tribos somente como rótulos compatíveis. Não transforme domínio em regra de deckbuilding; se a conversão do domínio para elemento não for óbvia, registre a dúvida para a carta específica.
+- Preserve elementos/tribos somente como rótulos compatíveis. Domínio e elemento coexistem: preserve o domínio da carta de origem no campo `domains` e o elemento no campo `element`; se algum dos dois não for óbvio na conversão, registre a dúvida para a carta específica.
 
 ## Cartas autorais
 
 - Cada carta tem seu próprio JSON em `data/cards/`, com `type`, `rarity`, `cost`, `power`, `element`, `tribes`, `rules_text` e os campos de efeito aplicáveis. Não reúna o catálogo inteiro em um único `cards.json`.
-- Custos de carta são pagos com mana automática/orbes. Não use campos de Energia ou Momentum por criatura, nem crie cartas-fontes ou domínios.
+- Custos de carta são pagos com mana automática/orbes. Não use campos de Energia ou Momentum por criatura, nem crie cartas-fontes. Toda carta declara `domains` (lista; vazia ou ausente = neutra).
 - Aplique às cartas autorais as mesmas regras de Poder unificado, mana e operações sustentadas pelo motor.
 - Prefira conceitos genéricos e sérios, com nome curto e direto, como "Esqueleto de Gelo" ou "Dragão de Sombra".
 - Nomes curtos e engraçados também são aceitos, desde que continuem curtos, como "Naja Cobradora" ou "Vespa Agiota".

@@ -3,6 +3,7 @@
   "name": "Revivente Eterno",
   "type": "creature",
   "rarity": "epic",
+  "domains": ["trevas"],
   "tribes": [
     "morto_vivo"
   ],

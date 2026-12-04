@@ -4,6 +4,7 @@
   "type": "spell",
   "rarity": "common",
   "element": "fogo",
+  "domains": ["furia"],
   "tribes": [],
   "cost": 2,
   "power": 0,

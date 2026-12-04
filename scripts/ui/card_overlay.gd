@@ -2,6 +2,7 @@ extends CanvasLayer
 ## UCLA 2 card detail layout, adapted to UCLA 3's single Power stat.
 const CardView := preload("res://scripts/game/field_card_view.gd")
 const UI := preload("res://scripts/ui/ui_theme.gd")
+const Rules := preload("res://scripts/game/game_rules.gd")
 var activate_callback := Callable()
 var definition: Dictionary = {}
 var cost := 0
@@ -22,6 +23,7 @@ const GLOSSARY := {
 	"regeneracao": ["Regeneração", "#8df0a0", "No começo de cada turno, antes do dano de Veneno, Sangramento e Queimadura, todo o dano marcado nesta criatura é curado."],
 	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura cura seu controlador, até 30 de Vida."],
 	"salvaguarda": ["Salvaguarda", "#a5e4b4", "Impede efeitos inimigos que escolham esta criatura como alvo."],
+	"escudo": ["Escudo", "#9fe3ff", "Anula completamente a próxima instância de dano (de combate ou de efeito) que esta criatura receberia e então é quebrado. Dano de Veneno, Sangramento e Queimadura não o atinge."],
 	"escudo_magico": ["Escudo Mágico", "#99d8ff", "Bloqueia o primeiro efeito inimigo que escolher esta criatura como alvo e então é consumido."],
 	"veneno": ["Veneno", "#a3db82", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
 	"sangramento": ["Sangramento", "#ef8b8b", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
@@ -51,11 +53,16 @@ func _ready() -> void:
 	panel.selection_enabled = true
 	panel.add_theme_font_size_override("normal_font_size", 28)
 	panel.add_theme_font_size_override("bold_font_size", 28)
-	var rarity := String({"common": "Comum", "epic": "Épica", "legendary": "Lendária", "champion": "Campeão"}.get(String(definition.get("rarity", "")), ""))
+	var rarity := String({"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã"}.get(String(definition.get("rarity", "")), ""))
 	var kind := "Criatura" if String(definition.get("type", "")) == "creature" else "Feitiço"
 	panel.text = "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n[color=#aaaaaa]%s · %s · custo %d[/color]\n\n" % [_escape(String(definition.get("name", ""))), kind, rarity, cost]
 	if kind == "Criatura":
-		panel.text += "[b]Poder atual: %d[/b]\n\n" % power
+		panel.text += "[b]Poder atual: %d[/b]\n" % power
+	var card_domains := Rules.card_domains(definition)
+	if not card_domains.is_empty():
+		panel.text += "[color=#aaaaaa]Domínio: %s[/color]\n" % _escape(Rules.domain_names(card_domains))
+	if kind == "Criatura" or not card_domains.is_empty():
+		panel.text += "\n"
 	var body := String(definition.get("rules_text", ""))
 	var explanation := "Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio."
 	body = body.replace(explanation, "Provocação.")
@@ -71,6 +78,8 @@ func _ready() -> void:
 		glossary_ids.append("rapidez")
 	for id in GLOSSARY:
 		var body_contains_keyword := body.to_lower().contains(String(GLOSSARY[id][0]).to_lower())
+		if id == "escudo":
+			body_contains_keyword = RegEx.create_from_string(r"(?i)(?<!\p{L})Escudo(?! Mágico)(?!\p{L})").search(body) != null
 		if id == "rapidez":
 			body_contains_keyword = body.to_lower().contains("rapidez")
 		if body_contains_keyword and not glossary_ids.has(id):
@@ -133,7 +142,7 @@ func _escape(text: String) -> String:
 
 func _colorize_rules(body: String) -> String:
 	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
-	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Roubo de Vida|Indestrutível|Regeneração|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
+	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):
 		spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ff9a4a"})

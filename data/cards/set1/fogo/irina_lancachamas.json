@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "champion",
   "element": "fogo",
+  "domains": ["furia"],
   "tribes": [
     "humano"
   ],

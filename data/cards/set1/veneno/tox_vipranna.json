@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "champion",
   "element": "veneno",
+  "domains": ["natureza"],
   "tribes": [
     "fada",
     "dríade"

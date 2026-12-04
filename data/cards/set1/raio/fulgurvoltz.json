@@ -4,6 +4,7 @@
   "type": "creature",
   "rarity": "champion",
   "element": "raio",
+  "domains": ["tormenta"],
   "tribes": [
     "elemental",
     "titã"

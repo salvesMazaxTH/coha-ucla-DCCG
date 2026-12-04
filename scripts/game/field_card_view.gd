@@ -8,8 +8,11 @@ signal data_dropped(payload: Dictionary, role: String, context: Dictionary)
 const GlowShader := preload("res://scripts/ui/shaders/card_glow.gdshader")
 const ShieldDomeShader := preload("res://scripts/ui/shaders/shield_dome.gdshader")
 const MobilityWindShader := preload("res://scripts/ui/shaders/mobility_wind.gdshader")
+const SafeguardVeilShader := preload("res://scripts/ui/shaders/safeguard_veil.gdshader")
 var _card_glow: ColorRect
 var _shield_dome: ColorRect
+var _safeguard_veil: ColorRect
+var _safeguard_active := false
 var _plain_shield_active := false
 var _magic_shield_active := false
 
@@ -126,9 +129,41 @@ func _update_shield_dome() -> void:
 	shader_material.set_shader_parameter("detail", 1.0)
 	_shield_dome.show()
 
+func set_safeguard_veil(active: bool) -> void:
+	_safeguard_active = active
+	_update_safeguard_veil()
+
+func _update_safeguard_veil() -> void:
+	if not _safeguard_active:
+		if is_instance_valid(_safeguard_veil):
+			_safeguard_veil.hide()
+		return
+	if not is_instance_valid(_safeguard_veil):
+		_safeguard_veil = ColorRect.new()
+		_safeguard_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_safeguard_veil.z_index = 3
+		var material := ShaderMaterial.new()
+		material.shader = SafeguardVeilShader
+		material.set_shader_parameter("phase", randf() * 10.0)
+		_safeguard_veil.material = material
+		add_child(_safeguard_veil)
+	var base_pixel := size.x / 120.0
+	var margin := 14.0 * base_pixel
+	_safeguard_veil.position = -Vector2.ONE * margin
+	_safeguard_veil.size = size + Vector2.ONE * margin * 2.0
+	var shader_material := _safeguard_veil.material as ShaderMaterial
+	shader_material.set_shader_parameter("rect_size", _safeguard_veil.size)
+	shader_material.set_shader_parameter("margin", margin)
+	shader_material.set_shader_parameter("corner_radius", 10.0 * base_pixel)
+	_safeguard_veil.show()
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_RESIZED and (_plain_shield_active or _magic_shield_active):
+	if what != NOTIFICATION_RESIZED:
+		return
+	if _plain_shield_active or _magic_shield_active:
 		_update_shield_dome()
+	if _safeguard_active:
+		_update_safeguard_veil()
 
 func _update_mouse_filter() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if occupied or clickable or drag_enabled or drop_enabled or not drag_payload.is_empty() else Control.MOUSE_FILTER_IGNORE
@@ -198,6 +233,8 @@ func _draw() -> void:
 		draw_card_face(_art_texture(), card_name, mana_cost, card_power, card_text, card_definition, show_name_on_face, card_status)
 	else:
 		draw_style_box(UI.box(Color(0.03, 0.025, 0.04, 0.25), 10, Color(UI.GOLD, 0.16)), Rect2(Vector2.ZERO, size))
+		if is_instance_valid(_gem_layer) and _gem_layer.visible:
+			call_deferred("_set_champion_gem_layer", false)
 	_update_card_glow()
 
 func _art_texture() -> Texture2D:
