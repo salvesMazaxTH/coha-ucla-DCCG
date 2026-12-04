@@ -5,22 +5,99 @@ signal decks_changed
 const UI = preload("res://scripts/ui/ui_theme.gd")
 const Rules = preload("res://scripts/game/game_rules.gd")
 const CardView = preload("res://scripts/game/field_card_view.gd")
+const Face = preload("res://scripts/ui/card_face.gd")
 const SAVE_PATH = "user://custom_decks.json"
 var catalog: Dictionary = {}
 var decks: Dictionary = {}
+var deck_store: Node
 var editing := ""
+var editing_database_id := ""
 var cards: Dictionary = {}
 var deck_name := ""
+var viewing_list := true
+var skip_next_store_change := false
 var search := ""
 var notice := ""
+var type_filter := "all"
+var element_filter := "all"
+var rarity_filter := "all"
+var tribe_filter := "all"
+var keyword_filter := "all"
+var cost_filter := -1
+var sort_filter := 0
+var catalog_scroll: ScrollContainer
+var catalog_scroll_position := 0
 
-func setup(all_cards: Dictionary) -> void:
+func setup(all_cards: Dictionary, persistent_store: Node = null) -> void:
 	catalog = all_cards
-	if FileAccess.file_exists(SAVE_PATH):
+	deck_store = persistent_store
+	if deck_store != null:
+		deck_store.changed.connect(_on_store_changed)
+		deck_store.saved.connect(_on_store_saved)
+		deck_store.failed.connect(_on_store_failed)
+		deck_store.import_finished.connect(_on_import_finished)
+		_sync_decks_from_store()
+	elif FileAccess.file_exists(SAVE_PATH):
 		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE_PATH))
 		if saved is Dictionary:
 			decks = saved
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_show_list()
+
+func _sync_decks_from_store() -> void:
+	if deck_store == null:
+		return
+	decks.clear()
+	for row in deck_store.list():
+		var raw_id := String(row.get("id", ""))
+		if raw_id.is_empty():
+			continue
+		var id := "custom_" + raw_id if bool(row.get("cloud", false)) else raw_id
+		var deck: Dictionary = row.duplicate(true)
+		deck["id"] = id
+		decks[id] = deck
+
+func _on_store_changed() -> void:
+	_sync_decks_from_store()
+	if deck_store.is_importing():
+		return
+	if skip_next_store_change:
+		skip_next_store_change = false
+		return
+	if viewing_list:
+		_show_list()
+
+func _on_store_saved(deck: Dictionary) -> void:
+	_sync_decks_from_store()
+	if deck_store.is_importing() or not bool(deck.get("cloud", false)):
+		return
+	notice = "Deck salvo na conta Google."
+	skip_next_store_change = true
+	_show_list()
+
+func _on_store_failed(message: String) -> void:
+	notice = message
+	if viewing_list:
+		_show_list()
+	else:
+		_show_editor()
+
+func _on_import_finished(imported: int, failed_count: int) -> void:
+	_sync_decks_from_store()
+	if failed_count == 0:
+		notice = "%d deck%s importado%s para a conta Google." % [imported, "" if imported == 1 else "s", "" if imported == 1 else "s"]
+	else:
+		notice = "%d deck%s importado%s; %d deck%s continua%s neste dispositivo." % [imported, "" if imported == 1 else "s", "" if imported == 1 else "s", failed_count, "" if failed_count == 1 else "s", "" if failed_count == 1 else "m"]
+	viewing_list = true
+	_show_list()
+
+func _start_google_sign_in() -> void:
+	var auth := get_node_or_null("/root/SupabaseAuth")
+	if auth == null:
+		notice = "Autenticação Google indisponível nesta versão."
+	else:
+		auth.sign_in_with_google()
+		notice = "Abrimos o navegador. Entre com o Google e volte ao jogo." if not OS.has_feature("web") else "Conectando com o Google…"
 	_show_list()
 
 func _label(value: String, size: int, color: Color = UI.TEXT) -> Label:
@@ -67,43 +144,90 @@ func _page(title: String, back: Callable) -> VBoxContainer:
 	return page
 
 func _show_list() -> void:
+	viewing_list = true
 	var page := _page("MEUS DECKS", func(): closed.emit(); queue_free())
 	page.add_child(_label("Monte, edite e guarde seus decks com as mesmas regras das partidas.", 18, UI.TEXT_DIM))
-	page.add_child(_label("Modo convidado · Seus decks ficam salvos neste dispositivo.", 20, UI.GOLD))
+	var account_row := HBoxContainer.new()
+	account_row.add_theme_constant_override("separation", 14)
+	var account_text := "Decks da conta Google · %s" % deck_store.account_name() if deck_store != null and deck_store.is_cloud() else "Modo convidado · Decks salvos neste dispositivo."
+	var account_label := _label(account_text, 19, UI.GOLD)
+	account_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	account_row.add_child(account_label)
+	if deck_store != null and deck_store.is_cloud():
+		var local_count: int = deck_store.local_deck_count()
+		if local_count > 0:
+			var import_button := _button("IMPORTAR %d DECK%s LOCAIS" % [local_count, "" if local_count == 1 else "S"], func(): deck_store.import_local_decks(), true)
+			import_button.disabled = deck_store.busy or deck_store.is_loading_account()
+			account_row.add_child(import_button)
+	else:
+		account_row.add_child(_button("ENTRAR COM GOOGLE", _start_google_sign_in))
+	page.add_child(account_row)
+	if deck_store != null and deck_store.is_loading_account():
+		page.add_child(_label("Carregando os decks desta conta…", 16, UI.TEXT_DIM))
+	if not notice.is_empty():
+		var notice_label := _label(notice, 16, UI.TEXT_DIM)
+		notice_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		page.add_child(notice_label)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(scroll)
-	var list := VBoxContainer.new()
+	var list := HFlowContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 12)
+	list.add_theme_constant_override("h_separation", 20)
+	list.add_theme_constant_override("v_separation", 20)
 	scroll.add_child(list)
-	list.add_child(_button("+ NOVO DECK", func():
-		editing = "custom_" + str(Time.get_unix_time_from_system()).replace(".", "_")
+	var new_deck := _button("+\n\nNOVO DECK", func():
+		editing = "" if deck_store != null and deck_store.is_cloud() else "custom_" + str(Time.get_unix_time_from_system()).replace(".", "_")
+		editing_database_id = ""
 		cards = {}
 		deck_name = "Novo deck"
 		notice = ""
-		_show_editor(), true))
+		_show_editor(), true)
+	new_deck.custom_minimum_size = Vector2(340, 290)
+	list.add_child(new_deck)
 	for id in decks:
 		var deck: Dictionary = decks[id]
-		var row := HBoxContainer.new()
+		var tile := PanelContainer.new()
+		tile.custom_minimum_size = Vector2(340, 290)
+		tile.add_theme_stylebox_override("panel", UI.box(Color("#17131e"), 12, Color(UI.GOLD, 0.55), 2, 8))
+		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 12)
+		tile.add_child(row)
+		var art := TextureRect.new()
+		art.custom_minimum_size.y = 130
+		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		var card_ids: Array = deck.get("cards", {}).keys()
+		if not card_ids.is_empty():
+			var art_path := String(catalog.get(card_ids[0], {}).get("art", ""))
+			if ResourceLoader.exists(art_path): art.texture = load(art_path)
+		row.add_child(art)
 		var title := _label(String(deck.get("name", "Deck")), 24, UI.GOLD_LIGHT)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(title)
-		row.add_child(_button("EDITAR", func():
+		var actions := HBoxContainer.new()
+		actions.add_theme_constant_override("separation", 6)
+		row.add_child(actions)
+		actions.add_child(_button("EDITAR", func():
 			editing = String(id)
+			editing_database_id = String(deck.get("database_id", ""))
 			cards = deck.get("cards", {}).duplicate(true)
 			deck_name = String(deck.get("name", "Deck"))
 			notice = ""
 			_show_editor()))
-		row.add_child(_button("EXCLUIR", func(): _confirm_delete(String(id))))
-		list.add_child(row)
+		actions.add_child(_button("EXCLUIR", func(): _confirm_delete(String(id))))
+		list.add_child(tile)
 
 func _confirm_delete(id: String) -> void:
 	var dialog := ConfirmationDialog.new()
 	dialog.title = "Excluir deck"
-	dialog.dialog_text = "Excluir este deck salvo?"
+	dialog.dialog_text = "Excluir este deck salvo%s?" % (" da conta Google" if deck_store != null and deck_store.is_cloud() else " deste dispositivo")
 	dialog.confirmed.connect(func():
+		if deck_store != null:
+			var deck: Dictionary = decks.get(id, {})
+			var target_id := String(deck.get("database_id", "")) if deck_store.is_cloud() else id
+			deck_store.delete_deck(target_id)
+			return
 		decks.erase(id)
 		_save_all()
 		_show_list())
@@ -119,72 +243,309 @@ func _save_all() -> void:
 		decks_changed.emit()
 
 func _show_editor() -> void:
-	var page := _page("EDITAR DECK", _show_list)
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", 12)
-	var name_edit := LineEdit.new()
-	name_edit.text = deck_name
-	name_edit.placeholder_text = "Nome do deck"
-	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_edit.text_changed.connect(func(value: String): deck_name = value)
-	bar.add_child(name_edit)
-	var total := 0
-	for amount in cards.values(): total += int(amount)
-	bar.add_child(_label("%d / %d cartas" % [total, Rules.DECK_SIZE], 22, UI.GOLD))
-	bar.add_child(_button("SALVAR DECK", _save, true))
-	page.add_child(bar)
-	if not notice.is_empty(): page.add_child(_label(notice, 17, UI.GOLD_LIGHT))
+	viewing_list = false
+	if is_instance_valid(catalog_scroll):
+		catalog_scroll_position = catalog_scroll.scroll_vertical
+	var page := _page("CONSTRUTOR DE DECK", _show_list)
 	var body := HBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	body.add_theme_constant_override("separation", 20)
+	body.add_theme_constant_override("separation", 16)
 	page.add_child(body)
-	var collection := VBoxContainer.new()
-	collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	collection.add_child(_label("COLEÇÃO", 28, UI.GOLD_LIGHT))
+	var sidebar := PanelContainer.new()
+	sidebar.custom_minimum_size.x = 240
+	sidebar.add_theme_stylebox_override("panel", UI.panel(10))
+	body.add_child(sidebar)
+	var filter_scroll := ScrollContainer.new()
+	filter_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sidebar.add_child(filter_scroll)
+	var filters := VBoxContainer.new()
+	filters.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	filters.add_theme_constant_override("separation", 10)
+	filter_scroll.add_child(filters)
+	filters.add_child(_label("CATÁLOGO", 26, UI.GOLD_LIGHT))
+	var hint := _label("Clique em + para adicionar. Clique com o botão direito na carta para inspecionar.", 15, UI.TEXT_DIM)
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	filters.add_child(hint)
 	var query := LineEdit.new()
 	query.placeholder_text = "Buscar carta"
 	query.text = search
 	query.text_submitted.connect(func(value: String): search = value; _show_editor())
-	collection.add_child(query)
-	collection.add_child(_button("BUSCAR", func(): search = query.text; _show_editor()))
-	var sc := ScrollContainer.new()
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	collection.add_child(sc)
-	var grid := GridContainer.new()
-	grid.columns = 5
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	sc.add_child(grid)
+	filters.add_child(query)
+	filters.add_child(_button("BUSCAR", func(): search = query.text; _show_editor()))
+	filters.add_child(_label("CUSTO", 17, UI.GOLD))
+	var costs := HBoxContainer.new()
+	costs.add_theme_constant_override("separation", 2)
+	for cost in range(7):
+		var orb := Button.new()
+		orb.text = "6+" if cost == 6 else str(cost)
+		orb.custom_minimum_size = Vector2(28, 32)
+		orb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		orb.add_theme_stylebox_override("normal", UI.box(Color("#265493") if cost_filter == cost else Color("#14223b"), 18, UI.GOLD, 2))
+		orb.add_theme_stylebox_override("hover", UI.box(Color("#4178b8"), 18, UI.GOLD_LIGHT, 2))
+		orb.pressed.connect(func(): cost_filter = -1 if cost_filter == cost else cost; _show_editor())
+		costs.add_child(orb)
+	filters.add_child(costs)
+	filters.add_child(_label("ORDENAR", 17, UI.GOLD))
+	var sorting := OptionButton.new()
+	for text in ["Custo: menor primeiro", "Custo: maior primeiro", "Nome: A–Z", "Raridade"]: sorting.add_item(text)
+	sorting.select(sort_filter)
+	sorting.item_selected.connect(func(value: int): sort_filter = value; _show_editor())
+	filters.add_child(sorting)
+	filters.add_child(_label("FILTROS", 17, UI.GOLD))
+	filters.add_child(_label("TIPO", 17, UI.GOLD))
+	var types := OptionButton.new()
+	for entry in [["Todos", "all"], ["Criaturas", "creature"], ["Feitiços", "spell"]]: types.add_item(entry[0]); types.set_item_metadata(types.item_count - 1, entry[1])
+	for i in types.item_count:
+		if types.get_item_metadata(i) == type_filter: types.select(i)
+	types.item_selected.connect(func(index: int): type_filter = String(types.get_item_metadata(index)); _show_editor())
+	filters.add_child(types)
+	filters.add_child(_label("ELEMENTO", 17, UI.GOLD))
+	var elements := OptionButton.new()
+	for entry in [["Todos", "all"], ["Fogo", "fogo"], ["Raio", "raio"], ["Vegetal", "vegetal"], ["Sombra", "sombra"], ["Sangue", "sangue"], ["Veneno", "veneno"]]: elements.add_item(entry[0]); elements.set_item_metadata(elements.item_count - 1, entry[1])
+	for i in elements.item_count:
+		if elements.get_item_metadata(i) == element_filter: elements.select(i)
+	elements.item_selected.connect(func(index: int): element_filter = String(elements.get_item_metadata(index)); _show_editor())
+	filters.add_child(elements)
+	_add_catalog_filter(filters, "RARIDADE", "rarity", rarity_filter)
+	_add_catalog_filter(filters, "TRIBO", "tribes", tribe_filter)
+	_add_catalog_filter(filters, "PALAVRA-CHAVE", "keywords", keyword_filter)
+	var clear := _button("LIMPAR FILTROS", func():
+		search = ""; type_filter = "all"; element_filter = "all"; rarity_filter = "all"; tribe_filter = "all"; keyword_filter = "all"; cost_filter = -1; sort_filter = 0
+		_show_editor())
+	clear.custom_minimum_size = Vector2(0, 42)
+	filters.add_child(clear)
+	var collection_panel := PanelContainer.new()
+	collection_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	collection_panel.add_theme_stylebox_override("panel", UI.panel(10))
+	body.add_child(collection_panel)
+	var collection := VBoxContainer.new()
+	collection.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	collection.add_theme_constant_override("separation", 10)
+	collection_panel.add_child(collection)
 	var ids := catalog.keys()
-	ids.sort_custom(func(a, b): return String(catalog[a].get("name", a)).naturalnocasecmp_to(String(catalog[b].get("name", b))) < 0)
+	ids.sort_custom(func(a, b):
+		var first: Dictionary = catalog[a]
+		var second: Dictionary = catalog[b]
+		if sort_filter in [0, 1] and int(first.get("cost", 0)) != int(second.get("cost", 0)):
+			return int(first.get("cost", 0)) < int(second.get("cost", 0)) if sort_filter == 0 else int(first.get("cost", 0)) > int(second.get("cost", 0))
+		if sort_filter == 3 and String(first.get("rarity", "")) != String(second.get("rarity", "")):
+			return String(first.get("rarity", "")) < String(second.get("rarity", ""))
+		return String(first.get("name", a)).naturalnocasecmp_to(String(second.get("name", b))) < 0)
+	var visible_ids := []
 	for id in ids:
 		var card: Dictionary = catalog[id]
-		if bool(card.get("token", false)) or not String(card.get("name", "")).to_lower().contains(search.to_lower()): continue
+		if bool(card.get("token", false)): continue
+		var searchable := "%s %s %s" % [card.get("name", ""), card.get("rules_text", ""), id]
+		if not search.strip_edges().is_empty() and not searchable.to_lower().contains(search.strip_edges().to_lower()): continue
+		if type_filter != "all" and Rules.canonical_card_type(card.get("type", "")) != type_filter: continue
+		if element_filter != "all" and String(card.get("element", "")) != element_filter: continue
+		if rarity_filter != "all" and String(card.get("rarity", "")) != rarity_filter: continue
+		if tribe_filter != "all" and not card.get("tribes", []).has(tribe_filter): continue
+		if keyword_filter != "all" and not card.get("keywords", []).has(keyword_filter): continue
+		var card_cost := int(card.get("cost", 0))
+		if cost_filter >= 0 and not (card_cost >= 6 if cost_filter == 6 else card_cost == cost_filter): continue
+		visible_ids.append(id)
+	collection.add_child(_label("%d de %d cartas" % [visible_ids.size(), ids.size()], 20, UI.GOLD_LIGHT))
+	var sc := ScrollContainer.new()
+	catalog_scroll = sc
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.get_v_scroll_bar().value_changed.connect(func(value: float): catalog_scroll_position = roundi(value))
+	collection.add_child(sc)
+	var flow := GridContainer.new()
+	flow.columns = 3
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 14)
+	flow.add_theme_constant_override("v_separation", 14)
+	sc.add_child(flow)
+	for id in visible_ids:
+		var card: Dictionary = catalog[id]
 		var cell := VBoxContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var view := CardView.new()
-		view.custom_minimum_size = Vector2(120, 170)
+		view.custom_minimum_size = Vector2(100, 100.0 * 170.0 / 120.0)
 		view.set_card(String(card.get("name", id)), int(card.get("cost", 0)), int(card.get("power", 0)), true, String(card.get("rules_text", "")), false, "", "", false, true, String(card.get("art", "")), card)
+		view.inspected.connect(func(): _inspect(String(id)))
 		cell.add_child(view)
-		cell.add_child(_button("+ ADICIONAR", func(): _add_card(String(id))))
-		grid.add_child(cell)
-	body.add_child(collection)
+		var controls := HBoxContainer.new()
+		controls.add_theme_constant_override("separation", 4)
+		var minus := _button("−", func(): _remove_card(String(id)))
+		minus.custom_minimum_size = Vector2(36, 36)
+		minus.disabled = int(cards.get(id, 0)) <= 0
+		controls.add_child(minus)
+		var count := _label("%d/%d" % [int(cards.get(id, 0)), Rules.MAX_COPIES_PER_CARD], 17)
+		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		controls.add_child(count)
+		var plus := _button("+", func(): _add_card(String(id)))
+		plus.custom_minimum_size = Vector2(36, 36)
+		plus.disabled = int(cards.get(id, 0)) >= Rules.MAX_COPIES_PER_CARD
+		controls.add_child(plus)
+		cell.add_child(controls)
+		flow.add_child(cell)
+	sc.resized.connect(_resize_catalog_cards.bind(sc, flow))
+	_resize_catalog_cards.call_deferred(sc, flow)
+	call_deferred("_restore_catalog_scroll", sc, catalog_scroll_position)
+	var deck_panel := PanelContainer.new()
+	deck_panel.custom_minimum_size.x = 380
+	deck_panel.add_theme_stylebox_override("panel", UI.panel(10))
+	body.add_child(deck_panel)
 	var selected := VBoxContainer.new()
-	selected.custom_minimum_size.x = 390
-	selected.add_child(_label("CARTAS DO DECK", 28, UI.GOLD_LIGHT))
+	selected.add_theme_constant_override("separation", 8)
+	deck_panel.add_child(selected)
+	selected.add_child(_label("DECK PRINCIPAL", 24, UI.GOLD_LIGHT))
+	var name_edit := LineEdit.new()
+	name_edit.text = deck_name
+	name_edit.placeholder_text = "Nome do deck"
+	name_edit.text_changed.connect(func(value: String): deck_name = value)
+	selected.add_child(name_edit)
+	var total := 0
+	var expanded := []
+	for id in cards:
+		for n in int(cards[id]): expanded.append(id); total += 1
+	selected.add_child(_label("%d / %d cartas" % [total, Rules.DECK_SIZE], 22, UI.GOLD))
+	var progress := ProgressBar.new()
+	progress.max_value = Rules.DECK_SIZE
+	progress.value = total
+	progress.show_percentage = false
+	selected.add_child(progress)
+	var verdict: Dictionary = Rules.validate_deck(expanded, catalog)
+	var feedback := "Pronto para jogar." if verdict.get("valid", false) else " · ".join(verdict.get("errors", []))
+	if not notice.is_empty(): feedback = notice
+	var warning := _label(feedback, 15, UI.TEXT_DIM)
+	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	selected.add_child(warning)
 	var deck_scroll := ScrollContainer.new()
 	deck_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	deck_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	selected.add_child(deck_scroll)
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deck_scroll.add_child(list)
 	for id in cards:
-		var row := HBoxContainer.new()
-		var label := _label("%dx  %s" % [int(cards[id]), catalog.get(id, {}).get("name", id)], 18)
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(label)
-		row.add_child(_button("−", func(): _remove_card(String(id))))
-		list.add_child(row)
-	body.add_child(selected)
+		list.add_child(_deck_card_row(String(id)))
+	var footer := HBoxContainer.new()
+	footer.add_theme_constant_override("separation", 6)
+	footer.add_child(_button("‹ VOLTAR", _show_list))
+	var save := _button("SALVAR DECK", _save, true)
+	save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer.add_child(save)
+	selected.add_child(footer)
+
+func _restore_catalog_scroll(scroll: ScrollContainer, position: int) -> void:
+	await get_tree().process_frame
+	if not is_instance_valid(scroll):
+		return
+	scroll.scroll_vertical = position
+	catalog_scroll_position = scroll.scroll_vertical
+
+func _resize_catalog_cards(scroll: ScrollContainer, grid: GridContainer) -> void:
+	if not is_instance_valid(scroll) or not is_instance_valid(grid):
+		return
+	var scrollbar_width := scroll.get_v_scroll_bar().size.x if scroll.get_v_scroll_bar().visible else 0.0
+	var width := maxf(100.0, floorf((scroll.size.x - scrollbar_width - 28.0) / 3.0))
+	for cell in grid.get_children():
+		if cell.get_child_count() == 0:
+			continue
+		var view := cell.get_child(0) as Control
+		var desired := Vector2(width, width * 170.0 / 120.0)
+		if view.custom_minimum_size != desired:
+			view.custom_minimum_size = desired
+
+func _add_catalog_filter(parent: VBoxContainer, title: String, field: String, current: String) -> void:
+	parent.add_child(_label(title, 17, UI.GOLD))
+	var options := OptionButton.new()
+	options.add_item("Todos")
+	options.set_item_metadata(0, "all")
+	var values: Array[String] = []
+	for card in catalog.values():
+		var raw: Variant = card.get(field, [] if field != "rarity" else "")
+		var entries: Array = raw if raw is Array else [raw]
+		for entry in entries:
+			var value := String(entry)
+			if not value.is_empty() and not values.has(value): values.append(value)
+	values.sort()
+	var translations := {"common": "Comum", "epic": "Épica", "legendary": "Lendária", "champion": "Campeão", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "indestrutivel": "Indestrutível", "escudo_magico": "Escudo Mágico"}
+	for value in values:
+		options.add_item(String(translations.get(value, value.replace("_", " ").capitalize())))
+		options.set_item_metadata(options.item_count - 1, value)
+		if value == current: options.select(options.item_count - 1)
+	options.item_selected.connect(func(index: int):
+		var value := String(options.get_item_metadata(index))
+		match field:
+			"rarity": rarity_filter = value
+			"tribes": tribe_filter = value
+			"keywords": keyword_filter = value
+		_show_editor())
+	parent.add_child(options)
+
+func _deck_card_row(id: String) -> Control:
+	var card: Dictionary = catalog.get(id, {})
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	var tile := PanelContainer.new()
+	tile.custom_minimum_size = Vector2(0, 62)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.clip_contents = true
+	tile.add_theme_stylebox_override("panel", UI.box(Color("#17131d"), 4, Color(UI.GOLD, 0.5), 1))
+	row.add_child(tile)
+	var art := TextureRect.new()
+	var path := String(card.get("art", ""))
+	if ResourceLoader.exists(path): art.texture = load(path)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	art.modulate = Color(0.42, 0.4, 0.42, 0.7)
+	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(art)
+	var content := HBoxContainer.new()
+	content.add_theme_constant_override("separation", 8)
+	tile.add_child(content)
+	var stats := Control.new()
+	stats.custom_minimum_size = Vector2(78, 56)
+	stats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stats.draw.connect(func():
+		Face.draw_gem(stats, "orb", Vector2(14, 28), 11.5, UI.MANA, str(int(card.get("cost", 0))), Color.WHITE, 0.78)
+		if String(card.get("type", "")) == "creature":
+			stats.draw_string(UI.font("heavy"), Vector2(34, 32), "|", HORIZONTAL_ALIGNMENT_CENTER, 10, 13, UI.TEXT_DIM)
+			Face.draw_power_badge(stats, Vector2(61, 28), 11.5, int(card.get("power", 0)))
+	)
+	content.add_child(stats)
+	var text := VBoxContainer.new()
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_child(text)
+	var title := _label(String(card.get("name", id)), 18, UI.GOLD_LIGHT)
+	title.clip_text = true
+	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	text.add_child(title)
+	var card_type := "Criatura" if String(card.get("type", "")) == "creature" else "Feitiço"
+	var card_element := String(card.get("element", "")).capitalize()
+	var card_details := "%s · %s" % [card_type, card_element] if not card_element.is_empty() else card_type
+	text.add_child(_label(card_details, 13, UI.TEXT_DIM))
+	var copies := _label("×%d" % int(cards[id]), 21, UI.GOLD_LIGHT)
+	copies.custom_minimum_size.x = 45
+	content.add_child(copies)
+	var buttons := VBoxContainer.new()
+	for delta in [1, -1]:
+		var button := _button("+" if delta == 1 else "−", func():
+			if delta == 1: _add_card(id)
+			else: _remove_card(id))
+		button.custom_minimum_size = Vector2(38, 29)
+		button.disabled = delta == 1 and int(cards[id]) >= Rules.MAX_COPIES_PER_CARD
+		buttons.add_child(button)
+	row.add_child(buttons)
+	return row
+
+func _inspect(id: String) -> void:
+	var card: Dictionary = catalog.get(id, {})
+	if card.is_empty(): return
+	var overlay = preload("res://scripts/ui/card_overlay.gd").new()
+	overlay.definition = card.duplicate(true)
+	overlay.cost = int(card.get("cost", 0))
+	overlay.power = int(card.get("power", 0))
+	add_child(overlay)
 
 func _add_card(id: String) -> void:
 	if int(cards.get(id, 0)) < Rules.MAX_COPIES_PER_CARD:
@@ -202,6 +563,15 @@ func _save() -> void:
 	if deck_name.strip_edges().is_empty():
 		notice = "Escolha um nome para o deck."
 		_show_editor()
+		return
+	if deck_store != null:
+		var target_id := editing_database_id if deck_store.is_cloud() else editing
+		deck_store.save_deck(target_id, deck_name.strip_edges(), cards.duplicate(true), "Deck criado por você.")
+		if deck_store.is_cloud():
+			notice = "Salvando na conta Google…"
+			_show_editor()
+		else:
+			_show_list()
 		return
 	decks[editing] = {"id": editing, "name": deck_name.strip_edges(), "cards": cards.duplicate(true), "description": "Deck criado por você."}
 	_save_all()

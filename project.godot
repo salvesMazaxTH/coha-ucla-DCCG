@@ -4,10 +4,16 @@ config_version=5
 
 [application]
 
-config/name="Raízes e Cinzas"
+config/name="UCLA 3"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Raízes e Cinzas"
 config/version="0.2"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7")
+
+[autoload]
+
+SupabaseAuth="*res://scripts/net/supabase_auth.gd"
 
 [display]
 
