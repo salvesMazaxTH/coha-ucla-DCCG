@@ -427,7 +427,12 @@ func _enter_creatures_simultaneously(revealed_plans: Array) -> Array:
 			_set_board_unit(player_index, location, slot, card)
 			entered_cards[player_index][card_uid] = card.duplicate(true)
 			entered_events.append({"player": player_index, "card_id": card_id, "uid": card_uid, "location": location, "slot": slot})
+	# The board right after the simultaneous entry, so the replay can show each creature landing.
+	var entered_boards := [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
+	var entered_life := [int(_player(0)["life"]), int(_player(1)["life"])]
 	for entry in entered_events:
+		entry["boards"] = entered_boards
+		entry["life"] = entered_life
 		_emit("unit_entered", entry)
 
 	var effect_plans: Array = [[], []]

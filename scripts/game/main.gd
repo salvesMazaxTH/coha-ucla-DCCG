@@ -26,6 +26,7 @@ const TableShader := preload("res://scripts/ui/shaders/table.gdshader")
 const FreshUnitShader := preload("res://scripts/ui/shaders/fresh_unit.gdshader")
 const DissolveShader := preload("res://scripts/ui/shaders/dissolve.gdshader")
 const DamageFlashShader := preload("res://scripts/ui/shaders/damage_flash.gdshader")
+const HealSound := preload("res://assets/sfx/heal.wav")
 
 const ROOTS_DECK_PATH := "res://data/decks/prebuilt/raizes_do_trovao.json"
 const ASHES_DECK_PATH := "res://data/decks/prebuilt/cinzas_e_sangue.json"
@@ -1314,6 +1315,7 @@ func _on_confirm_turn() -> void:
 			break
 	await _animate_draw_events(preparation_start, "preparation")
 	await _animate_sacrifice_replay(combat_event_start)
+	await _animate_creature_entries(combat_event_start)
 	await _animate_draw_events(combat_event_start, "effects")
 	await _animate_effect_events(combat_event_start)
 	await _animate_shield_block_events(combat_event_start)
@@ -1321,6 +1323,124 @@ func _on_confirm_turn() -> void:
 	_append_new_events()
 	_render_game()
 	await _animate_draw_events(combat_event_start, "turn")
+
+## UCLA Card 2 "play" motion: each revealed enemy creature leaves the opponent's hand
+## face up, arcs to its slot and lands with a small bounce. Our planned creatures are
+## already shown in their slots, so they only solidify and bounce in the same order.
+const ENTRY_FLIGHT_TIME := 0.42
+const ENTRY_ARC_HEIGHT := 70.0
+const ENTRY_STAGGER := 0.45
+
+func _animate_creature_entries(event_start: int) -> void:
+	var entries: Array = []
+	var boards: Array = []
+	var life: Array = []
+	for event in game_engine.state.get("events", []).slice(event_start):
+		var event_type := String(event.get("type", ""))
+		if event_type == "location_combat_started":
+			break
+		var data: Dictionary = event.get("data", {})
+		if event_type != "unit_entered" or bool(data.get("token", false)) or not data.has("boards"):
+			continue
+		entries.append(data)
+		boards = data["boards"]
+		life = data.get("life", [])
+	if entries.is_empty() or boards.size() != 2:
+		return
+	combat_animating = true
+	combat_visual_snapshot = game_engine.get_snapshot(0)
+	combat_visual_snapshot["phase"] = "resolving_creatures"
+	for owner in range(2):
+		combat_visual_snapshot["players"][owner]["board"] = boards[owner].duplicate(true)
+		combat_visual_snapshot["players"][owner]["plan"] = []
+		if life.size() == 2:
+			combat_visual_snapshot["players"][owner]["life"] = int(life[owner])
+	_render_game()
+	var views: Dictionary = {}
+	for view in drop_views:
+		var uid := int(view.get_meta("unit_uid", -1))
+		if uid >= 0:
+			views[uid] = view
+	# Hide the newcomers before the first frame so nothing pops in ahead of its flight.
+	for data in entries:
+		var view: Control = views.get(int(data.get("uid", -1)))
+		if is_instance_valid(view):
+			view.modulate.a = 0.0 if int(data.get("player", -1)) == 1 else 0.7
+	var blocker := Control.new()
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.z_index = 100
+	add_child(blocker)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var last: Tween
+	var delay := 0.0
+	for data in entries:
+		var view: Control = views.get(int(data.get("uid", -1)))
+		if not is_instance_valid(view):
+			continue
+		if int(data.get("player", -1)) == 1:
+			last = _fly_enemy_entry(view, delay)
+		else:
+			last = _solidify_own_entry(view, delay)
+		delay += ENTRY_STAGGER
+	if last != null:
+		await last.finished
+	await get_tree().create_timer(0.2).timeout
+	blocker.queue_free()
+	combat_visual_snapshot.clear()
+	combat_animating = false
+
+func _fly_enemy_entry(view: Control, delay: float) -> Tween:
+	var ghost := CardView.new()
+	ghost.size = view.size
+	ghost.custom_minimum_size = view.size
+	ghost.pivot_offset = view.size / 2.0
+	ghost.z_index = 110
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.visible = false
+	var definition: Dictionary = view.card_definition
+	ghost.set_card(view.card_name, view.mana_cost, view.card_power, true, "", false, "", "", false, true, String(definition.get("art", "")), definition)
+	add_child(ghost)
+	# The opponent's hand sits where its drawn cards land (see _animate_draw_events).
+	var from := Vector2(size.x / 2 + 140, 30)
+	var to := get_global_transform().affine_inverse() * (view.get_global_transform() * (view.size / 2.0))
+	var from_scale := 96.0 / maxf(1.0, view.size.x)
+	_apply_entry_pose(0.0, ghost, from, to, from_scale)
+	view.pivot_offset = view.size / 2.0
+	var tween := create_tween()
+	if delay > 0.0:
+		tween.tween_interval(delay)
+	tween.tween_callback(ghost.show)
+	tween.tween_method(_apply_entry_pose.bind(ghost, from, to, from_scale), 0.0, 1.0, ENTRY_FLIGHT_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tween.tween_callback(_land_enemy_entry.bind(ghost, view))
+	tween.tween_property(view, "scale", Vector2.ONE * 1.1, 0.06)
+	tween.tween_property(view, "scale", Vector2.ONE, 0.1)
+	return tween
+
+func _apply_entry_pose(t: float, ghost: Control, from: Vector2, to: Vector2, from_scale: float) -> void:
+	if not is_instance_valid(ghost):
+		return
+	var center := from.lerp(to, t)
+	center.y -= ENTRY_ARC_HEIGHT * 4.0 * t * (1.0 - t)
+	ghost.position = center - ghost.size / 2.0
+	ghost.scale = Vector2.ONE * lerpf(from_scale, 1.0, t)
+
+func _land_enemy_entry(ghost: Control, view: Control) -> void:
+	if is_instance_valid(ghost):
+		ghost.queue_free()
+	if is_instance_valid(view):
+		view.modulate.a = 1.0
+
+func _solidify_own_entry(view: Control, delay: float) -> Tween:
+	view.pivot_offset = view.size / 2.0
+	var tween := create_tween()
+	if delay > 0.0:
+		tween.tween_interval(delay)
+	tween.tween_property(view, "modulate:a", 1.0, 0.18)
+	tween.tween_property(view, "scale", Vector2.ONE * 1.1, 0.06)
+	tween.tween_property(view, "scale", Vector2.ONE, 0.1)
+	return tween
 
 func _plan_ai() -> void:
 	for _planned_action in range(8):
@@ -1664,14 +1784,22 @@ func _animate_effect_events(event_start: int) -> void:
 	# A death belongs to the immediately preceding effect, not an earlier hit
 	# against the same creature elsewhere in the action queue.
 	var deaths_by_effect := {}
+	# effect_visual is emitted after its effect resolves, so a lifesteal heal it caused
+	# comes just before it and belongs to the next visual.
+	var lifesteal_by_effect := {}
+	var pending_lifesteal: Array = []
 	var preceding_effect := -1
 	for event_index in range(events.size()):
 		var event: Dictionary = events[event_index]
 		var event_type := String(event.get("type", ""))
 		if event_type == "location_combat_started":
 			break
-		if event_type == "effect_visual":
+		if event_type == "lifesteal_healed":
+			pending_lifesteal.append(event.get("data", {}))
+		elif event_type == "effect_visual":
 			preceding_effect = event_index
+			lifesteal_by_effect[event_index] = pending_lifesteal
+			pending_lifesteal = []
 		elif event_type == "unit_died" and preceding_effect >= 0 and String(event.get("data", {}).get("cause", "")) != "sacrifice":
 			if not deaths_by_effect.has(preceding_effect):
 				deaths_by_effect[preceding_effect] = []
@@ -1744,15 +1872,22 @@ func _animate_effect_events(event_start: int) -> void:
 					target.card_power = int(target_data["power"])
 					target.queue_redraw()
 				elif target_data.has("life"):
+					var life_before := int(target.life)
 					target.life = int(target_data["life"])
 					target.queue_redraw()
 					if kind == "damage":
 						await _player_damage_reaction(target).finished
+					elif kind == "heal" and int(target.life) > life_before:
+						await _player_heal_float(target, int(target.life) - life_before).finished
 				await get_tree().create_timer(0.5).timeout
 				var target_uid := int(target_data.get("uid", -1))
 				if effect_deaths.has(target_uid) and String(target_data.get("kind", "")) == "unit":
 					await _dissolve_card(target).finished
 					effect_deaths.erase(target_uid)
+		for heal in lifesteal_by_effect.get(events.find(event), []):
+			var heal_tween := _animate_player_heal(int(heal.get("player", -1)), int(heal.get("amount", 0)), int(heal.get("life", 0)))
+			if heal_tween != null:
+				await heal_tween.finished
 		await get_tree().create_timer(0.25).timeout
 		blocker.queue_free()
 	combat_visual_snapshot.clear()
@@ -1774,6 +1909,7 @@ func _animate_combat_events(event_start: int) -> void:
 		var spills: Array = []
 		var damage_events: Array = []
 		var dead_uids: Array = []
+		var lifesteal_heals: Array = []
 		var has_fresh_unit := false
 		if boards.size() == 2 and combat_location >= 0:
 			for owner in range(2):
@@ -1792,6 +1928,8 @@ func _animate_combat_events(event_start: int) -> void:
 				damage_events.append(events[index]["data"])
 			if String(events[index].get("type", "")) == "unit_died":
 				dead_uids.append(int(events[index]["data"].get("uid", -1)))
+			if String(events[index].get("type", "")) == "lifesteal_healed":
+				lifesteal_heals.append(events[index]["data"])
 			index += 1
 		if (pairs.is_empty() and spills.is_empty() and not has_fresh_unit) or boards.size() != 2:
 			continue
@@ -1890,6 +2028,10 @@ func _animate_combat_events(event_start: int) -> void:
 				await get_tree().create_timer(0.35).timeout
 				if is_instance_valid(column_glow):
 					column_glow.queue_free()
+		for heal in lifesteal_heals:
+			var heal_tween := _animate_player_heal(int(heal.get("player", -1)), int(heal.get("amount", 0)), int(heal.get("life", 0)))
+			if heal_tween != null:
+				await heal_tween.finished
 		if has_fresh_unit and pairs.is_empty() and spills.is_empty():
 			await get_tree().create_timer(0.65).timeout
 		await get_tree().create_timer(0.3).timeout
@@ -2004,6 +2146,43 @@ func _schedule_clash(motion: Tween, first: Control, second: Control, attacker_on
 			second.modulate = Color.WHITE
 	)
 
+## UCLA Card 2 heal impact (FxLibrary.hit_impact without the hurt shake): a green "+N"
+## pops in with a springy scale, floats up over the player and fades, with the heal chime.
+func _player_heal_float(target: Control, amount: int) -> Tween:
+	var number := _label("+%d" % amount, 46, Color("#5dff8a"), HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+	number.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	number.z_index = 120
+	number.add_theme_constant_override("outline_size", 10)
+	number.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	number.size = Vector2(160, 58)
+	number.pivot_offset = number.size / 2.0
+	number.position = get_global_transform().affine_inverse() * (target.get_global_transform() * (target.size / 2.0)) - number.size / 2.0 + Vector2(0, -16)
+	number.scale = Vector2(0.4, 0.4)
+	number.modulate.a = 0.0
+	add_child(number)
+	var tween := create_tween()
+	tween.tween_property(number, "modulate:a", 1.0, 0.06)
+	tween.parallel().tween_property(number, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(number, "position:y", number.position.y - 46, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(number, "modulate:a", 0.0, 0.25)
+	tween.tween_callback(number.queue_free)
+	var sound := AudioStreamPlayer.new()
+	sound.stream = HealSound
+	sound.volume_db = -6.0
+	sound.pitch_scale = 1.0 + randf_range(-0.03, 0.03)
+	sound.finished.connect(sound.queue_free)
+	add_child(sound)
+	sound.play()
+	return tween
+
+## Shows a heal on a player HUD: the life ticks up and the float plays over it.
+func _animate_player_heal(player_index: int, amount: int, life_after: int) -> Tween:
+	var hud: Control = combat_huds.get(player_index)
+	if not is_instance_valid(hud) or amount <= 0:
+		return null
+	hud.life = life_after
+	hud.queue_redraw()
+	return _player_heal_float(hud, amount)
 func _animate_overflow(source: Control, target: Control, amount: int) -> void:
 	var badge := PanelContainer.new()
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
