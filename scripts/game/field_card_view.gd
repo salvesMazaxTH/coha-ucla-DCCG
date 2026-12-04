@@ -6,7 +6,11 @@ signal activated
 signal data_dropped(payload: Dictionary, role: String, context: Dictionary)
 
 const GlowShader := preload("res://scripts/ui/shaders/card_glow.gdshader")
+const ShieldDomeShader := preload("res://scripts/ui/shaders/shield_dome.gdshader")
 var _card_glow: ColorRect
+var _shield_dome: ColorRect
+var _plain_shield_active := false
+var _magic_shield_active := false
 
 const UI := preload("res://scripts/ui/ui_theme.gd")
 const ART := preload("res://assets/card_art/forest_sentinel.svg")
@@ -70,6 +74,44 @@ func configure_drop(role: String, context: Dictionary, enabled: bool = true) -> 
 func set_drag_glow(payload: Dictionary, active: bool) -> void:
 	drag_glowing = active and _accepts_drag_payload(payload)
 	queue_redraw()
+
+func set_protection_shields(plain_shield: bool, magic_shield: bool) -> void:
+	_plain_shield_active = plain_shield
+	_magic_shield_active = magic_shield
+	_update_shield_dome()
+
+func _update_shield_dome() -> void:
+	if not _plain_shield_active and not _magic_shield_active:
+		if is_instance_valid(_shield_dome):
+			_shield_dome.hide()
+		return
+	if not is_instance_valid(_shield_dome):
+		_shield_dome = ColorRect.new()
+		_shield_dome.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_shield_dome.z_index = 4
+		var material := ShaderMaterial.new()
+		material.shader = ShieldDomeShader
+		material.set_shader_parameter("phase", randf() * 10.0)
+		_shield_dome.material = material
+		add_child(_shield_dome)
+	var face := size
+	var side_room := face.x * 0.26
+	var top_room := face.x * 0.19
+	_shield_dome.position = Vector2(-side_room, -top_room)
+	_shield_dome.size = Vector2(face.x + side_room * 2.0, top_room + face.y * 0.76)
+	var shader_material := _shield_dome.material as ShaderMaterial
+	shader_material.set_shader_parameter("rect_size", _shield_dome.size)
+	shader_material.set_shader_parameter("face_rect", Vector4(side_room, top_room, face.x, face.y))
+	shader_material.set_shader_parameter("base_pixel", 1.0 / 120.0)
+	shader_material.set_shader_parameter("plain_on", 1.0 if _plain_shield_active else 0.0)
+	shader_material.set_shader_parameter("spell_on", 1.0 if _magic_shield_active else 0.0)
+	shader_material.set_shader_parameter("supreme_on", 0.0)
+	shader_material.set_shader_parameter("detail", 1.0)
+	_shield_dome.show()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_RESIZED and (_plain_shield_active or _magic_shield_active):
+		_update_shield_dome()
 
 func _update_mouse_filter() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP if occupied or clickable or drag_enabled or drop_enabled or not drag_payload.is_empty() else Control.MOUSE_FILTER_IGNORE

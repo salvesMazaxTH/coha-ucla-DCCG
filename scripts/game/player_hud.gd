@@ -1,6 +1,8 @@
 extends Control
 ## Leader-free adaptation of UCLA Card 2's oval player avatar and Life shield.
 
+signal data_dropped(payload: Dictionary, player_index: int)
+
 const UI := preload("res://scripts/ui/ui_theme.gd")
 
 const AVATAR_COLORS := [Color("#3b6fb6"), Color("#b6473b")]
@@ -12,6 +14,7 @@ const LIFE_CENTER := AVATAR_CENTER + Vector2(0, 54 * ART_SCALE)
 var seat := 0
 var life := 30
 var accent := AVATAR_COLORS[0]
+var accepts_spell_drop := false
 
 
 func setup(player_seat: int, current_life: int) -> Control:
@@ -20,9 +23,19 @@ func setup(player_seat: int, current_life: int) -> Control:
 	accent = AVATAR_COLORS[seat % AVATAR_COLORS.size()]
 	custom_minimum_size = Vector2(128, 122)
 	size = custom_minimum_size
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	queue_redraw()
 	return self
+
+func configure_drop(enabled: bool) -> void:
+	accepts_spell_drop = enabled
+
+func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
+	return accepts_spell_drop and typeof(data) == TYPE_DICTIONARY and String(data.get("source", "")) == "hand_card" and String(data.get("card_id", "")) == "bola_de_fogo" and String(data.get("card_type", "")) == "spell" and int(data.get("cost", 0)) <= int(data.get("available_mana", 0))
+
+func _drop_data(_at_position: Vector2, data: Variant) -> void:
+	if _can_drop_data(Vector2.ZERO, data):
+		data_dropped.emit(data.duplicate(true), seat)
 
 
 func _draw() -> void:

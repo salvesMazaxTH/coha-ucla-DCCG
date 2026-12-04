@@ -24,6 +24,16 @@ const STYLES := {
 	"back_fonte": {"top": "#fdfbf4", "bot": "#c9c3b0", "trim": "#c9a24e", "glow": "#ffffff"}, ## the back of a Fonte: white, so it never gets mixed up with a main-deck card
 }
 
+const KEYWORD_BADGES := {
+	"provocacao": Color("#ffc66b"), "rompante": Color("#ff9c68"), "voo": Color("#bfe6ff"),
+	"furtividade": Color("#cdb6ff"),
+	"vigilancia": Color("#ffe39a"), "obsessao": Color("#ff7f6e"),
+	"intimidacao": Color("#ffa24d"), "salvaguarda": Color("#9ff0d0"),
+	"repulsao": Color("#8fc8ff"), "inerte": Color("#b5c0c8"),
+	"roubo_de_vida": Color("#ff6f8f"),
+	"toque_letal": Color("#d4e866"),
+}
+
 static func art_source_rect(texture_size: Vector2, window_size: Vector2, crop: Dictionary, default_x := 0.5, default_y := 0.0) -> Rect2:
 	var fill_scale := maxf(window_size.x / texture_size.x, window_size.y / texture_size.y)
 	var zoom := maxf(float(crop.get("zoom", 1.0)), 1.0)
@@ -62,7 +72,7 @@ func _draw_full_art_name(card_name: String, card_size: Vector2, trim: Color) -> 
 	_diamond(Vector2(center_x, rule_y), 2.2 * pixel_scale, rule_color)
 
 ## Crossed blades identify creature Power; the dark medallion keeps its value legible.
-static func draw_power_badge(canvas: CanvasItem, c: Vector2, r: float, value: int) -> void:
+static func draw_power_badge(canvas: CanvasItem, c: Vector2, r: float, value: int, value_color: Color = Color.WHITE) -> void:
 	for direction in [-1.0, 1.0]:
 		var axis := Vector2(direction, -1).normalized()
 		var side := Vector2(-axis.y, axis.x)
@@ -89,7 +99,7 @@ static func draw_power_badge(canvas: CanvasItem, c: Vector2, r: float, value: in
 	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var baseline := c + Vector2(-width / 2.0, font_size * 0.34)
 	canvas.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, int(r * 0.18)), Color(0, 0, 0, 0.95))
-	canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+	canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, value_color)
 
 static func draw_gem(canvas: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t: String, tcol: Color, s: float, outline_width := -1) -> void:
 	var pts := _shape(kind, c, r)
@@ -269,12 +279,157 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	draw_set_transform(Vector2.ZERO)
 	_draw_full_art_name(title, size, trim)
 	var badge_scale := minf(sx, sy)
-	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), Color.WHITE, badge_scale)
+	var cost_color := Color.WHITE
+	var printed_cost := int(definition.get("cost", cost))
+	if cost < printed_cost:
+		cost_color = Color("#69ed8a")
+	elif cost > printed_cost:
+		cost_color = Color("#ff625b")
+	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), cost_color, badge_scale)
 	if String(definition.get("type", "creature")) == "creature":
-		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power)
+		var power_color := Color.WHITE
+		var printed_power := int(definition.get("power", power))
+		if power > printed_power:
+			power_color = Color("#69ed8a")
+		elif power < printed_power:
+			power_color = Color("#ff625b")
+		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, power_color)
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
 	draw_rarity_gem(self, Vector2(60, 167), 5.5, String(definition.get("rarity", "common")), trim, 0.4)
+	_draw_keyword_tags(definition)
+	_draw_status_medallions(definition.get("visual_statuses", {}))
 	draw_set_transform(Vector2.ZERO)
+
+func _draw_status_medallions(statuses: Dictionary) -> void:
+	var index := 0
+	for entry in [["poison", Color("#86d95b"), Color("#241332")], ["bleeding", Color("#e8484a"), Color("#5d1723")]]:
+		var amount := int(statuses.get(entry[0], 0))
+		if amount <= 0:
+			continue
+		var center := Vector2(116, 36 + index * 25)
+		var radius := 10.0
+		var col: Color = entry[1]
+		draw_circle(center + Vector2(0, 1.4), radius * 1.2, Color(0, 0, 0, 0.62))
+		draw_circle(center, radius * 1.16, entry[2])
+		draw_circle(center, radius * 1.08, col)
+		draw_circle(center, radius, col.darkened(0.58))
+		draw_arc(center, radius * 1.07, 0, TAU, 28, Color(col.lightened(0.32), 0.9), 1.4, true)
+		var tip := center + Vector2(0, -0.82 * radius)
+		var body_center := center + Vector2(0, 0.2 * radius)
+		var body_radius := 0.46 * radius
+		var side_angle := acos(body_radius / tip.distance_to(body_center))
+		var outline := PackedVector2Array([tip])
+		for step in 41:
+			var angle := lerpf(-PI / 2.0 + side_angle, 3.0 * PI / 2.0 - side_angle, float(step) / 40.0)
+			outline.append(body_center + Vector2(cos(angle), sin(angle)) * body_radius)
+		draw_colored_polygon(outline, col.lightened(0.2) if entry[0] == "poison" else Color("#ff3348"))
+		draw_polyline(outline + PackedVector2Array([tip]), entry[2], 1.0, true)
+		draw_arc(body_center, body_radius * 0.62, PI * 1.05, PI * 1.42, 12, Color(1, 1, 1, 0.75), 1.3, true)
+		var font := UITheme.font("heavy")
+		var label := str(amount)
+		var font_size := int(radius * (1.12 if amount < 10 else 0.88))
+		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var pos := center + Vector2(-width / 2.0, radius * 0.46)
+		draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color(col.lightened(0.7), 0.95))
+		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#120a18"))
+		index += 1
+
+func _draw_keyword_tags(definition: Dictionary) -> void:
+	var names := {"provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível"}
+	var tags: Array[String] = []
+	for keyword in definition.get("keywords", []):
+		var id := String(keyword).to_lower()
+		if names.has(id):
+			tags.append(String(names[id]))
+	var rapidez := int(definition.get("rapidez", 0))
+	if rapidez > 0:
+		tags.append("Rapidez %d" % rapidez)
+	var font := UITheme.font("bold")
+	var y := 136.0
+	for tag in tags:
+		var font_size := int(_fit(font, tag, 11, 106))
+		_text(font, tag, Vector2(60, y), font_size, Color("#ffe7a0"))
+		y += 12
+
+## UCLA Card 2's keyword medallions, adapted to UCLA 3's extended-art frame.
+func _draw_keyword_badges(definition: Dictionary, sx: float, sy: float) -> void:
+	var keywords: Array = definition.get("keywords", [])
+	var shown: Array = KEYWORD_BADGES.keys().filter(func(id: String) -> bool: return keywords.has(id))
+	if shown.is_empty():
+		return
+	var shrink := 0.9 if shown.size() >= 3 else 1.0
+	var radius := 10.0 * shrink
+	var spacing := minf(23.0 * shrink, (BASE.y - 40.0 - radius) / maxf(1.0, float(shown.size() - 1)))
+	for index in shown.size():
+		var center := Vector2(radius * 0.4, 40.0 + spacing * index)
+		_draw_keyword_medallion(String(shown[index]), center, radius)
+
+func _draw_keyword_medallion(id: String, center: Vector2, radius: float) -> void:
+	var color: Color = KEYWORD_BADGES[id]
+	var g := radius * 0.78
+	draw_circle(center + Vector2(0, radius * 0.14), radius * 1.18, Color(0, 0, 0, 0.58))
+	draw_circle(center, radius * 1.14, UITheme.GOLD_DARK.darkened(0.3))
+	draw_circle(center, radius * 1.07, UITheme.GOLD)
+	draw_circle(center, radius, color.darkened(0.82))
+	draw_circle(center - Vector2(0, radius * 0.32), radius * 0.62, Color(color, 0.16))
+	draw_arc(center, radius * 1.07, 0, TAU, 32, Color(UITheme.GOLD_LIGHT, 0.78), maxf(0.7, radius * 0.08), true)
+	var lit := color.lightened(0.18)
+	match id:
+		"provocacao":
+			draw_line(center + Vector2(-g * 0.65, g * 0.65), center + Vector2(-g * 0.65, -g * 0.72), lit, g * 0.16, true)
+			draw_line(center + Vector2(g * 0.65, g * 0.65), center + Vector2(g * 0.65, -g * 0.72), lit, g * 0.16, true)
+			draw_line(center + Vector2(-g * 0.78, -g * 0.25), center + Vector2(g * 0.78, -g * 0.25), lit, g * 0.14, true)
+			draw_line(center + Vector2(-g * 0.65, g * 0.25), center + Vector2(g * 0.65, g * 0.25), lit, g * 0.13, true)
+		"rompante":
+			for trail in [-0.42, 0.0, 0.42]:
+				draw_line(center + Vector2(-g * 0.92, g * trail), center + Vector2(-g * 0.38, g * trail), lit, g * 0.13, true)
+			draw_colored_polygon(_keyword_poly(center + Vector2(g * 0.24, 0), g * 0.68, [[0, -0.95], [0.23, -0.25], [0.92, 0], [0.23, 0.25], [0, 0.95], [-0.23, 0.25], [-0.92, 0], [-0.23, -0.25]]), lit)
+		"voo":
+			draw_colored_polygon(_keyword_poly(center, g, [[-0.75, 0.65], [-0.5, -0.1], [-0.12, -0.52], [0.65, -0.78], [0.32, -0.24], [0.65, -0.08], [0.05, 0.18], [-0.28, 0.58]]), lit)
+		"vigilancia":
+			draw_arc(center, g * 0.72, PI, TAU, 24, lit, g * 0.17, true)
+			draw_arc(center, g * 0.72, 0, PI, 24, lit, g * 0.17, true)
+			draw_circle(center, g * 0.22, lit)
+		"furtividade":
+			draw_colored_polygon(_keyword_poly(center, g, [[0, -0.85], [0.56, -0.38], [0.65, 0.62], [-0.65, 0.62], [-0.56, -0.38]]), lit)
+			draw_circle(center + Vector2(-g * 0.2, 0), g * 0.08, Color.WHITE)
+			draw_circle(center + Vector2(g * 0.2, 0), g * 0.08, Color.WHITE)
+		"obsessao":
+			draw_arc(center, g * 0.78, 0, TAU, 32, lit, g * 0.1, true)
+			draw_colored_polygon(_keyword_poly(center, g, [[-0.55, 0.35], [-0.6, -0.45], [-0.2, -0.05], [0, -0.7], [0.2, -0.05], [0.6, -0.45], [0.55, 0.35]]), lit)
+		"intimidacao":
+			for side in [-1.0, 1.0]:
+				draw_colored_polygon(_keyword_poly(center, g, [[side * 0.84, -0.38], [side * 0.1, 0.02], [side * 0.22, 0.42], [side * 0.78, 0.24]]), lit)
+		"salvaguarda":
+			draw_arc(center, g * 0.54, 0, TAU, 24, lit, g * 0.12, true)
+			for direction in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+				draw_line(center + direction * g * 0.3, center + direction * g * 0.88, lit, g * 0.12, true)
+			draw_line(center + Vector2(-g * 0.68, g * 0.68), center + Vector2(g * 0.68, -g * 0.68), Color("#ff7f6e"), g * 0.16, true)
+		"repulsao":
+			draw_circle(center, g * 0.2, lit)
+			draw_arc(center, g * 0.45, 0, TAU, 24, lit, g * 0.12, true)
+			for direction: Vector2 in [Vector2(1, 1).normalized(), Vector2(-1, 1).normalized(), Vector2(1, -1).normalized(), Vector2(-1, -1).normalized()]:
+				var tip: Vector2 = center + direction * g * 0.9
+				var base: Vector2 = center + direction * g * 0.55
+				draw_colored_polygon(PackedVector2Array([tip, base + direction.orthogonal() * g * 0.18, base - direction.orthogonal() * g * 0.18]), lit)
+		"inerte":
+			draw_arc(center, g * 0.62, 0, TAU, 24, lit, g * 0.12, true)
+			draw_line(center + Vector2(-g * 0.65, g * 0.65), center + Vector2(g * 0.65, -g * 0.65), lit, g * 0.16, true)
+		"roubo_de_vida":
+			for side in [-1.0, 1.0]:
+				draw_circle(center + Vector2(side * g * 0.27, -g * 0.2), g * 0.3, lit)
+			draw_colored_polygon(_keyword_poly(center, g, [[-0.58, -0.02], [0.58, -0.02], [0, 0.72]]), lit)
+		"toque_letal":
+			draw_circle(center, g * 0.42, Color("#eee7d4"))
+			draw_circle(center + Vector2(-g * 0.15, -g * 0.06), g * 0.07, color.darkened(0.8))
+			draw_circle(center + Vector2(g * 0.15, -g * 0.06), g * 0.07, color.darkened(0.8))
+			draw_line(center + Vector2(-g * 0.4, g * 0.62), center + Vector2(g * 0.4, g * 0.62), lit, g * 0.16, true)
+
+func _keyword_poly(center: Vector2, radius: float, points: Array) -> PackedVector2Array:
+	var polygon := PackedVector2Array()
+	for point in points:
+		polygon.append(center + Vector2(point[0], point[1]) * radius)
+	return polygon
 
 func _draw_rules(text: String, box: Rect2) -> void:
 	if text.is_empty():

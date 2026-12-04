@@ -6,12 +6,14 @@ const UI := preload("res://scripts/ui/ui_theme.gd")
 var marked_damage := 0
 var maximum_power := 0
 var current_power := 0
+var printed_power := 0
 
 
-func setup(damage_value: int, maximum_value: int, current_value: int) -> Control:
+func setup(damage_value: int, maximum_value: int, current_value: int, printed_value: int = -1) -> Control:
 	marked_damage = damage_value
 	maximum_power = maximum_value
 	current_power = current_value
+	printed_power = maximum_value if printed_value < 0 else printed_value
 	anchor_left = 0.04
 	anchor_right = 0.96
 	anchor_top = 1.0
@@ -33,7 +35,12 @@ func _draw() -> void:
 	draw_style_box(UI.box(Color("#09080d", 0.96), 4, border, 1.3, 2), bounds)
 	var cell_width := bounds.size.x / 3.0
 	var values := [str(marked_damage), str(maximum_power), str(current_power)]
-	var accents := [Color("#ff625b"), Color("#f5cf75"), Color("#79e5ff")]
+	var power_color := Color("#79e5ff")
+	if current_power > printed_power:
+		power_color = Color("#69ed8a")
+	elif current_power < printed_power:
+		power_color = Color("#ff625b")
+	var accents := [Color("#ff625b"), Color("#f5cf75"), power_color]
 	var font := UI.font("heavy")
 	for index in 3:
 		var accent: Color = accents[index]

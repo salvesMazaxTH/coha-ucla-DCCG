@@ -8,7 +8,10 @@ const ManaOrb := preload("res://scripts/ui/mana_orb.gd")
 const Rules := preload("res://scripts/game/game_rules.gd")
 const CardOverlay := preload("res://scripts/ui/card_overlay.gd")
 const DecklistView := preload("res://scripts/ui/decklist_view.gd")
+const DeckBuilder := preload("res://scripts/ui/deck_builder.gd")
 const DrawFlight := preload("res://scripts/ui/draw_flight.gd")
+const EffectShot := preload("res://scripts/ui/effect_shot.gd")
+const RapidezSparksOverlay := preload("res://scripts/ui/rapidez_sparks_overlay.gd")
 const CardView := preload("res://scripts/game/field_card_view.gd")
 const PowerDamageBadge := preload("res://scripts/game/power_damage_badge.gd")
 const CombatReadinessBadge := preload("res://scripts/game/combat_readiness_badge.gd")
@@ -21,6 +24,8 @@ const PlayerHud := preload("res://scripts/game/player_hud.gd")
 const ArtFadeShader := preload("res://scripts/ui/shaders/art_fade.gdshader")
 const TableShader := preload("res://scripts/ui/shaders/table.gdshader")
 const FreshUnitShader := preload("res://scripts/ui/shaders/fresh_unit.gdshader")
+const DissolveShader := preload("res://scripts/ui/shaders/dissolve.gdshader")
+const DamageFlashShader := preload("res://scripts/ui/shaders/damage_flash.gdshader")
 
 const ROOTS_DECK_PATH := "res://data/decks/prebuilt/raizes_do_trovao.json"
 const ASHES_DECK_PATH := "res://data/decks/prebuilt/cinzas_e_sangue.json"
@@ -42,12 +47,18 @@ var pending_sacrifice_action_index := -1
 var status_message := ""
 var event_log: Array[String] = []
 var processed_event_count := 0
+var game_over_sound_played := false
 var drop_views: Array = []
 var field_furniture_views: Array = []
 var active_drag_payload: Dictionary = {}
 var active_drag_source: Control = null
 var active_drag_source_modulate := Color.WHITE
 var active_drag_source_mouse_filter := Control.MOUSE_FILTER_STOP
+var graveyard_overlay: Control
+var graveyard_panel: PanelContainer
+var graveyard_scroll: ScrollContainer
+var graveyard_owner := -1
+var graveyard_filter := "all"
 
 func _ready() -> void:
 	theme = UI.make()
@@ -55,6 +66,7 @@ func _ready() -> void:
 	card_catalog = CardCatalog.load_cards()
 	deck_catalog["raizes_do_trovao"] = _load_json(ROOTS_DECK_PATH)
 	deck_catalog["cinzas_e_sangue"] = _load_json(ASHES_DECK_PATH)
+	_load_custom_decks()
 	_build_menu()
 
 func _load_json(path: String) -> Dictionary:
@@ -67,7 +79,25 @@ func _load_json(path: String) -> Dictionary:
 		return {}
 	return parsed
 
+func _load_custom_decks() -> void:
+	for id in deck_catalog.keys():
+		if String(id).begins_with("custom_"):
+			deck_catalog.erase(id)
+	if FileAccess.file_exists(DeckBuilder.SAVE_PATH):
+		var saved: Variant = JSON.parse_string(FileAccess.get_file_as_string(DeckBuilder.SAVE_PATH))
+		if saved is Dictionary:
+			for id in saved:
+				if String(id).begins_with("custom_") and saved[id] is Dictionary:
+					deck_catalog[id] = saved[id]
+
+func _open_deck_builder() -> void:
+	var builder := DeckBuilder.new()
+	builder.decks_changed.connect(_load_custom_decks)
+	add_child(builder)
+	builder.setup(card_catalog)
+
 func _clear_screen() -> void:
+	_close_graveyard()
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -92,37 +122,78 @@ func _add_background(match_table: bool = false) -> void:
 func _build_menu() -> void:
 	_clear_screen()
 	_add_portrait_background("naira_raiz_do_trovao", "irina_lancachamas", 0.72)
-	var margin := MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_%s" % side, 52)
-	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 36)
-	add_child(margin)
+	var title := _label("UCLA", 120, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
+	title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	title.position = Vector2(-800, 140)
+	title.size = Vector2(1600, 140)
+	title.add_theme_constant_override("outline_size", 14)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	title.add_theme_color_override("font_shadow_color", Color(UI.GOLD, 0.35))
+	title.add_theme_constant_override("shadow_outline_size", 22)
+	add_child(title)
+	var full_name := _label("ULTIMATE CLASH OF LEGENDS OF ATECRA", 24, Color(UI.GOLD, 0.85), HORIZONTAL_ALIGNMENT_CENTER, "title")
+	full_name.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	full_name.position = Vector2(-800, 284)
+	full_name.size = Vector2(1600, 34)
+	full_name.add_theme_constant_override("outline_size", 6)
+	add_child(full_name)
+	var ornament := _ornament()
+	ornament.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	ornament.position = Vector2(-130, 330)
+	ornament.size = Vector2(260, 20)
+	add_child(ornament)
 	var content := VBoxContainer.new()
-	content.alignment = BoxContainer.ALIGNMENT_CENTER
-	content.add_theme_constant_override("separation", 12)
-	margin.add_child(content)
-	content.add_child(_label("UCLA", 112, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
-	content.add_child(_label("ULTIMATE CLASH OF LEGENDS OF ATECRA", 24, Color(UI.GOLD, 0.92), HORIZONTAL_ALIGNMENT_CENTER, "title"))
-	content.add_child(_ornament())
-	var tagline := _label("DOIS LOCAIS · CONFRONTOS SIMULTÂNEOS · UMA VIDA COMPARTILHADA", 15, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "heavy")
-	content.add_child(tagline)
-	var spacer := Control.new()
-	spacer.custom_minimum_size.y = 36
-	content.add_child(spacer)
-	var play := _button("JOGAR", true)
-	play.custom_minimum_size = Vector2(390, 62)
-	play.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	content.add_theme_constant_override("separation", 14)
+	content.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	content.position = Vector2(-210, 390)
+	content.custom_minimum_size = Vector2(420, 0)
+	add_child(content)
+	var play := _button("JOGAR CONTRA A IA", true)
+	play.custom_minimum_size = Vector2(420, 58)
 	play.pressed.connect(_build_deck_hub)
 	content.add_child(play)
-	var fullscreen := _button("TELA CHEIA", false)
-	fullscreen.custom_minimum_size = Vector2(270, 46)
-	fullscreen.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	content.add_child(_label("Escolha o seu deck", 18, Color(0.93, 0.9, 0.84, 0.85), HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	for option in [["HOT-SEAT", "Dois jogadores no mesmo aparelho"], ["ONLINE", "Jogar contra outra pessoa por código de sala"], ["MEUS DECKS", "Crie, edite e guarde seus próprios decks"]]:
+		var mode := _button(String(option[0]), false)
+		mode.custom_minimum_size = Vector2(420, 58)
+		if String(option[0]) == "MEUS DECKS":
+			mode.pressed.connect(_open_deck_builder)
+		else:
+			mode.disabled = true
+			mode.tooltip_text = "Ainda não disponível no UCLA 3."
+		content.add_child(mode)
+		content.add_child(_label(String(option[1]), 18, Color(0.93, 0.9, 0.84, 0.85), HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	var sound := _button("SOM: %s" % ("DESLIGADO" if AudioServer.is_bus_mute(0) else "LIGADO"), false)
+	sound.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	sound.position = Vector2(-300, -238)
+	sound.size = Vector2(280, 52)
+	sound.pressed.connect(func():
+		AudioServer.set_bus_mute(0, not AudioServer.is_bus_mute(0))
+		sound.text = "SOM: %s" % ("DESLIGADO" if AudioServer.is_bus_mute(0) else "LIGADO")
+	)
+	add_child(sound)
+	var volume := HSlider.new()
+	volume.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	volume.position = Vector2(-300, -302)
+	volume.size = Vector2(280, 52)
+	volume.min_value = 0.0
+	volume.max_value = 1.0
+	volume.step = 0.01
+	volume.value = AudioServer.get_bus_volume_linear(0)
+	volume.tooltip_text = "Volume geral"
+	volume.value_changed.connect(func(value: float): AudioServer.set_bus_volume_linear(0, value))
+	add_child(volume)
+	var fullscreen := _button("Tela cheia (F11)", false)
+	fullscreen.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	fullscreen.position = Vector2(-300, -174)
+	fullscreen.size = Vector2(280, 52)
 	fullscreen.pressed.connect(_toggle_fullscreen)
-	content.add_child(fullscreen)
-	var footer := _label("30 DE VIDA · 25 CARTAS · 2 PREBUILTS", 13, Color(UI.TEXT_DIM, 0.84), HORIZONTAL_ALIGNMENT_CENTER, "bold")
-	content.add_child(footer)
+	add_child(fullscreen)
+	var version := _label("Alpha %s" % ProjectSettings.get_setting("application/config/version"), 18, Color(1, 1, 1, 0.5), HORIZONTAL_ALIGNMENT_RIGHT, "body")
+	version.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	version.position = Vector2(-480, -44)
+	version.size = Vector2(460, 28)
+	add_child(version)
 
 func _add_portrait_background(left_card_id: String, right_card_id: String, darkness: float) -> void:
 	_add_background()
@@ -195,6 +266,11 @@ func _build_deck_hub() -> void:
 	gallery.add_child(_label("DECKS PRÉ-PRONTOS", 20, UI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, "heavy"))
 	for deck_id in ["raizes_do_trovao", "cinzas_e_sangue"]:
 		gallery.add_child(_build_deck_tile(deck_id, deck_id == selected_deck_id))
+	for deck_id in deck_catalog:
+		if not String(deck_id).begins_with("custom_"):
+			continue
+		if Rules.validate_deck(_expand_deck(deck_catalog[deck_id]), card_catalog).get("valid", false):
+			gallery.add_child(_build_deck_tile(deck_id, deck_id == selected_deck_id))
 	body.add_child(gallery)
 	var start := _button("JOGAR COM ESTE DECK", true)
 	start.custom_minimum_size = Vector2(350, 58)
@@ -205,6 +281,8 @@ func _build_deck_hub() -> void:
 func _deck_showcase(deck_id: String) -> Control:
 	var deck: Dictionary = deck_catalog.get(deck_id, {})
 	var cover_id := "naira_raiz_do_trovao" if deck_id == "raizes_do_trovao" else "irina_lancachamas"
+	if deck_id.begins_with("custom_") and not deck.get("cards", {}).is_empty():
+		cover_id = String(deck["cards"].keys()[0])
 	var cover: Dictionary = card_catalog.get(cover_id, {})
 	var accent := Color("#4a9a3c") if deck_id == "raizes_do_trovao" else Color("#cf4a20")
 	var frame := PanelContainer.new()
@@ -259,7 +337,7 @@ func _deck_showcase(deck_id: String) -> Control:
 	content.add_child(details)
 	details.add_child(_label("SEU DECK", 15, UI.GOLD, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
 	details.add_child(_label(String(deck.get("name", deck_id)), 40, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
-	var profile := "NATUREZA · TORMENTA" if deck_id == "raizes_do_trovao" else "FÚRIA · TREVAS"
+	var profile := "SEU DECK" if deck_id.begins_with("custom_") else ("NATUREZA · TORMENTA" if deck_id == "raizes_do_trovao" else "FÚRIA · TREVAS")
 	details.add_child(_label("%s · %s" % [cover.get("name", ""), profile], 19, accent.lightened(0.4), HORIZONTAL_ALIGNMENT_CENTER, "bold"))
 	details.add_child(_ornament())
 	var description := _label(String(deck.get("description", "")), 23, UI.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "bold")
@@ -280,6 +358,8 @@ func _open_decklist(deck_id: String) -> void:
 func _build_deck_tile(deck_id: String, selected: bool) -> Control:
 	var deck: Dictionary = deck_catalog.get(deck_id, {})
 	var cover_card_id := "naira_raiz_do_trovao" if deck_id == "raizes_do_trovao" else "irina_lancachamas"
+	if deck_id.begins_with("custom_") and not deck.get("cards", {}).is_empty():
+		cover_card_id = String(deck["cards"].keys()[0])
 	var tile := Button.new()
 	tile.text = ""
 	tile.custom_minimum_size = Vector2(460, 118)
@@ -349,6 +429,7 @@ func _start_game(deck_id: String) -> void:
 		status_message = "Não foi possível carregar os dados desta partida."
 		return
 	selected_deck_id = deck_id
+	game_over_sound_played = false
 	var opponent_deck_id := "cinzas_e_sangue" if deck_id == "raizes_do_trovao" else "raizes_do_trovao"
 	var own_deck := _expand_deck(deck_catalog[deck_id])
 	var ai_deck := _expand_deck(deck_catalog[opponent_deck_id])
@@ -413,6 +494,63 @@ func _render_game() -> void:
 	content.add_child(_build_hand(snapshot))
 	content.add_child(_build_planning_controls(snapshot))
 	content.add_child(_build_event_log())
+	if String(snapshot.get("phase", "")) == "game_over" and combat_visual_snapshot.is_empty() and not combat_animating:
+		_show_game_over(int(snapshot.get("winner", -1)))
+
+## UCLA Card 2's end-of-match veil, shown after the combat replay finishes.
+func _show_game_over(winner: int) -> void:
+	if winner not in [0, 1, 2]:
+		return
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.72)
+	dim.z_index = 200
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(dim)
+	var center := CenterContainer.new()
+	center.z_index = 201
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	var panel := PanelContainer.new()
+	var style := UI.panel(14)
+	style.set_content_margin_all(36)
+	style.border_color = Color(UI.GOLD, 0.6)
+	style.shadow_size = 40
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(520, 0)
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	var title_text := "EMPATE" if winner == 2 else "VITÓRIA" if winner == 0 else "DERROTA"
+	var title_color := Color("#dfe3ec") if winner == 2 else UI.GOLD_LIGHT if winner == 0 else Color("#e0a8a0")
+	var glow_color := Color("#9aa3b8") if winner == 2 else UI.GOLD if winner == 0 else UI.HP
+	var title := _label(title_text, 64, title_color, HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
+	title.add_theme_constant_override("outline_size", 10)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	title.add_theme_color_override("font_shadow_color", Color(glow_color, 0.35))
+	title.add_theme_constant_override("shadow_outline_size", 24)
+	title.add_theme_constant_override("shadow_offset_x", 0)
+	title.add_theme_constant_override("shadow_offset_y", 0)
+	box.add_child(title)
+	var subtitle := "Os dois jogadores caíram juntos" if winner == 2 else ("J1 triunfa na arena" if winner == 0 else "IA triunfa na arena")
+	box.add_child(_label(subtitle, 18, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	var back := Button.new()
+	back.text = "VOLTAR AO MENU"
+	back.theme_type_variation = &"PrimaryButton"
+	back.custom_minimum_size = Vector2(520, 54)
+	back.pressed.connect(_build_menu)
+	box.add_child(back)
+	if not game_over_sound_played:
+		game_over_sound_played = true
+		var sound_path := "res://assets/sfx/confirmation_001.ogg" if winner == 2 else "res://assets/sfx/victorySound.wav" if winner == 0 else "res://assets/sfx/defeatSound.wav"
+		var sound := AudioStreamPlayer.new()
+		sound.stream = load(sound_path)
+		sound.volume_db = -4.0 if winner == 2 else -6.0
+		sound.finished.connect(sound.queue_free)
+		add_child(sound)
+		sound.play()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_DRAG_BEGIN:
@@ -475,6 +613,8 @@ func _build_player_row(player_index: int, player_state: Dictionary) -> Control:
 	avatar_center.custom_minimum_size.y = 137
 	avatar_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var hud := PlayerHud.new().setup(player_index, int(player_state.get("life", 0)))
+	hud.configure_drop(player_index == 1)
+	hud.data_dropped.connect(_on_player_hud_drop)
 	combat_huds[player_index] = hud
 	avatar_center.add_child(hud)
 	row.add_child(avatar_center)
@@ -503,7 +643,7 @@ func _build_piles(player_index: int, player_state: Dictionary) -> Control:
 		if ResourceLoader.exists(art_path):
 			grave.top_art = load(art_path)
 	grave.tooltip_text = "Cemitério: %d cartas · clique para consultar" % grave.count
-	grave.pressed.connect(_show_graveyard.bind(player_index, discarded.duplicate(true)))
+	grave.pressed.connect(_show_graveyard.bind(player_index))
 	row.add_child(grave)
 	return row
 
@@ -538,14 +678,156 @@ func _build_action_stack(player_state: Dictionary) -> Control:
 		stack.add_child(view)
 	return panel
 
-func _show_graveyard(player_index: int, discarded: Array) -> void:
-	var popup := AcceptDialog.new()
-	popup.title = "SEU CEMITÉRIO" if player_index == 0 else "CEMITÉRIO DA IA"
-	popup.dialog_text = "Nenhuma carta no cemitério." if discarded.is_empty() else "\n".join(discarded.map(func(card): return String(card_catalog.get(String(card.get("card_id", "")), {}).get("name", card.get("card_id", "")))))
-	popup.confirmed.connect(popup.queue_free)
-	popup.canceled.connect(popup.queue_free)
-	add_child(popup)
-	popup.popup_centered(Vector2i(500, 400))
+func _show_graveyard(player_index: int) -> void:
+	if graveyard_overlay and graveyard_owner == player_index:
+		_close_graveyard()
+		return
+	_close_graveyard()
+	graveyard_owner = player_index
+	graveyard_filter = "all"
+	graveyard_overlay = Control.new()
+	graveyard_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	graveyard_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.78)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			_close_graveyard()
+	)
+	graveyard_overlay.add_child(dim)
+	graveyard_panel = PanelContainer.new()
+	var viewport_size := get_viewport_rect().size
+	graveyard_panel.custom_minimum_size = Vector2(minf(viewport_size.x - 80.0, 1180.0), minf(viewport_size.y - 80.0, 800.0))
+	graveyard_panel.size = graveyard_panel.custom_minimum_size
+	graveyard_panel.position = (viewport_size - graveyard_panel.size) / 2.0
+	var style := UI.panel(14)
+	style.set_content_margin_all(28)
+	style.set_border_width_all(2)
+	style.border_color = Color(UI.GOLD, 0.6)
+	style.shadow_size = 40
+	style.bg_color = Color("#0e0c14", 0.97)
+	graveyard_panel.add_theme_stylebox_override("panel", style)
+	graveyard_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	graveyard_overlay.add_child(graveyard_panel)
+	add_child(graveyard_overlay)
+	_refresh_graveyard()
+
+
+func _close_graveyard() -> void:
+	if is_instance_valid(graveyard_overlay):
+		if graveyard_overlay.get_parent() == self:
+			remove_child(graveyard_overlay)
+		graveyard_overlay.queue_free()
+	graveyard_overlay = null
+	graveyard_panel = null
+	graveyard_scroll = null
+	graveyard_owner = -1
+
+
+func _refresh_graveyard() -> void:
+	if not is_instance_valid(graveyard_panel):
+		return
+	var previous_scroll := graveyard_scroll.scroll_vertical if is_instance_valid(graveyard_scroll) else 0
+	for child in graveyard_panel.get_children():
+		graveyard_panel.remove_child(child)
+		child.queue_free()
+	var entries: Array = game_engine.get_snapshot(0).get("players", [])[graveyard_owner].get("discard", []).duplicate()
+	entries.reverse()
+	var counts := {"all": entries.size(), "creature": 0, "spell": 0, "artifact": 0}
+	for card in entries:
+		var definition: Dictionary = card_catalog.get(String(card.get("card_id", "")), {})
+		var type := String(definition.get("type", ""))
+		if type in ["creature", "spell"]:
+			counts[type] += 1
+		if type == "artifact" or bool(definition.get("artifact", false)):
+			counts["artifact"] += 1
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	graveyard_panel.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var titles := VBoxContainer.new()
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	titles.add_theme_constant_override("separation", 2)
+	head.add_child(titles)
+	var title := _label("CEMITÉRIO", 34, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, "title_bold")
+	title.add_theme_constant_override("outline_size", 6)
+	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	titles.add_child(title)
+	var whose := "Seu cemitério" if graveyard_owner == 0 else "Cemitério da IA"
+	titles.add_child(_label("%s · %d %s" % [whose, entries.size(), "carta" if entries.size() == 1 else "cartas"], 17, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "body"))
+	var close := _button("", false)
+	close.custom_minimum_size = Vector2(52, 48)
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close.tooltip_text = "Fechar cemitério"
+	var close_icon := Control.new()
+	close_icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	close_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	close_icon.draw.connect(func():
+		var center := close_icon.size / 2.0
+		close_icon.draw_line(center + Vector2(-8, -8), center + Vector2(8, 8), UI.TEXT, 2.5, true)
+		close_icon.draw_line(center + Vector2(8, -8), center + Vector2(-8, 8), UI.TEXT, 2.5, true))
+	close.add_child(close_icon)
+	close.pressed.connect(_close_graveyard)
+	head.add_child(close)
+	var rule := ColorRect.new()
+	rule.color = Color(UI.GOLD, 0.3)
+	rule.custom_minimum_size = Vector2(0, 2)
+	box.add_child(rule)
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 10)
+	box.add_child(tabs)
+	for entry in [["all", "TODAS"], ["creature", "CRIATURAS"], ["spell", "FEITIÇOS"], ["artifact", "ARTEFATOS"]]:
+		var filter_id := String(entry[0])
+		var button := _button("%s  %d" % [entry[1], int(counts[filter_id])], filter_id == graveyard_filter)
+		button.custom_minimum_size = Vector2(0, 44)
+		button.disabled = int(counts[filter_id]) == 0 and filter_id != "all"
+		button.pressed.connect(func():
+			graveyard_filter = filter_id
+			_refresh_graveyard()
+		)
+		tabs.add_child(button)
+	var shown: Array = entries.filter(func(card: Dictionary):
+		return graveyard_filter == "all" or String(card_catalog.get(String(card.get("card_id", "")), {}).get("type", "")) == graveyard_filter or (graveyard_filter == "artifact" and bool(card_catalog.get(String(card.get("card_id", "")), {}).get("artifact", false)))
+	)
+	if shown.is_empty():
+		var empty := VBoxContainer.new()
+		empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		empty.alignment = BoxContainer.ALIGNMENT_CENTER
+		empty.add_theme_constant_override("separation", 8)
+		empty.add_child(_label("☠", 72, Color(UI.TEXT, 0.25), HORIZONTAL_ALIGNMENT_CENTER, "title"))
+		empty.add_child(_label("Nenhuma carta aqui." if entries.is_empty() else "Nenhuma carta deste tipo.", 24, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "title"))
+		box.add_child(empty)
+		graveyard_scroll = null
+		return
+	graveyard_scroll = ScrollContainer.new()
+	graveyard_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	graveyard_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(graveyard_scroll)
+	var grid := GridContainer.new()
+	grid.columns = maxi(1, int((graveyard_panel.size.x - 72.0) / 146.0))
+	grid.add_theme_constant_override("h_separation", 14)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	graveyard_scroll.add_child(grid)
+	for card in shown:
+		var definition: Dictionary = card_catalog.get(String(card.get("card_id", "")), {})
+		var view := CardView.new()
+		view.custom_minimum_size = Vector2(132, 187)
+		view.inspected.connect(_inspect_card.bind(view))
+		view.set_card(String(definition.get("name", card.get("card_id", ""))), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, String(definition.get("rules_text", "")), false, "", "", false, true, String(definition.get("art", "")), definition)
+		view.gui_input.connect(func(event: InputEvent):
+			if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and is_instance_valid(graveyard_scroll):
+				graveyard_scroll.scroll_vertical += -120 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 120
+				view.accept_event())
+		grid.add_child(view)
+	_restore_graveyard_scroll.call_deferred(graveyard_scroll, previous_scroll)
+
+func _restore_graveyard_scroll(scroll: ScrollContainer, value: int) -> void:
+	if is_instance_valid(scroll):
+		scroll.scroll_vertical = value
 
 func _available_mana(player_state: Dictionary) -> int:
 	return int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0))
@@ -682,7 +964,10 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 				card_status = "ESCUDO" if card_status.is_empty() else card_status + " · ESCUDO"
 			caption_text = String(definition.get("name", unit.get("card_id", "")))
 			var is_pending_target := pending_target_action_index >= 0 and player_index == 1
-			view.set_card(caption_text, game_engine.get_card_cost(player_index, definition, unit), power, true, String(definition.get("rules_text", "")), is_pending_target, "", card_status, true, true, String(definition.get("art", "")), definition)
+			var visual_definition := definition.duplicate(true)
+			visual_definition["visual_statuses"] = unit.get("statuses", {}).duplicate(true)
+			view.set_card(caption_text, game_engine.get_card_cost(player_index, definition, unit), power, true, String(definition.get("rules_text", "")), is_pending_target, "", card_status, true, true, String(definition.get("art", "")), visual_definition)
+			view.set_protection_shields(_definition_has_keyword(definition, "salvaguarda"), bool(unit.get("statuses", {}).get("magic_shield", false)))
 			if not game_engine.can_fight_in_current_combat(unit):
 				var fresh_material := ShaderMaterial.new()
 				fresh_material.shader = FreshUnitShader
@@ -692,7 +977,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			var damage_marked := int(power_state["damage_marked"])
 			var maximum_power := int(power_state["maximum_power"])
 			if damage_marked > 0 or maximum_power != base_power or power != maximum_power:
-				view.add_child(PowerDamageBadge.new().setup(damage_marked, maximum_power, power))
+				view.add_child(PowerDamageBadge.new().setup(damage_marked, maximum_power, power, base_power))
 		var drop_role := "unit_slot" if player_index == 0 else "unit_target"
 		view.configure_drop(drop_role, {
 			"player": player_index,
@@ -735,8 +1020,9 @@ func _build_hand(snapshot: Dictionary) -> Control:
 		var definition: Dictionary = card_catalog.get(String(card.get("card_id", "")), {})
 		var cost: int = game_engine.get_card_cost(0, definition, card)
 		var blocked_spell := creatures_only and Rules.canonical_card_type(definition.get("type", "")) == "spell"
-		var can_drag := planning_open and cost <= available_mana and not blocked_spell
-		var unavailable_note := "" if can_drag else ("SÓ CRIATURAS NESTE TURNO" if blocked_spell else "ALVO PENDENTE" if pending_target_action_index >= 0 else "SACRIFÍCIO PENDENTE" if pending_sacrifice_action_index >= 0 else "MANA INSUFICIENTE" if cost > available_mana else "")
+		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _has_enemy_spell_target(snapshot)
+		var can_drag := planning_open and cost <= available_mana and not blocked_spell and not no_target
+		var unavailable_note := "" if can_drag else ("SÓ CRIATURAS NESTE TURNO" if blocked_spell else "SEM ALVO VÁLIDO" if no_target and cost <= available_mana else "ALVO PENDENTE" if pending_target_action_index >= 0 else "SACRIFÍCIO PENDENTE" if pending_sacrifice_action_index >= 0 else "MANA INSUFICIENTE" if cost > available_mana else "")
 		var view := CardView.new()
 		target_hand_views[card_uid] = view
 		view.inspected.connect(_inspect_card.bind(view))
@@ -761,6 +1047,14 @@ func _build_hand(snapshot: Dictionary) -> Control:
 	panel.set_meta("fan_cards", panel.get_children())
 	_layout_hand.call_deferred(panel)
 	return panel
+
+func _has_enemy_spell_target(snapshot: Dictionary) -> bool:
+	for location in range(2):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = _board_unit(snapshot, 1, location, slot)
+			if unit != null and not _definition_has_keyword(card_catalog.get(String(unit.get("card_id", "")), {}), "salvaguarda"):
+				return true
+	return false
 
 func _layout_hand(panel: Control) -> void:
 	if not is_instance_valid(panel):
@@ -924,6 +1218,12 @@ func _on_spell_zone_drop(payload: Dictionary) -> void:
 		return
 	_queue_dropped_card(payload, {"card_uid":int(payload.get("uid", -1)),"targets":[]})
 
+func _on_player_hud_drop(payload: Dictionary, player_index: int) -> void:
+	if player_index != 1 or String(payload.get("card_id", "")) != "bola_de_fogo" or String(payload.get("card_type", "")) != "spell":
+		return
+	var action := {"card_uid":int(payload.get("uid", -1)), "targets":[{"kind":"player", "index":1}]}
+	_queue_dropped_card(payload, action)
+
 func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
 	if String(payload.get("card_id", "")) == "eletroad" and not action.has("use_prelude"):
 		var players: Array = game_engine.get_snapshot(0).get("players", [])
@@ -1015,6 +1315,8 @@ func _on_confirm_turn() -> void:
 	await _animate_draw_events(preparation_start, "preparation")
 	await _animate_sacrifice_replay(combat_event_start)
 	await _animate_draw_events(combat_event_start, "effects")
+	await _animate_effect_events(combat_event_start)
+	await _animate_shield_block_events(combat_event_start)
 	await _animate_combat_events(combat_event_start)
 	_append_new_events()
 	_render_game()
@@ -1203,6 +1505,46 @@ func _definition_has_keyword(definition: Dictionary, keyword: String) -> bool:
 			return true
 	return false
 
+func _definition_rapidez(definition: Dictionary) -> int:
+	var value := int(definition.get("rapidez", 0))
+	var keywords: Variant = definition.get("keywords", [])
+	if typeof(keywords) == TYPE_ARRAY:
+		for keyword in keywords:
+			var text := String(keyword).strip_edges().to_lower()
+			if not text.begins_with("rapidez"):
+				continue
+			var amount_text := text.trim_prefix("rapidez").strip_edges().trim_prefix(":").strip_edges()
+			if amount_text.is_valid_int():
+				value = maxi(value, int(amount_text))
+	return clampi(value, 0, 3)
+
+func _enable_location_rapidez_sparks(boards: Array, location: int, actors: Dictionary) -> Array[Control]:
+	var overlays: Array[Control] = []
+	if location < 0 or location >= Rules.LOCATION_ORDER.size():
+		return overlays
+	for owner in range(2):
+		var board: Array = boards[owner]
+		if location >= board.size():
+			continue
+		for unit in board[location]:
+			if unit == null:
+				continue
+			var uid := int(unit.get("uid", -1))
+			if uid < 0 or not actors.has(uid):
+				continue
+			var definition: Dictionary = card_catalog.get(String(unit.get("card_id", "")), {})
+			if _definition_rapidez(definition) <= 0:
+				continue
+			var actor: Control = actors[uid]
+			var sparks := actor.get_node_or_null("RapidezSparksOverlay") as Control
+			if sparks == null:
+				var new_sparks = RapidezSparksOverlay.new()
+				new_sparks.attach_to(actor)
+				sparks = new_sparks
+			sparks.call("set_active", true)
+			overlays.append(sparks)
+	return overlays
+
 func _append_new_events() -> void:
 	if game_engine == null or game_engine.state.is_empty():
 		return
@@ -1310,6 +1652,112 @@ func _layout_board_slots(row: Control) -> void:
 		slot.size = slot_size
 		slot.position = Vector2(left + index * (width + gap), (row.size.y - slot_size.y) / 2)
 
+func _animate_effect_events(event_start: int) -> void:
+	var events: Array = game_engine.state.get("events", []).slice(event_start)
+	var shots: Array = []
+	for event in events:
+		var event_type := String(event.get("type", ""))
+		if event_type == "location_combat_started":
+			break
+		if event_type == "effect_visual" or (event_type == "spell_resolved" and int(event.get("data", {}).get("player", -1)) == 1):
+			shots.append(event)
+	# A death belongs to the immediately preceding effect, not an earlier hit
+	# against the same creature elsewhere in the action queue.
+	var deaths_by_effect := {}
+	var preceding_effect := -1
+	for event_index in range(events.size()):
+		var event: Dictionary = events[event_index]
+		var event_type := String(event.get("type", ""))
+		if event_type == "location_combat_started":
+			break
+		if event_type == "effect_visual":
+			preceding_effect = event_index
+		elif event_type == "unit_died" and preceding_effect >= 0 and String(event.get("data", {}).get("cause", "")) != "sacrifice":
+			if not deaths_by_effect.has(preceding_effect):
+				deaths_by_effect[preceding_effect] = []
+			deaths_by_effect[preceding_effect].append(int(event.get("data", {}).get("uid", -1)))
+	if shots.is_empty():
+		return
+	combat_animating = true
+	for event in shots:
+		var data: Dictionary = event.get("data", {})
+		if String(event.get("type", "")) == "spell_resolved":
+			await _reveal_opponent_spell(String(data.get("card_id", "")))
+			continue
+		var effect_deaths: Array = deaths_by_effect.get(events.find(event), [])
+		var boards: Array = data.get("boards", [])
+		if boards.size() != 2:
+			continue
+		combat_visual_snapshot = game_engine.get_snapshot(0)
+		combat_visual_snapshot["phase"] = "resolving_actions"
+		combat_visual_snapshot["turn"] = int(event.get("turn", 1))
+		for owner in range(2):
+			combat_visual_snapshot["players"][owner]["board"] = boards[owner].duplicate(true)
+			combat_visual_snapshot["players"][owner]["life"] = int(data.get("life", [30, 30])[owner])
+			combat_visual_snapshot["players"][owner]["plan"] = []
+		_render_game()
+		var blocker := Control.new()
+		blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+		blocker.z_index = 100
+		add_child(blocker)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().create_timer(0.25).timeout
+		var actors: Dictionary = {}
+		for view in drop_views:
+			var uid := int(view.get_meta("unit_uid", -1))
+			if uid >= 0:
+				actors[uid] = view
+		var source: Control = actors.get(int(data.get("source_uid", -1)))
+		if not is_instance_valid(source):
+			var definition: Dictionary = card_catalog.get(String(data.get("source_card", "")), {})
+			if int(data.get("owner", 0)) == 1 and Rules.canonical_card_type(definition.get("type", "")) == "spell":
+				var origin := Control.new()
+				origin.position = Vector2(size.x * 0.5, size.y * 0.42)
+				origin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				add_child(origin)
+				source = origin
+			elif not definition.is_empty():
+				var ghost := CardView.new()
+				ghost.size = Vector2(88, 125)
+				ghost.custom_minimum_size = ghost.size
+				ghost.position = Vector2(size.x * 0.5 - 44, size.y * (0.18 if int(data.get("owner", 0)) == 1 else 0.68))
+				ghost.z_index = 105
+				ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				ghost.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, "", false, "", "", false, true, String(definition.get("art", "")), definition)
+				add_child(ghost)
+				source = ghost
+		if is_instance_valid(source):
+			for target_data in data.get("targets", []):
+				var target: Control = actors.get(int(target_data.get("uid", -1))) if String(target_data.get("kind", "")) == "unit" else combat_huds.get(int(target_data.get("index", -1)))
+				if not is_instance_valid(target):
+					continue
+				var op := String(data.get("op", ""))
+				var kind := "heal" if op.begins_with("heal") else "buff" if op in ["buff_power", "modify_power"] and int(target_data.get("amount", 0)) >= 0 else "damage"
+				var from := get_global_transform().affine_inverse() * (source.get_global_transform() * (source.size / 2.0))
+				var to := get_global_transform().affine_inverse() * (target.get_global_transform() * (target.size / 2.0))
+				var shot := EffectShot.new().setup(from, to, kind)
+				add_child(shot)
+				await get_tree().create_timer(shot.charge + shot.flight).timeout
+				if target_data.has("power"):
+					target.card_power = int(target_data["power"])
+					target.queue_redraw()
+				elif target_data.has("life"):
+					target.life = int(target_data["life"])
+					target.queue_redraw()
+					if kind == "damage":
+						await _player_damage_reaction(target).finished
+				await get_tree().create_timer(0.5).timeout
+				var target_uid := int(target_data.get("uid", -1))
+				if effect_deaths.has(target_uid) and String(target_data.get("kind", "")) == "unit":
+					await _dissolve_card(target).finished
+					effect_deaths.erase(target_uid)
+		await get_tree().create_timer(0.25).timeout
+		blocker.queue_free()
+	combat_visual_snapshot.clear()
+	combat_animating = false
+
 func _animate_combat_events(event_start: int) -> void:
 	var events: Array = game_engine.state.get("events", []).slice(event_start)
 	combat_animating = true
@@ -1325,6 +1773,7 @@ func _animate_combat_events(event_start: int) -> void:
 		var pairs: Array = []
 		var spills: Array = []
 		var damage_events: Array = []
+		var dead_uids: Array = []
 		var has_fresh_unit := false
 		if boards.size() == 2 and combat_location >= 0:
 			for owner in range(2):
@@ -1341,6 +1790,8 @@ func _animate_combat_events(event_start: int) -> void:
 				spills.append(events[index]["data"])
 			if String(events[index].get("type", "")) == "unit_damaged":
 				damage_events.append(events[index]["data"])
+			if String(events[index].get("type", "")) == "unit_died":
+				dead_uids.append(int(events[index]["data"].get("uid", -1)))
 			index += 1
 		if (pairs.is_empty() and spills.is_empty() and not has_fresh_unit) or boards.size() != 2:
 			continue
@@ -1359,21 +1810,59 @@ func _animate_combat_events(event_start: int) -> void:
 		add_child(blocker)
 		await get_tree().process_frame
 		await get_tree().process_frame
+		await get_tree().create_timer(0.35).timeout
 		var actors: Dictionary = {}
 		for view in drop_views:
 			var uid := int(view.get_meta("unit_uid", -1))
 			if uid >= 0:
 				actors[uid] = view
-		# Stable left-to-right order. Every emitted duel is awaited in full.
-		pairs.sort_custom(func(a: Dictionary, b: Dictionary): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
+		var spark_overlays := _enable_location_rapidez_sparks(boards, combat_location, actors)
+			# Stable left-to-right order. Every emitted duel is awaited in full.
+		pairs.sort_custom(func(a: Dictionary, b: Dictionary):
+			var slot_a := int(a.get("target_slot", a.get("slot", 0))) if bool(a.get("provoked", false)) else int(a.get("slot", 0))
+			var slot_b := int(b.get("target_slot", b.get("slot", 0))) if bool(b.get("provoked", false)) else int(b.get("slot", 0))
+			return slot_a < slot_b)
 		for pair in pairs:
 			var first := int(pair.get("first_uid", -1))
 			var second := int(pair.get("second_uid", -1))
 			if actors.has(first) and actors.has(second):
-				var motion := create_tween().set_parallel(true)
-				_schedule_clash(motion, actors[first], actors[second])
-				motion.tween_interval(0.575)
-				await motion.finished
+				var column_slot := int(pair.get("target_slot", pair.get("slot", 0))) if bool(pair.get("provoked", false)) else int(pair.get("slot", 0))
+				var column_glow := _combat_column_glow(combat_location, column_slot)
+				await get_tree().create_timer(0.5).timeout
+				var provoker: Control = actors[first]
+				var opponent: Control = actors[second]
+				var provoker_origin := provoker.global_position
+				var original_z := provoker.z_index
+				var redirected := bool(pair.get("provoked", false))
+				if redirected:
+					provoker.z_index = 20
+					var destination := Vector2(opponent.global_position.x + (opponent.size.x - provoker.size.x) / 2.0, provoker_origin.y)
+					var approach := create_tween()
+					approach.tween_property(provoker, "global_position", destination, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+					await approach.finished
+				var first_striker := int(pair.get("first_strike_uid", -1))
+				if first_striker >= 0:
+					var first_target := second if first_striker == first else first
+					var strike := create_tween().set_parallel(true)
+					_schedule_clash(strike, actors[first_striker], actors[first_target], true)
+					await strike.finished
+					var retaliation := int(pair.get("retaliation_uid", -1))
+					if retaliation >= 0:
+						var reply := create_tween().set_parallel(true)
+						_schedule_clash(reply, actors[retaliation], actors[first_striker], true)
+						await reply.finished
+				else:
+					var motion := create_tween().set_parallel(true)
+					_schedule_clash(motion, actors[first], actors[second])
+					await motion.finished
+				if redirected:
+					var return_motion := create_tween()
+					return_motion.tween_property(provoker, "global_position", provoker_origin, 0.32).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+					await return_motion.finished
+					provoker.z_index = original_z
+				await get_tree().create_timer(0.45).timeout
+				if is_instance_valid(column_glow):
+					column_glow.queue_free()
 		# Apply simultaneous combat damage only after all strikes of this Local.
 		for damage in damage_events:
 			var uid := int(damage.get("uid", -1))
@@ -1381,45 +1870,157 @@ func _animate_combat_events(event_start: int) -> void:
 				var actor: Control = actors[uid]
 				actor.card_power = int(damage.get("power", 0))
 				actor.queue_redraw()
-				if actor.card_power <= 0:
-					actor.hide()
+		if not damage_events.is_empty():
+			await get_tree().create_timer(0.55).timeout
+		var death_tweens: Array = []
+		for uid in dead_uids:
+			if actors.has(uid):
+				death_tweens.append(_dissolve_card(actors[uid]))
+		if not death_tweens.is_empty():
+			await death_tweens.back().finished
+			await get_tree().create_timer(0.25).timeout
 		spills.sort_custom(func(a: Dictionary, b: Dictionary): return int(a.get("slot", 0)) < int(b.get("slot", 0)))
 		for spill in spills:
 			var uid := int(spill.get("uid", -1))
 			var target := int(spill.get("player", -1))
 			if actors.has(uid) and combat_huds.has(target):
+				var column_glow := _combat_column_glow(combat_location, int(spill.get("slot", 0)))
+				await get_tree().create_timer(0.4).timeout
 				await _animate_overflow(actors[uid], combat_huds[target], int(spill.get("amount", 0)))
+				await get_tree().create_timer(0.35).timeout
+				if is_instance_valid(column_glow):
+					column_glow.queue_free()
 		if has_fresh_unit and pairs.is_empty() and spills.is_empty():
 			await get_tree().create_timer(0.65).timeout
+		await get_tree().create_timer(0.3).timeout
+		for sparks in spark_overlays:
+			if is_instance_valid(sparks):
+				sparks.call("set_active", false)
 		blocker.queue_free()
 	combat_visual_snapshot.clear()
 	combat_animating = false
 
-func _schedule_clash(motion: Tween, first: Control, second: Control) -> void:
+func _animate_shield_block_events(event_start: int) -> void:
+	var events: Array = game_engine.state.get("events", []).slice(event_start)
+	var blocks: Array = []
+	for event in events:
+		if String(event.get("type", "")) in ["safeguard_blocked", "magic_shield_blocked"]:
+			blocks.append(event)
+	if blocks.is_empty():
+		return
+	combat_animating = true
+	combat_visual_snapshot = game_engine.get_snapshot(0)
+	combat_visual_snapshot["phase"] = "resolving_actions"
+	_render_game()
+	await get_tree().process_frame
+	var actors: Dictionary = {}
+	for view in drop_views:
+		var uid := int(view.get_meta("unit_uid", -1))
+		if uid >= 0:
+			actors[uid] = view
+	for event in blocks:
+		var data: Dictionary = event.get("data", {})
+		var actor: Control = actors.get(int(data.get("uid", -1)))
+		if not is_instance_valid(actor):
+			continue
+		var is_magic := String(event.get("type", "")) == "magic_shield_blocked"
+		var burst := Label.new()
+		burst.text = "ANULADO!" if is_magic else "PROTEGIDO!"
+		burst.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		burst.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		burst.add_theme_font_override("font", UI.font("heavy"))
+		burst.add_theme_font_size_override("font_size", 22)
+		burst.add_theme_color_override("font_color", Color("#c9a8ff") if is_magic else Color("#9fe3ff"))
+		burst.add_theme_color_override("font_shadow_color", Color("#09080d"))
+		burst.add_theme_constant_override("shadow_offset_x", 2)
+		burst.add_theme_constant_override("shadow_offset_y", 3)
+		burst.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		burst.size = Vector2(230, 44)
+		var actor_position := get_global_transform().affine_inverse() * actor.global_position
+		burst.position = actor_position + Vector2(actor.size.x / 2 - burst.size.x / 2, actor.size.y / 2 - 22)
+		burst.z_index = 110
+		add_child(burst)
+		var tween := create_tween().set_parallel(true)
+		tween.tween_property(burst, "position:y", burst.position.y - 28, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tween.tween_property(burst, "modulate:a", 0.0, 0.55).set_delay(0.25)
+		await tween.finished
+		burst.queue_free()
+		await get_tree().create_timer(0.12).timeout
+	combat_visual_snapshot.clear()
+	combat_animating = false
+
+func _schedule_clash(motion: Tween, first: Control, second: Control, attacker_only: bool = false) -> void:
 	var first_center := first.global_position + first.size / 2
 	var second_center := second.global_position + second.size / 2
 	var delta := second_center - first_center
 	if delta.length() < 1:
 		return
 	var direction := delta.normalized()
-	# Stop with the leading edges touching, rather than overlapping centers.
-	var first_extent := minf(first.size.x / maxf(absf(direction.x), 0.001), first.size.y / maxf(absf(direction.y), 0.001)) / 2
-	var second_extent := minf(second.size.x / maxf(absf(direction.x), 0.001), second.size.y / maxf(absf(direction.y), 0.001)) / 2
-	var travel := maxf(0, delta.length() - first_extent - second_extent + 5) / 2
-	for actor in [first, second]:
-		var start: Vector2 = actor.position
-		var offset := direction * travel * (1.0 if actor == first else -1.0)
-		var rest_z: int = actor.z_index
-		actor.z_index = 20
-		# UCLA 2 timing and easing: anticipation, fast contact, hold, return.
-		motion.tween_property(actor, "position", start - offset * 0.22, 0.1375).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-		motion.tween_property(actor, "position", start + offset, 0.1375).set_delay(0.1375).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-		motion.tween_property(actor, "position", start, 0.23).set_delay(0.345).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		motion.tween_property(actor, "modulate", Color("#ffd2ae"), 0.035).set_delay(0.275)
-		motion.tween_property(actor, "modulate", Color.WHITE, 0.12).set_delay(0.31)
-		motion.tween_property(actor, "z_index", rest_z, 0).set_delay(0.575)
+	# Both cards cover part of the distance, overlapping at impact without crossing sides.
+	var travel := delta.length() * 0.30
+	var first_start := first.global_position
+	var second_start := second.global_position
+	var first_z := first.z_index
+	var second_z := second.z_index
+	first.z_index = 20
+	second.z_index = 20
+	# Both creatures use the UCLA 2 wind-up, strike, hold and eased recovery together.
+	var animate := func(progress: float) -> void:
+		var amount: float
+		if progress < 0.22:
+			var t := progress / 0.22
+			amount = -0.22 * sin(t * PI / 2.0)
+		elif progress < 0.48:
+			var t := (progress - 0.22) / 0.26
+			amount = lerpf(-0.22, 1.0, t * t * (3.0 - 2.0 * t))
+		elif progress < 0.59:
+			amount = 1.0
+		else:
+			var t := clampf((progress - 0.59) / 0.41, 0.0, 1.0)
+			amount = 1.0 - t * t * (3.0 - 2.0 * t)
+		var jolt := 0.0
+		if progress >= 0.48 and progress < 0.65:
+			jolt = sin((progress - 0.48) * 90.0) * 4.0 * (1.0 - (progress - 0.48) / 0.17)
+		first.global_position = first_start + direction * (travel * amount - jolt)
+		if not attacker_only:
+			second.global_position = second_start - direction * (travel * amount - jolt)
+		else:
+			second.global_position = second_start + direction * jolt
+		var flash := Color("#ffd2ae") if progress >= 0.48 and progress < 0.59 else Color.WHITE
+		first.modulate = flash
+		second.modulate = flash
+	motion.tween_method(animate, 0.0, 1.0, 0.68)
+	motion.tween_callback(func():
+		var impact_center := get_global_transform().affine_inverse() * ((first_center + second_center) / 2.0)
+		var impact := EffectShot.new().setup(impact_center, impact_center, "damage")
+		impact.elapsed = impact.charge + impact.flight
+		add_child(impact)).set_delay(0.68 * 0.48)
+	motion.finished.connect(func():
+		if is_instance_valid(first):
+			first.z_index = first_z
+		if is_instance_valid(second):
+			second.z_index = second_z
+			second.global_position = second_start
+			second.modulate = Color.WHITE
+	)
 
 func _animate_overflow(source: Control, target: Control, amount: int) -> void:
+	var badge := PanelContainer.new()
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.z_index = 120
+	var color := Color("#e84f4f") if int(target.seat) == 0 else Color("#55aaff")
+	badge.add_theme_stylebox_override("panel", UI.box(color.darkened(0.55), 40, color.lightened(0.35), 3, 12))
+	badge.size = Vector2(64, 64)
+	badge.position = source.global_position + source.size / 2 - Vector2(32, 32)
+	var badge_text := _label(str(amount), 34, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, "heavy")
+	badge.add_child(badge_text)
+	add_child(badge)
+	var reveal := create_tween().set_parallel(true)
+	reveal.tween_property(badge, "position:y", badge.position.y - 24, 0.55).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	reveal.tween_property(badge, "modulate:a", 1.0, 0.16).from(0.0)
+	await reveal.finished
+	await get_tree().create_timer(0.45).timeout
+	badge.queue_free()
 	var bolt := Panel.new()
 	bolt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bolt.z_index = 120
@@ -1441,15 +2042,57 @@ func _animate_overflow(source: Control, target: Control, amount: int) -> void:
 	number.size = Vector2(80, 50)
 	add_child(number)
 	var impact := create_tween().set_parallel(true)
-	# Two readable damage blinks, with a short hold and a visible gap.
-	for blink in range(2):
-		var delay := float(blink) * 0.5
-		impact.tween_property(target, "modulate", Color(1.0, 0.55, 0.44, 0.28), 0.14).set_delay(delay)
-		impact.tween_property(target, "modulate", Color.WHITE, 0.14).set_delay(delay + 0.26)
+	var reaction := _player_damage_reaction(target)
 	impact.tween_property(number, "position:y", number.position.y - 36, 0.38)
 	impact.tween_property(number, "modulate:a", 0.0, 0.22).set_delay(0.16)
 	await impact.finished
+	await reaction.finished
 	number.queue_free()
+
+func _combat_column_glow(location: int, slot: int) -> Control:
+	var rect := Rect2()
+	var found := false
+	for view in drop_views:
+		if int(view.drop_context.get("location", -1)) != location or int(view.drop_context.get("slot", -1)) != slot:
+			continue
+		var local_pos: Vector2 = get_global_transform().affine_inverse() * view.global_position
+		var area := Rect2(local_pos, view.size)
+		rect = rect.merge(area) if found else area
+		found = true
+	if not found:
+		return null
+	var glow := Panel.new()
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.z_index = 15
+	glow.position = rect.position - Vector2(5, 5)
+	glow.size = rect.size + Vector2(10, 10)
+	glow.add_theme_stylebox_override("panel", UI.box(Color(1.0, 0.83, 0.32, 0.06), 10, Color(1.0, 0.83, 0.32, 0.85), 3, 18))
+	add_child(glow)
+	return glow
+
+func _player_damage_reaction(target: Control) -> Tween:
+	var original_material := target.material
+	var material := ShaderMaterial.new()
+	material.shader = DamageFlashShader
+	target.material = material
+	var rest := target.position
+	var reaction := create_tween().set_parallel(true)
+	for blink in range(2):
+		var delay := float(blink) * 0.5
+		reaction.tween_property(target, "modulate", Color(1.0, 0.55, 0.44, 0.28), 0.14).set_delay(delay)
+		reaction.tween_property(target, "modulate", Color.WHITE, 0.14).set_delay(delay + 0.26)
+		reaction.tween_method(func(value: float): material.set_shader_parameter("strength", value), 0.0, 0.9, 0.06).set_delay(delay)
+		reaction.tween_method(func(value: float): material.set_shader_parameter("strength", value), 0.9, 0.0, 0.18).set_delay(delay + 0.08)
+	# The motion runs alongside the blink, using small offsets around the resting position.
+	var shake := create_tween()
+	for offset in [Vector2(3, 0), Vector2(-3, 1), Vector2(2, -1), Vector2(-1, 0), Vector2.ZERO]:
+		shake.tween_property(target, "position", rest + offset, 0.045)
+	reaction.finished.connect(func():
+		if is_instance_valid(target):
+			target.material = original_material
+			target.position = rest
+			target.modulate = Color.WHITE)
+	return reaction
 
 func _process(_delta: float) -> void:
 	var dragging_spell_target := not active_drag_payload.is_empty() and String(active_drag_payload.get("card_type", "")) == "spell" and bool(active_drag_payload.get("needs_target", false))
@@ -1528,13 +2171,55 @@ func _animate_sacrifice_replay(event_start: int) -> void:
 			for view in drop_views:
 				if int(view.get_meta("unit_uid", -1)) != int(record["uid"]):
 					continue
-				var fade := create_tween()
-				fade.tween_property(view, "modulate", Color(0.65, 0.35, 0.9, 1), 0.16)
-				fade.tween_property(view, "modulate:a", 0.0, 0.3)
-				await fade.finished
+				await _dissolve_card(view, Color(0.75, 0.6, 1.0)).finished
 		blocker.queue_free()
 	combat_visual_snapshot.clear()
 	combat_animating = false
+
+func _dissolve_card(view: Control, edge: Color = Color(1.0, 0.55, 0.15), duration: float = 0.75) -> Tween:
+	var material := ShaderMaterial.new()
+	material.shader = DissolveShader
+	material.set_shader_parameter("size", view.size)
+	material.set_shader_parameter("edge_color", edge)
+	material.set_shader_parameter("progress", 0.0)
+	view.material = material
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tween := create_tween()
+	tween.tween_method(func(value: float): material.set_shader_parameter("progress", value), 0.0, 1.0, duration).set_ease(Tween.EASE_IN)
+	tween.tween_callback(view.hide)
+	return tween
+
+func _reveal_opponent_spell(card_id: String) -> void:
+	var definition: Dictionary = card_catalog.get(card_id, {})
+	if definition.is_empty():
+		return
+	var blocker := Control.new()
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.z_index = 100
+	add_child(blocker)
+	var ghost := CardView.new()
+	ghost.custom_minimum_size = Vector2(280, 280 * 170.0 / 120.0)
+	ghost.size = ghost.custom_minimum_size
+	ghost.pivot_offset = ghost.size / 2.0
+	ghost.z_index = 120
+	ghost.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, String(definition.get("rules_text", "")), false, "", "", false, true, String(definition.get("art", "")), definition)
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(ghost)
+	var from := Vector2(size.x * 0.5, 30.0)
+	var destination := Vector2(size.x * 0.5, size.y * 420.0 / 900.0)
+	var flight := create_tween()
+	flight.tween_method(func(t: float):
+		var center := from.lerp(destination, t)
+		center.y -= 40.0 * 4.0 * t * (1.0 - t)
+		ghost.position = center - ghost.size / 2.0
+		ghost.scale = Vector2.ONE * lerpf(96.0 / 280.0, 1.0, t), 0.0, 1.0, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await flight.finished
+	await get_tree().create_timer(2.4).timeout
+	var fade := _dissolve_card(ghost, Color(1.0, 0.55, 0.15), 0.6)
+	await fade.finished
+	ghost.queue_free()
+	blocker.queue_free()
 
 func _mark_pending_draws(event_start: int) -> void:
 	pending_draw_uids.clear()

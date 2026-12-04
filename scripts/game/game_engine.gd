@@ -379,12 +379,15 @@ func _pay_revealed_sacrifice_costs(revealed_plans: Array) -> void:
 		unit["zone"] = "discard"
 		unit["last_location"] = int(position["location"])
 		unit["last_slot"] = int(position["slot"])
-		var player_state := _player(owner)
-		var discard: Array = player_state.get("discard", [])
-		discard.append(unit)
-		player_state["discard"] = discard
-		_set_player(owner, player_state)
-		_on_card_entered_graveyard(owner)
+		if not bool(unit.get("is_token", false)):
+			var player_state := _player(owner)
+			var discard: Array = player_state.get("discard", [])
+			discard.append(unit)
+			player_state["discard"] = discard
+			_set_player(owner, player_state)
+			_on_card_entered_graveyard(owner)
+		else:
+			unit["zone"] = "void"
 		_emit("unit_died", {"player": owner, "card_id": unit.get("card_id", ""), "uid": unit.get("uid"), "location": position["location"], "slot": position["slot"], "cause": "sacrifice"})
 		_queue_death_trigger(owner, unit)
 		_queue_ally_death_triggers(owner, unit)
@@ -554,6 +557,7 @@ func _make_card_instance(card_id: String, owner: int) -> Dictionary:
 		"card_id": card_id,
 		"owner": owner,
 		"zone": "deck",
+		"is_token": bool(definition.get("token", false)),
 		"base_power": maxi(0, int(definition.get("power", definition.get("base_power", 0)))),
 		"permanent_power_bonus": 0,
 		"temporary_power_bonus": 0,
@@ -615,6 +619,28 @@ func _find_card_index(cards: Array, card_uid: int) -> int:
 func _definition(card_id: String) -> Dictionary:
 	var value: Variant = card_catalog.get(card_id, {})
 	return value if typeof(value) == TYPE_DICTIONARY else {}
+
+func _summon_token(owner: int, card_id: String, source_card: Dictionary) -> void:
+	if not _is_player_index(owner) or card_id.is_empty():
+		return
+	var definition := _definition(card_id)
+	if definition.is_empty() or not bool(definition.get("token", false)):
+		_emit("effect_unimplemented", {"op": "summon_token", "card_id": card_id})
+		return
+	var source_position := _find_unit_position(int(source_card.get("uid", -1)))
+	var preferred_location := int(source_position.get("location", source_card.get("last_location", 0)))
+	var locations: Array = [preferred_location, 1 - preferred_location]
+	for location in locations:
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			if _get_board_unit(owner, int(location), slot) != null:
+				continue
+			var token := _make_card_instance(card_id, owner)
+			token["zone"] = "board"
+			token["entered_turn"] = int(state.get("turn", 0))
+			_set_board_unit(owner, int(location), slot, token)
+			_emit("unit_entered", {"player": owner, "card_id": card_id, "uid": token.get("uid"), "location": location, "slot": slot, "token": true, "source_card": String(source_card.get("card_id", ""))})
+			return
+	_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "board_full", "source_card": String(source_card.get("card_id", ""))})
 
 func _canonical_card_type(card_type: Variant) -> String:
 	return Rules.canonical_card_type(card_type)
@@ -740,6 +766,10 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 	if operation == "discard_hand_pick":
 		_queue_discard_choice(int(context.get("owner", 0)), _source_card_id(context))
 		return
+	if operation == "summon_token":
+		_summon_token(int(context.get("owner", 0)), String(effect.get("card_id", "")), context.get("source_card", {}))
+		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
+		return
 	var targets := _resolve_effect_targets(effect, context, default_target)
 	var allowed_targets: Array = []
 	for target in targets:
@@ -747,6 +777,15 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 			continue
 		allowed_targets.append(target)
 	targets = allowed_targets
+	var visual_ops := ["damage", "deal_damage", "damage_unit", "damage_player", "heal", "heal_unit", "heal_player", "buff_power", "modify_power"]
+	var visual_before: Array = []
+	var visual_life: Array = []
+	var visual_amounts: Array = []
+	if operation in visual_ops and not targets.is_empty() and state.get("phase", "") == "resolving_actions" and not _planning_preview_mode:
+		visual_before = [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
+		visual_life = [int(_player(0)["life"]), int(_player(1)["life"])]
+		for target in targets:
+			visual_amounts.append(_resolve_effect_amount(effect, context, target))
 	match operation:
 		"damage", "deal_damage", "damage_unit":
 			for target in targets:
@@ -792,6 +831,22 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 			_schedule_delayed_return(context, maxi(1, int(effect.get("turns", 1))))
 		_:
 			_emit("effect_unimplemented", {"op": operation, "source_card": _source_card_id(context)})
+	if not visual_before.is_empty():
+		var visual_targets: Array = []
+		for index in targets.size():
+			var target: Dictionary = targets[index]
+			var entry: Dictionary = target.duplicate(true)
+			entry["amount"] = int(visual_amounts[index])
+			if String(entry.get("kind", "")) == "unit":
+				var affected := _find_unit(int(entry.get("uid", -1)))
+				if not affected.is_empty():
+					entry["power"] = _current_power(affected)
+			else:
+				var player_index := int(entry.get("index", -1))
+				if _is_player_index(player_index):
+					entry["life"] = int(_player(player_index).get("life", 0))
+			visual_targets.append(entry)
+		_emit("effect_visual", {"op": operation, "source_uid": int(context.get("source_uid", -1)), "source_card": _source_card_id(context), "owner": int(context.get("owner", 0)), "targets": visual_targets, "boards": visual_before, "life": visual_life})
 	if not operation.is_empty():
 		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
 
@@ -831,6 +886,8 @@ func _effect_condition_met(effect: Dictionary, context: Dictionary) -> bool:
 	var meets_any_condition := false
 	if condition.has("own_sources_at_most"):
 		meets_any_condition = own_sources.size() <= int(condition.get("own_sources_at_most", 0))
+	if bool(condition.get("own_sources_at_most_opponent", false)):
+		meets_any_condition = own_sources.size() <= opponent_sources.size()
 	if bool(condition.get("or_if_behind", false)):
 		meets_any_condition = meets_any_condition or own_sources.size() < opponent_sources.size()
 	return meets_any_condition
@@ -896,6 +953,23 @@ func _resolve_effect_targets(effect: Dictionary, context: Dictionary, default_ta
 						var unit: Variant = _get_board_unit(player_index, location, slot)
 						if unit != null:
 							resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
+		"enemy_units_here":
+			var source_position := _find_unit_position(int(context.get("source_uid", -1)))
+			if not source_position.is_empty():
+				var location := int(source_position.get("location", -1))
+				for slot in range(Rules.SLOTS_PER_LOCATION):
+					var unit: Variant = _get_board_unit(1 - owner, location, slot)
+					if unit != null:
+						resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
+		"other_friendly_units_here":
+			var source_position := _find_unit_position(int(context.get("source_uid", -1)))
+			if not source_position.is_empty():
+				var location := int(source_position.get("location", -1))
+				var source_uid := int(context.get("source_uid", -1))
+				for slot in range(Rules.SLOTS_PER_LOCATION):
+					var unit: Variant = _get_board_unit(owner, location, slot)
+					if unit != null and int(unit.get("uid", -1)) != source_uid:
+						resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
 	return resolved
 
 func _resolve_effect_amount(effect: Dictionary, context: Dictionary, target: Dictionary) -> int:
@@ -1053,6 +1127,30 @@ func _unit_is_immune(unit: Dictionary, status: String) -> bool:
 func _current_power(unit: Dictionary) -> int:
 	return int(get_power_breakdown(unit)["current_power"])
 
+func _would_die_from_damage(unit: Dictionary, amount: int) -> bool:
+	if amount <= 0 or _unit_has_keyword(unit, "indestrutivel"):
+		return false
+	var breakdown := get_power_breakdown(unit)
+	return int(breakdown["current_power"]) - amount <= 0 and int(breakdown["damage_marked"]) + amount > 0
+
+func _unit_rapidez(unit: Dictionary) -> int:
+	var definition := _definition(String(unit.get("card_id", "")))
+	var statuses: Dictionary = unit.get("statuses", {})
+	if int(unit.get("frozen", statuses.get("frozen", 0))) > 0 or int(unit.get("stunned", statuses.get("stunned", 0))) > 0:
+		return 0
+	var value := maxi(int(definition.get("rapidez", 0)), int(unit.get("rapidez", 0)))
+	var keywords: Variant = definition.get("keywords", [])
+	if typeof(keywords) == TYPE_ARRAY:
+		for keyword in keywords:
+			var text := String(keyword).strip_edges().to_lower()
+			if text.begins_with("rapidez"):
+				var amount_text := text.trim_prefix("rapidez").strip_edges().trim_prefix(":").strip_edges()
+				if amount_text.is_valid_int():
+					value = maxi(value, int(amount_text))
+	value = maxi(value, int(unit.get("rapidez_until_next_turn", 0)))
+	value += int(unit.get("temp_rapidez", 0))
+	return clampi(value, 0, 3)
+
 func _maximum_power(unit: Dictionary) -> int:
 	return int(get_power_breakdown(unit)["maximum_power"])
 
@@ -1162,12 +1260,15 @@ func _collect_pending_deaths() -> void:
 		dead_card["zone"] = "discard"
 		dead_card["last_location"] = location
 		dead_card["last_slot"] = slot
-		var player_state := _player(player_index)
-		var discard: Array = player_state.get("discard", [])
-		discard.append(dead_card)
-		player_state["discard"] = discard
-		_set_player(player_index, player_state)
-		_on_card_entered_graveyard(player_index)
+		if not bool(dead_card.get("is_token", false)):
+			var player_state := _player(player_index)
+			var discard: Array = player_state.get("discard", [])
+			discard.append(dead_card)
+			player_state["discard"] = discard
+			_set_player(player_index, player_state)
+			_on_card_entered_graveyard(player_index)
+		else:
+			dead_card["zone"] = "void"
 		_emit("unit_died", {"player": player_index, "card_id": dead_card.get("card_id", ""), "uid": dead_card.get("uid"), "location": location, "slot": slot})
 		_queue_death_trigger(player_index, dead_card)
 		_queue_ally_death_triggers(player_index, dead_card)
@@ -1292,14 +1393,32 @@ func _resolve_location_combat(location: int) -> void:
 		var second_owner := int(second_unit.get("owner", 1))
 		var first_power := _current_power(first_unit)
 		var second_power := _current_power(second_unit)
+		var first_rapidez := _unit_rapidez(first_unit)
+		var second_rapidez := _unit_rapidez(second_unit)
 		var first_damage := maxi(0, first_power)
 		var second_damage := maxi(0, second_power)
+		var first_strike_uid := -1
+		var retaliation_uid := -1
+		if first_rapidez > second_rapidez:
+			first_strike_uid = first_uid
+			second_damage = maxi(0, second_power - first_damage)
+			if not _would_die_from_damage(second_unit, first_damage):
+				retaliation_uid = second_uid
+			else:
+				second_damage = 0
+		elif second_rapidez > first_rapidez:
+			first_strike_uid = second_uid
+			first_damage = maxi(0, first_power - second_damage)
+			if not _would_die_from_damage(first_unit, second_damage):
+				retaliation_uid = first_uid
+			else:
+				first_damage = 0
 		incoming_damage[first_owner][first_uid] = int(incoming_damage[first_owner].get(first_uid, 0)) + second_damage
 		incoming_damage[second_owner][second_uid] = int(incoming_damage[second_owner].get(second_uid, 0)) + first_damage
 		if _unit_has_keyword(first_unit, "roubo_de_vida"):
-			life_healing[first_owner] += mini(first_damage, second_damage)
+			life_healing[first_owner] += mini(first_damage, maxi(0, second_power))
 		if _unit_has_keyword(second_unit, "roubo_de_vida"):
-			life_healing[second_owner] += mini(second_damage, first_damage)
+			life_healing[second_owner] += mini(second_damage, maxi(0, first_power))
 		var player_0_power := first_power if first_owner == 0 else second_power
 		var player_1_power := first_power if first_owner == 1 else second_power
 		_emit("clash", {
@@ -1311,6 +1430,10 @@ func _resolve_location_combat(location: int) -> void:
 			"player_0_power": player_0_power,
 			"player_1_power": player_1_power,
 			"provoked": bool(clash.get("provoked", false)),
+			"first_strike_uid": first_strike_uid,
+			"retaliation_uid": retaliation_uid,
+			"first_rapidez": first_rapidez,
+			"second_rapidez": second_rapidez,
 		})
 	for player_index in range(2):
 		for unit_uid in incoming_damage[player_index]:
@@ -1699,26 +1822,30 @@ func _slot_has_planned_sacrifice(owner: int, location: int, slot: int, additiona
 	return false
 
 func _queue_ally_death_triggers(owner: int, dead_card: Dictionary) -> void:
-	if String(dead_card.get("card_id", "")) == "diabrete_sombrio":
-		return
 	var turn := int(state.get("turn", 0))
 	for location in range(Rules.LOCATION_ORDER.size()):
 		for slot in range(Rules.SLOTS_PER_LOCATION):
 			var unit: Variant = _get_board_unit(owner, location, slot)
-			if unit == null or String(unit.get("card_id", "")) != "diabrete_sombrio":
+			if unit == null:
 				continue
-			if int(unit.get("last_ally_death_trigger_turn", -1)) == turn:
-				continue
-			unit["last_ally_death_trigger_turn"] = turn
-			_set_board_unit(owner, location, slot, unit)
-			var definition := _definition("diabrete_sombrio")
+			var card_id := String(unit.get("card_id", ""))
+			var definition := _definition(card_id)
 			var effects := _card_effects(definition, ["on_ally_death"])
 			if effects.is_empty():
 				continue
+			if bool(dead_card.get("is_token", false)):
+				effects = effects.filter(func(effect: Dictionary): return not bool(effect.get("not_token", false)))
+			if effects.is_empty():
+				continue
+			if bool(definition.get("on_ally_death_once_per_turn", false)):
+				if int(unit.get("last_ally_death_trigger_turn", -1)) == turn:
+					continue
+				unit["last_ally_death_trigger_turn"] = turn
+				_set_board_unit(owner, location, slot, unit)
 			var context := _make_effect_context(owner, unit, {"targets": []})
 			context["source_card"] = unit.duplicate(true)
-			_pending_triggers.append({"owner": owner, "card_id": "diabrete_sombrio", "effects": effects, "context": context})
-			_emit("ally_death_trigger_queued", {"player": owner, "card_id": "diabrete_sombrio", "uid": unit.get("uid"), "turn": turn})
+			_pending_triggers.append({"owner": owner, "card_id": card_id, "effects": effects, "context": context})
+			_emit("ally_death_trigger_queued", {"player": owner, "card_id": card_id, "uid": unit.get("uid"), "turn": turn})
 
 func _queue_discard_choice(owner: int, source_card_id: String) -> void:
 	if not _is_player_index(owner):

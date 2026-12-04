@@ -14,8 +14,10 @@ var close: Button
 
 const GLOSSARY := {
 	"preludio": ["Prelúdio", "#9fd9ff", "Habilidade que resolve imediatamente durante a preparação, antes da confirmação do plano. Seus efeitos podem ser usados no plano deste turno."],
+	"rapidez": ["Rapidez X", "#ffe18a", "Em um confronto, se esta criatura tiver Rapidez maior que a oponente, causa dano primeiro. Se esse golpe for letal, a criatura atingida não revida; se não for, revida com o Poder que restaria após recebê-lo. Rapidez igual ou ausente: os danos são simultâneos."],
 	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
 	"rompante": ["Rompante", "#ff9c68", "Esta criatura pode lutar e causar dano à Vida inimiga no turno em que entra."],
+	"indestrutivel": ["Indestrutível", "#ffe9a8", "Esta criatura não é destruída por dano ou efeitos de destruição."],
 	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura cura seu controlador, até 30 de Vida."],
 	"salvaguarda": ["Salvaguarda", "#a5e4b4", "Impede efeitos inimigos que escolham esta criatura como alvo."],
 	"escudo_magico": ["Escudo Mágico", "#99d8ff", "Bloqueia o primeiro efeito inimigo que escolher esta criatura como alvo e então é consumido."],
@@ -55,15 +57,29 @@ func _ready() -> void:
 	var body := String(definition.get("rules_text", ""))
 	var explanation := "Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio."
 	body = body.replace(explanation, "Provocação.")
-	panel.text += "[font_size=32]%s[/font_size]" % _escape(body)
-	var glossary_ids: Array = definition.get("keywords", []).duplicate()
+	panel.text += "[font_size=32]%s[/font_size]" % _colorize_rules(_escape(body))
+	var glossary_ids: Array = []
+	for keyword in definition.get("keywords", []):
+		var keyword_name := String(keyword).strip_edges().to_lower()
+		if keyword_name.begins_with("rapidez"):
+			keyword_name = "rapidez"
+		if GLOSSARY.has(keyword_name) and not glossary_ids.has(keyword_name):
+			glossary_ids.append(keyword_name)
+	if int(definition.get("rapidez", 0)) > 0 and not glossary_ids.has("rapidez"):
+		glossary_ids.append("rapidez")
 	for id in GLOSSARY:
-		if body.to_lower().contains(String(GLOSSARY[id][0]).to_lower()) and not glossary_ids.has(id):
+		var body_contains_keyword := body.to_lower().contains(String(GLOSSARY[id][0]).to_lower())
+		if id == "rapidez":
+			body_contains_keyword = body.to_lower().contains("rapidez")
+		if body_contains_keyword and not glossary_ids.has(id):
 			glossary_ids.append(id)
 	for id in glossary_ids:
 		if GLOSSARY.has(id):
 			var entry: Array = GLOSSARY[id]
-			panel.text += "\n\n[color=%s][b]%s[/b][/color] — %s" % [entry[1], entry[0], entry[2]]
+			var glossary_title := String(entry[0])
+			if id == "rapidez":
+				glossary_title = "Rapidez %d" % int(definition.get("rapidez", 0))
+			panel.text += "\n\n[color=%s][b]%s[/b][/color] — %s" % [entry[1], glossary_title, entry[2]]
 	if not status.is_empty():
 		panel.text += "\n\n[color=#aff2e0]%s[/color]" % _escape(status)
 	var flavor := String(definition.get("flavor_text", ""))
@@ -112,3 +128,23 @@ func _input(event: InputEvent) -> void:
 
 func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
+
+func _colorize_rules(body: String) -> String:
+	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao fim do turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
+	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Escudo Mágico|Roubo de Vida|Indestrutível|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
+	var spans: Array = []
+	for match_result in triggers.search_all(body):
+		spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ff9a4a"})
+	for match_result in keywords.search_all(body):
+		var overlap := false
+		for span in spans:
+			if match_result.get_start() < span.end and match_result.get_end() > span.start:
+				overlap = true
+		if not overlap:
+			spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ffe9a8"})
+	spans.sort_custom(func(a, b): return a.start > b.start)
+	for span in spans:
+		var start := int(span.start)
+		var end := int(span.end)
+		body = body.substr(0, start) + "[b][color=#%s]%s[/color][/b]" % [span.color, body.substr(start, end - start)] + body.substr(end)
+	return body
