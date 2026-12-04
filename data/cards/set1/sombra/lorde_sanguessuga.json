@@ -1,0 +1,28 @@
+{
+  "id": "lorde_sanguessuga",
+  "name": "Lorde Sanguessuga",
+  "type": "creature",
+  "rarity": "epic",
+  "element": "sombra",
+  "tribes": ["vampiro"],
+  "cost": 7,
+  "power": 6,
+  "keywords": ["roubo_de_vida"],
+  "rules_text": "Roubo de Vida. Ao Entrar: recupere 3 de Vida e aplique 1 Sangramento a cada criatura inimiga AQUI.",
+  "etb": [
+    {
+      "op": "heal_player",
+      "target": "friendly_player",
+      "amount": 3
+    },
+    {
+      "op": "add_status",
+      "target": "enemy_units",
+      "location": "source",
+      "status": "bleeding",
+      "stacks": 1
+    }
+  ],
+  "flavor_text": "O último a chegar à mesa e o primeiro a esvaziá-la.",
+  "art": "res://assets/portraits/trevas/lorde_sanguessuga.webp"
+}

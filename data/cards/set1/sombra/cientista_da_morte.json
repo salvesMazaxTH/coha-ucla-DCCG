@@ -3,7 +3,6 @@
   "name": "Cientista da Morte",
   "type": "creature",
   "rarity": "epic",
-  "element": "sombra",
   "tribes": ["humano"],
   "cost": 3,
   "power": 3,

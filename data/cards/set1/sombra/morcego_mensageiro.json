@@ -1,0 +1,23 @@
+{
+  "id": "morcego_mensageiro",
+  "name": "Morcego Mensageiro",
+  "type": "creature",
+  "rarity": "common",
+  "element": "sombra",
+  "tribes": ["fera"],
+  "cost": 2,
+  "power": 2,
+  "keywords": [],
+  "rules_text": "Ao Entrar: aplique 1 Sangramento a uma criatura inimiga.",
+  "etb": [
+    {
+      "op": "add_status",
+      "target": "chosen",
+      "location": "all",
+      "status": "bleeding",
+      "stacks": 1
+    }
+  ],
+  "flavor_text": "Entrega a mensagem com os dentes.",
+  "art": "res://assets/portraits/trevas/morcego_mensageiro.webp"
+}

@@ -1,0 +1,23 @@
+{
+  "id": "sangria_geral",
+  "name": "Sangria Geral",
+  "type": "spell",
+  "rarity": "epic",
+  "element": "sombra",
+  "tribes": [],
+  "cost": 4,
+  "power": 0,
+  "keywords": [],
+  "rules_text": "Aplique 1 Sangramento a cada criatura inimiga.",
+  "effects": [
+    {
+      "op": "add_status",
+      "target": "enemy_units",
+      "location": "all",
+      "status": "bleeding",
+      "stacks": 1
+    }
+  ],
+  "flavor_text": "Ninguém foi convidado. Todos estão servidos.",
+  "art": "res://assets/portraits/trevas/sangria_geral.webp"
+}

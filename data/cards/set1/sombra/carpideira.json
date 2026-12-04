@@ -1,0 +1,22 @@
+{
+  "id": "carpideira",
+  "name": "Carpideira",
+  "type": "creature",
+  "rarity": "epic",
+  "element": "sombra",
+  "tribes": ["humano"],
+  "cost": 2,
+  "power": 1,
+  "keywords": [],
+  "rules_text": "Aliado Morre (1x por turno): cause 2 de dano ao jogador inimigo.",
+  "on_ally_death": [
+    {
+      "op": "damage_player",
+      "target": "enemy_player",
+      "amount": 2
+    }
+  ],
+  "on_ally_death_once_per_turn": true,
+  "flavor_text": "Chora por encomenda. Cobra por soluço.",
+  "art": "res://assets/portraits/trevas/carpideira.webp"
+}

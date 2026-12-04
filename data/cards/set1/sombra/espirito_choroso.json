@@ -1,0 +1,15 @@
+{
+  "id": "espirito_choroso",
+  "name": "Espírito Choroso",
+  "type": "creature",
+  "rarity": "common",
+  "token": true,
+  "element": "sombra",
+  "tribes": ["espirito"],
+  "cost": 0,
+  "power": 1,
+  "keywords": [],
+  "rules_text": "Ficha: não vai para o cemitério ao morrer.",
+  "flavor_text": "Não termina de morrer. Só de chorar.",
+  "art": "res://assets/portraits/trevas/espirito_choroso.webp"
+}

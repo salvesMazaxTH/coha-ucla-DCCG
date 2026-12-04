@@ -1,0 +1,21 @@
+{
+  "id": "revivente_eterno",
+  "name": "Revivente Eterno",
+  "type": "creature",
+  "rarity": "epic",
+  "tribes": [
+    "morto_vivo"
+  ],
+  "cost": 3,
+  "power": 3,
+  "rules_text": "Ao Morrer: retorna no fim do próximo turno em um espaço vazio aleatório entre os dois locais.",
+  "on_death": [
+    {
+      "op": "revive_self_delayed",
+      "turns": 1,
+      "random_anywhere": true
+    }
+  ],
+  "flavor_text": "A morte lhe pediu desculpas e o devolveu.",
+  "art": "res://assets/portraits/trevas/revivente_eterno.webp"
+}

@@ -10,10 +10,11 @@
   "cost": 12,
   "power": 4,
   "keywords": [
-    "indestrutivel"
+    "indestrutivel",
+    "mobilidade"
   ],
   "cost_reduction_per_own_card_to_graveyard": 1,
-  "rules_text": "Indestrutível. Sempre que uma carta sua for para o cemitério, reduza o custo desta carta em 1, onde quer que esteja.",
+  "rules_text": "Indestrutível. Mobilidade — uma vez em campo, antes de qualquer outra ação na preparação, mova esta criatura para qualquer espaço vazio, neste Local ou no outro.\nSempre que uma carta sua for para o cemitério, reduza o custo desta carta em 1, onde quer que esteja.",
   "flavor": "Ninguém a convocou. Ela só veio buscar o que já é dela.",
   "art": "res://assets/portraits/trevas/a_vagante_sombria.webp"
 }

@@ -1,0 +1,21 @@
+{
+  "id": "cantora_de_velorio",
+  "name": "Cantora de Velório",
+  "type": "creature",
+  "rarity": "common",
+  "element": "sombra",
+  "tribes": ["humano"],
+  "cost": 2,
+  "power": 1,
+  "keywords": [],
+  "rules_text": "Ao Entrar: invoque neste local um Espírito Choroso (ficha com Poder 1).",
+  "etb": [
+    {
+      "op": "summon_token",
+      "card_id": "espirito_choroso",
+      "location": "source"
+    }
+  ],
+  "flavor_text": "Canta no velório alheio e já ensaia o próprio.",
+  "art": "res://assets/portraits/trevas/cantora_de_velorio.webp"
+}

@@ -61,3 +61,29 @@ Plano preservado: Fúria/Trevas aggro, com criaturas baratas, dano direto e feit
 - **Ao Atacar e Ao Atingir o Jogador:** esses gatilhos de origem ainda não são gerais no motor. Guerreiro Ígneo ficou sem o bônus Ao Atacar; Estrondador Ígneo recebeu dano direto Ao Entrar. Aliado Morre agora funciona especificamente para o Diabrete Sombrio, uma vez por turno.
 
 Estas conversões são a primeira versão jogável dos decks. Custos e Poder ainda precisam de partidas de balanceamento; a conversão não declara que os números já estão equilibrados.
+- **Revivente Eterno:** custo 3 e Ataque 3 da origem viram custo 3 e Poder 3; a Vida separada da origem foi absorvida pelo Poder unificado. Ao Morrer, retorna no fim do próximo turno em um espaço vazio sorteado entre os dois locais; se o campo estiver cheio, permanece no cemitério. A keyword Obsessão foi omitida porque no UCLA 2 significava que a criatura não bloqueia, e o UCLA 3 não possui bloqueios.
+
+## Portabilidade de Trevas (UCLA Card 2)
+
+Cartas da essência Trevas convertidas com operações já existentes no motor. O elemento ficou `sombra`, como nas outras cartas de Trevas. Nenhuma delas entrou em deck pronto, e os números ainda precisam de partidas de balanceamento.
+
+| Carta | Custo / Poder | Adaptação |
+|---|---|---|
+| Morcego Mensageiro | 2 / 2 | 2/2 virou Poder 2. O Ao Entrar aplica 1 Sangramento a uma criatura inimiga escolhida; deixou de ser opcional, porque o motor não tem alvo opcional. |
+| Cantora de Velório | 2 / 1 | 2/1 virou Poder 1, para compensar a ficha. O Ao Entrar invoca sempre um Espírito Choroso no mesmo local, desde que haja espaço livre ali. |
+| Espírito Choroso (ficha) | 0 / 1 | Ficha 1/1 virou Poder 1, sem efeito. |
+| Carpideira | 2 / 1 | Nome encurtado de "Carpideira Soluço-Curto". 1/2 virou Poder 1. O alvo aleatório, que podia incluir o jogador, virou 2 de dano à Vida inimiga, pois o motor não tem alvos aleatórios. Recebeu o limite de 1x por turno, como o Diabrete Sombrio, para não escalar com mortes em massa. |
+| Lorde Sanguessuga | 7 / 6 | 6/7 virou Poder 6, com Roubo de Vida mantido. Ao Entrar recupera 3 de Vida. Os 3 Sangramentos distribuídos aleatoriamente viraram 1 Sangramento em cada criatura inimiga AQUI, até 4 acúmulos. O tributo da origem foi removido. |
+| Sangria Geral | 4 / — | Sem mudança: aplica 1 Sangramento a cada criatura inimiga, nos dois locais. |
+| Replicador Maldito | 3 / 2 | 2/3 virou Poder 2. Ao Morrer, invoca no local onde morreu uma cópia de si mesmo sem o efeito, como no original (que também cria a cópia como ficha). A cópia é a definição `replicador_maldito_copia`: mesmo nome, arte, custo e Poder, com `token: true` e sem `on_death`. |
+| Replicador Maldito (cópia, ficha) | 3 / 2 | Texto "Cópia: sem efeito." Não vai para o cemitério e não aparece no construtor de deck. |
+
+Ficaram de fora por exigirem capacidade nova do motor ou da interface:
+
+- **Sacrifício como custo de feitiço:** Colheita de Almas, Pacto de Mortalha, Mordida de Defunto e Tributo ao Abismo. O motor cobra `cost_sacrifice` em qualquer ação, mas a interface e a IA só oferecem o sacrifício para criaturas.
+- **Retorno do cemitério para o campo:** Chamado do Além e O Espiritomante.
+- **Moer (mill) e Garimpar:** Cova Rasa, Titânico Morcegalma e Tributo ao Abismo.
+- **Anular:** Oferenda ao Vazio e Elias Mordren.
+- **Outras capacidades sem equivalente:** Coveiro Bis (Ao Morrer duas vezes), Ceifador do Último Toque (condenar e Toque Letal), Banquete Carmesim (contagem de cura no turno) e Drex (kit complexo de Sangramento).
+- **Duplicatas de cartas existentes:** Fênix da Chama Profana repetiria o retorno do Revivente Eterno e perderia Voo.
+- **Tipo não suportado:** Ossuário Sem Fundo é um artefato.

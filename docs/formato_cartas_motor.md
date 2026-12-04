@@ -46,6 +46,7 @@ Operações usadas pelos dois prebuilt:
 - `add_status` / `remove_status`: adiciona ou remove Sangramento, Veneno e Queimadura.
 - `buff_power`: altera o Poder; `duration: "permanent"` mantém o bônus, caso contrário ele termina na limpeza do turno.
 - `draw`: compra cartas para o jogador alvo.
+- `revive_self_delayed`: agenda o retorno da própria criatura do cemitério após `turns` turnos (mínimo 1). Com `random_anywhere: true`, escolhe uniformemente um dos espaços vazios dos dois locais quando o retorno acontece; sem espaço livre, o retorno falha e a carta continua no cemitério.
 
 Números podem ser literais ou derivados de Poder: `source_power`, `source_max_power`, `half_source_power`, `half_source_max_power`, `target_power`, `half_target_power` e `source_power_plus_one`. Efeitos desconhecidos geram o evento `effect_unimplemented`; nenhum dos efeitos das cartas nos dois decks atuais usa uma operação desconhecida.
 
@@ -63,6 +64,10 @@ engine.queue_action(player_index, {
 engine.commit_plan(player_index)
 ```
 
-Uma criatura exige local e espaço. O custo e o espaço ficam reservados durante o planejamento; uma carta não pode entrar em duas ações do mesmo plano. `unqueue_action` desfaz uma ação. Confirmar com fila vazia equivale a passar. Quando ambos confirmam, o motor revela e resolve a fila alternada, combate nos dois locais, limpa dano e começa o próximo turno.
+Uma criatura exige local e espaço. O custo e o espaço ficam reservados durante o planejamento; uma carta não pode entrar em duas ações do mesmo plano. `unqueue_action` desfaz uma ação. Confirmar com fila vazia equivale a passar. Quando ambos confirmam, o motor revela, resolve primeiro todas as ações do jogador com Iniciativa e depois as do outro, combate nos dois locais, limpa dano e começa o próximo turno.
+
+No primeiro turno, antes de planejar ações, `mulligan_initial_hand(player_index)` devolve a mão inicial inteira ao deck, embaralha e compra a mesma quantidade. Cada jogador pode usar uma vez, sem penalidade.
+
+No turno 1, antes de planejar qualquer ação, `mulligan_initial_hand(player_index)` devolve a mão inicial inteira ao deck, embaralha e compra a mesma quantidade. Pode ser usado uma vez por jogador, sem penalidade.
 
 `get_snapshot(player_index)` mostra a mão e o plano do jogador indicado, oculta mão e plano ainda não revelado do oponente e deixa o tabuleiro público. `get_snapshot(-1)` retorna o estado completo para ferramentas confiáveis. A IA usa a visão do jogador 1 e escolhe cartas, alvos e espaços sem ler a mão do jogador.

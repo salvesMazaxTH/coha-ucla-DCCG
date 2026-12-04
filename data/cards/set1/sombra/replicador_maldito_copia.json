@@ -1,0 +1,15 @@
+{
+  "id": "replicador_maldito_copia",
+  "name": "Replicador Maldito",
+  "type": "creature",
+  "rarity": "common",
+  "token": true,
+  "element": "sombra",
+  "tribes": ["demônio"],
+  "cost": 3,
+  "power": 2,
+  "keywords": [],
+  "rules_text": "Cópia: sem efeito.",
+  "flavor_text": "Cada cópia lembra um pouco menos do original.",
+  "art": "res://assets/portraits/trevas/replicador_maldito.webp"
+}
