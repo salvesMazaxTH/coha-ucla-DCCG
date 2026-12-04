@@ -466,7 +466,7 @@ func _add_catalog_filter(parent: VBoxContainer, title: String, field: String, cu
 			var value := String(entry)
 			if not value.is_empty() and not values.has(value): values.append(value)
 	values.sort()
-	var translations := {"common": "Comum", "epic": "Épica", "legendary": "Lendária", "champion": "Campeão", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "indestrutivel": "Indestrutível", "escudo_magico": "Escudo Mágico"}
+	var translations := {"common": "Comum", "epic": "Épica", "legendary": "Lendária", "champion": "Campeão", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração", "escudo_magico": "Escudo Mágico"}
 	for value in values:
 		options.add_item(String(translations.get(value, value.replace("_", " ").capitalize())))
 		options.set_item_metadata(options.item_count - 1, value)

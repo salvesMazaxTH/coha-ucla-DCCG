@@ -18,7 +18,8 @@ const GLOSSARY := {
 	"rapidez": ["Rapidez X", "#ffe18a", "Em um confronto, se esta criatura tiver Rapidez maior que a oponente, causa dano primeiro. Se esse golpe for letal, a criatura atingida não revida; se não for, revida com o Poder que restaria após recebê-lo. Rapidez igual ou ausente: os danos são simultâneos."],
 	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
 	"rompante": ["Rompante", "#ff9c68", "Esta criatura pode lutar e causar dano à Vida inimiga no turno em que entra."],
-	"indestrutivel": ["Indestrutível", "#ffe9a8", "Esta criatura não é destruída por dano ou efeitos de destruição."],
+	"indestrutivel": ["Indestrutível", "#ffe9a8", "Esta criatura não recebe dano (de combate, efeitos ou status) e não é destruída por efeitos de destruição."],
+	"regeneracao": ["Regeneração", "#8df0a0", "No começo de cada turno, antes do dano de Veneno, Sangramento e Queimadura, todo o dano marcado nesta criatura é curado."],
 	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura cura seu controlador, até 30 de Vida."],
 	"salvaguarda": ["Salvaguarda", "#a5e4b4", "Impede efeitos inimigos que escolham esta criatura como alvo."],
 	"escudo_magico": ["Escudo Mágico", "#99d8ff", "Bloqueia o primeiro efeito inimigo que escolher esta criatura como alvo e então é consumido."],
@@ -132,7 +133,7 @@ func _escape(text: String) -> String:
 
 func _colorize_rules(body: String) -> String:
 	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
-	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Roubo de Vida|Indestrutível|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
+	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Roubo de Vida|Indestrutível|Regeneração|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):
 		spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ff9a4a"})

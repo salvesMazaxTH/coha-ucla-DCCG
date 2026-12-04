@@ -448,7 +448,7 @@ static func _curves_to_polygon(curves: Array, center: Vector2, radius: float) ->
 	return polygon
 
 func _draw_keyword_tags(definition: Dictionary, sx: float, sy: float) -> void:
-	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível"}
+	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração"}
 	var tags: Array[String] = []
 	for keyword in definition.get("keywords", []):
 		var id := String(keyword).to_lower()

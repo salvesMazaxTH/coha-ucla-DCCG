@@ -2365,6 +2365,10 @@ func _format_event(event: Dictionary) -> String:
 			return "%s ganhou %d de mana temporária com Fagulha Bocejante." % [who, int(data.get("amount", 0))]
 		"lifesteal_healed":
 			return "%s recuperou %d de Vida com Roubo de Vida." % [who, int(data.get("amount", 0))]
+		"unit_healed":
+			if not bool(data.get("regeneration", false)):
+				return ""
+			return "%s regenerou %d de dano." % [card_name, int(data.get("amount", 0))]
 		"safeguard_blocked":
 			return "Salvaguarda protegeu %s de um efeito inimigo direcionado." % card_catalog.get(String(data.get("card_id", "")), {}).get("name", "uma criatura")
 		"magic_shield_blocked":

@@ -5,7 +5,7 @@
 - Cada jogador começa com 30 de Vida compartilhada.
 - Há dois locais; cada um tem quatro espaços por jogador. Ambos podem causar dano à Vida dos jogadores.
 - As criaturas lutam contra o espaço imediatamente oposto. Poder é o atributo unificado: em 4 contra 3, o 3 morre e o 4 sobrevive com 1; Poder igual elimina ambos.
-- O dano às criaturas limpa no fim do turno. Sobreviventes diante de um espaço vazio causam à Vida inimiga seu Poder que restou após o combate.
+- O dano marcado nas criaturas permanece entre turnos, até ser curado ou a criatura sair do campo; só os bônus temporários de Poder expiram no fim do turno. Sobreviventes diante de um espaço vazio causam à Vida inimiga seu Poder que restou após o combate.
 - Criaturas recém-jogadas não participam do combate do turno em que entram: não causam nem recebem dano de combate e não transbordam. Rompante é a exceção: permite à criatura lutar e transbordar já no turno em que entra. Se houver uma criatura sem Rompante na coluna oposta, o confronto é pulado; sua presença ainda impede transbordo pela regra de espaço ocupado. Efeitos das criaturas recém-jogadas, incluindo Ao Entrar, continuam funcionando normalmente.
 - No mesmo local, o dano de Vida dos dois lados é simultâneo. O local esquerdo resolve primeiro, depois o direito.
 - Deck de 25 cartas, no máximo duas cópias de cada carta e até 12 cópias totais de raridade Champion.
@@ -14,7 +14,7 @@
 - Sangramento e Veneno persistem; cada acúmulo causa 1 de dano no início do turno. Queimadura não acumula e causa metade do Poder, arredondada para baixo.
 - As cartas revelam juntas; todas as criaturas dos dois jogadores entram no campo primeiro. Depois resolvem apenas Ao Entrar e feitiços: primeiro todas as ações do jogador com Iniciativa, na ordem escolhida por ele, depois todas as do outro jogador, também na ordem escolhida. Gatilhos Ao Morrer resolvem antes da próxima ação revelada. Uma invocação cujo espaço estiver ocupado falha e vai ao descarte. A partida só verifica vitória ao terminar a fila; Vida 0 para ambos empata.
 - Todos os confrontos dentro de um local calculam o dano com o Poder anterior ao dano e resolvem simultaneamente. Provocação escolhe a criatura inimiga no menor espaço ocupado ainda não escolhida e troca sua luta normal, quando existe, pelo confronto com a provocadora; a provocadora mantém seu confronto normal. As cartas não mudam de espaço. Depois do combate, o transbordo sempre usa a coluna original: cada sobrevivente causa seu Poder restante à Vida se o espaço oposto estiver vazio, inclusive uma criatura redirecionada por Provocação.
-- Salvaguarda impede efeitos inimigos direcionados. Escudo Mágico bloqueia e consome o primeiro efeito inimigo direcionado; efeitos em área não quebram o escudo. Roubo de Vida cura o jogador controlador pelo dano causado, até 30 de Vida.
+- Salvaguarda impede efeitos inimigos direcionados. Escudo Mágico bloqueia e consome o primeiro efeito inimigo direcionado; efeitos em área não quebram o escudo. Roubo de Vida cura o jogador controlador pelo dano causado, até 30 de Vida. Regeneração cura todo o dano marcado da criatura no começo de cada turno, antes dos ticks de Veneno, Sangramento e Queimadura.
 
 ## O que está implementado
 

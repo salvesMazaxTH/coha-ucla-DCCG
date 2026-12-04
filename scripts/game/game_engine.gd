@@ -1201,9 +1201,11 @@ func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> voi
 		var unit := _find_unit(int(target.get("uid", -1)))
 		if unit.is_empty():
 			return
-		var damage_dealt := mini(amount, maxi(0, _current_power(unit)))
-		unit["damage"] = int(unit.get("damage", 0)) + amount
-		_emit("unit_damaged", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "amount": amount, "power": _current_power(unit), "source": _source_card_id(context)})
+		var damage_dealt := mini(_damage_taken(unit, amount), maxi(0, _current_power(unit)))
+		var applied := _mark_damage(unit, amount)
+		if applied <= 0:
+			return
+		_emit("unit_damaged", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "amount": applied, "power": _current_power(unit), "source": _source_card_id(context)})
 		_apply_lifesteal(context, damage_dealt)
 	elif kind == "player":
 		var player_index := int(target.get("index", -1))
@@ -1216,6 +1218,20 @@ func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> voi
 		_set_player(player_index, player_state)
 		_emit("player_damaged", {"player": player_index, "amount": amount, "life": player_state["life"], "source": _source_card_id(context)})
 		_apply_lifesteal(context, damage_dealt)
+
+## Amount of incoming damage the unit would actually receive (Indestrutível receives none).
+func _damage_taken(unit: Dictionary, amount: int) -> int:
+	if amount <= 0 or unit.is_empty() or _unit_has_keyword(unit, "indestrutivel"):
+		return 0
+	return amount
+
+## Single entry point for marking damage on a creature. Marked damage persists across turns
+## until healed or the creature leaves the board. Returns the damage actually marked.
+func _mark_damage(unit: Dictionary, amount: int) -> int:
+	var applied := _damage_taken(unit, amount)
+	if applied > 0:
+		unit["damage"] = int(unit.get("damage", 0)) + applied
+	return applied
 
 func _apply_lifesteal(context: Dictionary, amount: int) -> void:
 	if amount <= 0:
@@ -1564,7 +1580,9 @@ func _resolve_combat_and_finish_round() -> void:
 		_resolve_location_combat(location)
 		if _check_victory():
 			return
-	_cleanup_creature_damage()
+	_expire_temporary_power_bonuses()
+	if _check_victory():
+		return
 	_resolve_scheduled_returns()
 	_enforce_hand_size_limit()
 	_begin_next_turn()
@@ -1619,20 +1637,21 @@ func _resolve_location_combat(location: int) -> void:
 		var second_power := _current_power(second_unit)
 		var first_rapidez := _unit_rapidez(first_unit)
 		var second_rapidez := _unit_rapidez(second_unit)
-		var first_damage := maxi(0, first_power)
-		var second_damage := maxi(0, second_power)
+		# Damage each unit actually takes: Indestrutível prevents it before it is marked.
+		var first_damage := _damage_taken(second_unit, maxi(0, first_power))
+		var second_damage := _damage_taken(first_unit, maxi(0, second_power))
 		var first_strike_uid := -1
 		var retaliation_uid := -1
 		if first_rapidez > second_rapidez:
 			first_strike_uid = first_uid
-			second_damage = maxi(0, second_power - first_damage)
+			second_damage = _damage_taken(first_unit, maxi(0, second_power - first_damage))
 			if not _would_die_from_damage(second_unit, first_damage):
 				retaliation_uid = second_uid
 			else:
 				second_damage = 0
 		elif second_rapidez > first_rapidez:
 			first_strike_uid = second_uid
-			first_damage = maxi(0, first_power - second_damage)
+			first_damage = _damage_taken(second_unit, maxi(0, first_power - second_damage))
 			if not _would_die_from_damage(first_unit, second_damage):
 				retaliation_uid = first_uid
 			else:
@@ -1664,9 +1683,9 @@ func _resolve_location_combat(location: int) -> void:
 	for player_index in range(2):
 		for unit_uid in incoming_damage[player_index]:
 			var unit := _find_unit(int(unit_uid))
-			if not unit.is_empty():
-				unit["damage"] = int(unit.get("damage", 0)) + int(incoming_damage[player_index][unit_uid])
-				_emit("unit_damaged", {"uid": unit_uid, "amount": incoming_damage[player_index][unit_uid], "power": _current_power(unit), "source": "combat"})
+			var applied := _mark_damage(unit, int(incoming_damage[player_index][unit_uid]))
+			if applied > 0:
+				_emit("unit_damaged", {"uid": unit_uid, "amount": applied, "power": _current_power(unit), "source": "combat"})
 	_flush_pending_deaths()
 	var life_damage: Array[int] = [0, 0]
 	for player_index in range(2):
@@ -1789,20 +1808,22 @@ func _normalize_keyword_name(keyword: String) -> String:
 			return "salvaguarda"
 		"magic_shield", "escudo mágico":
 			return "escudo_magico"
+		"regeneration", "regeneração":
+			return "regeneracao"
 	return normalized
 
-func _cleanup_creature_damage() -> void:
+## End of turn: temporary Poder bonuses expire. Marked damage stays until healed, so a creature
+## that only survived thanks to a temporary bonus dies here.
+func _expire_temporary_power_bonuses() -> void:
 	for player_index in range(2):
 		for location in range(Rules.LOCATION_ORDER.size()):
 			for slot in range(Rules.SLOTS_PER_LOCATION):
 				var unit: Variant = _get_board_unit(player_index, location, slot)
-				if unit == null:
+				if unit == null or int(unit.get("temporary_power_bonus", 0)) == 0:
 					continue
-				var cleared_damage := int(unit.get("damage", 0))
-				unit["damage"] = 0
 				unit["temporary_power_bonus"] = 0
-				if cleared_damage > 0:
-					_emit("unit_damage_cleared", {"uid": unit.get("uid"), "amount": cleared_damage, "power": _current_power(unit)})
+				_emit("temporary_power_expired", {"uid": unit.get("uid"), "power": _current_power(unit)})
+	_flush_pending_deaths()
 
 func _begin_next_turn() -> void:
 	var next_turn := int(state.get("turn", 1)) + 1
@@ -1845,6 +1866,7 @@ func _begin_next_turn() -> void:
 		player_state["committed"] = false
 		_set_player(player_index, player_state)
 	_emit("turn_started", {"turn": next_turn, "initiative": state["initiative"]})
+	_regenerate_units()
 	_tick_persistent_statuses()
 	if _check_victory():
 		return
@@ -1852,13 +1874,26 @@ func _begin_next_turn() -> void:
 	_draw_cards(1, Rules.DRAW_PER_TURN)
 	state["phase"] = "planning"
 
+## Regeneração: at the start of every turn, all marked damage of each creature that has it is healed.
+## It runs before the status ticks, so damage dealt by this turn's Veneno/Sangramento/Queimadura stays.
+func _regenerate_units() -> void:
+	for player_index in range(2):
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit == null or int(unit.get("damage", 0)) <= 0 or not _unit_has_keyword(unit, "regeneracao"):
+					continue
+				var healed := int(unit["damage"])
+				unit["damage"] = 0
+				_emit("unit_healed", {"uid": unit.get("uid"), "amount": healed, "power": _current_power(unit), "player": player_index, "card_id": unit.get("card_id", ""), "regeneration": true})
+
 func _tick_persistent_statuses() -> void:
 	var tick_records: Array[Dictionary] = []
 	for player_index in range(2):
 		for location in range(Rules.LOCATION_ORDER.size()):
 			for slot in range(Rules.SLOTS_PER_LOCATION):
 				var unit: Variant = _get_board_unit(player_index, location, slot)
-				if unit == null:
+				if unit == null or _unit_has_keyword(unit, "indestrutivel"):
 					continue
 				var status_damage := Rules.status_tick_damage(unit.get("statuses", {}), _current_power(unit))
 				if int(status_damage.get("total", 0)) > 0:
@@ -1871,7 +1906,7 @@ func _tick_persistent_statuses() -> void:
 		var unit := _find_unit(int(tick["uid"]))
 		if unit.is_empty():
 			continue
-		unit["damage"] = int(unit.get("damage", 0)) + int(tick["amount"])
+		_mark_damage(unit, int(tick["amount"]))
 		_emit("status_tick", {"uid": tick["uid"], "damage": tick["status_damage"], "power": _current_power(unit)})
 	_flush_pending_deaths()
 
