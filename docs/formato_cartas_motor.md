@@ -25,13 +25,23 @@ Feitiços usam `"type": "spell"` e uma lista `effects`. Criaturas podem ter `etb
 
 ## Alvos e operações
 
-Alvo escolhido é uma referência `{ "kind": "unit", "uid": 123 }` ou `{ "kind": "player", "index": 0 }`, enviada no array `targets` da ação. Um alvo que saiu do campo antes da resolução não recebe o efeito; carta e custo continuam gastos. Alvos nomeados incluem `chosen`, `source`, `friendly_player`, `enemy_player`, `friendly_units`, `enemy_units`, `all_friendly_units`, `all_enemy_units` e `all_units`.
+Alvo escolhido é uma referência `{ "kind": "unit", "uid": 123 }` ou `{ "kind": "player", "index": 0 }`, enviada no array `targets` da ação. Um alvo que saiu do campo antes da resolução não recebe o efeito; carta e custo continuam gastos. Alvos nomeados incluem `chosen`, `source`, `friendly_player`, `enemy_player`, `friendly_units`, `enemy_units`, `other_friendly_units`, `all_friendly_units`, `all_enemy_units` e `all_units`.
+
+Efeitos que afetam criaturas ou invocam fichas declaram `location` no próprio objeto do efeito. Os valores são `all` (todos os locais), `source` (o local onde está a carta que origina o efeito) e `other` (os demais locais). Em invocações, os locais permitidos são procurados em ordem e a ficha entra no menor espaço vazio encontrado. Buffs e efeitos em área afetam todas as criaturas dentro do escopo declarado. Para compatibilidade, a omissão de `location` equivale a `all`; as cartas do conjunto atual declaram o escopo explicitamente quando ele importa.
+
+```json
+{ "op": "summon_token", "card_id": "esqueleto_guerreiro", "location": "source" }
+{ "op": "buff_power", "target": "friendly_units", "location": "all", "amount": 1 }
+{ "op": "banish_units", "target": "enemy_units", "location": "source" }
+```
 
 Operações usadas pelos dois prebuilt:
 
 - `damage`: reduz o Poder atual da criatura pela quantidade de dano.
 - `damage_player`: reduz a Vida do jogador alvo.
 - `destroy`: elimina a criatura e dispara seu Ao Morrer.
+- `banish_units`: bane criaturas dentro do alvo/local definido, sem disparar Ao Morrer.
+- `summon_token`: invoca a ficha indicada no primeiro espaço livre dentro do escopo de `location`.
 - `heal` / `heal_player`: remove dano da criatura ou recupera Vida.
 - `add_status` / `remove_status`: adiciona ou remove Sangramento, Veneno e Queimadura.
 - `buff_power`: altera o Poder; `duration: "permanent"` mantém o bônus, caso contrário ele termina na limpeza do turno.

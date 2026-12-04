@@ -17,7 +17,8 @@
   "rules_text": "Escudo Mágico.\nAo fim do turno: se sobrar mana, custa 1 a menos (mín. 6).\nAo Entrar: pode gastar toda a mana restante: as outras aliadas aqui ganham +X Poder permanente, sendo X a mana gasta + 1.",
   "etb": [
     {
-      "op": "voltexz_charge"
+      "op": "voltexz_charge",
+      "location": "source"
     }
   ],
   "art": "res://assets/portraits/tormenta/voltexz.webp",

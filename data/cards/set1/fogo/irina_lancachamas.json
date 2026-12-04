@@ -14,11 +14,13 @@
     {
       "op": "damage",
       "target": "chosen",
+      "location": "all",
       "amount": 3
     },
     {
       "op": "add_status",
       "target": "chosen",
+      "location": "all",
       "status": "burning"
     }
   ],

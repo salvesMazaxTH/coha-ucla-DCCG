@@ -11,7 +11,8 @@
   "effects": [
     {
       "op": "destroy",
-      "target": "chosen"
+      "target": "chosen",
+      "location": "all"
     },
     {
       "op": "damage_player",

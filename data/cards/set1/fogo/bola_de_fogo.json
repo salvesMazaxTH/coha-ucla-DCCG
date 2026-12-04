@@ -12,6 +12,7 @@
     {
       "op": "damage",
       "target": "chosen",
+      "location": "all",
       "amount": 3
     }
   ],

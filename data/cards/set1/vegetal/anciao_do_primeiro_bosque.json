@@ -21,7 +21,8 @@
     },
     {
       "op": "buff_power",
-      "target": "other_friendly_units_here",
+      "target": "other_friendly_units",
+      "location": "source",
       "amount": 1,
       "duration": "permanent"
     }

@@ -15,6 +15,7 @@
     {
       "op": "add_status",
       "target": "chosen",
+      "location": "all",
       "status": "poison",
       "stacks": 2
     }

@@ -13,7 +13,8 @@
   "etb": [
     {
       "op": "damage",
-      "target": "enemy_units_here",
+      "target": "enemy_units",
+      "location": "source",
       "amount": 1
     }
   ],

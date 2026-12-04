@@ -512,9 +512,8 @@ func _resolve_action(player_index: int, action: Dictionary) -> void:
 		context["source_uid"] = card_uid
 		context["source_card"] = source_card.duplicate(true)
 		if card_id == "voltexz":
-			if bool(action.get("use_entry_effect", true)) and not live_source.is_empty():
-				_resolve_voltexz(player_index, live_source)
-			return
+			if not bool(action.get("use_entry_effect", true)) or live_source.is_empty():
+				return
 		_emit("etb_resolved", {"player": player_index, "card_id": card_id, "uid": card_uid})
 		_run_effect_list(_card_effects(definition, ["etb", "on_enter"]), context)
 		return
@@ -620,27 +619,51 @@ func _definition(card_id: String) -> Dictionary:
 	var value: Variant = card_catalog.get(card_id, {})
 	return value if typeof(value) == TYPE_DICTIONARY else {}
 
-func _summon_token(owner: int, card_id: String, source_card: Dictionary) -> void:
+func _effect_locations(effect: Dictionary, context: Dictionary) -> Array:
+	var scope := String(effect.get("location", "all")).strip_edges().to_lower()
+	var source_card: Dictionary = context.get("source_card", {})
+	var source_position := _find_unit_position(int(context.get("source_uid", source_card.get("uid", -1))))
+	var source_location := int(source_position.get("location", source_card.get("last_location", -1)))
+	var locations: Array = []
+	match scope:
+		"all":
+			for location in range(Rules.LOCATION_ORDER.size()):
+				locations.append(location)
+		"source":
+			if _is_location_index(source_location):
+				locations.append(source_location)
+		"other":
+			if _is_location_index(source_location):
+				for location in range(Rules.LOCATION_ORDER.size()):
+					if location != source_location:
+						locations.append(location)
+		_:
+			_emit("effect_unimplemented", {"op": "effect_location", "location": scope, "source_card": _source_card_id(context)})
+	return locations
+
+func _summon_token(owner: int, card_id: String, source_card: Dictionary, effect: Dictionary, context: Dictionary) -> void:
 	if not _is_player_index(owner) or card_id.is_empty():
 		return
 	var definition := _definition(card_id)
 	if definition.is_empty() or not bool(definition.get("token", false)):
 		_emit("effect_unimplemented", {"op": "summon_token", "card_id": card_id})
 		return
-	var source_position := _find_unit_position(int(source_card.get("uid", -1)))
-	var preferred_location := int(source_position.get("location", source_card.get("last_location", 0)))
-	var locations: Array = [preferred_location, 1 - preferred_location]
-	for location in locations:
+	var locations := _effect_locations(effect, context)
+	if locations.is_empty():
+		_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "location_unavailable", "source_card": String(source_card.get("card_id", ""))})
+		return
+	for location_value in locations:
+		var location := int(location_value)
 		for slot in range(Rules.SLOTS_PER_LOCATION):
-			if _get_board_unit(owner, int(location), slot) != null:
+			if _get_board_unit(owner, location, slot) != null:
 				continue
 			var token := _make_card_instance(card_id, owner)
 			token["zone"] = "board"
 			token["entered_turn"] = int(state.get("turn", 0))
-			_set_board_unit(owner, int(location), slot, token)
+			_set_board_unit(owner, location, slot, token)
 			_emit("unit_entered", {"player": owner, "card_id": card_id, "uid": token.get("uid"), "location": location, "slot": slot, "token": true, "source_card": String(source_card.get("card_id", ""))})
 			return
-	_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "board_full", "source_card": String(source_card.get("card_id", ""))})
+	_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "locations_full", "locations": locations, "source_card": String(source_card.get("card_id", ""))})
 
 func _canonical_card_type(card_type: Variant) -> String:
 	return Rules.canonical_card_type(card_type)
@@ -767,13 +790,20 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 		_queue_discard_choice(int(context.get("owner", 0)), _source_card_id(context))
 		return
 	if operation == "summon_token":
-		_summon_token(int(context.get("owner", 0)), String(effect.get("card_id", "")), context.get("source_card", {}))
+		_summon_token(int(context.get("owner", 0)), String(effect.get("card_id", "")), context.get("source_card", {}), effect, context)
 		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
 		return
 	var targets := _resolve_effect_targets(effect, context, default_target)
+	var effect_locations := _effect_locations(effect, context)
 	var allowed_targets: Array = []
 	for target in targets:
-		if typeof(target) == TYPE_DICTIONARY and _targeted_effect_is_blocked(effect, context, target):
+		if typeof(target) != TYPE_DICTIONARY:
+			continue
+		if String(target.get("kind", "")) == "unit":
+			var target_position := _find_unit_position(int(target.get("uid", -1)))
+			if not target_position.is_empty() and not effect_locations.has(int(target_position.get("location", -1))):
+				continue
+		if _targeted_effect_is_blocked(effect, context, target):
 			continue
 		allowed_targets.append(target)
 	targets = allowed_targets
@@ -803,6 +833,23 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 					var unit := _find_unit(int(target.get("uid", -1)))
 					if not unit.is_empty() and not _unit_has_keyword(unit, "indestrutivel"):
 						unit["destroyed"] = true
+		"banish", "banish_unit", "banish_units":
+			for target in targets:
+				if String(target.get("kind", "")) != "unit":
+					continue
+				var uid := int(target.get("uid", -1))
+				var unit := _find_unit(uid)
+				var position := _find_unit_position(uid)
+				if unit.is_empty() or position.is_empty():
+					continue
+				_set_board_unit(int(position["player"]), int(position["location"]), int(position["slot"]), null)
+				unit["zone"] = "banished"
+				var owner_state := _player(int(position["player"]))
+				var banished: Array = owner_state.get("banished", [])
+				banished.append(unit)
+				owner_state["banished"] = banished
+				_set_player(int(position["player"]), owner_state)
+				_emit("unit_banished", {"player": int(position["player"]), "uid": uid, "card_id": unit.get("card_id", ""), "location": position["location"]})
 		"add_status", "apply_status":
 			for target in targets:
 				_add_status(target, String(effect.get("status", "")), maxi(1, int(effect.get("stacks", effect.get("amount", 1)))))
@@ -827,6 +874,8 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 			_gain_empty_mana_sources(int(context.get("owner", 0)), maxi(0, int(effect.get("amount", 1))), _source_card_id(context))
 		"gain_temporary_mana":
 			_gain_temporary_mana(int(context.get("owner", 0)), maxi(0, int(effect.get("amount", 1))), _source_card_id(context))
+		"voltexz_charge":
+			_resolve_voltexz(int(context.get("owner", 0)), context.get("source_card", {}), effect, context)
 		"revive_self_delayed":
 			_schedule_delayed_return(context, maxi(1, int(effect.get("turns", 1))))
 		_:
@@ -939,37 +988,25 @@ func _resolve_effect_targets(effect: Dictionary, context: Dictionary, default_ta
 			resolved.append({"kind": "player", "index": owner})
 		"enemy_player", "opponent":
 			resolved.append({"kind": "player", "index": 1 - owner})
-		"all_units", "all_friendly_units", "all_enemy_units", "friendly_units", "enemy_units":
+		"all_units", "all_friendly_units", "all_enemy_units", "friendly_units", "enemy_units", "other_friendly_units", "enemy_units_here", "other_friendly_units_here":
 			var owner_filter := -1
-			if target_name in ["all_friendly_units", "friendly_units"]:
+			if target_name in ["all_friendly_units", "friendly_units", "other_friendly_units", "other_friendly_units_here"]:
 				owner_filter = owner
 			elif target_name in ["all_enemy_units", "enemy_units"]:
 				owner_filter = 1 - owner
-			for player_index in range(2):
-				if owner_filter >= 0 and player_index != owner_filter:
-					continue
-				for location in range(Rules.LOCATION_ORDER.size()):
+			elif target_name == "enemy_units_here":
+				owner_filter = 1 - owner
+			var source_uid := int(context.get("source_uid", -1))
+			var exclude_source := target_name in ["other_friendly_units", "other_friendly_units_here"]
+			for location_value in _effect_locations(effect, context):
+				var location := int(location_value)
+				for player_index in range(2):
+					if owner_filter >= 0 and player_index != owner_filter:
+						continue
 					for slot in range(Rules.SLOTS_PER_LOCATION):
 						var unit: Variant = _get_board_unit(player_index, location, slot)
-						if unit != null:
+						if unit != null and (not exclude_source or int(unit.get("uid", -1)) != source_uid):
 							resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
-		"enemy_units_here":
-			var source_position := _find_unit_position(int(context.get("source_uid", -1)))
-			if not source_position.is_empty():
-				var location := int(source_position.get("location", -1))
-				for slot in range(Rules.SLOTS_PER_LOCATION):
-					var unit: Variant = _get_board_unit(1 - owner, location, slot)
-					if unit != null:
-						resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
-		"other_friendly_units_here":
-			var source_position := _find_unit_position(int(context.get("source_uid", -1)))
-			if not source_position.is_empty():
-				var location := int(source_position.get("location", -1))
-				var source_uid := int(context.get("source_uid", -1))
-				for slot in range(Rules.SLOTS_PER_LOCATION):
-					var unit: Variant = _get_board_unit(owner, location, slot)
-					if unit != null and int(unit.get("uid", -1)) != source_uid:
-						resolved.append({"kind": "unit", "uid": int(unit.get("uid", -1))})
 	return resolved
 
 func _resolve_effect_amount(effect: Dictionary, context: Dictionary, target: Dictionary) -> int:
@@ -1724,64 +1761,52 @@ func queue_activation(player_index: int, uid: int) -> Dictionary:
 		var context := _make_effect_context(player_index, unit, {"targets":[]})
 		_run_effect_list(_card_effects(activated, ["effects"]), context)
 		return _operation_result(event_start, true, [])
-	if card_id != "fulgurvoltz":
-		return _operation_result(event_start, false, ["Esta habilidade ainda não é suportada pelo motor."])
-	if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < 5:
-		return _operation_result(event_start, false, ["A ativação custa 5 de mana."])
-	player_state["plan"].append({"kind":"activate", "card_uid":uid, "card_id":"fulgurvoltz", "card_type":"ability", "cost":5, "targets":[]})
-	player_state["reserved_mana"] = int(player_state.get("reserved_mana", 0)) + 5
+	if _card_effects(activated, ["effects"]).is_empty():
+		return _operation_result(event_start, false, ["Esta habilidade não tem efeitos suportados pelo motor."])
+	var cost := maxi(0, int(activated.get("cost", 0)))
+	if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < cost:
+		return _operation_result(event_start, false, ["Mana insuficiente para ativar esta habilidade."])
+	player_state["plan"].append({"kind":"activate", "card_uid":uid, "card_id":card_id, "card_type":"ability", "cost":cost, "targets":[]})
+	player_state["reserved_mana"] = int(player_state.get("reserved_mana", 0)) + cost
 	_set_player(player_index, player_state)
 	return _operation_result(event_start, true, [])
 
 func _resolve_activation(player_index: int, action: Dictionary) -> void:
 	var unit := _find_unit(int(action.get("card_uid", -1)))
 	var player_state := _player(player_index)
-	player_state["reserved_mana"] = maxi(0, int(player_state.get("reserved_mana", 0)) - 5)
-	if unit.is_empty() or bool(unit.get("activation_used", false)) or int(player_state.get("mana", 0)) < 5:
+	var definition := _definition(String(action.get("card_id", "")))
+	var activated: Dictionary = definition.get("activated", {})
+	var cost := maxi(0, int(activated.get("cost", 0)))
+	player_state["reserved_mana"] = maxi(0, int(player_state.get("reserved_mana", 0)) - cost)
+	if unit.is_empty() or bool(unit.get("activation_used", false)) or int(player_state.get("mana", 0)) < cost:
 		_set_player(player_index, player_state)
 		_emit("action_fizzled", {"player":player_index, "reason":"activation_unavailable"})
 		return
-	_spend_mana_sources(player_state, 5)
+	var position := _find_unit_position(int(unit.get("uid", -1)))
+	if position.is_empty():
+		_set_player(player_index, player_state)
+		_emit("action_fizzled", {"player":player_index, "reason":"activation_unavailable"})
+		return
+	if cost > 0:
+		_spend_mana_sources(player_state, cost)
 	_set_player(player_index, player_state)
 	unit["activation_used"] = true
-	var location := int(unit.get("location", -1))
-	# Find the actual slot; banishment never triggers death effects.
-	for loc in range(Rules.LOCATION_ORDER.size()):
-		for slot in range(Rules.SLOTS_PER_LOCATION):
-			var candidate: Variant = _get_board_unit(player_index, loc, slot)
-			if candidate != null and int(candidate.get("uid", -1)) == int(unit.get("uid", -2)):
-				location = loc
-	if location < 0:
-		return
-	for owner in [1 - player_index]:
-		for slot in range(Rules.SLOTS_PER_LOCATION):
-			var victim: Variant = _get_board_unit(owner, location, slot)
-			if victim == null:
-				continue
-			_set_board_unit(owner, location, slot, null)
-			victim["zone"] = "banished"
-			var victim_owner := _player(owner)
-			if not victim_owner.has("banished"):
-				victim_owner["banished"] = []
-			victim_owner["banished"].append(victim)
-			_set_player(owner, victim_owner)
-			_emit("unit_banished", {"player":owner, "uid":victim["uid"], "card_id":victim["card_id"], "location":location})
+	_set_board_unit(player_index, int(position["location"]), int(position["slot"]), unit)
+	var context := _make_effect_context(player_index, unit, action)
+	_run_effect_list(_card_effects(activated, ["effects"]), context)
 
-func _resolve_voltexz(owner: int, source: Dictionary) -> void:
-	var location := -1
-	for loc in range(Rules.LOCATION_ORDER.size()):
-		for slot in range(Rules.SLOTS_PER_LOCATION):
-			var candidate: Variant = _get_board_unit(owner, loc, slot)
-			if candidate != null and int(candidate.get("uid", -1)) == int(source.get("uid", -2)):
-				location = loc
-	if location < 0:
+func _resolve_voltexz(owner: int, source: Dictionary, effect: Dictionary, context: Dictionary) -> void:
+	var locations := _effect_locations(effect, context)
+	if locations.is_empty():
 		return
 	var player_state := _player(owner)
 	var remaining := int(player_state.get("mana", 0))
-	for slot in range(Rules.SLOTS_PER_LOCATION):
-		var ally: Variant = _get_board_unit(owner, location, slot)
-		if ally != null and int(ally.get("uid", -1)) != int(source.get("uid", -2)):
-			ally["permanent_power_bonus"] = int(ally.get("permanent_power_bonus", 0)) + remaining + 1
+	for location_value in locations:
+		var location := int(location_value)
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var ally: Variant = _get_board_unit(owner, location, slot)
+			if ally != null and int(ally.get("uid", -1)) != int(source.get("uid", -2)):
+				ally["permanent_power_bonus"] = int(ally.get("permanent_power_bonus", 0)) + remaining + 1
 	_spend_mana_sources(player_state, remaining)
 	_set_player(owner, player_state)
 

@@ -20,6 +20,13 @@
   },
   "activated": {
     "cost": 5,
-    "once_per_zone": true
+    "once_per_zone": true,
+    "effects": [
+      {
+        "op": "banish_units",
+        "target": "enemy_units",
+        "location": "source"
+      }
+    ]
   }
 }

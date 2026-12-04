@@ -14,6 +14,7 @@
     {
       "op": "buff_power",
       "target": "friendly_units",
+      "location": "all",
       "amount": 1,
       "duration": "permanent"
     }
