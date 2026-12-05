@@ -34,7 +34,7 @@ const STYLES := {
 	"neutra": {"top": "#7b7a78", "bot": "#1f1f20", "trim": "#b49b72", "glow": "#dcd8d0"}, ## colourless dark grey with a bronze trim
 	# Free hue for a future domain: periwinkle lilac, the only violet frame
 	# "vento": {"top": "#c4bdf2", "bot": "#37336a", "trim": "#f2f0ff", "glow": "#cfc8ff"},
-	"legendary": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold leaning toward the orange rarity gem, but only slightly: it must not read as Fúria to new players
+	"legendary": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold frame; the ruby rarity gem is independent
 	"back": {"top": "#2e2658", "bot": "#100c22", "trim": "#c9a24e", "glow": "#9d86ff"},
 }
 const MAX_SHOWN_DOMAINS := 4 ## a card with more domains than this only shows the first ones in its frame and badge
@@ -273,12 +273,18 @@ var fatigue := 0## > 0: not a real card but the Fadiga pseudo-card, showing this
 ## so a non-unit permanent reads differently from a unit at a glance. Only the big frame corners are cut.
 var _chamfer_frame := false
 const FRAME_CORNER_MIN := 5.0 ## corner radius (in base px) from which _chamfer_frame applies; small panels stay rounded
-const CHAMPION_GEM_STILL_TIME := 0.4 ## the moment of the champion gem's animation shown on cards
+const RARITY_LABELS := {"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã"}
+const SAFEGUARD_SHADER := preload("res://scripts/ui/shaders/safeguard_veil.gdshader")
+var _safeguard_veil: ColorRect
+var _champion_gem_layer: ChampionGemLayer
 const TOKEN_CORNER_BOOST := 1.8 ## fichas: slightly rounder corners than regular cards
 const ARCH_HEIGHT := 0.42 ## artifacts: how far down the art window (fraction of its height) the arch reaches
 var _art_window := PackedVector2Array() ## outline of the art window of the card being drawn (see _art_window_pts)
 const TOKEN_VEIL :=Color(0.78, 0.9, 1.0, 0.11) ## fichas: cool spectral tint over the frame, "conjured" look
-const FULL_ART_BORDER := 3.0 ## champion units: width (in base px) of the essence-colored border left around the full-card art
+const FULL_ART_BORDER := 3.3
+const SPELL_FRAME := preload("res://scripts/ui/spell_card_frame.gd")
+var _spell_face := false
+var _face_transform := Transform2D.IDENTITY
 
 var _t := 0.0
 var _redraw_acc := 0.0
@@ -320,7 +326,7 @@ const BADGES := {
 	"prudencia": Color("#9fd0ff"),
 	"prontidao": Color("#ffd27a"),
 	"intimidacao": Color("#ffa24d"),
-	"inalcancavel": Color("#9ff0d0"),
+	"salvaguarda": Color("#9ff0d0"),
 	"eterea": Color("#e6d9ff"),
 	"vulneravel": Color("#ff9f91"),
 	"inerte": Color("#b5c0c8"),
@@ -416,6 +422,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	shadow = true
 	fatigue = 0
 	_chamfer_frame = false
+	_spell_face = false
 	_art_window.clear()
 	_face_size = Vector2.ZERO
 	_photo_in_use = null
@@ -443,11 +450,15 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	set_process(true)
 	# Tags and target badges belong to the previous state; the shield shader child can safely be reused.
 	for child in get_children():
-		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _fragment_aura and child != _card_glow:
+		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _fragment_aura and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
 			remove_child(child)
 			child.queue_free()
 	if is_instance_valid(_card_glow):
 		_card_glow.hide()
+	if is_instance_valid(_safeguard_veil):
+		_safeguard_veil.hide()
+	if is_instance_valid(_champion_gem_layer):
+		_champion_gem_layer.hide()
 	if is_instance_valid(_shield_dome):
 		_shield_dome.hide()
 	if is_instance_valid(_indestructible_glow):
@@ -675,6 +686,8 @@ func _place_card_glow(face_origin: Vector2, pop: float, s: float, look: Dictiona
 	glow_material.set_shader_parameter("margin", margin)
 	glow_material.set_shader_parameter("corner_radius", rad * pop)
 	glow_material.set_shader_parameter("chamfer_cut", chamfer)
+	var spell_scale := _face_size / BASE * pop
+	glow_material.set_shader_parameter("spell_cuts", Vector4(14.0 * spell_scale.x, 14.0 * spell_scale.y, 13.0 * spell_scale.x, 18.0 * spell_scale.y) if _spell_face else Vector4.ZERO)
 	glow_material.set_shader_parameter("base_pixel", s * pop)
 	glow_material.set_shader_parameter("dim", 1.0 if dim else 0.0)
 	glow_material.set_shader_parameter("shine", legendary)
@@ -710,9 +723,80 @@ func prepare_photo_painter(signature: Dictionary, padding: float, slot_height: f
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_process(false)
 
-## Escudo / Escudo Mágico / Escudo Supremo: an energy dome over the top of the card, wider than the face and
-## rising above it, painted by shield_dome.gdshader. Called from _draw with where the face is drawn, so it
-## follows zoom, shake and pop. Created the first time a card has a shield; hidden (not freed) when it is gone.
+## Salvaguarda follows the actual face (including flight, zoom and shake) without rebaking it.
+func _place_safeguard_veil(face_origin: Vector2, pop: float, active: bool) -> void:
+	if not active:
+		if is_instance_valid(_safeguard_veil):
+			_safeguard_veil.hide()
+		return
+	if not is_instance_valid(_safeguard_veil):
+		_safeguard_veil = ColorRect.new()
+		_safeguard_veil.name = "SafeguardVeil"
+		_safeguard_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var veil_material := ShaderMaterial.new()
+		veil_material.shader = SAFEGUARD_SHADER
+		veil_material.set_shader_parameter("phase", randf() * 10.0)
+		_safeguard_veil.material = veil_material
+		add_child(_safeguard_veil)
+	var face_size := _face_size * pop
+	var px := face_size.x / 120.0
+	var margin := 14.0 * px
+	var veil_size := face_size + Vector2.ONE * margin * 2.0
+	_safeguard_veil.position = face_origin - Vector2.ONE * margin
+	if _safeguard_veil.size != veil_size:
+		_safeguard_veil.size = veil_size
+		var veil_material := _safeguard_veil.material as ShaderMaterial
+		veil_material.set_shader_parameter("rect_size", veil_size)
+		veil_material.set_shader_parameter("margin", margin)
+		veil_material.set_shader_parameter("corner_radius", 10.0 * px)
+	_safeguard_veil.show()
+
+class ChampionGemLayer extends Control:
+	var clock := 0.4
+	var radius := 5.5
+	var trim := Color.WHITE
+	var scroll: ScrollContainer
+
+	func _ready() -> void:
+		var ancestor := get_parent()
+		while ancestor != null:
+			if ancestor is ScrollContainer:
+				scroll = ancestor
+				break
+			ancestor = ancestor.get_parent()
+		visibility_changed.connect(_sync_processing)
+		_sync_processing()
+
+	func _sync_processing() -> void:
+		set_process(is_visible_in_tree())
+
+	func _process(delta: float) -> void:
+		if is_instance_valid(scroll) and not scroll.get_global_rect().intersects(get_global_rect()):
+			return
+		clock += delta
+		queue_redraw()
+
+	func _draw() -> void:
+		CardView.draw_rarity_gem(self, Vector2(size.x / 2.0, size.y - radius * 3.0 / 5.5), radius, "champion", trim, clock)
+
+func _place_champion_gem(face_origin: Vector2, pop: float, s: float, trim: Color, active: bool) -> void:
+	if not active:
+		if is_instance_valid(_champion_gem_layer):
+			_champion_gem_layer.hide()
+		return
+	if not is_instance_valid(_champion_gem_layer):
+		_champion_gem_layer = ChampionGemLayer.new()
+		_champion_gem_layer.name = "ChampionGem"
+		_champion_gem_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_champion_gem_layer)
+	_champion_gem_layer.position = face_origin
+	_champion_gem_layer.size = _face_size * pop
+	_champion_gem_layer.radius = 5.5 * s * pop
+	_champion_gem_layer.trim = trim
+	_champion_gem_layer.show()
+	_champion_gem_layer.queue_redraw()
+
+## Escudo / Escudo Mágico / Escudo Supremo: a separate, GPU-animated dome.
 func _place_shield_dome(face_origin: Vector2, pop: float, s: float, plain_shield: bool, magic_shield: bool, supreme_shield: bool) -> void:
 	if not plain_shield and not magic_shield and not supreme_shield:
 		if _shield_dome != null and _shield_dome.visible:
@@ -1335,7 +1419,11 @@ func _draw() -> void:
 	if not face_down and fatigue <= 0 and shadow:
 		var unit_scale := _face_size.x / BASE.x
 		_draw_float_shadow(ground_origin, flight["height"], flight["offset"].x, 10.0 * unit_scale, unit_scale)
-	draw_set_transform(face_origin, 0.0, Vector2(pop, pop))
+	_face_transform = Transform2D(0.0, Vector2(pop, pop), 0.0, face_origin)
+	draw_set_transform_matrix(_face_transform)
+	if face_down or fatigue > 0:
+		_place_safeguard_veil(face_origin, pop, false)
+		_place_champion_gem(face_origin, pop, 1.0, Color.WHITE, false)
 	if (face_down or fatigue > 0) and _shield_dome != null:
 		_shield_dome.visible = false
 	if (face_down or fatigue > 0) and _indestructible_glow != null:
@@ -1368,13 +1456,10 @@ func _draw() -> void:
 		_draw_photo_slot(photo, 1)
 	else:
 		_draw_lettering_and_gems(look)
-	# the champion gem is drawn as one still frame (a moment with a glint and a star showing): animating it
-	# would make every champion card redraw all the time
-	if look["cd"].get("rarity", "") == "champion" and not look["is_token"]:
-		_champion_gem(self, Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, look["trim"], CHAMPION_GEM_STILL_TIME)
+	_place_champion_gem(face_origin, pop, s, look["trim"], look["cd"].get("rarity", "") == "champion" and not look["is_token"])
 	# forbidden to play: padlock and chains over the finished face, drawn live (they sway and glint)
 	if locked:
-		ChainLockFx.draw(self, Transform2D(0.0, Vector2(pop, pop), 0.0, face_origin), r, _rrect_pts(r, rad), s,
+		ChainLockFx.draw(self, Transform2D(0.0, Vector2(pop, pop), 0.0, face_origin), r, _body_outline(r, rad), s,
 			_t, lock_in, lock_release, lock_rattle)
 	_finish(r, rad, s)
 
@@ -1382,10 +1467,12 @@ func _draw() -> void:
 func _paint_photo_slots() -> void:
 	var scale_factor := _face_size.x / BASE.x
 	var look := _face_look(scale_factor, 10.0 * scale_factor)
-	draw_set_transform(Vector2(_photo_padding, _photo_padding), 0.0, Vector2.ONE)
+	_face_transform = Transform2D(0.0, Vector2(_photo_padding, _photo_padding))
+	draw_set_transform_matrix(_face_transform)
 	_draw_frame_and_art(look)
 	if not face_down:
-		draw_set_transform(Vector2(_photo_padding, _photo_padding + _photo_slot_height), 0.0, Vector2.ONE)
+		_face_transform = Transform2D(0.0, Vector2(_photo_padding, _photo_padding + _photo_slot_height))
+		draw_set_transform_matrix(_face_transform)
 		_draw_lettering_and_gems(look)
 
 ## Everything the layers need to know about how this card looks, worked out from its data only
@@ -1407,19 +1494,24 @@ func _face_look(s: float, rad: float) -> Dictionary:
 	_chamfer_frame = is_artifact
 	if is_token:
 		rad *= TOKEN_CORNER_BOOST
-	# Champion units: the art fills the whole card and only a thin border in the essence color(s) is left.
-	# (A champion whose art file is missing keeps the classic layout, with its placeholder.)
-	var full_art: bool = not face_down and cd.get("rarity", "") == "champion" and cd["type"] == "unit" and not is_token \
-		and thumbnail(cd.get("art", "")) != null
-	if full_art:
-		trim = _average_style_color(styles, "trim") ## no gold finish: the border shows the essence itself
+	# Extended art is the default for every revealed type, including placeholders and tokens.
+	var full_art := not face_down
+	_spell_face = not face_down and cd.get("type", "") == "spell"
+	if full_art and cd.get("rarity", "") == "champion":
+		trim = _average_style_color(styles, "trim")
 	var art := Rect2()
 	var window_kind := ""
 	if not face_down:
-		# art window: its shape tells the card kinds apart (rectangle = unit/spell, arch = artifact, medallion = ficha)
-		art = r.grow(-FULL_ART_BORDER * s) if full_art else Rect2(Vector2(7, ART_TOP) * s, Vector2(BASE.x - 14, ART_HEIGHT) * s)
-		window_kind = "full" if full_art else ("medallion" if is_token else ("arch" if is_artifact else "rect"))
-		_art_window = _art_window_pts(art, window_kind)
+		if _spell_face:
+			var border := _face_size / BASE * 3.0
+			art = Rect2(border, _face_size - border * 2.0)
+			window_kind = "spell"
+			_art_window = SPELL_FRAME.outline(r, 3.0)
+		else:
+			var border := 5.0 if is_artifact or is_token else FULL_ART_BORDER
+			art = r.grow(-border * s)
+			window_kind = "full"
+			_art_window = _rrect_pts(art, rad - border * s)
 	return {"s": s, "r": r, "rad": rad, "cd": cd, "styles": styles, "trim": trim, "glow": glow,
 		"is_token": is_token, "is_artifact": is_artifact, "death_ward": death_ward_active, "full_art": full_art,
 		"art": art, "window_kind": window_kind}
@@ -1441,10 +1533,10 @@ func _draw_live_auras(look: Dictionary) -> void:
 	# trigger proc: hot rim light, plus a ring pulsing out of the frame
 	if proc > 0:
 		for i in 5:
-			_rrect_line(r.grow((1.5 + i * 2.4) * s), rad + i * 2 * s, Color(TRIGGER_COL.lightened(0.25 - i * 0.05), (0.95 - i * 0.18) * proc), 2.6 * s)
+			_body_rim(r.grow((1.5 + i * 2.4) * s), rad + i * 2 * s, Color(TRIGGER_COL.lightened(0.25 - i * 0.05), (0.95 - i * 0.18) * proc), 2.6 * s)
 	if proc_wave > 0 and proc_wave < 1:
 		var k := 1.0 - pow(1.0 - proc_wave, 3.0)
-		_rrect_line(r.grow((3 + 30 * k) * s), rad + 12 * k * s, Color(TRIGGER_COL.lightened(0.35), 0.85 * pow(1.0 - proc_wave, 1.5)), (3.2 - 2.2 * k) * s)
+		_body_rim(r.grow((3 + 30 * k) * s), rad + 12 * k * s, Color(TRIGGER_COL.lightened(0.35), 0.85 * pow(1.0 - proc_wave, 1.5)), (3.2 - 2.2 * k) * s)
 
 ## Layer 2 (still): frame, art window, art, shading and outline.
 func _draw_frame_and_art(look: Dictionary) -> void:
@@ -1460,35 +1552,37 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 	var art: Rect2 = look["art"]
 	var window_kind: String = look["window_kind"]
 
-	# frame: gradient body, dark outer edge, metal trim with bevel
-	var frame_styles: Array = []
-	for style in styles:
-		frame_styles.append(_bright_border_style(style) if full_art else style)
-	if frame_styles.size() < 2:
-		_rrect_grad(r, rad, Color(frame_styles[0]["top"]), Color(frame_styles[0]["bot"]))
+	if _spell_face:
+		_draw_spell_metal(trim, false)
 	else:
-		_rrect_grad_split(r, rad, frame_styles, s)
-	_rrect_line(r.grow(-0.5 * s), rad, Color("#07060a"), 1.6 * s)
-	if is_token:
-		# ficha: dashed trim and a cool veil instead of the solid metal line
-		_dashed_rrect_line(r.grow(-2.6 * s), rad - 2 * s, trim.lightened(0.65), 2.4 * s, 6.0 * s, 3.5 * s)
-		_rrect_fill(r, rad, TOKEN_VEIL)
-	elif not full_art: # (a full-art card has no room for the inner metal line: the art starts right inside the border)
-		_rrect_line(r.grow(-2.6 * s), rad - 2 * s, Color(trim, 0.85), 1.1 * s)
-	if is_artifact:
-		# artifact: a second engraved line inside the trim, like a plate
-		_rrect_line(r.grow(-5.0 * s), rad - 4 * s, Color(trim, 0.4), 0.8 * s)
-	draw_line(Vector2(rad, 1.6 * s), Vector2(_face_size.x - rad, 1.6 * s), Color(1, 1, 1, 0.3), 1.0 * s)
+		# frame: gradient body, dark outer edge, metal trim with bevel
+		var frame_styles: Array = []
+		for style in styles:
+			frame_styles.append(_bright_border_style(style) if full_art else style)
+		if frame_styles.size() < 2:
+			_rrect_grad(r, rad, Color(frame_styles[0]["top"]), Color(frame_styles[0]["bot"]))
+		else:
+			_rrect_grad_split(r, rad, frame_styles, s)
+		_rrect_line(r.grow(-0.5 * s), rad, Color("#07060a"), 1.6 * s)
+		if is_token:
+			# ficha: dashed trim and a cool veil instead of the solid metal line
+			_dashed_rrect_line(r.grow(-2.6 * s), rad - 2 * s, trim.lightened(0.65), 2.4 * s, 6.0 * s, 3.5 * s)
+			_rrect_fill(r, rad, TOKEN_VEIL)
+		elif not full_art: # (a full-art card has no room for the inner metal line: the art starts right inside the border)
+			_rrect_line(r.grow(-2.6 * s), rad - 2 * s, Color(trim, 0.85), 1.1 * s)
+		if is_artifact:
+			# artifact: a second engraved line inside the trim, like a plate
+			_rrect_line(r.grow(-5.0 * s), rad - 4 * s, Color(trim, 0.4), 0.8 * s)
+		draw_line(Vector2(rad, 1.6 * s), Vector2(_face_size.x - rad, 1.6 * s), Color(1, 1, 1, 0.3), 1.0 * s)
 
 	if face_down:
 		_draw_back(r, s, trim)
 		return
 
-	var font := UITheme.font("heavy")
 	var col := Color(CardDB.essence(CardDB.essences_of(cd)[0])["color"])
 	if window_kind == "rect":
 		draw_rect(art.grow(1.5 * s), Color("#07060a"))
-	elif window_kind != "full":
+	elif window_kind not in ["full", "spell"]:
 		draw_colored_polygon(Geometry2D.offset_polygon(_art_window, 1.5 * s)[0], Color("#07060a"))
 	var art_crop: Dictionary = cd.get("art_crop", {})
 	var tex := _art_for_window(cd.get("art", ""), art.size.x, maxf(float(art_crop.get("zoom", 1.0)), 1.0))
@@ -1518,6 +1612,26 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 		var outline := Geometry2D.offset_polygon(_art_window, 0.5 * s)[0]
 		draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2 * s, true)
 
+	if _spell_face:
+		_draw_spell_metal(trim, true)
+
+func _draw_spell_metal(trim: Color, engraving: bool) -> void:
+	var design_transform := Transform2D(0.0, _face_size / BASE, 0.0, Vector2.ZERO)
+	draw_set_transform_matrix(_face_transform * design_transform)
+	if engraving:
+		SPELL_FRAME.draw_details(self, trim)
+		SPELL_FRAME.draw_seal(self, trim)
+	else:
+		SPELL_FRAME.draw_frame(self, trim)
+	draw_set_transform_matrix(_face_transform)
+
+func _body_outline(rect: Rect2, rad: float) -> PackedVector2Array:
+	return SPELL_FRAME.outline(rect) if _spell_face else _rrect_pts(rect, rad)
+
+func _body_rim(rect: Rect2, rad: float, color: Color, width: float) -> void:
+	var points := _body_outline(rect, rad)
+	draw_polyline(points + PackedVector2Array([points[0]]), color, width, true)
+
 ## Layer 3 (live): effects that sit on the art and change with time or with the card's state.
 func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector2, pop: float) -> void:
 	var s: float = look["s"]
@@ -1525,6 +1639,7 @@ func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector
 
 	# the shield dome (shield_dome.gdshader): the GPU animates it, the card stays still
 	_place_shield_dome(face_origin, pop, s, inst.get("shield", false), inst.get("magic_shield", false), inst.get("supreme_shield", false))
+	_place_safeguard_veil(face_origin, pop, inst.has("damage") and _keywords(look["cd"]).has("salvaguarda"))
 	_place_indestructible_glow(face_origin, pop, s, _is_indestructible_now())
 	_place_rapidez_sparks(face_origin, pop, s, rapidez_sparks and not face_down and fatigue <= 0)
 	_place_fragment_aura(face_origin, pop, s, int(inst.get("fragments", 0)) if not face_down and fatigue <= 0 else 0)
@@ -1558,7 +1673,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			var tribe_font := UITheme.font("bold")
 			var tribe_size := _fit(tribe_font, tribe_label, 8.0 * s, art.size.x - 16 * s)
 			var tribe_color := Color("#d3f5ff") if not String(cd.get("tribe_display", "")).strip_edges().is_empty() else Color("#e9dcc0")
-			_text(tribe_font, tribe_label, Vector2(_face_size.x / 2, 98.0 * s + tribe_size * 0.36), tribe_size, tribe_color)
+			_text(tribe_font, tribe_label, Vector2(_face_size.x / 2, _face_size.y * (98.0 / BASE.y) + tribe_size * 0.36), tribe_size, tribe_color)
 
 	if full_art: # champions keep the official style: centred name over the art, cost and domain badges in the corners
 		_draw_full_art_name(cd["name"], s, trim)
@@ -1574,10 +1689,10 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		# no gems at the bottom corners of a spell, so its panel is wider and taller to fit the text
 		# (a long text can give a shorter "face_text" for this panel; the big view shows the full "text")
 		var tp := Rect2(Vector2(8, 125.5) * s, Vector2(BASE.x - 16, 35.5) * s)
-		_rrect_fill(tp, 4 * s, Color(0, 0, 0, 0.5))
-		_rrect_line(tp, 4 * s, Color(trim, 0.25), 1 * s)
-		_draw_panel_watermark(tp, cd, s)
-		_wrapped_text(UITheme.font("bold"), fill_live_numbers(str(cd.get("face_text", cd.get("text", ""))), snowball_level, text_bonuses), tp.grow_individual(-3 * s, -1 * s, -3 * s, -1 * s), 11.0 * s, 6.0 * s, Color("#f1e8d4"))
+		var spell_sy := _face_size.y / BASE.y
+		tp = Rect2(Vector2(7.0 * s, 126.0 * spell_sy), Vector2(106.0 * s, 27.0 * spell_sy))
+		_wrapped_text(UITheme.font("bold"), fill_live_numbers(str(cd.get("face_text", cd.get("text", ""))), snowball_level, text_bonuses), tp, 10.5 * s, 6.0 * s, Color("#f1e8d4"))
+		_text(UITheme.font("heavy"), "FEITIÇO", Vector2(_face_size.x / 2.0, 159.0 * spell_sy), 7.5 * minf(s, spell_sy), Color("#c7d5df"))
 	else:
 		var panel := Rect2(Vector2(10, 126 if full_art else 127) * s, Vector2(BASE.x - 20, 34 if full_art else 33) * s)
 		if not full_art: # on a full-art card the keyword tags sit straight on the shaded art
@@ -1607,7 +1722,8 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		_token_seal(Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, trim) # fichas have no rarity
 	elif cd["rarity"] != "champion": # (the champion gem is animated: _draw adds it live)
 		draw_rarity_gem(self, Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, cd["rarity"], trim, _t)
-	_diamond(Vector2(_face_size.x / 2, 2.5 * s), 3.5 * s, trim)
+	if not _spell_face:
+		_diamond(Vector2(_face_size.x / 2, 2.5 * s), 3.5 * s, trim)
 
 	# gems
 	var cost: int = cost_override if cost_override >= 0 else int(cd["cost"])
@@ -1616,8 +1732,13 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		cost_col = Color("#a8ffa0")
 	elif cost > int(cd["cost"]):
 		cost_col = Color("#ff8a80")
-	if full_art:
-		_gem("orb", Vector2(BASE.x - 14, 14) * s, 13 * s, COST_COL, str(cost), cost_col, s) # right corner, like the other cards
+	if _spell_face:
+		var badge_scale := minf(s, _face_size.y / BASE.y)
+		_gem("orb", Vector2(14, 14) * (_face_size / BASE), 13 * badge_scale, COST_COL, str(cost), cost_col, badge_scale)
+		_speed_badge(Vector2(_face_size.x - 9.0 * s, 15.0 * badge_scale), String(cd.get("speed", "lento")), 0.72 * badge_scale, true)
+		_essence_badge(Vector2(15, 37) * (_face_size / BASE), 9.0 * badge_scale, cd, badge_scale)
+	elif full_art:
+		_gem("orb", Vector2(BASE.x - 14, 14) * s, 13 * s, COST_COL, str(cost), cost_col, s)
 		_essence_badge(Vector2(14, 14) * s, 10.5 * s, cd, s)
 	else:
 		_gem("orb", Vector2(art.end.x - 9 * s, art.position.y - TOP_PLATE_HEIGHT * s / 2), 11 * s, COST_COL, str(cost), cost_col, s)
@@ -1749,6 +1870,7 @@ func _bright_border_style(style: Dictionary) -> Dictionary:
 ## tribe and keyword tags are written.
 func _draw_full_art_shading(art: Rect2, s: float) -> void:
 	var shade := Color(0.02, 0.015, 0.03)
+	s = _face_size.y / BASE.y
 	_window_vgrad(Rect2(art.position, Vector2(art.size.x, 30 * s)), Color(shade, 0.5), Color(shade, 0))
 	_window_vgrad(Rect2(Vector2(art.position.x, 62 * s), Vector2(art.size.x, 50 * s)), Color(shade, 0), Color(shade, 0.6))
 	_window_vgrad(Rect2(Vector2(art.position.x, 112 * s), Vector2(art.size.x, art.end.y - 112 * s)), Color(shade, 0.6), Color(shade, 0.9))
@@ -1759,9 +1881,9 @@ func _draw_full_art_name(card_name: String, s: float, trim: Color) -> void:
 	var name_font := UITheme.font("title_bold")
 	var font_size := _fit(name_font, card_name, 15.0 * s, _face_size.x - 14 * s)
 	var center_x := _face_size.x / 2
-	_text(name_font, card_name, Vector2(center_x, 117.0 * s + 1.8 * s), font_size, Color(0, 0, 0, 0.6)) # drop shadow
-	_text(name_font, card_name, Vector2(center_x, 117.0 * s), font_size, Color("#fff4dc"))
-	var rule_y := 122.0 * s
+	_text(name_font, card_name, Vector2(center_x, _face_size.y * (117.0 / BASE.y) + 1.8 * s), font_size, Color(0, 0, 0, 0.6)) # drop shadow
+	_text(name_font, card_name, Vector2(center_x, _face_size.y * (117.0 / BASE.y)), font_size, Color("#fff4dc"))
+	var rule_y := _face_size.y * (122.0 / BASE.y)
 	var half_length := 36.0 * s
 	var thickness := 0.5 * s
 	var rule_color := Color(trim.lightened(0.3), 0.9)
@@ -1781,14 +1903,14 @@ func _finish(r: Rect2, rad: float, s: float) -> void:
 		var bx := lerpf(-_face_size.y * 0.6, _face_size.x + 10 * s, proc_wave)
 		var bw := 30 * s
 		var sweep := PackedVector2Array([Vector2(bx - _face_size.y * 0.4, _face_size.y), Vector2(bx - _face_size.y * 0.4 + bw, _face_size.y), Vector2(bx + _face_size.y * 0.6 + bw, 0), Vector2(bx + _face_size.y * 0.6, 0)])
-		for poly in Geometry2D.intersect_polygons(sweep, _rrect_pts(r, rad)):
+		for poly in Geometry2D.intersect_polygons(sweep, _body_outline(r, rad)):
 			draw_colored_polygon(poly, Color(1, 0.93, 0.8, 0.32 * (1.0 - proc_wave * 0.6)))
 	if proc > 0:
-		_rrect_fill(r, rad, Color(TRIGGER_COL.lightened(0.5), 0.22 * proc))
+		draw_colored_polygon(_body_outline(r, rad), Color(TRIGGER_COL.lightened(0.5), 0.22 * proc))
 	if flash > 0:
-		_rrect_fill(r, rad, Color(1, 0.2, 0.15, 0.45 * flash))
+		draw_colored_polygon(_body_outline(r, rad), Color(1, 0.2, 0.15, 0.45 * flash))
 	if dim:
-		_rrect_fill(r, rad, Color(0, 0, 0, 0.5))
+		draw_colored_polygon(_body_outline(r, rad), Color(0, 0, 0, 0.5))
 
 ## Fadiga (drawing from an empty deck) shown as if a card had been played: Obscura frame,
 ## a hooded skull with ember eyes and the damage spelled out.
@@ -2501,7 +2623,7 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float) -> void:
 			draw_colored_polygon(_unit_pts(c, g, [[-0.6, -0.62], [0.6, -0.62], [0.6, 0.05], [0, 0.78], [-0.6, 0.05]]), lit)
 			draw_colored_polygon(_unit_pts(c, g, [[0.12, -0.5], [-0.26, 0.08], [0.0, 0.08], [-0.12, 0.56], [0.28, -0.06],
 				[0.02, -0.06]]), col.darkened(0.85))
-		"inalcancavel": # a crosshair crossed out: it can't be aimed at
+		"salvaguarda": # a crosshair crossed out: it can't be aimed at
 			draw_arc(c, g * 0.55, 0, TAU, 24, lit, 1.2 * s, true)
 			for dir in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
 				draw_line(c + dir * g * 0.3, c + dir * g * 0.85, lit, 1.2 * s, true)
@@ -2706,10 +2828,9 @@ func _panel_lines(cd: Dictionary) -> Array:
 	if out.is_empty() and cd.get("token", false):
 		out.append([["FICHA", Color(UITheme.TEXT, 0.6)]])
 	if out.is_empty() and cd["type"] == "unit":
-		var rar :={"legendary": "LENDÁRIO", "champion": "CAMPEÃO", "epic": "UNIDADE ÉPICA", "common": "UNIDADE COMUM"}
-		var rarity_label: String = rar.get(cd["rarity"], "")
+		var rarity_label := rarity_name(String(cd["rarity"])).to_upper()
 		if CardDB.is_unit_artifact(cd):
-			rarity_label = rarity_label.replace("UNIDADE", "UNIDADE-ARTEFATO") if rarity_label.begins_with("UNIDADE") else rarity_label + " · ARTEFATO"
+			rarity_label += " · ARTEFATO"
 		out.append([[rarity_label, Color(UITheme.TEXT, 0.45)]])
 	return out
 
@@ -2987,18 +3108,19 @@ static func _fill_clipped(canvas: CanvasItem, poly: PackedVector2Array, clip: Pa
 	for piece in Geometry2D.intersect_polygons(poly, clip):
 		canvas.draw_colored_polygon(piece, col)
 
-## Rarity gem on the bottom edge: white (common), amethyst (epic), orange (legendary),
-## and the animated prismatic gem for champions (the rarest, see _champion_gem).
-## Static so the catalog's rarity filter draws the exact same gem; `time` drives the champion animation.
+static func rarity_name(rarity: String) -> String:
+	return String(RARITY_LABELS.get(rarity, rarity))
+
+## Same jewel on the card, the catalog filter and the deck summary.
 static func draw_rarity_gem(canvas: CanvasItem, c: Vector2, r: float, rarity: String, trim: Color, time := 0.0) -> void:
 	if rarity == "champion":
 		_champion_gem(canvas, c, r, trim, time)
 		return
-	var col := Color("#f2f2f2")
+	var col := Color("#2f5fd0") # Incomum: cobalt blue
 	if rarity == "epic":
 		col = Color("#9b4fd6")
-	elif rarity == "legendary":
-		col = Color("#ff8a1c")
+	elif rarity in ["legendary", "mythic"]:
+		col = Color("#d0103a") # Mítica: ruby red
 	var pts := PackedVector2Array()
 	for p in [[0, -1.0], [0.85, -0.3], [0.85, 0.3], [0, 1.0], [-0.85, 0.3], [-0.85, -0.3]]:
 		pts.append(c + Vector2(p[0], p[1]) * r)
@@ -3038,7 +3160,9 @@ static func _champion_gem(canvas: CanvasItem, c: Vector2, r: float, trim: Color,
 		var band_x := lerpf(-1.4, 1.4, sweep) * r
 		var band := PackedVector2Array([c + Vector2(band_x - 0.35 * r, -1.3 * r), c + Vector2(band_x + 0.1 * r, -1.3 * r),
 			c + Vector2(band_x - 0.1 * r, 1.3 * r), c + Vector2(band_x - 0.55 * r, 1.3 * r)])
-		_fill_clipped(canvas, band, outline, Color(1, 1, 1, 0.75))
+		for piece in Geometry2D.intersect_polygons(band, outline):
+			if not Geometry2D.triangulate_polygon(piece).is_empty():
+				canvas.draw_colored_polygon(piece, Color(1, 1, 1, 0.75))
 	canvas.draw_circle(c + Vector2(-r * 0.3, -r * 0.45), r * 0.14, Color(1, 1, 1, 0.9))
 	# twinkling four-point stars, each on its own rhythm
 	for star in [[Vector2(-1.5, -0.8), 0.0], [Vector2(1.5, -1.1), 2.1], [Vector2(0.9, -1.9), 4.2]]:
@@ -3228,6 +3352,8 @@ func _art_window_pts(art: Rect2, kind: String) -> PackedVector2Array:
 
 ## Like _vgrad, but only the part of the band that falls inside the art window gets painted.
 func _window_vgrad(band: Rect2, top: Color, bot: Color) -> void:
+	if band.size.x <= 0.0 or band.size.y <= 0.0:
+		return
 	var band_pts := PackedVector2Array([band.position, Vector2(band.end.x, band.position.y), band.end, Vector2(band.position.x, band.end.y)])
 	for poly in Geometry2D.intersect_polygons(band_pts, _art_window):
 		var cols := PackedColorArray()

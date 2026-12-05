@@ -1,8 +1,8 @@
 class_name SnowballEffect
 extends Effect
-## "snowball": a Bola de Neve. Hits the target for the caster's current snowball level, then bounces
-## along the target's board: the direction (left or right) is chosen ONCE and kept to the last unit,
-## and every bounce hits for 1 more than the one before.
+## "snowball": hits the target for the caster's current level, then chooses one board direction.
+## The base Bola always reaches the first next unit and has a 50% chance to continue after each bounce;
+## Grande always reaches every remaining unit in that direction. Each bounce hits for 1 more damage.
 ## The level is shared by every Bola de Neve of the player (in hand, or cast by a unit): after a cast
 ## the next one starts at the damage where this one stopped.
 ## Reaching level GameState.SNOWBALL_GRANDE_AT turns every Bola de Neve card of the player into the
@@ -67,8 +67,9 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	# the future Bolas de Neve start where this one stopped
 	game.set_snowball_level(caster, maxi(int(game.players[caster]["snowball"]), damage_now))
 
-## The units after `first_unit` in the bounce direction, nearest first. The direction is a coin flip
-## only when both sides have units; otherwise the side that has units is used.
+## The units after `first_unit` in the bounce direction, nearest first. The direction is chosen once
+## (a coin flip only when both sides have units); base Bola has a 50% chance to continue after each
+## bounce, while Grande always traverses the whole side.
 func _bounce_path(game: GameState, first_unit: Card) -> Array:
 	var board: Array = game.players[first_unit.owner]["board"]
 	var index := board.find(first_unit)
@@ -78,11 +79,21 @@ func _bounce_path(game: GameState, first_unit: Card) -> Array:
 		left_side.append(board[left_index])
 	for right_index in range(index + 1, board.size()):
 		right_side.append(board[right_index])
+	var direction_path: Array
 	if left_side.is_empty():
-		return right_side
-	if right_side.is_empty():
-		return left_side
-	return left_side if game.rng.randi_range(0, 1) == 0 else right_side
+		direction_path = right_side
+	elif right_side.is_empty():
+		direction_path = left_side
+	else:
+		direction_path = left_side if game.rng.randi_range(0, 1) == 0 else right_side
+	if overflow_to_leader or direction_path.size() <= 1:
+		return direction_path
+	var bounce_path: Array = [direction_path[0]]
+	for index_in_path in range(1, direction_path.size()):
+		if game.rng.randi_range(0, 1) != 0:
+			break
+		bounce_path.append(direction_path[index_in_path])
+	return bounce_path
 
 ## One hit. With "overflow_to_leader" it also sends the excess over the unit's remaining life to its owner's Leader.
 ## aimed_by_choice: true for the unit the Bola was thrown at, false for the bounces (they aren't aimed).

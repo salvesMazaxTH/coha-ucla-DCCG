@@ -5,7 +5,7 @@
   "rarity": "legendary",
   "essence": "fluxo",
   "element": "gelo",
-  "cost": 4,
+  "cost": 3,
   "speed": "lento",
   "art": "fluxo/bola_de_neve.webp",
   "effects": [
@@ -15,7 +15,7 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Causa {nivel} de dano a uma unidade inimiga à sua escolha. Repete o efeito em cada unidade seguinte, numa direção sorteada, com +1 de dano a cada uma. O dano final vira o dano inicial de toda Bola de Neve futura até o fim do seu turno (depois, o nível volta a 2). Quando esse nível chega a 7, todas as suas cópias de Bola de Neve evoluem para Grande Bola de Neve.",
-  "face_text": "Causa {nivel} de dano; repete adiante, +1 a cada alvo. O dano final vira o inicial neste turno. Ao chegar a 7, evolui para Grande (Sobrepujança).",
+  "text": "Causa {nivel} de dano a uma unidade inimiga à sua escolha. Repete o efeito na primeira unidade seguinte, numa direção sorteada, com +1 de dano. Depois de cada quique, há 50% de chance de continuar nessa direção; se falhar, para. O dano do último quique vira o dano inicial de toda Bola de Neve futura até o fim do seu turno (depois, o nível volta a 2). Quando esse nível chega a 7, todas as suas cópias de Bola de Neve evoluem para Grande Bola de Neve.",
+  "face_text": "Causa {nivel}; quica na primeira unidade seguinte, +1. Após cada quique, 50% de continuar na direção sorteada; falhou, para. Dano final vira inicial neste turno. Ao chegar a 7, evolui para Grande (Sobrepujança).",
   "flavor": "Começou pequena. Pergunte pra ela se ela liga."
 }

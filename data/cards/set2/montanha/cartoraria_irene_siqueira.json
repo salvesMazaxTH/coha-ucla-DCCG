@@ -8,6 +8,7 @@
   "atk": 2,
   "hp": 4,
   "keywords": [],
+  "art": "montanha/cartoraria_irene_siqueira.webp",
   "effects": [
     {
       "trigger": "on_enter",

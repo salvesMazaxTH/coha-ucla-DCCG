@@ -11,7 +11,7 @@
   "keywords": ["escudo"],
   "art": "montanha/rex.webp",
   "effects": [
-    { "trigger": "constante", "action": "keyword_aura", "keywords": ["inalcancavel"], "include_self": true, "min_armor": 1 }
+    { "trigger": "constante", "action": "keyword_aura", "keywords": ["salvaguarda"], "include_self": true, "min_armor": 1 }
   ],
   "activated": {
     "cost": 1,
@@ -27,7 +27,7 @@
       { "action": "confiscate_armor", "target": "enemy_unit" }
     ]
   },
-  "text": "Ao Ativar (1) {lento} (exaure esta unidade; como custo adicional, você tira toda a Armadura de outra unidade aliada): esta unidade ganha essa Armadura e causa dano igual a ela a uma unidade inimiga, à sua escolha.\nConstante: enquanto esta unidade tiver Armadura, ela tem Imunidade a Alvo.",
+  "text": "Ao Ativar (1) {lento} (exaure esta unidade; como custo adicional, você tira toda a Armadura de outra unidade aliada): esta unidade ganha essa Armadura e causa dano igual a ela a uma unidade inimiga, à sua escolha.\nConstante: enquanto esta unidade tiver Armadura, ela tem Salvaguarda.",
   "flavor": "Quando ele se levanta da cadeira, o mapa já foi riscado.",
   "unreleased": true
 }

@@ -6,7 +6,7 @@
   "essence": "neutra",
   "cost": 4,
   "atk": 3,
-  "hp": 7,
+  "hp": 6,
   "imune_critico": true,
   "keywords": [
     "intimidacao",
@@ -19,13 +19,13 @@
       "trigger": "on_challenge",
       "action": "damage",
       "target": "random_enemy_units",
-      "count": 3,
+      "count": 2,
       "amount": 2,
       "lifesteal": true,
       "lifesteal_self": true
     }
   ],
-  "text": "Esta unidade é imune a Crítico.\nAo Desafiar: causa 2 de dano a até 3 unidades inimigas aleatórias diferentes. Este efeito tem Roubo de Vida e esta unidade também recupera Vida.",
+  "text": "Esta unidade é imune a Crítico.\nAo Desafiar: causa 2 de dano a até 2 unidades inimigas aleatórias diferentes. Este efeito tem Roubo de Vida e esta unidade também recupera Vida.",
   "flavor": [
     "Sorte? Eu chamo isso de preguiça de quem não sabe errar direito."
   ]

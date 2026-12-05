@@ -1621,6 +1621,12 @@ func _test_summon_from() -> void:
 
 
 func _test_summon_random() -> void:
+	var toninho: Dictionary = CardDB.card("seu_toninho_carrocinha")
+	var toninho_enter: Dictionary = toninho["effects"][0]
+	check(
+		toninho["atk"] == 4 and toninho["hp"] == 5 and int(toninho_enter["per_graveyard"]["per"]) == 2,
+		"Seu Toninho Carrocinha: é 4/5 e invoca uma Fera por cada 2 no cemitério",
+	)
 	var temporary_ids := [
 		"t_sr_epic_4",
 		"t_sr_legendary_5",
@@ -3279,7 +3285,7 @@ func _test_domain_removals() -> void:
 	)
 
 
-## Escudo Mágico is a temporary Imunidade a Alvo: an enemy effect that picks the unit as its target (from any
+## Escudo Mágico is a temporary Salvaguarda: an enemy effect that picks the unit as its target (from any
 ## source) only breaks it; area, random and untargeted effects pass through it whole and it stays.
 func _test_magic_shield_scope() -> void:
 	_tcard("t_ss_enter", 1, 1, [{ "trigger": "on_enter", "action": "damage", "target": "enemy_unit", "amount": 2 }])
@@ -3841,6 +3847,15 @@ func _test_death_order() -> void:
 			if e.get("type") == "death":
 				order.append(int(e["player"]))
 		check(order == [first, 1 - first], "mortes simultâneas: jogador da vez (%d) primeiro" % first)
+
+	var lizard_game := _new_game()
+	_quiet(lizard_game)
+	var lizard := _put(lizard_game, 0, "lagartixa_de_parede")
+	_kill(lizard_game, lizard)
+	check(
+		lizard_game.find_unit(lizard.uid) == null and _count(lizard_game, 0, "filhote_de_lagartixa") == 1,
+		"Lagartixa de Parede: ao morrer invoca só 1 ficha de Filhote de Lagartixa",
+	)
 
 
 func _test_domain_display_order() -> void:
@@ -6643,17 +6658,38 @@ func _test_figurantes_dragoes_negros() -> void:
 	)
 	check(CardDB.card("mensageira_ilse_rott")["keywords"].has("esquiva"), "Mensageira: tem Esquiva")
 
-	# Seraphina Vesper: hitting the Leader lets HER OWNER look at the opponent's hand and discard one card of it (any card),
-	# paying one discard from their own hand; declining costs nothing
+	# Seraphina Vesper: her Ao Entrar asks the opponent to choose and discard one card from their hand
 	_tcard("t_calvin_foe", 1, 1, [])
-	var vesper_game := _vesper_game(["t_calvin_foe", "t_dn_other"], "vesper")
+	g = _new_game()
+	_quiet(g)
+	g.players[1]["hand"].clear()
+	var vesper_discard := Card.new(g._uid(), "t_calvin_foe", 1, "hand")
+	var vesper_keep := Card.new(g._uid(), "t_dn_other", 1, "hand")
+	g.players[1]["hand"] = [vesper_discard, vesper_keep]
+	g._summon(0, Card.new(g._uid(), "seraphina_vesper", 0), false, 0)
+	_run_queued_enters_now(g)
+	check(g.phase == "search" and g.decider() == 1, "Vesper: o oponente escolhe o descarte no Ao Entrar")
+	check(g.pending_search["cards"].size() == 2, "Vesper: o oponente pode escolher qualquer carta da própria mão")
+	g.choose_search(1, vesper_discard.uid)
+	check(
+		g.phase != "search" and g.players[1]["hand"] == [vesper_keep] and g.players[1]["graveyard"].has(vesper_discard),
+		"Vesper: o oponente descarta a carta escolhida para o próprio cemitério",
+	)
+	g = _new_game()
+	_quiet(g)
+	g.players[1]["hand"].clear()
+	g._summon(0, Card.new(g._uid(), "seraphina_vesper", 0), false, 0)
+	_run_queued_enters_now(g)
+	check(g.phase != "search", "Vesper: mão vazia do oponente não abre escolha")
+
+	# Her original Ao Atingir o Líder effect remains: the owner picks an enemy card and pays a discard
+	var vesper_game := _vesper_game(["t_calvin_foe", "t_dn_other"], "seraphina_vesper")
 	g = vesper_game["game"]
 	var pick_one: Card = g.players[1]["hand"][0]
 	var keep_one: Card = g.players[1]["hand"][1]
 	var vesper_hand_before: int = g.players[0]["hand"].size()
 	_vesper_hits_leader(g, vesper_game["spy"])
-	check(g.phase == "search" and g.decider() == 0, "Vesper: quem escolhe é o dono dela (fase %s)" % g.phase)
-	check(g.pending_search["cards"].size() == 2, "Vesper: qualquer carta da mão do oponente pode ser escolhida, unidade ou não")
+	check(g.phase == "search" and g.decider() == 0, "Vesper: quem escolhe a carta inimiga é a dona dela")
 	g.choose_search(0, pick_one.uid)
 	check(
 		g.players[1]["hand"] == [keep_one] and g.players[1]["graveyard"].has(pick_one),
@@ -6661,27 +6697,16 @@ func _test_figurantes_dragoes_negros() -> void:
 	)
 	check(
 		g.phase == "search" and g.pending_search.get("discard_hand", false) and int(g.pending_search["discards_left"]) == 1,
-		"Vesper: em compensação, o dono descarta 1 carta da própria mão",
+		"Vesper: o efeito original ainda custa descartar 1 carta da própria mão",
 	)
 	g.choose_search(0, int(g.pending_search["cards"][0]["uid"]))
-	check(g.phase != "search" and g.players[0]["hand"].size() == vesper_hand_before - 1, "Vesper: descartou 1 e a escolha fecha")
-	# declining keeps both hands untouched and costs nothing
-	vesper_game = _vesper_game(["t_calvin_foe"], "vesper")
-	g = vesper_game["game"]
-	vesper_hand_before = g.players[0]["hand"].size()
-	_vesper_hits_leader(g, vesper_game["spy"])
-	g.choose_search(0, 0)
+	check(g.phase != "search" and g.players[0]["hand"].size() == vesper_hand_before - 1, "Vesper: paga o descarte do efeito original")
+
+	check(CardDB.card("seraphina_vesper")["keywords"].has("furtividade"), "Vesper: tem Furtividade")
 	check(
-		g.phase != "search" and g.players[1]["hand"].size() == 1 and g.players[0]["hand"].size() == vesper_hand_before,
-		"Vesper: recusar não descarta nada nem custa nada",
+		int(CardDB.card("seraphina_vesper")["atk"]) == 4 and int(CardDB.card("seraphina_vesper")["hp"]) == 2,
+		"Vesper: é 4/2",
 	)
-	# an empty hand opens nothing
-	vesper_game = _vesper_game([], "vesper")
-	g = vesper_game["game"]
-	_vesper_hits_leader(g, vesper_game["spy"])
-	check(g.phase != "search", "Vesper: mão vazia do oponente não abre escolha")
-	check(CardDB.card("vesper")["keywords"].has("furtividade"), "Vesper: tem Furtividade")
-	check(int(CardDB.card("vesper")["atk"]) == 4 and int(CardDB.card("vesper")["hp"]) == 2, "Vesper: é 4/2")
 
 	# Convocação Muda: only a Dragão Negro ally can be aimed at; it gets +1 Ataque and Ímpeto this turn only
 	g = _new_game()
@@ -7448,16 +7473,16 @@ func _test_combat() -> void:
 		"etérea: ninguém desafia, a Provocação não obriga",
 	)
 
-	# Imunidade a Alvo: enemies can't target it, but it can still be challenged
+	# Salvaguarda: enemies can't target it, but it can still be challenged
 	_tcard("t_far", 1, 3, [])
-	CardDB.data()["cards"]["t_far"]["keywords"] = ["inalcancavel"]
+	CardDB.data()["cards"]["t_far"]["keywords"] = ["salvaguarda"]
 	var far := _put(g, 1, "t_far")
 	far.exhausted = true
 	check(
 		not g.valid_targets(0, "enemy_unit").has(far.uid) and g.can_challenge(chaser, far),
 		"inalcançável: sem alvo de inimigos, mas desafiável",
 	)
-	# only Imunidade a Alvo enemies left: the screen keeps the aimed action enabled (to explain the refusal), the engine stays strict
+	# only Salvaguarda enemies left: the screen keeps the aimed action enabled (to explain the refusal), the engine stays strict
 	g.players[1]["board"] = [far]
 	check(
 		g.valid_targets(0, "enemy_unit").is_empty() and g.targets_blocked_by_reach(0, "enemy_unit"),
@@ -10826,12 +10851,12 @@ func _test_stack() -> void:
 	g.pass_priority(0)
 	check(g.phase != "combat" or g.window != "attacks", "janela A: passar com a pilha vazia ainda encerra o combate")
 
-	# Escudo Mágico (Neraqa only shields another ally; she is Imunidade a Alvo herself)
+	# Escudo Mágico (Neraqa only shields another ally; she is Salvaguarda herself)
 	g = _new_game()
 	g.players[0]["momentum"] = 5
 	var ner := _put(g, 1, "neraqa")
 	check(not g.has_kw(ner, "escudo_magico"), "neraqa never shields herself")
-	check(not g.card_targets(0, CardDB.card("labareda")).has(ner.uid), "neraqa is Imunidade a Alvo: enemy spells can't target her")
+	check(not g.card_targets(0, CardDB.card("labareda")).has(ner.uid), "neraqa is Salvaguarda: enemy spells can't target her")
 	# the screen keeps the spell enabled (to explain the refusal) but the auto-pass still sees no play
 	g.players[0]["hand"] = []
 	var blocked_spell := _give(g, 0, "labareda")
@@ -11280,7 +11305,7 @@ func _test_viktor_rex() -> void:
 	_quiet(g)
 	var p: int = g.active
 	g.players[p]["momentum"] = 12
-	var viktor := _put(g, p, "rex")
+	var viktor := _put(g, p, "viktor_rex")
 	viktor.sick = false
 	var wall := _put(g, p, "t_viktor_wall")
 	var foe := _put(g, 1 - p, "t_viktor_foe")
@@ -18389,31 +18414,79 @@ func _test_glacial() -> void:
 	var middle := _put(g, o, "teste_alvo_gelo")
 	var last := _put(g, o, "teste_alvo_gelo")
 
-	# Bola de Neve from the edge: 2, then 3, then 4 (the level starts at 2; the direction has no choice at the edge)
+	# Bola de Neve from the edge always reaches the first neighbor; later bounces may stop early
 	check(
 		g.players[a]["snowball"] == GameState.SNOWBALL_BASE_LEVEL and GameState.SNOWBALL_BASE_LEVEL == 2,
 		"o nível da Bola de Neve começa em 2",
 	)
 	_cast_and_resolve(g, a, "bola_de_neve", first.uid)
+	var level_after_first_cast: int = int(g.players[a]["snowball"])
 	check(
-		first.hp_left() == 18 and middle.hp_left() == 17 and last.hp_left() == 16,
-		"bola de neve: 2, 3 e 4 de dano nos quiques (%d/%d/%d)" % [first.hp_left(), middle.hp_left(), last.hp_left()],
+		first.hp_left() == 18 and middle.hp_left() == 17
+		and (last.damage == 0 or last.damage == 4)
+		and level_after_first_cast == (3 if last.damage == 0 else 4),
+		"bola base: o primeiro quique é certo e o seguinte pode parar (%d/%d/%d; nível %d)"
+		% [first.hp_left(), middle.hp_left(), last.hp_left(), level_after_first_cast],
 	)
-	check(g.players[a]["snowball"] == 4, "bola de neve: a próxima começa onde esta parou")
+	var level_before_second_cast := int(g.players[a]["snowball"])
+	var last_damage_before_second_cast: int = last.damage
 	_cast_and_resolve(g, a, "bola_de_neve", first.uid)
-	check(first.hp_left() == 14 and g.players[a]["snowball"] == 6, "segunda bola começa em 4 e termina em 6")
+	var expected_level_after_second_cast := level_before_second_cast + 1
+	if last.damage > last_damage_before_second_cast:
+		expected_level_after_second_cast += 1
+	check(
+		first.damage == 2 + level_before_second_cast
+		and middle.damage == 4 + level_before_second_cast
+		and int(g.players[a]["snowball"]) == expected_level_after_second_cast,
+		"segunda bola começa no nível anterior e também pode parar após o primeiro quique",
+	)
 
 	# the card text shows the owner's current level where it says {nivel}
 	var bola_text := String(CardDB.card("bola_de_neve")["text"])
 	check(bola_text.contains("{nivel}"), "texto da bola de neve tem o marcador {nivel}")
-	var shown_text := CardView.fill_live_numbers(bola_text, int(g.players[a]["snowball"]))
+	var shown_level: int = int(g.players[a]["snowball"])
+	var shown_text := CardView.fill_live_numbers(bola_text, shown_level)
 	check(
-		not shown_text.contains("{nivel}") and shown_text.contains("Causa 6 de dano"),
-		"texto da bola de neve mostra o nível atual (6)",
+		not shown_text.contains("{nivel}") and shown_text.contains("Causa %d de dano" % shown_level),
+		"texto da bola de neve mostra o nível atual (%d)" % shown_level,
 	)
 	check(
 		CardView.fill_live_numbers(bola_text, GameState.SNOWBALL_BASE_LEVEL).contains("Causa 2 de dano"),
 		"sem dono, o texto mostra o nível inicial (2)",
+	)
+
+	# one fair continuation roll after the guaranteed first bounce
+	var chance_game := _glacial_game()
+	var chance_owner: int = chance_game.active
+	var chance_foe: int = chance_game.opponent(chance_owner)
+	var chance_targets: Array = []
+	for _i in 4:
+		chance_targets.append(_put(chance_game, chance_foe, "teste_alvo_gelo"))
+	var base_snowball := SnowballEffect.new()
+	var continued_bounces := 0
+	for seed in 100:
+		chance_game.rng.seed = seed
+		var path: Array = base_snowball._bounce_path(chance_game, chance_targets[0])
+		if path.size() >= 2:
+			continued_bounces += 1
+	check(
+		continued_bounces >= 40 and continued_bounces <= 60,
+		"bola base: 50%% de chance de continuar após o primeiro quique (%d/100)" % continued_bounces,
+	)
+
+	# Grande keeps the old guaranteed path through every unit in the chosen direction
+	var grande_game := _glacial_game()
+	var grande_owner: int = grande_game.active
+	var grande_foe: int = grande_game.opponent(grande_owner)
+	grande_game.players[grande_owner]["momentum"] = 30
+	var grande_targets: Array = []
+	for _i in 3:
+		grande_targets.append(_put(grande_game, grande_foe, "teste_alvo_gelo"))
+	_cast_and_resolve(grande_game, grande_owner, "grande_bola_de_neve", grande_targets[0].uid)
+	check(
+		grande_targets[0].damage == 2 and grande_targets[1].damage == 3 and grande_targets[2].damage == 4,
+		"Grande Bola de Neve continua quicando em todas as unidades da direção (%d/%d/%d)"
+		% [grande_targets[0].damage, grande_targets[1].damage, grande_targets[2].damage],
 	)
 
 	# a Bola aimed at a Leader is a plain hit and the level doesn't grow
@@ -18457,7 +18530,7 @@ func _test_glacial() -> void:
 	check(g.players[o]["snowball"] == 2, "o nível do outro jogador volta a 2 no fim do turno DELE")
 
 	# Grande Bola de Neve is its own card: own cost, and every hit has Sobrepujança
-	check(g.cost_of(a, CardDB.card("bola_de_neve")) == 4, "Bola de Neve comum custa 4")
+	check(g.cost_of(a, CardDB.card("bola_de_neve")) == 3, "Bola de Neve comum custa 3")
 	check(g.cost_of(a, CardDB.card("grande_bola_de_neve")) == 3, "Grande Bola de Neve continua custando 3")
 	# experimento: a Bola de Neve não é mais Única; é lendária, então vai até 3 cópias no deck
 	check(DeckDB.copy_limit("bola_de_neve") == 3, "Bola de Neve (experimento) vai até 3 cópias")
@@ -18667,21 +18740,22 @@ func _test_glacial() -> void:
 	var cheap_spell: Dictionary = CardDB.card("bola_de_neve")
 	check(g.cost_of(a, cheap_spell) >= 1, "dois amuletos: nunca deixam o feitiço abaixo de 1")
 
-	# Câmara de Êxtase: cancels a lethal damage once, then negates the next 3 hits until the end of the next turn
+	# Câmara de Êxtase: cancels a lethal damage once, then negates the next 4 hits until the end of the next turn
 	g = _glacial_game()
 	a = g.active
 	var chamber := Card.new(g._uid(), "camara_de_extase", a)
+	check(int(CardDB.card("camara_de_extase")["cost"]) == 5, "câmara: custa 5")
 	g._place_relic(a, chamber)
 	g.players[a]["leader_hp"] = 5
 	g.deal_damage(GameState.LEADER_UID[a], 9, null)
 	check(g.players[a]["leader_hp"] == 5, "câmara: o dano que mataria é anulado")
 	check(g.find_relic(chamber.uid) == null, "câmara: é destruída ao proteger")
-	# the next 3 hits do nothing, in this same turn; the 4th one lands in full
-	for hit_number in 3:
+	# the next 4 hits do nothing, in this same turn; the 5th one lands in full
+	for hit_number in 4:
 		g.deal_damage(GameState.LEADER_UID[a], 3, null)
 		check(g.players[a]["leader_hp"] == 5, "câmara: o golpe %d depois de proteger é reduzido a 0" % (hit_number + 1))
 	g.deal_damage(GameState.LEADER_UID[a], 3, null)
-	check(g.players[a]["leader_hp"] == 2, "câmara: o 4º golpe causa o dano inteiro")
+	check(g.players[a]["leader_hp"] == 2, "câmara: o 5º golpe causa o dano inteiro")
 	# the protection ends with the controller's next turn, even if hits are left
 	g = _glacial_game()
 	a = g.active
@@ -18709,9 +18783,9 @@ func _test_glacial() -> void:
 		not ward_event.is_empty() and int(ward_event["src"]) == striker.uid and int(ward_event["uid"]) == ward_chamber.uid,
 		"câmara: o evento traz a unidade que bateu e a própria câmara",
 	)
-	check(int(ward_event.get("hits", 0)) == 3 and g.leader_negations_left(a) == 3, "câmara: começa com 3 camadas (evento e contador)")
+	check(int(ward_event.get("hits", 0)) == 4 and g.leader_negations_left(a) == 4, "câmara: começa com 4 camadas (evento e contador)")
 	# each negated hit emits an event with the layers still standing, so the screen can break the outer shell
-	for expected_left in [2, 1, 0]:
+	for expected_left in [3, 2, 1, 0]:
 		g._events.clear()
 		g.deal_damage(GameState.LEADER_UID[a], 3, striker)
 		var negated_events: Array = g._events.filter(
@@ -20627,14 +20701,14 @@ func _test_eight_new_cards() -> void:
 	check(not_frozen.damage == 0 and not not_frozen.dot_markers.has("queimadura"), "Jovahr: unidade não Congelada não é afetada")
 
 
-## Ao Desafiar (on_challenge) and Rália: when she challenges a unit she throws a fixed 2 damage at up to 3
+## Ao Desafiar (on_challenge) and Rália: when she challenges a unit she throws a fixed 2 damage at up to 2
 ## different random enemy units (never the Leader), and that damage heals her Leader and herself.
 func _test_ralia_deal_damage() -> void:
 	var ralia_data: Dictionary = CardDB.card("ralia")
 	check(
-		ralia_data["atk"] == 3 and ralia_data["hp"] == 7 and ralia_data["keywords"] == ["intimidacao", "roubo_de_vida"] \
+		ralia_data["atk"] == 3 and ralia_data["hp"] == 6 and ralia_data["keywords"] == ["intimidacao", "roubo_de_vida"] \
 				and ralia_data.get("imune_critico", false),
-		"Rália é 3/7 com Intimidação, Roubo de Vida e Desdém",
+		"Rália é 3/6 com Intimidação, Roubo de Vida e Desdém",
 	)
 
 	# hitting the face is not a challenge: only the 3 of the blow, no effect
@@ -20657,7 +20731,7 @@ func _test_ralia_deal_damage() -> void:
 	)
 	check(ralia.damage == 5, "Rália: atacar o Líder não cura a própria Rália (%d)" % ralia.damage)
 
-	# challenging with 4 enemy units in the pool: exactly 3 different picks of 3 each, the enemy Leader is never hit,
+	# challenging with 4 enemy units in the pool: exactly 2 different picks of 2 each, the enemy Leader is never hit,
 	# and the effect's own damage (no source) never fires it again
 	_tcard("t_ralia_dummy", 0, 30, [])
 	g = _new_game()
@@ -20681,12 +20755,12 @@ func _test_ralia_deal_damage() -> void:
 		hit_twice = hit_twice or effect_damage > 2
 	check(g.players[enemy]["leader_hp"] == 99, "Rália: o efeito nunca acerta o Líder inimigo (%d)" % g.players[enemy]["leader_hp"])
 	check(
-		effect_hits == 3 and not hit_twice,
-		"Rália: 3 unidades inimigas diferentes levam 2 cada (%d golpes, repetido: %s)" % [effect_hits, hit_twice],
+		effect_hits == 2 and not hit_twice,
+		"Rália: 2 unidades inimigas diferentes levam 2 cada (%d golpes, repetido: %s)" % [effect_hits, hit_twice],
 	)
 	check(
-		g.players[a]["leader_hp"] == g.players[a]["leader_max"] - 11,
-		"Rália: o golpe cura 3 e o efeito cura 6 (3 x 2) (%d)" % g.players[a]["leader_hp"],
+		g.players[a]["leader_hp"] == g.players[a]["leader_max"] - 13,
+		"Rália: o golpe cura 3 e o efeito cura 4 (2 x 2) (%d)" % g.players[a]["leader_hp"],
 	)
 
 	# she dies to the counter-attack: the effect already resolved when she declared the challenge

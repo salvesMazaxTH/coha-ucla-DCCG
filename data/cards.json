@@ -121,7 +121,7 @@
     },
     "on_ally_death": {
       "name": "Aliado Morre",
-      "text": "O efeito acontece quando outra unidade que você controla morre, mesmo que ela volte logo em seguida (Revivente Eterno, Fênix, Lendário voltando ao Santuário). A que morreu não ativa o próprio efeito (para isso existe Ao Morrer)."
+      "text": "O efeito acontece quando outra unidade que você controla morre, mesmo que ela volte logo em seguida (Revivente Eterno, Fênix, Mítica voltando ao Santuário). A que morreu não ativa o próprio efeito (para isso existe Ao Morrer)."
     },
     "on_ally_token_summon": {
       "name": "Ficha Aliada Entra",
@@ -306,8 +306,8 @@
       "name": "Prudência",
       "text": "Esta unidade só ataca desafiando unidades inimigas exauridas: nunca ataca o Líder inimigo."
     },
-    "inalcancavel": {
-      "name": "Imunidade a Alvo",
+    "salvaguarda": {
+      "name": "Salvaguarda",
       "text": "Não pode ser alvo de feitiços, habilidades ou efeitos do oponente (efeitos sem alvo, como os de área, ainda a afetam)."
     },
     "imunidade_furia": {
@@ -364,7 +364,7 @@
     },
     "escudo_magico": {
       "name": "Escudo Mágico",
-      "text": "Uma Imunidade a Alvo temporária: o primeiro efeito do oponente que escolhe esta unidade como alvo não faz nada a ela e só quebra o escudo. Efeitos em área, aleatórios ou sem alvo passam através dele sem quebrá-lo."
+      "text": "Uma Salvaguarda temporária: o primeiro efeito do oponente que escolhe esta unidade como alvo não faz nada a ela e só quebra o escudo. Efeitos em área, aleatórios ou sem alvo passam através dele sem quebrá-lo."
     },
     "escudo_supremo": {
       "name": "Escudo Supremo",

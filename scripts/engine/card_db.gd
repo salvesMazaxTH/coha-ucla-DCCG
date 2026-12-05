@@ -321,7 +321,7 @@ static func _validate_leader(lid: String, ld: Dictionary) -> void:
 	if not _data["cards"].has(ld.get("incarnation", "")):
 		err.call("incarnation inexistente \"%s\"" % ld.get("incarnation", ""))
 	elif not is_incarnation_option(lid, String(ld["incarnation"])):
-		err.call("incarnation precisa ser uma unidade Campeã ou Lendária com o nome do Líder")
+		err.call("incarnation precisa ser uma unidade Campeã ou Mítica com o nome do Líder")
 	for e in ld.get("essences", []):
 		if not _data["essences"].has(e):
 			err.call("essência desconhecida \"%s\"" % e)

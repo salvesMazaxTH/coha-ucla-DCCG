@@ -107,12 +107,14 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		snowball_level: int, text_bonuses: Dictionary = {}) -> String:
 	var cd := CardDB.card_for(card_id, instance)
 	var txt := "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n" % cd["name"]
-	var rarity_names := {"legendary": "Lendário", "champion": "Campeão", "epic": "Unidade Épica", "common": "Unidade Comum"}
-	var type_names := {"unit": rarity_names.get(cd["rarity"], "Unidade"), "spell": "Feitiço", "artifact": "Artefato"}
+	var type_names := {"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}
 	var kind: String = type_names[cd["type"]]
 	if CardDB.is_unit_artifact(cd):
-		# a unit that is also an artifact: "Unidade-Artefato Comum" (champions and legendaries have no "Unidade" in their label)
-		kind = kind.replace("Unidade", "Unidade-Artefato") if kind.begins_with("Unidade") else kind + " · Artefato"
+		kind = "Unidade-Artefato"
+	if cd.get("token", false):
+		kind = "Ficha"
+	else:
+		kind += " · " + CardView.rarity_name(String(cd["rarity"]))
 	if CardDB.is_equipment(cd):
 		kind += " · Equipamento"
 	elif CardDB.is_local(cd):

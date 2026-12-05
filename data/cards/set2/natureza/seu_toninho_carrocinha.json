@@ -9,7 +9,7 @@
   "essence": "natureza",
   "cost": 7,
   "atk": 4,
-  "hp": 7,
+  "hp": 5,
   "keywords": [],
   "art": "natureza/seu_toninho_carrocinha.webp",
   "effects": [
@@ -25,7 +25,7 @@
       "min_cost": 4,
       "per_graveyard": {
         "tribe": "fera",
-        "per": 3
+        "per": 2
       }
     }
   ],
@@ -42,6 +42,6 @@
       }
     ]
   },
-  "text": "Ao Entrar: para cada 3 Feras no seu cemitério, invoca uma Fera épica ou lendária aleatória de custo (4) ou mais.\nAo Ativar (4) {rapido}: invoca uma Fera aleatória de custo (5) ou (6).",
+  "text": "Ao Entrar: para cada 2 Feras no seu cemitério, invoca uma Fera Épica ou Mítica aleatória de custo (4) ou mais.\nAo Ativar (4) {rapido}: invoca uma Fera aleatória de custo (5) ou (6).",
   "flavor": "Ninguém sabe o que ele faz com os bichos que a carrocinha leva. Todo mundo sabe o que volta."
 }

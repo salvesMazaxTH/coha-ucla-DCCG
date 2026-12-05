@@ -16,7 +16,7 @@ const RESERVOIR_AUTO_CARDS_AFTER_RETURN := 2 ## the same, on the turn after the 
 ## debug / dev-tools gain ceiling only
 const MOMENTUM_OVERFLOW_CAP := 12
 const UNSPENT_MOMENTUM_THRESHOLD := 2 ## a turn that starts with this much unspent Momentum or more counts for "unspent_turns" and "unspent_momentum_threshold"
-const LETHAL_WARD_NEGATED_HITS := 3 # Câmara de Êxtase: how many hits it negates after saving the Leader
+const LETHAL_WARD_NEGATED_HITS := 4 # Câmara de Êxtase: how many hits it negates after saving the Leader
 const BATTERY_CAP := 2 ## refills at the start of each player's turn; pays only Rápido and Instantâneo plays
 const COMMANDER_TAX_STEP := 1 ## the Encarnação's tax grows by this much per previous cast: +1, then +2, +3, +4... (totals 1, 3, 6, 10)
 const WEAK_UNIT_MAX_HP := 3 ## "weak_enemy_unit" targets: enemy units with this much current Vida or less (Isarelis)
@@ -1931,17 +1931,17 @@ func _battery_pays_card(cd: Dictionary) -> bool:
 	return _is_spell(cd) and battery_pays(cd)
 
 
-## include_unreachable: also lists the enemy units with Imunidade a Alvo (only to explain why a target is refused).
+## include_unreachable: also lists the enemy units with Salvaguarda (only to explain why a target is refused).
 ## effects: the effect dictionaries about to be aimed at the pick. A target that cannot satisfy one of their
 ## "requires_markers" (Ponto Final Sem Vírgula needs 3+ Veneno) is not offered: the effect would do nothing.
 func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable := false, effects: Array = []) -> Array:
 	var out: Array = []
 	var mine: Array = players[p]["board"]
-	# Imunidade a Alvo: enemy units with it can't be picked as a target by this player
+	# Salvaguarda: enemy units with it can't be picked as a target by this player
 	# (effects that don't aim, like area or random ones, still reach them)
 	var theirs: Array = []
 	for enemy_unit: Card in players[opponent(p)]["board"]:
-		if include_unreachable or not has_kw(enemy_unit, "inalcancavel"):
+		if include_unreachable or not has_kw(enemy_unit, "salvaguarda"):
 			theirs.append(enemy_unit)
 	match spec:
 		"enemy_unit":
@@ -2237,7 +2237,7 @@ func meets_marker_requirement(target_uid: int, spec: String, effects: Array) -> 
 	return true
 
 
-## True when the only thing stopping an aimed effect is Imunidade a Alvo: there would be a target without it.
+## True when the only thing stopping an aimed effect is Salvaguarda: there would be a target without it.
 ## The screen keeps such an action enabled and explains the refusal when the player aims at the unit.
 func targets_blocked_by_reach(p: int, spec: String, self_uid: int = 0) -> bool:
 	return (
@@ -3980,7 +3980,8 @@ func _enter_context(p: int, uid: int, target: int, second_target := 0) -> Effect
 ## follow come from. A shout alone is cosmetic and uses its own cinematic, without the
 ## generic trigger pop and sound.
 ## A card that heard an event (a "listen" effect) is the source of what it does, not the card that
-## caused the event, so it is announced too, under the name "condicional". Says whether it announced.
+## caused the event, so it is announced too, under the name "condicional", unless it is still in hand or deck:
+## those are hidden, and announcing it would show the opponent the card. Says whether it announced.
 func _announce(c: Card, effects: Array, trigger: String) -> bool:
 	var has_non_shout_effect := false
 	for e in effects:
@@ -3993,7 +3994,10 @@ func _announce(c: Card, effects: Array, trigger: String) -> bool:
 			break
 	if not has_non_shout_effect:
 		return false
-	var shown_trigger := "condicional" if trigger.begins_with(Effect.LISTEN_PREFIX) else trigger
+	var is_listen := trigger.begins_with(Effect.LISTEN_PREFIX)
+	if is_listen and c.zone in ["hand", "deck"]:
+		return false
+	var shown_trigger := "condicional" if is_listen else trigger
 	emit_event({ "type": "trigger", "uid": c.uid, "player": c.owner, "card_id": c.card_id, "trigger": shown_trigger })
 	return true
 
@@ -5070,7 +5074,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		victim_owner = tp
 		var hp_before: int = players[tp]["leader_hp"]
 		amount = _apply_leader_damage_guard(tp, amount, src_uid)
-		# Câmara de Êxtase aftermath: the next 3 damage instances are reduced to 0, until the end of the
+		# Câmara de Êxtase aftermath: the next 4 damage instances are reduced to 0, until the end of the
 		# controller's next turn (whichever comes first)
 		if amount > 0 and turn <= int(players[tp]["damage_negated_until"]) and int(players[tp]["damage_negated_left"]) > 0:
 			players[tp]["damage_negated_left"] -= 1
@@ -5466,7 +5470,7 @@ func _lethal_ward_of(p: int) -> Card:
 	return null
 
 
-## The Chamber cancels `prevented` damage, is destroyed, and then negates the Leader's next 3 damage
+## The Chamber cancels `prevented` damage, is destroyed, and then negates the Leader's next 4 damage
 ## instances (even in this same turn) until the end of its controller's next turn. `source_uid` is the unit whose
 ## blow was cancelled (0 = not a unit), so the screen can show that blow landing on the Leader.
 func _trigger_lethal_ward(p: int, ward: Card, prevented: int, source_uid := 0) -> void:

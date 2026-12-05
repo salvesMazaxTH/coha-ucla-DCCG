@@ -9,7 +9,7 @@
   "cost": 6,
   "atk": 5,
   "hp": 7,
-  "keywords": ["inalcancavel", "longo_alcance", "vigilancia"],
+  "keywords": ["salvaguarda", "longo_alcance", "vigilancia"],
   "art": "natureza/vespera_rainha_das_mandibulas.webp",
   "effects": [
     {

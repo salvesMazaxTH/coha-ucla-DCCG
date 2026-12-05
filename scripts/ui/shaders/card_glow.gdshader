@@ -10,6 +10,7 @@ shader_type canvas_item;
 uniform vec2 rect_size = vec2(200.0, 280.0); // the ColorRect, in pixels
 uniform float margin = 8.0; // pixels of room around the card face, for the rings
 uniform float corner_radius = 10.0; // the card frame's rounded corners, in pixels
+uniform vec4 spell_cuts = vec4(0.0); // top x/y and bottom x/y for the casting frame
 uniform float chamfer_cut = 0.0; // > 0: the frame has cut corners instead (artifacts), this many pixels long
 uniform float base_pixel = 1.0; // one card base pixel (the "s" in CardView), in pixels
 uniform float phase = 0.0; // per-card time offset, so two cards don't pulse in lockstep
@@ -44,6 +45,12 @@ float rounded_box(vec2 p, vec2 half_size, float radius) {
 
 // distance to the card face's outline (negative = on the face)
 float face_distance(vec2 p, vec2 half_face) {
+	if (spell_cuts.x > 0.0) {
+		vec2 cuts = p.y < 0.0 ? spell_cuts.xy : spell_cuts.zw;
+		vec2 n = vec2(cuts.y, cuts.x);
+		float bevel = (dot(abs(p) - half_face, n) + cuts.x * cuts.y) / length(n);
+		return max(rounded_box(p, half_face, 0.0), bevel);
+	}
 	if (chamfer_cut > 0.0) {
 		vec2 q = abs(p);
 		float corner = (q.x + q.y - (half_face.x + half_face.y - chamfer_cut)) * 0.70710678;

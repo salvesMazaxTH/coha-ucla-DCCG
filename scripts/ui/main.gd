@@ -2766,7 +2766,7 @@ func _hint() -> String:
 		if g.pending_search.get("summon_from", false):
 			return "Escolha uma carta para invocar de graça, ou não invoque nenhuma."
 		if g.pending_search.get("hand_summon", false):
-			return "Escolha um campeão da sua mão para entrar em campo de graça."
+			return "Escolha uma carta Campeã da sua mão para entrar em campo de graça."
 		if g.pending_search.get("own_hand_bottom", false):
 			return "Escolha uma carta da sua mão para ir ao fundo do deck (e comprar %d), ou não escolha nenhuma." % int(
 				g.pending_search.get("draw_after", 1)
@@ -3482,7 +3482,7 @@ func _hand_spec(v: CardView) -> String:
 	var cd := CardDB.card(v.card_id)
 	var spec := g.card_spec(cd)
 	if spec != "" and (not g.card_targets(viewer, cd).is_empty() or g.targets_blocked_by_reach(viewer, spec)):
-		return spec # blocked only by Imunidade a Alvo: aim anyway, aiming at that unit explains the refusal
+		return spec # blocked only by Salvaguarda: aim anyway, aiming at that unit explains the refusal
 	return ""
 
 
@@ -3978,14 +3978,14 @@ func _unit_click_acted(v: CardView) -> bool:
 	return false
 
 
-## Aiming an effect at an enemy unit with Imunidade a Alvo: says why it is refused (true), the aim stays open.
+## Aiming an effect at an enemy unit with Salvaguarda: says why it is refused (true), the aim stays open.
 func _warn_unreachable(uid: int) -> bool:
 	if targeting.is_empty() or targeting["kind"] == "attack" or _is_target(uid):
 		return false
 	var unit := g.find_unit(uid)
-	if unit == null or unit.owner == viewer or not g.has_kw(unit, "inalcancavel"):
+	if unit == null or unit.owner == viewer or not g.has_kw(unit, "salvaguarda"):
 		return false
-	show_toast("Imunidade a Alvo: essa unidade não pode ser alvo.")
+	show_toast("Salvaguarda: essa unidade não pode ser alvo.")
 	return true
 
 

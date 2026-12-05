@@ -459,7 +459,7 @@ static func validate_cards(leader_id: String, cards: Dictionary, selected_incarn
 	if totals["domain_error"] != "":
 		errors.append(totals["domain_error"])
 	if totals["elite"] > MAX_ELITE_CARDS:
-		errors.append("%d Campeões (máximo %d)" % [totals["elite"], MAX_ELITE_CARDS])
+		errors.append("%d Campeãs (máximo %d)" % [totals["elite"], MAX_ELITE_CARDS])
 	if totals["total"] != DECK_SIZE:
 		errors.append("deck tem %d cartas fora a Encarnação (precisa de %d)" % [totals["total"], DECK_SIZE])
 	if totals["incarnation"] == 0:

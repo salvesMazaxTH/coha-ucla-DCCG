@@ -73,7 +73,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `amuleto_do_primeiro_floco` | Amuleto do Primeiro Floco | Épica | Artefato | 1 |
 | `aren_marevoth` | Aren Marevóth | Campeã | Unidade | 5 |
 | `avalanche` | Avalanche | Épica | Feitiço | 4 |
-| `bola_de_neve` | Bola de Neve | Lendária | Feitiço | 4 |
+| `bola_de_neve` | Bola de Neve | Lendária | Feitiço | 3 |
 | `bruno` | Bruno | Campeã | Unidade | 3 |
 | `bencao_das_profundezas` | Bênção das Profundezas | Comum | Feitiço | 2 |
 | `camundongo_solicito` | Camundongo Solícito | Comum | Unidade | 2 |
@@ -82,7 +82,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `chamado_da_nevasca` | Chamado da Nevasca | Comum | Feitiço | 2 |
 | `contracorrente` | Contracorrente | Épica | Feitiço | 2 |
 | `cryo_hulglack` | Cryo Hulglack | Campeã | Unidade | 6 |
-| `camara_de_extase` | Câmara de Êxtase | Lendária | Artefato | 4 |
+| `camara_de_extase` | Câmara de Êxtase | Lendária | Artefato | 5 |
 | `devaneio_gelado` | Devaneio Gelado | Comum | Feitiço | 3 |
 | `espectro_do_gelo_aprisionante` | Espectro do Gelo Aprisionante | Comum | Unidade | 5 |
 | `espirito_da_aurora` | Espírito da Aurora | Comum | Unidade | 2 |
@@ -486,7 +486,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
-| `rex` | Rex | Campeã | Unidade | 4 |
+| `viktor_rex` | Viktor, Rex | Campeã | Unidade | 4 |
 
 ### Tormenta (20)
 
@@ -529,7 +529,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `magni` | Magni | Campeã | Unidade | 6 |
 | `mensageira_ilse_rott` | Mensageira Ilse Rott | Comum | Unidade | 2 |
 | `recruta_cinzento` | Recruta Cinzento | Comum | Unidade | 1 |
-| `vesper` | Seraphina, Vesper | Campeã | Unidade | 4 |
+| `seraphina_vesper` | Seraphina, Vesper | Campeã | Unidade | 4 |
 | `soren` | Soren | Campeã | Unidade | 5 |
 | `sven` | Sven | Campeã | Unidade | 3 |
 | `vincent_morvane` | Vincent Morvane | Campeã | Unidade | 3 |

@@ -821,7 +821,7 @@ func animate(events: Array, old: Dictionary) -> float:
 					ward_ghost.z_index = 20
 				fx_library.ward_fx(ward_leader, ward_ghost, ward_t, elem_color(e["card_id"]).lightened(0.3))
 				if ward_leader is LeaderView:
-					ward_leader.play_ward_forge(ward_t + 0.3, int(e.get("hits", 3)))
+					ward_leader.play_ward_forge(ward_t + 0.3, int(e.get("hits", 4)))
 				cursor = maxf(cursor, ward_t + FxLibraryScript.WARD_FADE_DELAY + FxLibraryScript.WARD_FADE_TIME)
 			"leader_hit_negated":
 				# Câmara de Êxtase aftermath: the hit lands, the outermost shell shatters and the Leader takes nothing

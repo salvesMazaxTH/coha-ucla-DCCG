@@ -1563,7 +1563,7 @@ func _build_meters() -> Control:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
 	for definition in [["total", "Cartas", "Cartas que você compra: exatamente %d (sem a Encarnação)." % DeckDB.DECK_SIZE],
-			["elite", "Campeões", "Máximo de %d cartas Campeão juntas." % DeckDB.MAX_ELITE_CARDS],
+			["elite", "Campeãs", "Máximo de %d cartas Campeãs juntas." % DeckDB.MAX_ELITE_CARDS],
 			["domains", "Domínios", ("Até %d domínios, contando o do Líder (o Líder neutro conta o Neutro como o dele). "
 				+ "Carta que tem o domínio do Líder conta só como dele; neutras nunca trazem domínio.") % DeckDB.MAX_DOMAINS],
 			["main", "Principal", ("Pelo menos %d cartas (contando a Encarnação) do domínio do Líder. "

@@ -471,13 +471,13 @@ func log_event(e: Dictionary) -> void:
 		"hand_bottom":
 			add_line("%s foi da mão de %s para o fundo do deck dela" % [_cname(e["card_id"]), _pname(e["owner"])])
 		"hand_summon_pick":
-			add_line("%s escolhe um campeão da mão para entrar em campo de graça" % _pname(e["player"]))
+			add_line("%s escolhe uma carta Campeã da mão para entrar em campo de graça" % _pname(e["player"]))
 		"hand_summon":
 			add_line("%s colocou %s em campo direto da mão (será banido no fim do turno)" % [_pname(e["player"]), _cname(e["card_id"])])
 		"search_decline":
 			add_line("%s preferiu não pegar nenhuma das cartas encontradas" % _pname(e["player"]))
 		"hand_summon_skip":
-			add_line("%s preferiu não colocar nenhum campeão em campo" % _pname(e["player"]))
+			add_line("%s preferiu não colocar nenhuma carta Campeã em campo" % _pname(e["player"]))
 		"discard":
 			add_line("%s descartou %s" % [_pname(e["player"]), _cname(e["card_id"])])
 		"lasting_growth":

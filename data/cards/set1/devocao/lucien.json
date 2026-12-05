@@ -9,7 +9,7 @@
   "cost": 4,
   "atk": 3,
   "hp": 4,
-  "keywords": ["inalcancavel"],
+  "keywords": ["salvaguarda"],
   "art": "devocao/lucien.webp",
   "effects": [
     { "trigger": "on_enter", "action": "damage", "target": "random_enemy_units", "count": 2, "amount": 2 },

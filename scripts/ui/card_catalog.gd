@@ -178,7 +178,7 @@ static func facet_label(facet_id: String, value: String) -> String:
 		"element": return String(CardDB.element(value).get("name", value))
 		"tribe": return String(CardDB.data().get("tribe", {}).get(value, {}).get("name", value))
 		"keyword": return String(CardDB.data().get("keywords", {}).get(value, {}).get("name", value))
-		"rarity": return {"common": "Comum", "epic": "Épica", "champion": "Campeão", "legendary": "Lendário"}.get(value, value)
+		"rarity": return CardView.rarity_name(value)
 		"type": return {"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}.get(value, value)
 		"speed": return {"lento": "Lento", "rapido": "Rápido", "instantaneo": "Instantâneo"}.get(value, value)
 		"subtype": return {"equipment": "Equipamento", "local": "Local"}.get(value, value)

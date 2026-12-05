@@ -15,8 +15,9 @@
   ],
   "art": "trevas/vesper.webp",
   "effects": [
+    { "trigger": "on_enter", "action": "discard_hand_pick", "target": "none", "who": "opponent" },
     { "trigger": "on_hit_leader", "action": "enemy_hand_bottom", "target": "none", "destination": "graveyard", "discard_cost": 1 }
   ],
-  "text": "Ao Atingir o Líder: você pode olhar a mão do oponente e descartar 1 carta dela. Se fizer isso, descarta 1 carta da sua mão.",
+  "text": "Ao Entrar: o oponente escolhe e descarta 1 carta da própria mão.\nAo Atingir o Líder: você pode olhar a mão do oponente e descartar 1 carta dela. Se fizer isso, descarta 1 carta da sua mão.",
   "flavor": ""
 }

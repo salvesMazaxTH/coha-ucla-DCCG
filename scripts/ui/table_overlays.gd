@@ -1055,7 +1055,7 @@ func render_search_reveal() -> void:
 	elif summoning:
 		title = "INVOCAÇÃO GRATUITA"
 	elif hand_summon:
-		title = "CAMPEÃO DA MÃO"
+		title = "CAMPEÃ DA MÃO"
 	elif hand_bottom:
 		title = "MÃO DO OPONENTE"
 	elif own_hand_bottom:
@@ -1104,7 +1104,7 @@ func render_search_reveal() -> void:
 			else "%s escolhe uma unidade sua para sacrificar" % host.player_name(owner)
 		)
 	elif hand_summon:
-		sub = "%s escolhe um campeão da mão para entrar em campo (será banido no fim do turno)" % host.player_name(owner)
+		sub = "%s escolhe uma carta Campeã da mão para entrar em campo (será banido no fim do turno)" % host.player_name(owner)
 	elif discard_hand:
 		sub = "%s escolhe uma carta da mão para descartar" % host.player_name(owner)
 	elif look and host.g.pending_search.get("from_bottom", false):
@@ -1263,7 +1263,7 @@ func render_search_reveal() -> void:
 	elif grave_optional:
 		hint = "Clique em uma carta para levá-la à sua mão, ou escolha não pegar nenhuma; as outras ficam no cemitério."
 	elif hand_summon:
-		hint = "Clique em um campeão para colocá-lo em campo sem pagar o custo, ou escolha não colocar nenhum."
+		hint = "Clique em uma carta Campeã para colocá-la em campo sem pagar o custo, ou escolha não colocar nenhuma."
 	elif hand_bottom and hand_tax_amount == 0:
 		if host.g.pending_search.get("destination", "deck_bottom") == "graveyard":
 			hint = (

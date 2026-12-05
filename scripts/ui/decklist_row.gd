@@ -68,11 +68,11 @@ func _add_champion_gem_layer() -> void:
 	_gem_layer = Control.new()
 	_gem_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_gem_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_gem_layer.draw.connect(func(): _draw_champion_gem(_gem_layer, _gem_center(_gem_layer.size), GEM_RADIUS, _gem_time))
+	_gem_layer.draw.connect(func(): CardView.draw_rarity_gem(_gem_layer, _gem_center(_gem_layer.size), GEM_RADIUS, "champion", UITheme.GOLD, _gem_time))
 	add_child(_gem_layer)
 
 func _process(delta: float) -> void:
-	if _gem_layer != null:
+	if is_instance_valid(_gem_layer) and is_visible_in_tree():
 		_gem_time += delta
 		_gem_layer.queue_redraw()
 
@@ -151,7 +151,7 @@ func _draw_names(rect: Rect2) -> void:
 
 func _draw_copy_count(rect: Rect2) -> void:
 	if _gem_layer == null: # champions get their animated gem from the layer on top
-		_draw_rarity_gem(_gem_center(rect.size), GEM_RADIUS)
+		CardView.draw_rarity_gem(self, _gem_center(rect.size), GEM_RADIUS, String(_card["rarity"]), UITheme.GOLD_LIGHT)
 	var plaque := Rect2(Vector2(rect.size.x - RIGHT_MARGIN - COUNT_PLAQUE_SIZE.x, (rect.size.y - COUNT_PLAQUE_SIZE.y) / 2.0), COUNT_PLAQUE_SIZE)
 	draw_style_box(UITheme.box(Color(0.05, 0.04, 0.08, 0.92), 10, UITheme.GOLD, 2), plaque)
 	var count_text := "x%d" % copies
@@ -161,66 +161,3 @@ func _draw_copy_count(rect: Rect2) -> void:
 
 func _gem_center(row_size: Vector2) -> Vector2:
 	return Vector2(row_size.x - RIGHT_MARGIN - COUNT_PLAQUE_SIZE.x - 26.0, row_size.y / 2.0)
-
-## The same six-sided gem the card shows at the bottom of its frame (common, epic and legendary).
-func _draw_rarity_gem(center: Vector2, radius: float) -> void:
-	var gem_color := Color("#f2f2f2")
-	match String(_card["rarity"]):
-		"epic": gem_color = Color("#9b4fd6")
-		"legendary": gem_color = Color("#ff8a1c")
-	var outline := PackedVector2Array()
-	for corner in [[0, -1.0], [0.85, -0.3], [0.85, 0.3], [0, 1.0], [-0.85, 0.3], [-0.85, -0.3]]:
-		outline.append(center + Vector2(corner[0], corner[1]) * radius)
-	draw_colored_polygon(outline, gem_color.darkened(0.4))
-	draw_colored_polygon(PackedVector2Array([outline[0], outline[1], center, outline[5]]), gem_color.lightened(0.25))
-	draw_colored_polygon(PackedVector2Array([outline[1], outline[2], outline[3], center]), gem_color)
-	draw_colored_polygon(PackedVector2Array([outline[5], center, outline[3], outline[4]]), gem_color.darkened(0.2))
-	draw_polyline(outline + PackedVector2Array([outline[0]]), Color(0, 0, 0, 0.8), 1.5, true)
-
-## The champion gem as the card draws it (CardView._champion_gem): eight-sided, every facet cycling through
-## the rainbow, a pulsing aura, a white glint sweeping across every few seconds and twinkling stars.
-## `time` is in seconds.
-func _draw_champion_gem(canvas: Control, center: Vector2, base_radius: float, time: float) -> void:
-	var radius := base_radius * 1.2
-	var outline := PackedVector2Array()
-	for corner in [[0, -1.15], [0.6, -0.7], [1.0, 0], [0.6, 0.7], [0, 1.15], [-0.6, 0.7], [-1.0, 0], [-0.6, -0.7]]:
-		outline.append(center + Vector2(corner[0], corner[1]) * radius)
-	var pulse := 0.5 + 0.5 * sin(time * 3.0)
-	canvas.draw_circle(center, radius * (1.9 + 0.2 * pulse), Color(1, 1, 1, 0.10 + 0.08 * pulse))
-	canvas.draw_colored_polygon(_grown(outline, center, 1.25), Color("#07060a"))
-	# one triangle per side, each with its own hue slowly rotating around the color wheel;
-	# facets facing up-left are lighter, the ones facing down-right darker
-	for side in outline.size():
-		var hue := fposmod(time * 0.2 + side / float(outline.size()) * 0.6, 1.0)
-		var facing_light := 0.5 + 0.5 * cos((float(side) - 6.5) / outline.size() * TAU)
-		var facet_color := Color.from_hsv(hue, 0.8, 0.6 + 0.4 * facing_light)
-		canvas.draw_colored_polygon(PackedVector2Array([outline[side], outline[(side + 1) % outline.size()], center]), facet_color)
-	canvas.draw_polyline(outline + PackedVector2Array([outline[0]]), UITheme.GOLD, 1.0, true)
-	# white glint: sweeps left to right once every 2.8 s, resting the rest of the cycle
-	var sweep := fposmod(time, 2.8) / 0.9
-	if sweep < 1.0:
-		var band_x := lerpf(-1.4, 1.4, sweep) * radius
-		var band := PackedVector2Array([center + Vector2(band_x - 0.35 * radius, -1.3 * radius), center + Vector2(band_x + 0.1 * radius, -1.3 * radius),
-			center + Vector2(band_x - 0.1 * radius, 1.3 * radius), center + Vector2(band_x - 0.55 * radius, 1.3 * radius)])
-		for piece in Geometry2D.intersect_polygons(band, outline):
-			canvas.draw_colored_polygon(piece, Color(1, 1, 1, 0.75))
-	canvas.draw_circle(center + Vector2(-radius * 0.3, -radius * 0.45), radius * 0.14, Color(1, 1, 1, 0.9))
-	for star in [[Vector2(-1.5, -0.8), 0.0], [Vector2(1.5, -1.1), 2.1], [Vector2(0.9, -1.9), 4.2]]:
-		var twinkle := maxf(0.0, sin(time * 4.0 + float(star[1])))
-		if twinkle > 0.05:
-			_draw_sparkle(canvas, center + Vector2(star[0]) * radius, radius * 0.55 * twinkle, Color(1, 1, 1, 0.5 + 0.5 * twinkle))
-
-## Four-pointed star, `radius` from the center to each tip.
-func _draw_sparkle(canvas: Control, center: Vector2, radius: float, color: Color) -> void:
-	var points := PackedVector2Array()
-	for point_index in 8:
-		var angle := point_index * TAU / 8.0 - PI / 2.0
-		points.append(center + Vector2(cos(angle), sin(angle)) * (radius if point_index % 2 == 0 else radius * 0.25))
-	canvas.draw_colored_polygon(points, color)
-
-## The polygon scaled away from `center` by `factor`.
-func _grown(points: PackedVector2Array, center: Vector2, factor: float) -> PackedVector2Array:
-	var grown_points := PackedVector2Array()
-	for point in points:
-		grown_points.append(center + (point - center) * factor)
-	return grown_points
