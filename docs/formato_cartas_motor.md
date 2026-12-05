@@ -32,7 +32,7 @@ Efeitos que afetam criaturas ou invocam fichas declaram `location` no próprio o
 
 ```json
 { "op": "summon_token", "card_id": "esqueleto_guerreiro", "location": "source" }
-{ "op": "summon_token", "card_id": "cubo_glacial", "location": "source", "controller": "opponent", "fill_empty_slots": true }
+{ "op": "summon_token", "card_id": "bloco_glacial", "location": "source", "controller": "opponent", "fill_empty_slots": true }
 { "op": "buff_power", "target": "friendly_units", "location": "all", "amount": 1 }
 { "op": "banish_units", "target": "enemy_units", "location": "source" }
 ```

@@ -97,6 +97,8 @@ var active_drag_payload: Dictionary = {}
 var active_drag_source: Control = null
 var active_drag_source_modulate := Color.WHITE
 var active_drag_source_mouse_filter := Control.MOUSE_FILTER_STOP
+var held_spell_card: Control = null ## lifted copy of a targeted spell while the aim arrow is active
+var held_spell_card_lift := 150.0
 var graveyard_overlay: Control
 var graveyard_panel: PanelContainer
 var graveyard_scroll: ScrollContainer
@@ -1100,6 +1102,8 @@ func _notification(what: int) -> void:
 				hidden_modulate.a = 0.0
 				active_drag_source.modulate = hidden_modulate
 				active_drag_source.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				if bool(active_drag_payload.get("needs_target", false)):
+					_lift_held_spell(active_drag_source)
 			var direct_spell := String(active_drag_payload.get("card_type", "")) == "spell" and not bool(active_drag_payload.get("needs_target", false))
 			for target in drop_views:
 				target.set_drag_glow(active_drag_payload, true)
@@ -1119,11 +1123,52 @@ func _notification(what: int) -> void:
 			var players: Array = game_engine.get_snapshot(0).get("players", [])
 			if not players.is_empty():
 				queued_uids = players[0].get("reserved_card_uids", [])
+		_release_held_spell(queued_uids.has(dragged_uid))
 		if not queued_uids.has(dragged_uid) and is_instance_valid(active_drag_source):
 			active_drag_source.modulate = active_drag_source_modulate
 			active_drag_source.mouse_filter = active_drag_source_mouse_filter
 		active_drag_source = null
 		active_drag_payload.clear()
+
+## Targeted spells leave the hand and hover above it; the aim arrow starts from this copy.
+func _lift_held_spell(source: Control) -> void:
+	if is_instance_valid(held_spell_card):
+		held_spell_card.queue_free()
+	var card: Control = source.make_preview()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in card.find_children("*", "Control", true, false):
+		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.z_index = 50
+	card.pivot_offset = source.size / 2.0
+	add_child(card)
+	var start_center: Vector2 = source.get_global_transform() * (source.size / 2.0)
+	var view_height := get_viewport_rect().size.y
+	var end_center := Vector2(start_center.x, clampf(start_center.y - held_spell_card_lift, source.size.y / 2.0 + 8.0, view_height))
+	card.global_position = start_center - source.size / 2.0
+	card.rotation = source.get_global_transform().get_rotation()
+	held_spell_card = card
+	var tween := card.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(card, "global_position", end_center - source.size / 2.0, 0.16)
+	tween.tween_property(card, "rotation", 0.0, 0.16)
+
+## Played: the card bursts outward and fades. Canceled: it drops back toward the hand slot.
+func _release_held_spell(played: bool) -> void:
+	if not is_instance_valid(held_spell_card):
+		held_spell_card = null
+		return
+	var card := held_spell_card
+	held_spell_card = null
+	var tween := card.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	if played:
+		tween.tween_property(card, "scale", card.scale * 1.3, 0.2)
+		tween.tween_property(card, "modulate:a", 0.0, 0.2)
+	else:
+		if is_instance_valid(active_drag_source):
+			var home: Vector2 = active_drag_source.get_global_transform() * (active_drag_source.size / 2.0) - card.size / 2.0
+			tween.tween_property(card, "global_position", home, 0.14)
+			tween.tween_property(card, "scale", Vector2.ONE, 0.14)
+		tween.tween_property(card, "modulate:a", 0.0, 0.14).set_delay(0.04)
+	tween.chain().tween_callback(card.queue_free)
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	# Neutral fallback for card drags: invalid drops do nothing instead of showing a blocked cursor.
@@ -2239,64 +2284,83 @@ func _animate_creature_entries(event_start: int) -> void:
 ## Tokens summoned by effects (Esqueleto Guerreiro, Espírito Choroso...) never go through the creature-entry replay,
 ## so each one gets its own beat here: the slot charges, flashes, and the card materialises inside the burst.
 ## The ghost card stays in place until the next render, which already contains the real token.
-func _play_token_summons(summons: Array) -> void:
+## Tokens of the same effect (consecutive summons with the same source) appear together; with
+## group_by_source false (simultaneous combat deaths) the whole batch plays at once.
+func _play_token_summons(summons: Array, group_by_source: bool = true) -> void:
 	var blocker := Control.new()
 	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
 	blocker.z_index = 100
 	add_child(blocker)
 	await get_tree().process_frame
+	var groups: Array = []
+	var last_source := ""
 	for data in summons:
-		var slot_key := Vector3i(int(data.get("player", -1)), int(data.get("location", -1)), int(data.get("slot", -1)))
-		var slot_view: Control = null
-		var source_view: Control = null
-		var source_slot: Control = null
-		var source_uid := int(data.get("source_uid", -1))
-		var source_key := Vector3i(int(data.get("source_player", -1)), int(data.get("source_location", -1)), int(data.get("source_slot", -1)))
-		for view in drop_views:
-			if not is_instance_valid(view):
-				continue
-			var view_key: Vector3i = view.get_meta("board_slot", Vector3i(-1, -1, -1))
-			if view_key == slot_key:
-				slot_view = view
-			if source_uid >= 0 and int(view.get_meta("unit_uid", -1)) == source_uid:
-				source_view = view
-			if source_key.x >= 0 and view_key == source_key:
-				source_slot = view
-		if not is_instance_valid(source_view):
-			source_view = source_slot
-		var definition: Dictionary = card_catalog.get(String(data.get("card_id", "")), {})
-		if slot_view == null or definition.is_empty():
-			continue
-		var center := get_global_transform().affine_inverse() * (slot_view.get_global_transform() * (slot_view.size / 2.0))
-		var ghost := CardView.new()
-		ghost.size = slot_view.size
-		ghost.custom_minimum_size = slot_view.size
-		ghost.position = center - slot_view.size / 2.0
-		ghost.pivot_offset = slot_view.size / 2.0
-		ghost.z_index = 110
-		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		ghost.modulate.a = 0.0
-		ghost.scale = Vector2.ONE * 0.6
-		ghost.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, "", false, "", "", false, true, String(definition.get("art", "")), definition)
-		add_child(ghost)
-		var tint := _summon_tint(definition)
-		if is_instance_valid(source_view):
-			var origin := get_global_transform().affine_inverse() * (source_view.get_global_transform() * (source_view.size / 2.0))
-			var shot := EffectShot.new().setup(origin, center, "summon", tint)
-			add_child(shot)
-			await get_tree().create_timer(shot.charge + shot.flight).timeout
-		var burst := SummonBurst.new().setup(center, slot_view.size.x, tint)
-		add_child(burst)
-		var tween := create_tween()
-		tween.tween_interval(burst.impact_time)
-		tween.tween_property(ghost, "modulate:a", 1.0, 0.14)
-		tween.parallel().tween_property(ghost, "scale", Vector2.ONE * 1.12, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		tween.tween_property(ghost, "scale", Vector2.ONE, 0.12)
-		await tween.finished
-		await get_tree().create_timer(maxf(0.01, burst.duration - burst.elapsed)).timeout
+		var source_id := "%d|%s" % [int(data.get("source_uid", -1)), String(data.get("source_card", ""))]
+		if groups.is_empty() or (group_by_source and source_id != last_source):
+			groups.append([])
+		groups.back().append(data)
+		last_source = source_id
+	for group in groups:
+		var tracker := {"pending": group.size()}
+		for data in group:
+			_play_one_token_summon(data, tracker)
+		while int(tracker["pending"]) > 0:
+			await get_tree().process_frame
 		await get_tree().create_timer(0.15).timeout
 	blocker.queue_free()
+
+func _play_one_token_summon(data: Dictionary, tracker: Dictionary) -> void:
+	var slot_key := Vector3i(int(data.get("player", -1)), int(data.get("location", -1)), int(data.get("slot", -1)))
+	var slot_view: Control = null
+	var source_view: Control = null
+	var source_slot: Control = null
+	var source_uid := int(data.get("source_uid", -1))
+	var source_key := Vector3i(int(data.get("source_player", -1)), int(data.get("source_location", -1)), int(data.get("source_slot", -1)))
+	for view in drop_views:
+		if not is_instance_valid(view):
+			continue
+		var view_key: Vector3i = view.get_meta("board_slot", Vector3i(-1, -1, -1))
+		if view_key == slot_key:
+			slot_view = view
+		if source_uid >= 0 and int(view.get_meta("unit_uid", -1)) == source_uid:
+			source_view = view
+		if source_key.x >= 0 and view_key == source_key:
+			source_slot = view
+	if not is_instance_valid(source_view):
+		source_view = source_slot
+	var definition: Dictionary = card_catalog.get(String(data.get("card_id", "")), {})
+	if slot_view == null or definition.is_empty():
+		tracker["pending"] = int(tracker["pending"]) - 1
+		return
+	var center := get_global_transform().affine_inverse() * (slot_view.get_global_transform() * (slot_view.size / 2.0))
+	var ghost := CardView.new()
+	ghost.size = slot_view.size
+	ghost.custom_minimum_size = slot_view.size
+	ghost.position = center - slot_view.size / 2.0
+	ghost.pivot_offset = slot_view.size / 2.0
+	ghost.z_index = 110
+	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ghost.modulate.a = 0.0
+	ghost.scale = Vector2.ONE * 0.6
+	ghost.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, "", false, "", "", false, true, String(definition.get("art", "")), definition)
+	add_child(ghost)
+	var tint := _summon_tint(definition)
+	if is_instance_valid(source_view):
+		var origin := get_global_transform().affine_inverse() * (source_view.get_global_transform() * (source_view.size / 2.0))
+		var shot := EffectShot.new().setup(origin, center, "summon", tint)
+		add_child(shot)
+		await get_tree().create_timer(shot.charge + shot.flight).timeout
+	var burst := SummonBurst.new().setup(center, slot_view.size.x, tint)
+	add_child(burst)
+	var tween := create_tween()
+	tween.tween_interval(burst.impact_time)
+	tween.tween_property(ghost, "modulate:a", 1.0, 0.14)
+	tween.parallel().tween_property(ghost, "scale", Vector2.ONE * 1.12, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_property(ghost, "scale", Vector2.ONE, 0.12)
+	await tween.finished
+	await get_tree().create_timer(maxf(0.01, burst.duration - burst.elapsed)).timeout
+	tracker["pending"] = int(tracker["pending"]) - 1
 
 func _summon_tint(definition: Dictionary) -> Color:
 	var domains := Rules.card_domains(definition)
@@ -2762,13 +2826,21 @@ func _animate_effect_events(event_start: int, event_end: int = -1) -> void:
 	if shots.is_empty():
 		return
 	combat_animating = true
-	for event in shots:
+	var shot_index := 0
+	while shot_index < shots.size():
+		var event: Dictionary = shots[shot_index]
+		shot_index += 1
 		var data: Dictionary = event.get("data", {})
 		if String(event.get("type", "")) == "spell_resolved":
 			await _reveal_opponent_spell(String(data.get("card_id", "")))
 			continue
 		if String(event.get("type", "")) == "unit_entered":
-			await _play_token_summons([data])
+			# Consecutive tokens of the same effect appear together (grouped by source inside).
+			var batch: Array = [data]
+			while shot_index < shots.size() and String(shots[shot_index].get("type", "")) == "unit_entered":
+				batch.append(shots[shot_index].get("data", {}))
+				shot_index += 1
+			await _play_token_summons(batch)
 			continue
 		var effect_deaths: Array = deaths_by_effect.get(events.find(event), [])
 		var boards: Array = data.get("boards", [])
@@ -2815,45 +2887,98 @@ func _animate_effect_events(event_start: int, event_end: int = -1) -> void:
 				add_child(ghost)
 				source = ghost
 		if is_instance_valid(source):
+			# All targets of one effect are hit at the same moment, so their shots fly together.
+			var from := get_global_transform().affine_inverse() * (source.get_global_transform() * (source.size / 2.0))
+			var op := String(data.get("op", ""))
+			var status := String(data.get("status", ""))
+			var tracker := {"pending": 0}
 			for target_data in data.get("targets", []):
 				var target: Control = actors.get(int(target_data.get("uid", -1))) if String(target_data.get("kind", "")) == "unit" else combat_huds.get(int(target_data.get("index", -1)))
 				if not is_instance_valid(target):
 					continue
-				var op := String(data.get("op", ""))
 				var kind := "heal" if op.begins_with("heal") else "buff" if op in ["buff_power", "modify_power"] and int(target_data.get("amount", 0)) >= 0 else "damage"
-				var from := get_global_transform().affine_inverse() * (source.get_global_transform() * (source.size / 2.0))
-				var to := get_global_transform().affine_inverse() * (target.get_global_transform() * (target.size / 2.0))
-				var status := String(data.get("status", ""))
-				var shot := EffectShot.new().setup(from, to, status if not status.is_empty() else kind)
-				add_child(shot)
-				await get_tree().create_timer(shot.charge + shot.flight).timeout
-				if target_data.has("power"):
-					if target_data.has("statuses"):
-						target.card_status = _status_summary(target_data["statuses"])
-					target.damage_marked = int(target_data.get("damage_marked", target.damage_marked))
-					target.card_power = int(target_data["power"])
-					target.queue_redraw()
-				elif target_data.has("life"):
-					var life_before := int(target.life)
-					target.life = int(target_data["life"])
-					target.queue_redraw()
-					if kind == "damage":
-						await _player_damage_reaction(target).finished
-					elif kind == "heal" and int(target.life) > life_before:
-						await _player_heal_float(target, int(target.life) - life_before).finished
-				await get_tree().create_timer(0.5).timeout
 				var target_uid := int(target_data.get("uid", -1))
-				if effect_deaths.has(target_uid) and String(target_data.get("kind", "")) == "unit":
-					await _dissolve_card(target).finished
+				var dies := effect_deaths.has(target_uid) and String(target_data.get("kind", "")) == "unit"
+				if dies:
 					effect_deaths.erase(target_uid)
-		for heal in lifesteal_by_effect.get(events.find(event), []):
-			var heal_tween := _animate_player_heal(int(heal.get("player", -1)), int(heal.get("amount", 0)), int(heal.get("life", 0)))
-			if heal_tween != null:
-				await heal_tween.finished
+				tracker["pending"] += 1
+				_animate_effect_target(from, target, target_data, kind, status, dies, tracker)
+			while int(tracker["pending"]) > 0:
+				await get_tree().process_frame
+		var heal_tween := _animate_player_heals(lifesteal_by_effect.get(events.find(event), []))
+		if heal_tween != null:
+			await heal_tween.finished
 		await get_tree().create_timer(0.25).timeout
 		blocker.queue_free()
 	combat_visual_snapshot.clear()
 	combat_animating = false
+
+## One target of an effect_visual: shot, state update, reaction and death. Launched without await so
+## every target of the same effect plays in parallel; the caller waits for tracker["pending"] to reach 0.
+func _animate_effect_target(from: Vector2, target: Control, target_data: Dictionary, kind: String, status: String, dies: bool, tracker: Dictionary) -> void:
+	var to := get_global_transform().affine_inverse() * (target.get_global_transform() * (target.size / 2.0))
+	var shot := EffectShot.new().setup(from, to, status if not status.is_empty() else kind)
+	add_child(shot)
+	await get_tree().create_timer(shot.charge + shot.flight).timeout
+	if is_instance_valid(target):
+		if target_data.has("power"):
+			if target_data.has("statuses"):
+				target.card_status = _status_summary(target_data["statuses"])
+			target.damage_marked = int(target_data.get("damage_marked", target.damage_marked))
+			target.card_power = int(target_data["power"])
+			target.queue_redraw()
+		elif target_data.has("life"):
+			var life_before := int(target.life)
+			target.life = int(target_data["life"])
+			target.queue_redraw()
+			if kind == "damage":
+				await _player_damage_reaction(target).finished
+			elif kind == "heal" and int(target.life) > life_before:
+				await _player_heal_float(target, int(target.life) - life_before).finished
+	await get_tree().create_timer(0.5).timeout
+	if dies and is_instance_valid(target):
+		await _dissolve_card(target).finished
+	tracker["pending"] = int(tracker["pending"]) - 1
+
+## Heals that happen together (lifesteal of one effect or one combat) play at once.
+## Several heals to the same player merge into a single float with the total and the final Life.
+func _animate_player_heals(heals: Array) -> Tween:
+	var totals := {}
+	var final_life := {}
+	for heal in heals:
+		var player := int(heal.get("player", -1))
+		totals[player] = int(totals.get(player, 0)) + int(heal.get("amount", 0))
+		final_life[player] = int(heal.get("life", 0))
+	var longest: Tween = null
+	for player in totals:
+		var tween := _animate_player_heal(player, int(totals[player]), int(final_life[player]))
+		if tween != null:
+			longest = tween
+	return longest
+
+## Combat lifesteal is simultaneous in the engine, but each column gets its own float, one after
+## another from the lowest slot, so the player can tell where each heal came from.
+func _animate_combat_lifesteal(heals: Array) -> void:
+	var steps: Array = []
+	for heal in heals:
+		var player := int(heal.get("player", -1))
+		var life := int(heal.get("life", 0)) - int(heal.get("amount", 0))
+		var columns: Array = heal.get("columns", [])
+		if columns.is_empty():
+			columns = [{"slot": 0, "amount": int(heal.get("amount", 0))}]
+		for column in columns:
+			life += int(column.get("amount", 0))
+			steps.append({"slot": int(column.get("slot", 0)), "player": player, "amount": int(column.get("amount", 0)), "life": life})
+	steps.sort_custom(_lifesteal_step_before)
+	for step in steps:
+		var tween := _animate_player_heal(int(step["player"]), int(step["amount"]), int(step["life"]))
+		if tween != null:
+			await tween.finished
+
+func _lifesteal_step_before(a: Dictionary, b: Dictionary) -> bool:
+	if int(a["slot"]) != int(b["slot"]):
+		return int(a["slot"]) < int(b["slot"])
+	return int(a["player"]) < int(b["player"])
 
 func _animate_turn_start_effect_events(event_start: int) -> void:
 	var events: Array = game_engine.state.get("events", [])
@@ -3028,12 +3153,9 @@ func _animate_combat_events(event_start: int) -> void:
 				await get_tree().create_timer(0.35).timeout
 				if is_instance_valid(column_glow):
 					column_glow.queue_free()
-		for heal in lifesteal_heals:
-			var heal_tween := _animate_player_heal(int(heal.get("player", -1)), int(heal.get("amount", 0)), int(heal.get("life", 0)))
-			if heal_tween != null:
-				await heal_tween.finished
+		await _animate_combat_lifesteal(lifesteal_heals)
 		if not token_summons.is_empty():
-			await _play_token_summons(token_summons)
+			await _play_token_summons(token_summons, false)
 		if has_fresh_unit and pairs.is_empty() and spills.is_empty():
 			await get_tree().create_timer(0.65).timeout
 		await get_tree().create_timer(0.3).timeout
@@ -3480,7 +3602,7 @@ func _player_damage_reaction(target: Control) -> Tween:
 			target.modulate = Color.WHITE)
 	return reaction
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	var dragging_spell_target := not active_drag_payload.is_empty() and String(active_drag_payload.get("card_type", "")) == "spell" and bool(active_drag_payload.get("needs_target", false))
 	var pending_target_ready := pending_target_action_index >= 0 and active_drag_payload.is_empty()
 	var aiming := not combat_animating and (pending_target_ready or dragging_spell_target)
@@ -3496,7 +3618,11 @@ func _process(_delta: float) -> void:
 	var found := false
 	if dragging_spell_target:
 		var uid := int(active_drag_payload.get("uid", -1))
-		if target_hand_views.has(uid) and is_instance_valid(target_hand_views[uid]):
+		if is_instance_valid(held_spell_card):
+			# The arrow leaves the top edge of the lifted card so it never crosses the artwork.
+			origin = held_spell_card.get_global_transform() * Vector2(held_spell_card.size.x / 2.0, 0.0)
+			found = true
+		elif target_hand_views.has(uid) and is_instance_valid(target_hand_views[uid]):
 			var source: Control = target_hand_views[uid]
 			origin = source.get_global_transform() * (source.size / 2)
 			found = true
@@ -3527,6 +3653,9 @@ func _process(_delta: float) -> void:
 		if locked:
 			pointer = view.get_global_transform() * (view.size / 2)
 			break
+	if is_instance_valid(held_spell_card):
+		var wanted := Vector2.ONE * (1.1 if locked else 1.0)
+		held_spell_card.scale = held_spell_card.scale.lerp(wanted, 1.0 - exp(-delta * 14.0))
 	target_arrow.from = origin
 	target_arrow.to = pointer
 	target_arrow.locked = locked

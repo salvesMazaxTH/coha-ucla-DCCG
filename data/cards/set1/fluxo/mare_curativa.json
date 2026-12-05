@@ -1,0 +1,23 @@
+{
+  "id": "mare_curativa",
+  "name": "Maré Curativa",
+  "type": "spell",
+  "rarity": "common",
+  "element": "agua",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 1,
+  "power": 0,
+  "rules_text": "Recupere 3 de Vida ou remova 3 de dano de uma criatura.",
+  "flavor_text": "O que a maré leva, às vezes ela devolve.",
+  "can_target_player": true,
+  "can_target_any": true,
+  "effects": [
+    {
+      "op": "heal",
+      "target": "chosen",
+      "amount": 3
+    }
+  ],
+  "art": "res://assets/portraits/fluxo/mare_curativa.webp"
+}

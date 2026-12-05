@@ -1862,6 +1862,8 @@ func _resolve_location_combat(location: int) -> void:
 	var incoming_damage: Array[Dictionary] = [{}, {}]
 	var deathtouch_targets: Dictionary = {}
 	var life_healing: Array[int] = [0, 0]
+	# Apresentação apenas: quanto do Roubo de Vida de cada jogador veio de cada coluna (slot -> quantidade).
+	var lifesteal_columns: Array[Dictionary] = [{}, {}]
 	for clash in clashes:
 		var first_unit := _find_unit(int(clash.get("first_uid", -1)))
 		var second_unit := _find_unit(int(clash.get("second_uid", -1)))
@@ -1913,9 +1915,13 @@ func _resolve_location_combat(location: int) -> void:
 		if first_damage > 0 and _unit_has_keyword(first_unit, "toque_letal"):
 			deathtouch_targets[second_uid] = true
 		if _unit_has_keyword(first_unit, "roubo_de_vida"):
-			life_healing[first_owner] += mini(first_damage, maxi(0, second_power))
+			var first_drain := mini(first_damage, maxi(0, second_power))
+			life_healing[first_owner] += first_drain
+			_add_lifesteal_column(lifesteal_columns[first_owner], int(clash.get("slot", -1)), first_drain)
 		if _unit_has_keyword(second_unit, "roubo_de_vida"):
-			life_healing[second_owner] += mini(second_damage, maxi(0, first_power))
+			var second_drain := mini(second_damage, maxi(0, first_power))
+			life_healing[second_owner] += second_drain
+			_add_lifesteal_column(lifesteal_columns[second_owner], int(clash.get("target_slot", clash.get("slot", -1))), second_drain)
 		var player_0_power := first_power if first_owner == 0 else second_power
 		var player_1_power := first_power if first_owner == 1 else second_power
 		_emit("clash", {
@@ -1950,18 +1956,35 @@ func _resolve_location_combat(location: int) -> void:
 					_emit("deathtouch_applied", {"target_uid": int(unit_uid)})
 				_emit("unit_damaged", {"uid": unit_uid, "amount": applied, "power": _current_power(unit), "source": "combat"})
 	_flush_pending_deaths()
+	# O dano direto do Local continua simultâneo: todas as colunas causam dano e a Vida final reflete tudo.
+	# Só a decisão da partida usa a ordem das colunas (do menor espaço para o maior): vale a primeira coluna
+	# em que a Vida de algum jogador chega a 0 ou menos, e só há empate se os dois chegarem lá nessa mesma coluna.
 	var life_damage: Array[int] = [0, 0]
-	for player_index in range(2):
-		for slot in range(Rules.SLOTS_PER_LOCATION):
+	var running_life: Array[int] = [
+		int(_player(0).get("life", 0)) + life_healing[0],
+		int(_player(1).get("life", 0)) + life_healing[1],
+	]
+	var decisive_slot := -1
+	var decisive_dead: Array[int] = []
+	for slot in range(Rules.SLOTS_PER_LOCATION):
+		for player_index in range(2):
 			var unit: Variant = _get_board_unit(player_index, location, slot)
 			if unit == null or not can_fight_in_current_combat(unit) or _is_frozen(unit) or _get_board_unit(1 - player_index, location, slot) != null:
 				continue
 			var face_damage := maxi(0, _current_power(unit))
 			life_damage[player_index] += face_damage
+			running_life[1 - player_index] -= face_damage
 			if face_damage > 0:
 				_emit("combat_overflow", {"uid": int(unit.get("uid", -1)), "player": 1 - player_index, "amount": face_damage, "slot": slot, "location": location})
 			if _unit_has_keyword(unit, "roubo_de_vida"):
 				life_healing[player_index] += face_damage
+				running_life[player_index] += face_damage
+				_add_lifesteal_column(lifesteal_columns[player_index], slot, face_damage)
+		if decisive_slot == -1 and (running_life[0] <= 0 or running_life[1] <= 0):
+			decisive_slot = slot
+			for player_index in range(2):
+				if running_life[player_index] <= 0:
+					decisive_dead.append(player_index)
 	for player_index in range(2):
 		var damage := int(life_damage[1 - player_index])
 		if damage <= 0:
@@ -1982,8 +2005,39 @@ func _resolve_location_combat(location: int) -> void:
 			continue
 		player_state["life"] = previous_life + restored
 		_set_player(player_index, player_state)
-		_emit("lifesteal_healed", {"player": player_index, "amount": restored, "life": player_state["life"], "source": "combat", "location": location})
-	_emit("location_combat_ended", {"location": location, "life_damage": life_damage})
+		_emit("lifesteal_healed", {"player": player_index, "amount": restored, "life": player_state["life"], "source": "combat", "location": location, "columns": _lifesteal_column_breakdown(lifesteal_columns[player_index], restored)})
+	# Veredito da coluna decisiva: só conta quem de fato terminou o Local com Vida 0 ou menos
+	# (a cura simultânea de Roubo de Vida ainda pode salvar). Consumido por _check_victory.
+	var verdict_dead: Array[int] = []
+	for player_index in decisive_dead:
+		if int(_player(player_index).get("life", 0)) <= 0:
+			verdict_dead.append(player_index)
+	if verdict_dead.size() == 2:
+		state["combat_verdict"] = 2
+	elif verdict_dead.size() == 1:
+		state["combat_verdict"] = 1 - verdict_dead[0]
+	_emit("location_combat_ended", {"location": location, "life_damage": life_damage, "decisive_slot": decisive_slot})
+
+func _add_lifesteal_column(columns: Dictionary, slot: int, amount: int) -> void:
+	if amount <= 0:
+		return
+	columns[slot] = int(columns.get(slot, 0)) + amount
+
+
+# Divide a cura efetivamente aplicada (já limitada pela Vida máxima) entre as colunas, da menor para a maior.
+func _lifesteal_column_breakdown(columns: Dictionary, restored: int) -> Array:
+	var slots: Array = columns.keys()
+	slots.sort()
+	var breakdown: Array = []
+	var remaining := restored
+	for slot in slots:
+		if remaining <= 0:
+			break
+		var amount := mini(int(columns[slot]), remaining)
+		remaining -= amount
+		breakdown.append({"slot": int(slot), "amount": amount})
+	return breakdown
+
 
 func _apply_provocation_to_clashes(location: int, clashes: Array[Dictionary]) -> void:
 	var provocation_targets: Array[int] = []
@@ -2214,9 +2268,13 @@ func _check_victory() -> bool:
 		return not state.is_empty() and int(state.get("winner", -1)) != -1
 	var first_life := int(_player(0).get("life", 0))
 	var second_life := int(_player(1).get("life", 0))
+	var verdict := int(state.get("combat_verdict", -1))
+	state.erase("combat_verdict")
 	if first_life > 0 and second_life > 0:
 		return false
-	if first_life <= 0 and second_life <= 0:
+	if verdict != -1:
+		state["winner"] = verdict
+	elif first_life <= 0 and second_life <= 0:
 		state["winner"] = 2
 	else:
 		state["winner"] = 1 if first_life <= 0 else 0

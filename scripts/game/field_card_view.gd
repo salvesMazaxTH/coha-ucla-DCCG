@@ -176,12 +176,23 @@ func _get_drag_data(_at_position: Vector2) -> Variant:
 	if not drag_enabled:
 		return null
 	_inspect_press = false
-	var preview: Variant = get_script().new()
-	preview.set_card(card_name, mana_cost, card_power, occupied, card_text, false, "", card_status, false, show_name_on_face, card_art_path, card_definition)
-	preview.custom_minimum_size = size
-	set_drag_preview(preview)
+	if String(drag_payload.get("source", "")) == "hand_card" and bool(drag_payload.get("needs_target", false)):
+		# Targeted spells aim with an arrow: no card follows the cursor, the arena holds the lifted card.
+		var no_preview := Control.new()
+		no_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		set_drag_preview(no_preview)
+	else:
+		set_drag_preview(make_preview())
 	get_viewport().gui_set_drag_description(card_name)
 	return drag_payload.duplicate(true)
+
+## Non-interactive copy of this card at the same size, used as drag preview or lifted ghost.
+func make_preview() -> Control:
+	var preview: Control = get_script().new()
+	preview.set_card(card_name, mana_cost, card_power, occupied, card_text, false, "", card_status, false, show_name_on_face, card_art_path, card_definition)
+	preview.custom_minimum_size = size
+	preview.size = size
+	return preview
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
 	return _accepts_drag_payload(data)

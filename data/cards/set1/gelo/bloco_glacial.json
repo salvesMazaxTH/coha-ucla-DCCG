@@ -1,6 +1,6 @@
 {
-  "id": "cubo_glacial",
-  "name": "Cubo Glacial",
+  "id": "bloco_glacial",
+  "name": "Bloco Glacial",
   "type": "creature",
   "rarity": "common",
   "token": true,
@@ -11,5 +11,5 @@
   "power": 0,
   "keywords": [],
   "rules_text": "Ficha. Não vai para o cemitério ao morrer.",
-  "art": "res://assets/portraits/fluxo/cubo_glacial.png"
+  "art": "res://assets/portraits/fluxo/bloco_glacial.png"
 }

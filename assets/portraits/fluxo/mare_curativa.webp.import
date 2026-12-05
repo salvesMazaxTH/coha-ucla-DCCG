@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgsibkchremgv"
-path="res://.godot/imported/cubo_glacial.png-6e16bcf9f2f05d76fa70929a82512da1.ctex"
+uid="uid://bxscl2hssnfen"
+path="res://.godot/imported/mare_curativa.webp-29d6b1f00a17df6c3e6805ba8d551e0b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/fluxo/cubo_glacial.png"
-dest_files=["res://.godot/imported/cubo_glacial.png-6e16bcf9f2f05d76fa70929a82512da1.ctex"]
+source_file="res://assets/portraits/fluxo/mare_curativa.webp"
+dest_files=["res://.godot/imported/mare_curativa.webp-29d6b1f00a17df6c3e6805ba8d551e0b.ctex"]
 
 [params]
 
