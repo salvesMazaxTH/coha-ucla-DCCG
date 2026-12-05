@@ -156,7 +156,7 @@ func _rebuild() -> void:
 			"src": src,
 			"tgt_rect": tgt_rect,
 			"clipped": clipped,
-			"seal": Vector2(tgt_rect.end.x - 2.0 - slot * (SEAL_RADIUS * 2.0 + 3.0), tgt_rect.position.y - 4.0),
+			"seal": Vector2(tgt_rect.end.x + 12.0 - slot * (SEAL_RADIUS * 2.0 + 3.0), maxf(tgt_rect.position.y - 12.0, SEAL_RADIUS + 2.0)),
 		})
 
 static func _cubic(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: float) -> Vector2:
