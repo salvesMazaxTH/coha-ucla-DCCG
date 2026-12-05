@@ -9,7 +9,7 @@
   "cost": 4,
   "power": 0,
   "keywords": [],
-  "rules_text": "Aplique 1 Sangramento a cada criatura inimiga.",
+  "rules_text": "Coloque 1 marcador de Sangramento em cada criatura inimiga.",
   "effects": [
     {
       "op": "add_status",

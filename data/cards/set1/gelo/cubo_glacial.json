@@ -10,6 +10,6 @@
   "cost": 0,
   "power": 0,
   "keywords": [],
-  "rules_text": "Ficha com 0 de Poder. Não vai para o cemitério ao morrer.",
+  "rules_text": "Ficha. Não vai para o cemitério ao morrer.",
   "art": "res://assets/portraits/fluxo/cubo_glacial.png"
 }

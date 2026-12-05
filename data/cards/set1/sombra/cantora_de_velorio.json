@@ -9,7 +9,7 @@
   "cost": 2,
   "power": 1,
   "keywords": [],
-  "rules_text": "Ao Entrar: invoque neste local um Espírito Choroso (ficha com Poder 1).",
+  "rules_text": "Ao Entrar: invoque 1 Espírito Choroso (Ficha, 1 de Poder) neste Local.",
   "etb": [
     {
       "op": "summon_token",

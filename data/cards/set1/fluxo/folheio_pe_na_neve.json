@@ -1,0 +1,28 @@
+{
+  "id": "folheio_pe_na_neve",
+  "name": "Folheio Pé-na-Neve",
+  "type": "spell",
+  "rarity": "common",
+  "element": "gelo",
+  "domains": [
+    "fluxo"
+  ],
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Compre 1 carta e recupere 3 de Vida.",
+  "flavor_text": "Leu o livro inteiro correndo. Perdeu uma página no caminho.",
+  "effects": [
+    {
+      "op": "draw",
+      "target": "friendly_player",
+      "amount": 1
+    },
+    {
+      "op": "heal_player",
+      "target": "friendly_player",
+      "amount": 3
+    }
+  ],
+  "art": "res://assets/portraits/fluxo/folheio_pe_na_neve.webp"
+}

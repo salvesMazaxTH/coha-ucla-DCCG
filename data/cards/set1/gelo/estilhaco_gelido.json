@@ -8,7 +8,7 @@
   "tribes": [],
   "cost": 2,
   "power": 0,
-  "rules_text": "Cause 2 de dano a uma criatura inimiga. Se ela estiver Congelada, cause 4.",
+  "rules_text": "Cause 2 de dano a uma criatura inimiga. Se ela estiver Congelada, cause 4 de dano em vez disso.",
   "effects": [
     {
       "op": "damage",

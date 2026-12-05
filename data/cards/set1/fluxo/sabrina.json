@@ -9,7 +9,7 @@
   "cost": 4,
   "power": 4,
   "keywords": [],
-  "rules_text": "Ao Entrar: escolha uma criatura inimiga. Ela sofre 1 de dano, ou 3 se já estiver Congelada.",
+  "rules_text": "Ao Entrar: cause 1 de dano a uma criatura inimiga. Se ela estiver Congelada, cause 3 de dano em vez disso.",
   "etb": [
     {
       "op": "damage_unit",

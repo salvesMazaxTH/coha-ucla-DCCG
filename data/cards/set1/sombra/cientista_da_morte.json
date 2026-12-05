@@ -8,7 +8,7 @@
   "cost": 3,
   "power": 3,
   "keywords": [],
-  "rules_text": "Aliado Morre (exceto ficha): invoque neste local um Esqueleto Guerreiro (ficha com Poder 1 e Provocação).",
+  "rules_text": "Ao Morrer um Aliado (exceto Ficha): invoque 1 Esqueleto Guerreiro (Ficha, 1 de Poder, Provocação) neste Local.",
   "on_ally_death": [
     {
       "op": "summon_token",

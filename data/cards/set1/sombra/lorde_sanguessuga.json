@@ -9,7 +9,7 @@
   "cost": 7,
   "power": 6,
   "keywords": ["roubo_de_vida"],
-  "rules_text": "Roubo de Vida. Ao Entrar: recupere 3 de Vida e aplique 1 Sangramento a cada criatura inimiga AQUI.",
+  "rules_text": "Roubo de Vida.\nAo Entrar: recupere 3 de Vida e coloque 1 marcador de Sangramento em cada criatura inimiga neste Local.",
   "etb": [
     {
       "op": "heal_player",

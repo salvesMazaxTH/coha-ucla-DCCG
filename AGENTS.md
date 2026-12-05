@@ -65,6 +65,53 @@ Estas instruções são a referência de trabalho do repositório. Para regras e
 - Evite complementos longos no nome (ex.: "de Impostos"). Se a ideia pedir um complemento, escolha um nome curto que a resuma.
 - Não introduza Líderes ou categorias de carta que o motor não suporta.
 
+## Padrão de redação de `rules_text` (decidido pelo autor, rígido)
+
+Todo `rules_text` novo ou alterado segue estas regras. Elas valem para criaturas, feitiços e fichas. Ao portar ou criar cartas, escreva o texto direto neste padrão; não copie a redação da origem.
+
+**1. Voz e pronomes**
+- **Ações que o jogador faz acontecer** ficam no **imperativo, sem pronome**: "Cause 3 de dano…", "Compre 2 cartas.", "Ganhe 1 orbe de mana vazio.", "Invoque…", "Destrua…", "Congele…", "Coloque 1 marcador de Sangramento…", "Recupere 3 de Vida.", "Descarte 1 carta.", "Sacrifique…". Nunca "você compra", "compra 1 carta" (3ª pessoa) nem "o oponente invoca".
+- **Estados e mudanças da própria carta ou de outras criaturas** ficam **descritivos, com sujeito explícito**: "o custo desta carta diminui em 1.", "esta criatura retorna ao campo no fim do próximo turno.", "Se ela sobreviver, congele-a." (o imperativo vale para o que o jogador faz; o que acontece ao alvo é descrito).
+- **Nunca use "você", "seu/sua/seus" nem o nome da própria carta.** A própria carta é "esta criatura" (em campo) ou "esta carta" (quando o efeito age fora do campo: custo, mão, cemitério). Em vez de possessivo, use "aliado/aliada" e "inimigo/inimiga": "feitiço aliado", "cemitério aliado", "jogador aliado", "jogador inimigo".
+- **Sujeito implícito** é permitido apenas quando for o jogador que controla a carta, em condições e opções: "se tiver mais orbes de mana que o oponente", "pode sacrificar…", "Se fizer isso, …". Não escreva "você pode".
+- **Oponente**: "jogador inimigo" é o alvo de dano ("cause 2 de dano ao jogador inimigo"); "oponente" aparece em comparações, gatilhos e controle ("mais orbes que o oponente", "sob o controle do oponente", "Ao Início do Turno do Oponente"). Não use "adversário", "inimigo" sozinho para jogador, nem "o dele".
+- Para retomar um alvo já citado, use "ela/ele" só como sujeito de uma condição ou consequência curta ("Se ela estiver Congelada, cause 4 de dano em vez disso."). Não encadeie pronomes.
+
+**2. Vocabulário fixo**
+- **"carta"**, nunca "card". Números sempre em algarismos: "1 carta", "2 cartas", "3 de dano".
+- **Vida é só do jogador** e usa **"recupere N de Vida"**. Nunca "curar", "cura", "regenerar Vida". Criaturas não têm Vida: para tirar dano marcado de criatura, escreva "remova N de dano de…". Nos verbetes do glossário, o mesmo vale ("faz seu controlador recuperar Vida", "o dano marcado é removido").
+- **Dano**: "cause N de dano a …" (nunca "dê", "inflija", "sofre"). Dano ao próprio jogador: "cause N de dano ao jogador aliado".
+- **Poder (bônus aplicado por efeito)**: sempre **"fortaleça [alvo] em N"**, no imperativo, como "congele" e "destrua": "fortaleça esta criatura em 1.", "fortaleça as outras criaturas aliadas neste Local em 1.", "fortaleça todas as criaturas aliadas em 1." Sem duração, o bônus é **permanente**; para bônus temporário acrescente **"neste turno"** ("fortaleça todas as criaturas aliadas em 1 neste turno."). Nunca escreva "permanente"/"permanentemente" junto de "fortaleça", "até o fim do turno", "ganha +N permanente" nem "recebe". Valor variável: "fortaleça esta criatura em um valor igual ao Poder da criatura sacrificada", "em 2 por mana gasta (mín. 2)".
+- **Poder (estado passivo/contínuo)**: bônus que existe enquanto uma condição vale (não é uma ação do efeito) continua descritivo, "ganha +N de Poder": "Enquanto controlar outra criatura aliada com Poder 5 ou mais, esta criatura ganha +4 de Poder.", "Esta criatura ganha +1 de Poder por criatura no cemitério aliado." Nos verbetes do glossário (Maestria), o bônus aplicado por efeito é descrito na voz passiva: "é fortalecida em 2 neste turno".
+- **Congelado**: "congele" (verbo) e "Congelada/Congelado" (estado); não repita "neste turno", pois o status já dura o turno (ver glossário).
+- **Status de dano contínuo com acúmulo (Veneno, Sangramento)**: "coloque N marcador(es) de Veneno/Sangramento em [alvo]" ("coloque 1 marcador de Sangramento em cada criatura inimiga.", "coloque 2 marcadores de Veneno em uma criatura inimiga."); singular com 1, plural a partir de 2; preposição "em" para o alvo. Nunca "aplique N Veneno", "envenene", "sangre" nem "N acúmulos". **Queimadura** não acumula e não tem marcadores: "aplique Queimadura a [alvo]".
+- **Mana**: "orbe de mana vazio" e "orbe de mana temporário" (cheio, válido só no turno). Nunca "mana temporária", "orbe temporário cheio".
+- **Local**: sempre "**neste Local**" / "o outro Local" / "entre os dois Locais", com L maiúsculo. Nunca "AQUI", "aqui" nem "neste local".
+- **Quantificadores**: "cada" quando há quantidade ou status aplicado individualmente ("cause 1 de dano a cada criatura inimiga", "coloque 1 marcador de Sangramento em cada…"); "todas as" para mudanças de estado sem quantidade ("Destrua todas as criaturas.", "congele todas as criaturas inimigas…", "bana todas as…").
+- **Ficha** sempre com F maiúsculo quando for categoria: "Ficha.", "(exceto Ficha)". **Cópia** idem.
+- **Invocação de ficha**: "invoque N Nome (Ficha, N de Poder[, Palavra-chave]) [neste Local | sob o controle do oponente]", por exemplo "invoque 1 Espírito Choroso (Ficha, 1 de Poder) neste Local." Sem explicação longa do token; o texto da ficha vive no JSON dela.
+
+**3. Estrutura do texto**
+- **Primeira linha: palavras-chave**, na ordem em que aparecem no campo `keywords`/`rapidez`, cada uma em frase própria terminada em ponto, com o nível quando houver: "Rapidez 2. Escudo Mágico.", "Repulsão 1.", "Provocação. Regeneração.". **Toda palavra-chave do JSON (`keywords`, `rapidez`) precisa aparecer no texto.** Palavras-chave aparecem **só pelo nome**; a explicação mora no glossário de `scripts/ui/card_overlay.gd`. Nunca copie a explicação da mecânica para o texto (ex.: Provocação, Mobilidade, Maestria, Roubo de Vida).
+- **Uma habilidade por linha** (`\n`), depois da linha de palavras-chave. Dentro de uma habilidade, frases terminadas em ponto; efeitos encadeados com vírgula e "e"; condição como "Se …, <imperativo>." ou "se …, <imperativo>" depois do gatilho.
+- **Feitiços** não têm linha de gatilho: o texto é direto ("Cause 2 de dano a uma criatura inimiga.").
+- **Habilidades passivas** começam com o sujeito ou com "Enquanto": "Enquanto controlar outra criatura aliada com Poder 5 ou mais, esta criatura ganha +4 de Poder."
+- **Cartas sem habilidade** (só atributos) usam `rules_text` vazio. Não escreva descrições de ambientação ("Criatura pequena de Fúria"): isso é `flavor_text`, e elemento e tribo já aparecem como rótulos.
+- Não repita o que o JSON mostra em outros campos (Poder base, custo, elemento).
+
+**4. Gatilhos e prefixos** (nesta grafia exata, seguidos de dois-pontos e minúscula; o overlay os colore pela regex de `card_overlay.gd`, então mudar um nome exige atualizar a regex)
+- `Ao Entrar:` · `Ao Jogar:` (decisão tomada ao jogar a carta, antes de entrar, ex.: sacrifício opcional) · `Ao Morrer:` · `Ao Morrer um Aliado:` · `Ao Fim do Turno:` · `Ao Início do Turno do Oponente:` · `Ao Ir Carta Aliada ao Cemitério:` · `Prelúdio:` · `Custo adicional:` (custo obrigatório extra ao jogar, ex.: "Custo adicional: sacrifique uma criatura aliada.").
+- Restrições ficam entre parênteses logo depois do gatilho: "Ao Morrer um Aliado (1x por turno):", "Ao Morrer um Aliado (exceto Ficha):".
+- **Ativar**: "Ativar (CUSTO[, LIMITE]): efeito". `CUSTO` é só o número de mana, sem a palavra "mana". `LIMITE` é "1x por turno" ou "1x em campo". Exemplos: "Ativar (3, 1x por turno): …", "Ativar (5, 1x em campo): …". Habilidade de Prelúdio ativada: "Prelúdio: Ativar (0, 1x por turno): …".
+- Opcional + consequência: "Ao Jogar: pode sacrificar outra criatura aliada neste Local." / "Ao Entrar: se sacrificou, …". Para opções simples: "pode gastar toda a mana restante. Se fizer isso, …".
+- Retorno ao campo: "esta criatura retorna ao campo no fim do próximo turno" (sem "seu" e sem explicar a origem do turno).
+- Redução de custo: "o custo desta carta diminui em N (mín. M)." Nunca "custa N a menos".
+
+**5. Sincronia com o código**
+- Ao mudar uma redação, confira `card_overlay.gd`: a regex de gatilhos, a regex de palavras-chave e o `GLOSSARY` precisam continuar detectando os mesmos termos. Palavras-chave detectadas pelo texto: Mobilidade, Escudo Mágico, Escudo, Roubo de Vida, Indestrutível, Regeneração, Provocação, Repulsão N, Rompante, Maestria, Toque Letal, Salvaguarda, Rapidez N, Veneno, Sangramento, Queimadura, Congelado/Congelada.
+- Nada no motor lê `rules_text` (ele é só apresentação e busca no construtor de deck), mas o texto precisa descrever exatamente o que as `effects` fazem. Texto sem efeito implementado continua proibido.
+- `docs/adaptacoes_prebuilt.md` guarda notas históricas de adaptação e não segue este padrão; não o use como modelo de redação.
+
 ## Iniciativa e escopo de mudanças
 
 - Siga a regra detalhada em [Trabalho e decisões de escopo](#trabalho-e-decisões-de-escopo): implemente melhorias locais com os mecanismos existentes e proponha mudanças que ampliem capacidades ou atravessem subsistemas antes de fazê-las.

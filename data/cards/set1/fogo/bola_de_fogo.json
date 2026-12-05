@@ -8,7 +8,9 @@
   "tribes": [],
   "cost": 2,
   "power": 0,
-  "rules_text": "Cause 3 de dano a uma criatura inimiga ou ao jogador inimigo.",
+  "rules_text": "Cause 3 de dano a qualquer alvo.",
+  "can_target_player": true,
+  "can_target_any": true,
   "effects": [
     {
       "op": "damage",

@@ -9,7 +9,7 @@
   "cost": 4,
   "power": 2,
   "keywords": ["repulsao:2"],
-  "rules_text": "Repulsão 2.\nAo Entrar: cause 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início da Manutenção do Oponente: esta criatura ganha +1 de Poder permanentemente.",
+  "rules_text": "Repulsão 2.\nAo Entrar: cause 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nAo Início do Turno do Oponente: fortaleça esta criatura em 1.",
   "etb": [
     {
       "op": "damage",

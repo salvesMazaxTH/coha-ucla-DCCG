@@ -10,7 +10,7 @@
   "cost": 3,
   "power": 2,
   "keywords": [],
-  "rules_text": "Cópia: sem efeito.",
+  "rules_text": "Cópia. Sem efeito.",
   "flavor_text": "Cada cópia lembra um pouco menos do original.",
   "art": "res://assets/portraits/trevas/replicador_maldito.webp"
 }

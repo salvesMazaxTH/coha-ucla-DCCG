@@ -9,7 +9,7 @@
   "cost": 2,
   "power": 2,
   "keywords": [],
-  "rules_text": "Ao Entrar: aplique 1 Sangramento a uma criatura inimiga.",
+  "rules_text": "Ao Entrar: coloque 1 marcador de Sangramento em uma criatura inimiga.",
   "etb": [
     {
       "op": "add_status",

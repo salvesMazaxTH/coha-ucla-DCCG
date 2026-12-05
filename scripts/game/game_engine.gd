@@ -218,6 +218,9 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 	normalized_action["cost"] = cost
 	normalized_action["repulsion_tax"] = tax
 	var requires_missing_target := _action_requires_missing_target(definition, normalized_action)
+	# Ao Entrar of a creature never blocks the plan: with no selectable enemy creature it simply fizzles.
+	if requires_missing_target and card_type == "creature" and not has_selectable_enemy_unit(player_index):
+		requires_missing_target = false
 	var defer_target := bool(action.get("defer_target", false))
 	if requires_missing_target and not defer_target:
 		errors.append("Esta carta exige um alvo escolhido durante o planejamento.")
@@ -965,6 +968,19 @@ func _recalculate_reservations(player_state: Dictionary) -> void:
 	player_state["reserved_mana"] = mana
 	player_state["reserved_card_uids"] = card_uids
 
+## True when the opponent of `player_index` controls at least one creature that can be chosen as a
+## target (Salvaguarda creatures cannot be chosen).
+func has_selectable_enemy_unit(player_index: int) -> bool:
+	if not _is_player_index(player_index):
+		return false
+	var enemy := 1 - player_index
+	for location in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = _get_board_unit(enemy, location, slot)
+			if unit != null and not _unit_has_keyword(unit, "salvaguarda"):
+				return true
+	return false
+
 func _action_requires_missing_target(definition: Dictionary, action: Dictionary) -> bool:
 	var target_count: int = action.get("targets", []).size()
 	var effect_groups: Array = []
@@ -1287,6 +1303,9 @@ func _resolve_effect_amount(effect: Dictionary, context: Dictionary, target: Dic
 		var conditional_unit := _find_unit(int(target.get("uid", -1)))
 		if not conditional_unit.is_empty() and bool(conditional_unit.get("statuses", {}).get(Rules.normalize_status_name(String(conditional.get("status", ""))), false)):
 			amount = conditional.get("amount", amount)
+	# "amount_if_player": 4 replaces the amount when the chosen target is a player instead of a unit.
+	if effect.has("amount_if_player") and String(target.get("kind", "")) == "player":
+		amount = effect.get("amount_if_player", amount)
 	if typeof(amount) == TYPE_INT or typeof(amount) == TYPE_FLOAT:
 		return int(amount)
 	var mode := String(amount)

@@ -9,7 +9,7 @@
   "cost": 5,
   "power": 4,
   "keywords": ["provocacao", "regeneracao"],
-  "rules_text": "Provocação. Regeneração. Ao Entrar: você recupera 4 de Vida.\nAtivar (3), 1x por turno: você e cada criatura aliada AQUI recuperam 3 de Vida; esta criatura recebe +1 de Poder permanente.",
+  "rules_text": "Provocação. Regeneração.\nAo Entrar: recupere 4 de Vida.\nAtivar (3, 1x por turno): recupere 3 de Vida, remova 3 de dano de cada criatura aliada neste Local e fortaleça esta criatura em 1.",
   "etb": [
     {"op": "heal_player", "target": "friendly_player", "amount": 4}
   ],

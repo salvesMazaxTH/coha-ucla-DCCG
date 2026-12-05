@@ -1,0 +1,17 @@
+{
+  "id": "devaneio_gelado",
+  "name": "Devaneio Gelado",
+  "type": "spell",
+  "rarity": "common",
+  "element": "gelo",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 3,
+  "power": 0,
+  "rules_text": "Compre 2 cartas.",
+  "flavor_text": "Ficou olhando o floco cair por tanto tempo que teve duas ideias.",
+  "effects": [
+    {"op": "draw", "target": "friendly_player", "amount": 2}
+  ],
+  "art": "res://assets/portraits/fluxo/devaneio_gelado.webp"
+}

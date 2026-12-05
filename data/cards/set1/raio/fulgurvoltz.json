@@ -12,7 +12,7 @@
   "cost": 11,
   "power": 9,
   "rapidez": 1,
-  "rules_text": "Ao Fim do Turno: se sobrar mana, custa 1 a menos (mín. 5).\nAtivar (5) (uma vez em campo): bane todas as criaturas inimigas aqui.",
+  "rules_text": "Rapidez 1.\nAo Fim do Turno: se sobrar mana, o custo desta carta diminui em 1 (mín. 5).\nAtivar (5, 1x em campo): bana todas as criaturas inimigas neste Local.",
   "art": "res://assets/portraits/tormenta/fulgurvoltz.webp",
   "cost_reduction": {
     "per": "unspent_mana_turns",

@@ -9,7 +9,7 @@
   ],
   "cost": 3,
   "power": 3,
-  "rules_text": "Ao Morrer: retorna no fim do próximo turno em um espaço vazio aleatório entre os dois locais.",
+  "rules_text": "Ao Morrer: esta criatura retorna ao campo no fim do próximo turno, em um espaço vazio aleatório entre os dois Locais.",
   "on_death": [
     {
       "op": "revive_self_delayed",

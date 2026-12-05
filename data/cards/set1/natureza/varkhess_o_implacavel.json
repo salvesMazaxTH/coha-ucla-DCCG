@@ -13,6 +13,6 @@
     "amount": 4,
     "location": "all"
   },
-  "rules_text": "Toque Letal. Repulsão 1. Enquanto você controlar outra criatura aliada com Poder 5 ou mais, esta criatura ganha +4 de Poder.",
+  "rules_text": "Toque Letal. Repulsão 1.\nEnquanto controlar outra criatura aliada com Poder 5 ou mais, esta criatura ganha +4 de Poder.",
   "art": "res://assets/portraits/natureza/varkhess_o_implacavel.png"
 }

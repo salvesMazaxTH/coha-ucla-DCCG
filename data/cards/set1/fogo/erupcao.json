@@ -8,13 +8,15 @@
   "tribes": [],
   "cost": 4,
   "power": 0,
-  "rules_text": "Cause 5 de dano a uma criatura inimiga.",
+  "rules_text": "Cause 5 de dano a uma criatura inimiga ou 4 de dano ao jogador inimigo.",
+  "can_target_player": true,
   "effects": [
     {
       "op": "damage",
       "target": "chosen",
       "location": "all",
-      "amount": 5
+      "amount": 5,
+      "amount_if_player": 4
     }
   ],
   "art": "res://assets/portraits/furia/erupcao.webp"

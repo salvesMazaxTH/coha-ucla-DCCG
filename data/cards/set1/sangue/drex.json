@@ -9,7 +9,7 @@
   "cost": 4,
   "power": 3,
   "keywords": ["roubo_de_vida", "escudo"],
-  "rules_text": "Roubo de Vida. Escudo.\nAtivar (1 mana, 1x por turno): aplique 1 Sangramento a cada criatura inimiga AQUI e Drex ganha +1 Poder permanente.",
+  "rules_text": "Roubo de Vida. Escudo.\nAtivar (1, 1x por turno): coloque 1 marcador de Sangramento em cada criatura inimiga neste Local e fortaleça esta criatura em 1.",
   "activated": {
     "cost": 1,
     "once_per_turn": true,

@@ -23,16 +23,16 @@ const GLOSSARY := {
 	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
 	"repulsao": ["Repulsão", "#8fc8ff", "O adversário paga mana extra igual ao nível de Repulsão ao escolher esta criatura como alvo. Efeitos sem alvo escolhido não pagam esse custo."],
 	"rompante": ["Rompante", "#ff9c68", "Esta criatura pode lutar e causar dano à Vida inimiga no turno em que entra."],
-	"maestria": ["Maestria", "#ffd76b", "Depois que um feitiço seu resolve, esta criatura ganha +2 de Poder até o fim do turno."],
+	"maestria": ["Maestria", "#ffd76b", "Depois que um feitiço aliado resolve, esta criatura é fortalecida em 2 neste turno."],
 	"toque_letal": ["Toque Letal", "#d4e866", "Qualquer dano de combate ou de efeito causado por esta criatura a outra criatura a destrói. Indestrutível ainda a protege."],
 	"indestrutivel": ["Indestrutível", "#ffe9a8", "Esta criatura não recebe dano (de combate, efeitos ou status) e não é destruída por efeitos de destruição."],
-	"regeneracao": ["Regeneração", "#8df0a0", "No começo de cada turno, antes do dano de Veneno, Sangramento e Queimadura, todo o dano marcado nesta criatura é curado."],
-	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura cura seu controlador, até 30 de Vida."],
+	"regeneracao": ["Regeneração", "#8df0a0", "No começo de cada turno, antes do dano de Veneno, Sangramento e Queimadura, todo o dano marcado nesta criatura é removido."],
+	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura faz seu controlador recuperar Vida, até 30 de Vida."],
 	"salvaguarda": ["Salvaguarda", "#a5e4b4", "Impede efeitos inimigos que escolham esta criatura como alvo."],
 	"escudo": ["Escudo", "#9fe3ff", "Anula completamente a próxima instância de dano (de combate ou de efeito) que esta criatura receberia e então é quebrado. Dano de Veneno, Sangramento e Queimadura não o atinge."],
 	"escudo_magico": ["Escudo Mágico", "#99d8ff", "Bloqueia o primeiro efeito inimigo que escolher esta criatura como alvo e então é consumido."],
-	"veneno": ["Veneno", "#a3db82", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
-	"sangramento": ["Sangramento", "#ef8b8b", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
+	"veneno": ["Veneno", "#a3db82", "Cada marcador causa 1 de dano no começo do turno e permanece na criatura."],
+	"sangramento": ["Sangramento", "#ef8b8b", "Cada marcador causa 1 de dano no começo do turno e permanece na criatura."],
 	"queimadura": ["Queimadura", "#ffae72", "Causa dano igual à metade do Poder atual, arredondada para baixo, no começo do turno. Não acumula."],
 	"congelado": ["Congelado", "#9fdcff", "Neste turno, a criatura congelada não causa o dano dela: é atacada sem revidar e não transborda dano à Vida do jogador sem opositor. Não acumula e termina após o combate do turno."]
 }
@@ -71,8 +71,6 @@ func _ready() -> void:
 	if not card_domains.is_empty():
 		column.add_child(_domain_line(card_domains))
 	var body := String(definition.get("rules_text", ""))
-	var explanation := "Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio."
-	body = body.replace(explanation, "Provocação.")
 	panel.text = "[font_size=32]%s[/font_size]" % _colorize_rules(_escape(body))
 	var glossary_ids: Array = []
 	if Rules.repulsion_level(definition) > 0 and not glossary_ids.has("repulsao"):
@@ -179,7 +177,7 @@ func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 func _colorize_rules(body: String) -> String:
-	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|No Início da Manutenção do Oponente|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
+	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Ao Início do Turno do Oponente|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
 	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Repulsão(?: \d+)?|Rompante|Maestria|Toque Letal|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura|Congelad[oa]s?)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):

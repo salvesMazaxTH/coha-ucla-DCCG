@@ -14,7 +14,7 @@
     "provocacao",
     "salvaguarda"
   ],
-  "rules_text": "Ao Entrar: compre 1 carta e fortaleça em 1 as outras criaturas aliadas AQUI. Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio.",
+  "rules_text": "Provocação. Salvaguarda.\nAo Entrar: compre 1 carta. Fortaleça as outras criaturas aliadas neste Local em 1.",
   "etb": [
     {
       "op": "draw",

@@ -8,6 +8,6 @@
   "cost": 2,
   "power": 1,
   "keywords": ["rompante", "repulsao:1", "maestria"],
-  "rules_text": "Rompante. Repulsão 1. Maestria: depois que um feitiço seu resolve, esta criatura ganha +2 de Poder até o fim do turno.",
+  "rules_text": "Rompante. Repulsão 1. Maestria.",
   "art": "res://assets/portraits/furia/ysolde_estocada.png"
 }

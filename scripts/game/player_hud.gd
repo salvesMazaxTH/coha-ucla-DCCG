@@ -31,7 +31,7 @@ func configure_drop(enabled: bool) -> void:
 	accepts_spell_drop = enabled
 
 func _can_drop_data(_at_position: Vector2, data: Variant) -> bool:
-	return accepts_spell_drop and typeof(data) == TYPE_DICTIONARY and String(data.get("source", "")) == "hand_card" and String(data.get("card_id", "")) == "bola_de_fogo" and String(data.get("card_type", "")) == "spell" and int(data.get("cost", 0)) <= int(data.get("available_mana", 0))
+	return accepts_spell_drop and typeof(data) == TYPE_DICTIONARY and String(data.get("source", "")) == "hand_card" and bool(data.get("can_target_player", false)) and (seat == 1 or bool(data.get("can_target_any", false))) and String(data.get("card_type", "")) == "spell" and int(data.get("cost", 0)) <= int(data.get("available_mana", 0))
 
 func _drop_data(_at_position: Vector2, data: Variant) -> void:
 	if _can_drop_data(Vector2.ZERO, data):

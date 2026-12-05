@@ -1,0 +1,17 @@
+{
+  "id": "cortejo_de_cinzas",
+  "name": "Cortejo de Cinzas",
+  "type": "spell",
+  "rarity": "epic",
+  "domains": ["trevas"],
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Invoque 2 Espíritos Chorosos (Ficha, 1 de Poder) sob o controle do oponente. Compre 2 cartas.",
+  "effects": [
+    {"op": "summon_token", "card_id": "espirito_choroso", "location": "all", "controller": "opponent"},
+    {"op": "summon_token", "card_id": "espirito_choroso", "location": "all", "controller": "opponent"},
+    {"op": "draw", "target": "friendly_player", "amount": 2}
+  ],
+  "art": "res://assets/portraits/trevas/cortejo_de_cinzas.webp"
+}

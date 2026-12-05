@@ -8,7 +8,7 @@
   "tribes": [],
   "cost": 2,
   "power": 0,
-  "rules_text": "Congele uma criatura inimiga neste turno e cause 1 de dano a ela.",
+  "rules_text": "Congele uma criatura inimiga e cause 1 de dano a ela.",
   "effects": [
     {
       "op": "add_status",

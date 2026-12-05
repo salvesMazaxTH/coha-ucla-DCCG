@@ -11,7 +11,7 @@
   ],
   "cost": 5,
   "power": 5,
-  "rules_text": "Ao Entrar: envenene uma criatura inimiga com 2 acúmulos.",
+  "rules_text": "Ao Entrar: coloque 2 marcadores de Veneno em uma criatura inimiga.",
   "etb": [
     {
       "op": "add_status",

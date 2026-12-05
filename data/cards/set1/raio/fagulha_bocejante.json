@@ -10,7 +10,7 @@
   ],
   "cost": 2,
   "power": 2,
-  "rules_text": "Prelúdio: Ativar (0) (uma vez por turno): ganhe 1 de mana temporária neste turno.",
+  "rules_text": "Prelúdio: Ativar (0, 1x por turno): ganhe 1 orbe de mana temporário.",
   "activated": {
     "cost": 0,
     "once_per_turn": true,

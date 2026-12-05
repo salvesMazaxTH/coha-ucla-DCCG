@@ -9,7 +9,7 @@
   "cost": 2,
   "power": 1,
   "keywords": [],
-  "rules_text": "Aliado Morre (1x por turno): cause 2 de dano ao jogador inimigo.",
+  "rules_text": "Ao Morrer um Aliado (1x por turno): cause 2 de dano ao jogador inimigo.",
   "on_ally_death": [
     {
       "op": "damage_player",

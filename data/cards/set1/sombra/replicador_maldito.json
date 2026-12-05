@@ -9,7 +9,7 @@
   "cost": 3,
   "power": 2,
   "keywords": [],
-  "rules_text": "Ao Morrer: invoque neste local uma cópia desta criatura, sem este efeito.",
+  "rules_text": "Ao Morrer: invoque 1 cópia desta criatura neste Local, sem este efeito.",
   "on_death": [
     {
       "op": "summon_token",

@@ -15,7 +15,7 @@
   ],
   "optional_sacrifice": true,
   "sacrifice_same_location": true,
-  "rules_text": "Rompante. Ao jogá-la, você pode sacrificar outra criatura aliada neste Local. Se o fizer, Ao Entrar: você sofre 2 de dano e Esther ganha Poder permanente igual ao Poder da sacrificada.",
+  "rules_text": "Rompante.\nAo Jogar: pode sacrificar outra criatura aliada neste Local.\nAo Entrar: se sacrificou, cause 2 de dano ao jogador aliado e fortaleça esta criatura em um valor igual ao Poder da criatura sacrificada.",
   "etb": [
     {
       "op": "damage_player",

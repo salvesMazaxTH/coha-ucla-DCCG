@@ -10,7 +10,7 @@
   ],
   "cost": 6,
   "power": 6,
-  "rules_text": "Ao Entrar: fortalece em 1 todas as suas criaturas.",
+  "rules_text": "Ao Entrar: fortaleça todas as criaturas aliadas em 1.",
   "etb": [
     {
       "op": "buff_power",

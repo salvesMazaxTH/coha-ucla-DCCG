@@ -11,7 +11,7 @@
   "cost": 4,
   "power": 3,
   "rapidez": 2,
-  "rules_text": "Ao Entrar: se você não tiver mais orbes de mana que o oponente, ganhe 1 orbe de mana vazio.",
+  "rules_text": "Rapidez 2.\nAo Entrar: se não tiver mais orbes de mana que o oponente, ganhe 1 orbe de mana vazio.",
   "etb": [
     {
       "op": "gain_empty_mana_source",

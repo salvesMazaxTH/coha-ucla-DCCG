@@ -12,6 +12,6 @@
   "cost": 0,
   "power": 2,
   "cost_sacrifice": true,
-  "rules_text": "Como custo adicional, sacrifique uma criatura aliada.",
+  "rules_text": "Custo adicional: sacrifique uma criatura aliada.",
   "art": "res://assets/portraits/trevas/necrofago_espectral.webp"
 }

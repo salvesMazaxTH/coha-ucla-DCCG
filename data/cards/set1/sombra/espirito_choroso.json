@@ -10,7 +10,7 @@
   "cost": 0,
   "power": 1,
   "keywords": [],
-  "rules_text": "Ficha: não vai para o cemitério ao morrer.",
+  "rules_text": "Ficha. Não vai para o cemitério ao morrer.",
   "flavor_text": "Não termina de morrer. Só de chorar.",
   "art": "res://assets/portraits/trevas/espirito_choroso.webp"
 }

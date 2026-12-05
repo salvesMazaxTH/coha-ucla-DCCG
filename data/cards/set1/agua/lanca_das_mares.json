@@ -8,7 +8,7 @@
   "tribes": [],
   "cost": 2,
   "power": 0,
-  "rules_text": "Cause 3 de dano a uma criatura inimiga. Se ela sobreviver, ela fica Congelada neste turno.",
+  "rules_text": "Cause 3 de dano a uma criatura inimiga. Se ela sobreviver, congele-a.",
   "effects": [
     {
       "op": "damage",

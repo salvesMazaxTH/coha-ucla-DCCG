@@ -1147,7 +1147,7 @@ func _build_player_row(player_index: int, player_state: Dictionary, has_initiati
 	avatar_center.custom_minimum_size.y = 137
 	avatar_center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var hud := PlayerHud.new().setup(player_index, int(player_state.get("life", 0)))
-	hud.configure_drop(player_index == 1)
+	hud.configure_drop(true)
 	hud.data_dropped.connect(_on_player_hud_drop)
 	combat_huds[player_index] = hud
 	avatar_center.add_child(hud)
@@ -1581,7 +1581,7 @@ func _build_hand(snapshot: Dictionary) -> Control:
 		var definition: Dictionary = card_catalog.get(String(card.get("card_id", "")), {})
 		var cost: int = game_engine.get_card_cost(0, definition, card)
 		var blocked_spell := creatures_only and Rules.canonical_card_type(definition.get("type", "")) == "spell"
-		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _has_enemy_spell_target(snapshot, available_mana - cost)
+		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _definition_can_target_player(definition) and not _has_enemy_spell_target(snapshot, available_mana - cost)
 		var sacrifice_mode: String = game_engine.get_sacrifice_mode(definition)
 		var needs_sacrifice := sacrifice_mode == "required"
 		var no_sacrifice: bool = needs_sacrifice and not sacrifice_available
@@ -1612,6 +1612,8 @@ func _build_hand(snapshot: Dictionary) -> Control:
 			"card_type": Rules.canonical_card_type(definition.get("type", "")),
 			"cost": cost,
 			"needs_target": _definition_needs_chosen_unit(definition),
+			"can_target_player": _definition_can_target_player(definition),
+			"can_target_any": bool(definition.get("can_target_any", false)),
 			"needs_sacrifice": needs_sacrifice,
 			"optional_sacrifice": sacrifice_mode == "optional",
 			"sacrifice_same_location": bool(definition.get("sacrifice_same_location", false)),
@@ -1626,6 +1628,10 @@ func _build_hand(snapshot: Dictionary) -> Control:
 	panel.set_meta("fan_cards", panel.get_children())
 	_layout_hand.call_deferred(panel)
 	return panel
+
+## A spell that can be dropped on a player portrait: the enemy's (can_target_player) or any (can_target_any).
+func _definition_can_target_player(definition: Dictionary) -> bool:
+	return bool(definition.get("can_target_player", false)) or bool(definition.get("can_target_any", false))
 
 func _has_enemy_spell_target(snapshot: Dictionary, remaining_mana: int) -> bool:
 	for location in range(2):
@@ -1880,11 +1886,17 @@ func _on_card_drop(payload: Dictionary, role: String, context: Dictionary) -> vo
 	var action: Dictionary = {"card_uid":int(payload.get("uid", -1)),"targets":[]}
 	match role:
 		"unit_slot":
+			if String(payload.get("card_type", "")) == "spell" and bool(payload.get("can_target_any", false)) and bool(payload.get("needs_target", false)):
+				if not bool(context.get("occupied", false)):
+					return
+				action["targets"] = [{"kind":"unit","uid":int(context.get("uid", -1))}]
+				_queue_dropped_card(payload, action)
+				return
 			if String(payload.get("card_type", "")) != "creature":
 				return
 			action["location"] = int(context.get("location", -1))
 			action["slot"] = int(context.get("slot", -1))
-			if bool(payload.get("needs_target", false)):
+			if bool(payload.get("needs_target", false)) and game_engine.has_selectable_enemy_unit(0):
 				action["defer_target"] = true
 			if bool(payload.get("needs_sacrifice", false)):
 				if bool(context.get("occupied", false)):
@@ -1918,9 +1930,11 @@ func _on_spell_zone_drop(payload: Dictionary) -> void:
 	_queue_dropped_card(payload, {"card_uid":int(payload.get("uid", -1)),"targets":[]})
 
 func _on_player_hud_drop(payload: Dictionary, player_index: int) -> void:
-	if player_index != 1 or String(payload.get("card_id", "")) != "bola_de_fogo" or String(payload.get("card_type", "")) != "spell":
+	if not bool(payload.get("can_target_player", false)) or String(payload.get("card_type", "")) != "spell":
 		return
-	var action := {"card_uid":int(payload.get("uid", -1)), "targets":[{"kind":"player", "index":1}]}
+	if player_index != 1 and not bool(payload.get("can_target_any", false)):
+		return
+	var action := {"card_uid":int(payload.get("uid", -1)), "targets":[{"kind":"player", "index":player_index}]}
 	_queue_dropped_card(payload, action)
 
 func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
@@ -2387,8 +2401,6 @@ func _plan_ai() -> void:
 				continue
 			if card_type == "creature":
 				var target := _best_ai_target(snapshot, definition)
-				if _definition_needs_chosen_unit(definition) and target.is_empty():
-					continue
 				for location in range(2):
 					for slot in range(Rules.SLOTS_PER_LOCATION):
 						if _board_unit(snapshot, 1, location, slot) != null or _ai_slot_reserved(ai, location, slot):
