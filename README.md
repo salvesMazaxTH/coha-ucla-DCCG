@@ -33,7 +33,7 @@ O custo e o Poder aparecem nos cantos superiores da carta. Passe o cursor sobre 
 
 ## Conteúdo e decisões
 
-- Cada carta tem seu JSON em [`data/cards/`](data/cards/), organizado por conjunto e elemento; listas e quantidades ficam em [`data/decks/prebuilt/`](data/decks/prebuilt/).
+- Cada carta tem seu JSON em [`data/cards/`](data/cards/), organizado por conjunto e domínio (a pasta é o primeiro domínio da carta; o elemento continua sendo só um campo); listas e quantidades ficam em [`data/decks/prebuilt/`](data/decks/prebuilt/).
 - A lista carta a carta das conversões de **Raízes do Trovão** e **Cinzas e Sangue** está em [`docs/adaptacoes_prebuilt.md`](docs/adaptacoes_prebuilt.md).
 - A fila de regras que ainda usa suposições provisórias está em [`docs/pendencias_de_design.md`](docs/pendencias_de_design.md).
 - A API e o formato dos efeitos estão em [`docs/formato_cartas_motor.md`](docs/formato_cartas_motor.md).
