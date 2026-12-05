@@ -861,6 +861,7 @@ func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 		"max_mana": Rules.STARTING_MANA_SOURCES,
 		"mana_sources": [true, true],
 		"temporary_mana": 0,
+		"pending_temporary_mana": [],
 		"hand": [],
 		"deck": deck,
 		"discard": [],
@@ -1247,7 +1248,7 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 	var visual_before: Array = []
 	var visual_life: Array = []
 	var visual_amounts: Array = []
-	if operation in visual_ops and not targets.is_empty() and String(state.get("phase", "")) in ["resolving_actions", "turn_start"] and not _planning_preview_mode:
+	if operation in visual_ops and not targets.is_empty() and String(state.get("phase", "")) in ["resolving_actions", "turn_start", "combat"] and not _planning_preview_mode:
 		visual_before = [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
 		visual_life = [int(_player(0)["life"]), int(_player(1)["life"])]
 		for target in targets:
@@ -1313,6 +1314,8 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 			_gain_empty_mana_sources(int(context.get("owner", 0)), maxi(0, int(effect.get("amount", 1))), _source_card_id(context))
 		"gain_temporary_mana":
 			_gain_temporary_mana(int(context.get("owner", 0)), maxi(0, int(effect.get("amount", 1))), _source_card_id(context))
+		"gain_temporary_mana_next_turn":
+			_schedule_temporary_mana(int(context.get("owner", 0)), maxi(0, int(effect.get("amount", 1))), _source_card_id(context))
 		"voltexz_charge":
 			_resolve_voltexz(int(context.get("owner", 0)), context.get("source_card", {}), effect, context)
 		"revive_self_delayed":
@@ -1404,6 +1407,8 @@ func _effect_condition_met(effect: Dictionary, context: Dictionary) -> bool:
 		meets_any_condition = own_sources.size() <= opponent_sources.size()
 	if bool(condition.get("or_if_behind", false)):
 		meets_any_condition = meets_any_condition or own_sources.size() < opponent_sources.size()
+	if condition.has("own_mana_at_least"):
+		meets_any_condition = meets_any_condition or int(_player(owner).get("mana", 0)) >= int(condition.get("own_mana_at_least", 0))
 	return meets_any_condition
 
 func _gain_empty_mana_sources(player_index: int, amount: int, source_card_id: String) -> void:
@@ -1429,6 +1434,16 @@ func _gain_temporary_mana(player_index: int, amount: int, source_card_id: String
 	player_state["mana"] = int(player_state.get("mana", 0)) + amount
 	_set_player(player_index, player_state)
 	_emit("temporary_mana_gained", {"player":player_index, "amount":amount, "source_card":source_card_id})
+
+func _schedule_temporary_mana(player_index: int, amount: int, source_card_id: String) -> void:
+	if not _is_player_index(player_index) or amount <= 0:
+		return
+	var player_state := _player(player_index)
+	var pending: Array = player_state.get("pending_temporary_mana", []).duplicate(true)
+	pending.append({"amount": amount, "source_card": source_card_id})
+	player_state["pending_temporary_mana"] = pending
+	_set_player(player_index, player_state)
+	_emit("temporary_mana_scheduled", {"player": player_index, "amount": amount, "source_card": source_card_id})
 
 func _resolve_effect_targets(effect: Dictionary, context: Dictionary, default_target: String = "chosen") -> Array:
 	var resolved: Array = []
@@ -1999,6 +2014,7 @@ func _resolve_combat_and_finish_round() -> void:
 		_resolve_location_combat(location)
 		if _check_victory():
 			return
+	_resolve_turn_end_triggers()
 	_expire_temporary_power_bonuses()
 	_thaw_all_units()
 	if _check_victory():
@@ -2162,6 +2178,7 @@ func _resolve_location_combat(location: int) -> void:
 			running_life[1 - player_index] -= face_damage
 			if face_damage > 0:
 				_emit("combat_overflow", {"uid": int(unit.get("uid", -1)), "player": 1 - player_index, "amount": face_damage, "slot": slot, "location": location})
+				_trigger_hit_player_effects(unit, face_damage, location, slot)
 			if _unit_has_keyword(unit, "roubo_de_vida"):
 				life_healing[player_index] += face_damage
 				running_life[player_index] += face_damage
@@ -2356,8 +2373,16 @@ func _begin_next_turn() -> void:
 	state["turn"] = next_turn
 	state["initiative"] = Rules.next_initiative_player(int(state.get("initiative", 0)))
 	state["phase"] = "turn_start"
+	var temporary_mana_awards: Array[Dictionary] = []
 	for player_index in range(2):
 		var player_state := _player(player_index)
+		var pending_temporary_mana: Array = player_state.get("pending_temporary_mana", []).duplicate(true)
+		var next_turn_temporary_mana := 0
+		for award in pending_temporary_mana:
+			next_turn_temporary_mana += maxi(0, int(award.get("amount", 0)))
+			if int(award.get("amount", 0)) > 0:
+				temporary_mana_awards.append({"player": player_index, "amount": int(award.get("amount", 0)), "source_card": String(award.get("source_card", ""))})
+		player_state["pending_temporary_mana"] = []
 		var sources: Array = player_state.get("mana_sources", []).duplicate()
 		var unspent := _count_full_mana_sources(sources)
 		if unspent > 0:
@@ -2370,8 +2395,8 @@ func _begin_next_turn() -> void:
 			sources.append(true)
 		player_state["mana_sources"] = sources
 		player_state["max_mana"] = sources.size()
-		player_state["temporary_mana"] = 0
-		player_state["mana"] = _count_full_mana_sources(sources)
+		player_state["temporary_mana"] = next_turn_temporary_mana
+		player_state["mana"] = _count_full_mana_sources(sources) + next_turn_temporary_mana
 		var board: Array = player_state.get("board", [])
 		for location in range(Rules.LOCATION_ORDER.size()):
 			var units: Array = board[location]
@@ -2392,6 +2417,8 @@ func _begin_next_turn() -> void:
 		player_state["committed"] = false
 		_set_player(player_index, player_state)
 	_emit("turn_started", {"turn": next_turn, "initiative": state["initiative"]})
+	for award in temporary_mana_awards:
+		_emit("temporary_mana_gained", award)
 	_resolve_scheduled_summons()
 	_resolve_turn_start_triggers()
 	_regenerate_units()
@@ -2419,6 +2446,39 @@ func _resolve_turn_start_triggers() -> void:
 				context["source_card"] = unit.duplicate(true)
 				_emit("unit_turn_start_triggered", {"player": owner, "uid": unit.get("uid", -1), "card_id": unit.get("card_id", ""), "trigger": trigger_key})
 				_run_effect_list(effects, context)
+
+func _resolve_turn_end_triggers() -> void:
+	var initiative := int(state.get("initiative", 0))
+	for owner in [initiative, 1 - initiative]:
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(owner, location, slot)
+				if unit == null:
+					continue
+				var definition := _definition(String(unit.get("card_id", "")))
+				var effects := _card_effects(definition, ["on_own_turn_end"])
+				if effects.is_empty():
+					continue
+				var context := _make_effect_context(owner, unit, {"targets": []})
+				context["source_card"] = unit.duplicate(true)
+				_emit("unit_turn_end_triggered", {"player": owner, "uid": unit.get("uid", -1), "card_id": unit.get("card_id", ""), "trigger": "on_own_turn_end"})
+				_run_effect_list(effects, context)
+
+func _trigger_hit_player_effects(source_unit: Dictionary, damage: int, location: int, slot: int) -> void:
+	if source_unit.is_empty() or damage <= 0:
+		return
+	var owner := int(source_unit.get("owner", -1))
+	if not _is_player_index(owner):
+		return
+	var definition := _definition(String(source_unit.get("card_id", "")))
+	var effects := _card_effects(definition, ["on_hit_player"])
+	if effects.is_empty():
+		return
+	var context := _make_effect_context(owner, source_unit, {"targets": []})
+	context["source_card"] = source_unit.duplicate(true)
+	context["hit_player"] = 1 - owner
+	_emit("unit_hit_player_triggered", {"player": owner, "uid": source_unit.get("uid", -1), "card_id": source_unit.get("card_id", ""), "amount": damage, "location": location, "slot": slot})
+	_run_effect_list(effects, context)
 
 ## Regeneração: at the start of every turn, all marked damage of each creature that has it is healed.
 ## It runs before the status ticks, so damage dealt by this turn's Veneno/Sangramento/Queimadura stays.
