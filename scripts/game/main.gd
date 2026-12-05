@@ -22,6 +22,9 @@ const PowerDamageBadge := preload("res://scripts/game/power_damage_badge.gd")
 const CombatReadinessBadge := preload("res://scripts/game/combat_readiness_badge.gd")
 const FlightToggleButton := preload("res://scripts/game/flight_toggle_button.gd")
 const EngineScript := preload("res://scripts/game/game_engine.gd")
+const OnlineClient := preload("res://scripts/net/online_client.gd")
+const OnlineLobby := preload("res://scripts/ui/online_lobby.gd")
+const RemoteEngine := preload("res://scripts/net/remote_engine.gd")
 const CardCatalog := preload("res://scripts/game/card_catalog.gd")
 const SpellDropZone := preload("res://scripts/game/spell_drop_zone.gd")
 const LocationFurniture := preload("res://scripts/game/location_furniture.gd")
@@ -37,6 +40,10 @@ const FreshUnitShader := preload("res://scripts/ui/shaders/fresh_unit.gdshader")
 const DissolveShader := preload("res://scripts/ui/shaders/dissolve.gdshader")
 const DamageFlashShader := preload("res://scripts/ui/shaders/damage_flash.gdshader")
 const HealSound := preload("res://assets/sfx/heal.wav")
+const StackDock := preload("res://scripts/ui/stack_dock.gd")
+const ChroniclePanel := preload("res://scripts/ui/chronicle_panel.gd")
+const ChronicleLog := preload("res://scripts/ui/chronicle_log.gd")
+const ChronicleArt := preload("res://scripts/ui/chronicle_art.gd")
 
 const ROOTS_DECK_PATH := "res://data/decks/prebuilt/raizes_do_trovao.json"
 const ASHES_DECK_PATH := "res://data/decks/prebuilt/cinzas_e_sangue.json"
@@ -59,6 +66,13 @@ var combat_visual_snapshot: Dictionary = {}
 var _flight_drawn: Dictionary = {}
 
 var game_engine: RefCounted
+var online_client: Node
+var online_mode := false
+var online_in_match := false
+var online_deck_selection := false
+var online_request_pending := false
+var online_packets: Array[Dictionary] = []
+var online_draining := false
 ## The marble shader is intentionally static. Keep one low-resolution render target alive
 ## for the match instead of evaluating its layered noise across the whole screen every frame.
 var table_background_viewport: SubViewport
@@ -90,6 +104,14 @@ var plan_links: Control ## persistent tether from each targeted Pilha card to it
 var plan_stack_views: Dictionary = {} ## plan index -> Pilha card view (rebuilt every render)
 var plan_stack_scroll: Control
 var plan_links_pending := false
+## Dock Pilha/Crônica. A Crônica é persistente (sobrevive às reconstruções da tela); a vista é automática
+## (Pilha quando há ações planejadas, Crônica caso contrário) até o jogador escolher uma aba.
+var chronicle_log := ChronicleLog.new()
+var chronicle_panel: Control
+var stack_dock: Control
+var dock_view_override := -1 ## -1 = automático; senão StackDock.VIEW_*
+var dock_drawn_view := -1 ## vista efetiva da renderização anterior, para animar só quando muda
+var dock_plan_count := 0
 var plan_link_seen: Dictionary = {} ## link keys already revealed, so re-renders do not replay the draw-in
 var deck_views: Dictionary = {}
 var graveyard_views: Dictionary = {}
@@ -124,6 +146,10 @@ func _ready() -> void:
 		Engine.max_fps = 60
 	theme = UI.make()
 	game_engine = EngineScript.new()
+	online_client = OnlineClient.new()
+	add_child(online_client)
+	online_client.message.connect(_on_online_message)
+	online_client.link_changed.connect(_on_online_link)
 	deck_store = DeckStoreScript.new()
 	deck_store.name = "UCLA3DeckStore"
 	add_child(deck_store)
@@ -187,6 +213,184 @@ func _open_deck_builder() -> void:
 	add_child(builder)
 	builder.setup(card_catalog, deck_store)
 
+func _open_online() -> void:
+	online_deck_selection = true
+	_open_deck_hub()
+
+func _show_online_lobby(message: String = "", room_code: String = "", server_settings: bool = false) -> void:
+	_clear_screen()
+	_add_portrait_background("naira_raiz_do_trovao", "irina_lancachamas", 0.87)
+	var lobby := OnlineLobby.new()
+	lobby.server_address = online_client.address()
+	lobby.can_resume = online_client.load_session()
+	lobby.message = message
+	lobby.room_code = room_code
+	lobby.server_settings = server_settings
+	lobby.create_requested.connect(_online_create)
+	lobby.join_requested.connect(_online_join)
+	lobby.resume_requested.connect(_online_resume)
+	lobby.address_changed.connect(online_client.save_address)
+	lobby.back_requested.connect(_online_back)
+	add_child(lobby)
+
+func _online_create() -> void:
+	online_deck_selection = false
+	online_client.close(true)
+	online_mode = true
+	online_client.send({"t": "create", "deck": deck_catalog[selected_deck_id]})
+	_show_online_lobby("Criando sala…")
+
+func _online_join(code: String) -> void:
+	if code.length() != 4:
+		_show_online_lobby("Digite o código de 4 letras da sala.")
+		return
+	online_client.close(true)
+	online_mode = true
+	online_client.send({"t": "join", "code": code, "deck": deck_catalog[selected_deck_id]})
+	_show_online_lobby("Entrando na sala…")
+
+func _online_join_screen() -> void:
+	online_deck_selection = false
+	_show_online_lobby()
+
+func _online_server_screen() -> void:
+	_show_online_lobby("Endereço do PC que hospeda as partidas UCLA 3.", "", true)
+
+func _online_resume() -> void:
+	if not online_client.load_session():
+		return
+	online_mode = true
+	online_client.connect_server()
+	_show_online_lobby("Retomando partida…")
+
+func _online_back() -> void:
+	online_client.close()
+	online_mode = false
+	online_in_match = false
+	online_deck_selection = true
+	_open_deck_hub()
+
+func _on_online_link(connected: bool) -> void:
+	if online_in_match:
+		status_message = "Conectado ao servidor." if connected else "Conexão perdida. Reconectando à sala…"
+		if not combat_animating and not online_request_pending:
+			_render_game()
+
+func _game_action(method: String, args: Array) -> Dictionary:
+	if not online_mode:
+		var local_args := args.duplicate(true)
+		local_args.push_front(0)
+		return game_engine.callv(method, local_args)
+	if turn_resolving and method not in ["commit_plan", "complete_pending_discard"]:
+		return {"ok": false, "errors": ["Aguarde a resolução do turno."]}
+	if online_request_pending:
+		return {"ok": false, "errors": ["Aguarde a confirmação da ação anterior."]}
+	online_request_pending = true
+	_refresh_confirm_lock()
+	var packet: Dictionary = await online_client.request(method, args)
+	if packet.has("snap") and int(packet.get("revision", -1)) >= int(online_client.last_revision):
+		_apply_online_snapshot(packet.snap, true)
+	online_request_pending = false
+	_refresh_confirm_lock()
+	return packet.get("result", {"ok": false, "errors": ["Resposta inválida do servidor."]})
+
+func _apply_online_snapshot(snapshot: Dictionary, append_events: bool) -> void:
+	var history: Array = game_engine.state.get("events", []).duplicate(true) if append_events else []
+	history.append_array(snapshot.get("events", []))
+	game_engine.state = snapshot.duplicate(true)
+	game_engine.state["events"] = history
+	game_engine.card_catalog = card_catalog
+	# The server already calculated this seat's private sacrifice/movement preview.
+	game_engine._planning_preview_mode = true
+
+func _on_online_message(packet: Dictionary) -> void:
+	online_packets.append(packet)
+	if not online_draining:
+		_drain_online_packets()
+
+func _drain_online_packets() -> void:
+	online_draining = true
+	while not online_packets.is_empty():
+		var packet: Dictionary = online_packets.pop_front()
+		match String(packet.get("t", "")):
+			"room":
+				if not online_in_match:
+					_show_online_lobby("", String(packet.code))
+			"error":
+				if online_in_match:
+					status_message = String(packet.get("msg", "Erro de conexão."))
+					_render_game()
+				else:
+					online_client.close()
+					_show_online_lobby(String(packet.get("msg", "Erro de conexão.")))
+			"opponent", "opponent_committed":
+				if online_in_match:
+					status_message = "O oponente confirmou o plano." if packet.t == "opponent_committed" else "Oponente conectado." if bool(packet.get("connected", false)) else "Oponente desconectado. Aguardando retorno…"
+					_render_game()
+			"start":
+				online_in_match = true
+				online_mode = true
+				game_engine = RemoteEngine.new()
+				_apply_online_snapshot(packet.snap, false)
+				online_client.last_revision = int(packet.get("revision", 0))
+				pending_target_action_index = -1
+				pending_sacrifice_action_index = -1
+				var plan: Array = game_engine.state.players[0].get("plan", [])
+				for index in range(plan.size()):
+					if bool(plan[index].get("awaiting_target", false)):
+						pending_target_action_index = index
+					if bool(plan[index].get("awaiting_sacrifice", false)):
+						pending_sacrifice_action_index = index
+				opening_hand_pending = false
+				turn_resolving = bool(packet.get("waiting_resolution", false)) or bool(game_engine.state.players[0].get("committed", false))
+				combat_animating = false
+				combat_visual_snapshot = {}
+				event_log.clear()
+				processed_event_count = 0
+				ChronicleArt.set_catalog(card_catalog)
+				chronicle_log.setup(card_catalog)
+				status_message = "Sala %s · %s" % [online_client.room_code, "Aguardando o oponente…" if turn_resolving else "Planeje as ações e confirme para revelar junto com o oponente."]
+				_mark_pending_draws(0)
+				_append_new_events()
+				_render_game()
+				if not bool(packet.get("resumed", false)):
+					await _animate_draw_events(0, "all")
+				online_client.send({"t": "ready"})
+			"resolved":
+				if int(packet.revision) <= int(online_client.last_revision):
+					continue
+				var event_start := int(game_engine.state.get("events", []).size())
+				_apply_online_snapshot(packet.snap, true)
+				turn_resolving = true
+				status_message = ""
+				await _replay_resolved_turn(event_start)
+				online_client.last_revision = int(packet.revision)
+				online_client.send({"t": "ready"})
+				_render_game()
+			"discard":
+				_show_online_discard(packet)
+	online_draining = false
+
+func _show_online_discard(packet: Dictionary) -> void:
+	var popup := PopupPanel.new()
+	popup.theme = UI.make()
+	popup.exclusive = true
+	var body := VBoxContainer.new()
+	body.custom_minimum_size.x = 420
+	body.add_child(_label("ESCOLHA 1 CARTA PARA DESCARTAR", 20, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	for card in packet.get("hand", []):
+		var button := _button(String(card_catalog.get(String(card.card_id), {}).get("name", card.card_id)), false)
+		button.pressed.connect(_online_discard.bind(popup, int(card.uid)))
+		body.add_child(button)
+	popup.add_child(body)
+	add_child(popup)
+	popup.popup_centered()
+
+func _online_discard(popup: PopupPanel, uid: int) -> void:
+	var result := await _game_action("complete_pending_discard", [uid])
+	if bool(result.get("ok", false)) and is_instance_valid(popup):
+		popup.queue_free()
+
 func _clear_screen() -> void:
 	_close_graveyard()
 	account_button = null
@@ -194,7 +398,7 @@ func _clear_screen() -> void:
 	if is_instance_valid(table_background_texture):
 		table_background_texture.hide()
 	for child in get_children():
-		if child == deck_store or child == table_background_viewport or child == table_background_texture:
+		if child == deck_store or child == online_client or child == table_background_viewport or child == table_background_texture:
 			continue
 		remove_child(child)
 		child.queue_free()
@@ -447,6 +651,10 @@ func _update_table_background_cache() -> void:
 		_table_background_has_baked = true
 
 func _build_menu() -> void:
+	if online_in_match and String(game_engine.state.get("phase", "")) == "game_over":
+		online_client.close(true)
+		online_mode = false
+		online_in_match = false
 	_clear_screen()
 	_add_portrait_background("naira_raiz_do_trovao", "irina_lancachamas", 0.72)
 	_add_account_control()
@@ -486,6 +694,8 @@ func _build_menu() -> void:
 		mode.custom_minimum_size = Vector2(420, 58)
 		if String(option[0]) == "MEUS DECKS":
 			mode.pressed.connect(_open_deck_builder)
+		elif String(option[0]) == "ONLINE":
+			mode.pressed.connect(_open_online)
 		else:
 			mode.disabled = true
 			mode.tooltip_text = "Ainda não disponível no UCLA 3."
@@ -596,7 +806,7 @@ func _build_deck_hub() -> void:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 10)
 	margin.add_child(page)
-	page.add_child(_label("CONTRA A IA", 48, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	page.add_child(_label("ONLINE" if online_deck_selection else "CONTRA A IA", 48, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
 	page.add_child(_ornament())
 	page.add_child(_label("Escolha o deck da IA (ou deixe no aleatório)" if choosing_ai_deck else "Escolha o seu deck", 22, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
 	var body := HBoxContainer.new()
@@ -642,6 +852,27 @@ func _build_deck_hub() -> void:
 	back.custom_minimum_size = Vector2(210, 60)
 	back.pressed.connect(_hub_back)
 	actions.add_child(back)
+	if online_deck_selection:
+		var create := _button("CRIAR SALA", true)
+		create.disabled = selected_deck_id.is_empty()
+		create.custom_minimum_size = Vector2(220, 60)
+		create.pressed.connect(_online_create)
+		actions.add_child(create)
+		var join := _button("ENTRAR COM CÓDIGO", false)
+		join.disabled = selected_deck_id.is_empty()
+		join.custom_minimum_size = Vector2(240, 60)
+		join.pressed.connect(_online_join_screen)
+		actions.add_child(join)
+		var server := _button("SERVIDOR", false)
+		server.custom_minimum_size = Vector2(160, 60)
+		server.pressed.connect(_online_server_screen)
+		actions.add_child(server)
+		if online_client.load_session():
+			var resume := _button("RETOMAR PARTIDA (%s)" % online_client.room_code, false)
+			resume.custom_minimum_size = Vector2(240, 60)
+			resume.pressed.connect(_online_resume)
+			actions.add_child(resume)
+		return
 	if choosing_ai_deck:
 		var first := _button(_hub_first_label(), false)
 		first.custom_minimum_size = Vector2(300, 60)
@@ -649,7 +880,7 @@ func _build_deck_hub() -> void:
 			hub_first_choice = 0 if hub_first_choice == -1 else 1 if hub_first_choice == 0 else -1
 			first.text = _hub_first_label())
 		actions.add_child(first)
-	var next := _button("JOGAR" if choosing_ai_deck else "PRÓXIMO: DECK DA IA", true)
+	var next := _button("PRÓXIMO: SALA ONLINE" if online_deck_selection else "JOGAR" if choosing_ai_deck else "PRÓXIMO: DECK DA IA", true)
 	next.custom_minimum_size = Vector2(350, 60)
 	next.disabled = selected_deck_id.is_empty()
 	next.pressed.connect(_hub_next)
@@ -664,9 +895,14 @@ func _hub_back() -> void:
 		hub_scroll_position = 0
 		_build_deck_hub()
 	else:
+		online_deck_selection = false
 		_build_menu()
 
 func _hub_next() -> void:
+	if online_deck_selection:
+		online_deck_selection = false
+		_show_online_lobby()
+		return
 	if not choosing_ai_deck:
 		choosing_ai_deck = true
 		hub_scroll_position = 0
@@ -948,10 +1184,21 @@ func _confirm_leave_match() -> void:
 	add_child(dialog)
 
 func _leave_match() -> void:
+	if online_mode:
+		if online_client.connected:
+			await online_client.request("leave_match", [])
+		online_client.close(true)
+		online_mode = false
+		online_in_match = false
+	game_engine = EngineScript.new()
+	turn_resolving = false
 	combat_visual_snapshot = {}
 	_build_menu()
 
 func _start_game(deck_id: String, opponent_deck_id: String, first_player: int = -1) -> void:
+	online_mode = false
+	online_deck_selection = false
+	game_engine = EngineScript.new()
 	if not deck_catalog.has(deck_id) or not deck_catalog.has(opponent_deck_id) or card_catalog.is_empty():
 		status_message = "Não foi possível carregar os dados desta partida."
 		return
@@ -972,6 +1219,13 @@ func _start_game(deck_id: String, opponent_deck_id: String, first_player: int = 
 	status_message = ""
 	event_log.clear()
 	processed_event_count = 0
+	ChronicleArt.set_catalog(card_catalog)
+	chronicle_log.setup(card_catalog)
+	if is_instance_valid(chronicle_panel):
+		chronicle_panel.clear()
+	dock_view_override = -1
+	dock_drawn_view = -1
+	dock_plan_count = 0
 	_mark_pending_draws(0)
 	_append_new_events()
 	_render_game()
@@ -991,6 +1245,9 @@ func _render_game() -> void:
 	plan_stack_views.clear()
 	plan_stack_scroll = null
 	plan_links = null
+	stack_dock = null
+	if is_instance_valid(chronicle_panel) and chronicle_panel.get_parent() != null:
+		chronicle_panel.get_parent().remove_child(chronicle_panel)
 	_clear_screen()
 	drop_views.clear()
 	field_furniture_views.clear()
@@ -1022,7 +1279,7 @@ func _render_game() -> void:
 	content.add_child(board)
 	board.add_child(_build_location(snapshot, 0))
 	board.add_child(_build_location(snapshot, 1))
-	board.add_child(_build_action_stack(players[0]))
+	board.add_child(_build_stack_dock(players[0]))
 	content.add_child(_build_player_row(0, players[0], int(snapshot.get("initiative", 0)) == 0))
 	content.add_child(_build_hand(snapshot))
 	content.add_child(_build_planning_controls(snapshot))
@@ -1072,7 +1329,7 @@ func _show_game_over(winner: int) -> void:
 	title.add_theme_constant_override("shadow_offset_x", 0)
 	title.add_theme_constant_override("shadow_offset_y", 0)
 	box.add_child(title)
-	var subtitle := "Os dois jogadores caíram juntos" if winner == 2 else ("J1 triunfa na arena" if winner == 0 else "IA triunfa na arena")
+	var subtitle := "Os dois jogadores caíram juntos" if winner == 2 else ("J1 triunfa na arena" if winner == 0 else "Oponente triunfa na arena" if online_mode else "IA triunfa na arena")
 	box.add_child(_label(subtitle, 18, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	var back := Button.new()
 	back.text = "VOLTAR AO MENU"
@@ -1245,47 +1502,81 @@ func _build_piles(player_index: int, player_state: Dictionary) -> Control:
 	row.add_child(grave)
 	return row
 
-func _build_action_stack(player_state: Dictionary) -> Control:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = 145
-	var style := UI.box(Color(0.035, 0.03, 0.05, 0.82), 10, Color(UI.GOLD, 0.3), 1, 5)
-	style.set_content_margin_all(8)
-	panel.add_theme_stylebox_override("panel", style)
-	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 6)
-	panel.add_child(body)
-	body.add_child(_label("PILHA", 16, UI.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
-	body.add_child(_label("SUAS AÇÕES", 11, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "heavy"))
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	body.add_child(scroll)
-	plan_stack_scroll = scroll
-	var stack := VBoxContainer.new()
-	stack.add_theme_constant_override("separation", 5)
-	scroll.add_child(stack)
+## Dock compartilhado entre a Pilha (ações planejadas) e a Crônica (histórico). Vazia, a Pilha some e
+## só a Crônica é exibida; com ações, a Pilha abre sozinha e o seletor permite alternar.
+func _build_stack_dock(player_state: Dictionary) -> Control:
 	var plan: Array = player_state.get("plan", [])
-	if plan.is_empty():
-		stack.add_child(_label("Vazia", 13, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	if plan.size() > dock_plan_count or plan.is_empty():
+		dock_view_override = -1 # nova ação planejada (ou Pilha vazia): volta ao automático
+	dock_plan_count = plan.size()
+	var view := StackDock.VIEW_PILHA if not plan.is_empty() and dock_view_override != StackDock.VIEW_CRONICA else StackDock.VIEW_CRONICA
+	var animate := dock_drawn_view != -1 and dock_drawn_view != view
+	dock_drawn_view = view
+	if not is_instance_valid(chronicle_panel):
+		chronicle_panel = ChroniclePanel.new()
+		chronicle_panel.card_clicked.connect(_inspect_card_id)
+	chronicle_panel.show_entries(chronicle_log.entries)
+	var dock := StackDock.new()
+	dock.view_changed.connect(_on_dock_view_changed)
+	dock.setup(_build_pilha_page(plan) if not plan.is_empty() else null, chronicle_panel, plan.size(), view, animate)
+	stack_dock = dock
+	return dock
+
+func _on_dock_view_changed(view: int) -> void:
+	dock_view_override = StackDock.VIEW_CRONICA if view == StackDock.VIEW_CRONICA else -1
+	dock_drawn_view = view
+	if is_instance_valid(plan_links):
+		plan_links.set_active(view == StackDock.VIEW_PILHA and not combat_animating and not is_instance_valid(graveyard_overlay))
+	elif view == StackDock.VIEW_PILHA and not plan_links_pending:
+		plan_links_pending = true
+		call_deferred("_build_plan_links")
+
+func _build_pilha_page(plan: Array) -> Control:
+	var page := Control.new()
+	var scroll := ScrollContainer.new()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(scroll)
+	plan_stack_scroll = scroll
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_theme_constant_override("h_separation", 6)
+	grid.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(grid)
 	for index in range(plan.size()):
 		var action: Dictionary = plan[index]
 		var definition: Dictionary = card_catalog.get(String(action.get("card_id", "")), {})
+		var cell := VBoxContainer.new()
+		cell.add_theme_constant_override("separation", 2)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if String(action.get("kind", "")) == "flight_toggle":
 			var flight_text := ("DECOLAR (%d)" % int(action.get("cost", 0))) if bool(action.get("takeoff", false)) else "POUSAR"
-			stack.add_child(_label(flight_text, 11, Color("#7cc8ff"), HORIZONTAL_ALIGNMENT_CENTER, "heavy"))
+			cell.add_child(_label(flight_text, 11, Color("#7cc8ff"), HORIZONTAL_ALIGNMENT_CENTER, "heavy"))
 		var view := CardView.new()
 		view.inspected.connect(_inspect_card.bind(view))
 		view.custom_minimum_size = Vector2(102, 138)
+		view.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		view.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, String(definition.get("rules_text", "")), false, "", "", false, true, String(definition.get("art", "")), definition)
-		stack.add_child(view)
+		cell.add_child(view)
+		grid.add_child(cell)
 		plan_stack_views[index] = view
-	return panel
+	return page
+
+## Abre a carta citada numa linha da Crônica (custo e Poder base da definição).
+func _inspect_card_id(card_id: String) -> void:
+	var definition: Dictionary = card_catalog.get(card_id, {})
+	if definition.is_empty():
+		return
+	_open_card_overlay(definition, int(definition.get("cost", 0)), int(definition.get("power", 0)), "")
 
 ## Persistent links from each targeted Pilha entry to its target. Deferred so the containers have laid
 ## out; the node itself tracks rect changes (scroll, resize). Skipped during the combat replay.
 func _build_plan_links() -> void:
 	plan_links_pending = false
 	if not combat_visual_snapshot.is_empty() or combat_animating or plan_stack_views.is_empty() or is_instance_valid(plan_links):
+		return
+	if not is_instance_valid(stack_dock) or not stack_dock.pilha_visible():
 		return
 	var plan: Array = game_engine.get_snapshot(0).get("players", [])[0].get("plan", [])
 	var links: Array = []
@@ -1396,7 +1687,7 @@ func _refresh_graveyard() -> void:
 	title.add_theme_constant_override("outline_size", 6)
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	titles.add_child(title)
-	var whose := "Seu cemitério" if graveyard_owner == 0 else "Cemitério da IA"
+	var whose := "Seu cemitério" if graveyard_owner == 0 else "Cemitério do oponente" if online_mode else "Cemitério da IA"
 	titles.add_child(_label("%s · %d %s" % [whose, entries.size(), "carta" if entries.size() == 1 else "cartas"], 17, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "body"))
 	var close := _button("", false)
 	close.custom_minimum_size = Vector2(52, 48)
@@ -1847,7 +2138,7 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 func _refresh_confirm_lock() -> void:
 	if not is_instance_valid(confirm_button):
 		return
-	confirm_button.disabled = bool(confirm_button.get_meta("rule_disabled", false)) or combat_animating or turn_resolving
+	confirm_button.disabled = bool(confirm_button.get_meta("rule_disabled", false)) or combat_animating or turn_resolving or online_request_pending
 
 func _pending_sacrifice_is_optional() -> bool:
 	if pending_sacrifice_action_index < 0:
@@ -1868,7 +2159,7 @@ func _pending_sacrifice_location() -> int:
 	return int(action.get("location", -1)) if bool(definition.get("sacrifice_same_location", false)) else -1
 
 func _skip_pending_sacrifice() -> void:
-	var result: Dictionary = game_engine.skip_action_sacrifice(0, pending_sacrifice_action_index)
+	var result: Dictionary = await _game_action("skip_action_sacrifice", [pending_sacrifice_action_index])
 	if bool(result.get("ok", false)):
 		pending_sacrifice_action_index = -1
 		status_message = "Jogada sem sacrifício."
@@ -1933,7 +2224,7 @@ func _build_event_log() -> Control:
 func _current_prompt(snapshot: Dictionary, plan: Array) -> String:
 	if String(snapshot.get("phase", "")) == "game_over":
 		var winner := int(snapshot.get("winner", -1))
-		return "EMPATE" if winner == 2 else ("VOCÊ VENCEU!" if winner == 0 else "A IA VENCEU")
+		return "EMPATE" if winner == 2 else ("VOCÊ VENCEU!" if winner == 0 else "O OPONENTE VENCEU" if online_mode else "A IA VENCEU")
 	if pending_target_action_index >= 0:
 		return "A criatura está no espaço escolhido. Agora selecione o alvo do Ao Entrar antes de continuar."
 	if pending_sacrifice_action_index >= 0:
@@ -1948,7 +2239,7 @@ func _current_prompt(snapshot: Dictionary, plan: Array) -> String:
 	var queued_names: Array[String] = []
 	for action in plan:
 		queued_names.append(String(card_catalog.get(String(action.get("card_id", "")), {}).get("name", action.get("card_id", ""))))
-	return "No plano (%d): %s · continue arrastando ou confirme para revelar junto com a IA." % [plan.size(), ", ".join(queued_names)]
+	return "No plano (%d): %s · continue arrastando ou confirme para revelar junto com %s." % [plan.size(), ", ".join(queued_names), "o oponente" if online_mode else "a IA"]
 
 func _on_field_card_activated(player_index: int, location: int, slot: int) -> void:
 	var snapshot: Dictionary = game_engine.get_snapshot(0)
@@ -1961,7 +2252,7 @@ func _on_field_card_activated(player_index: int, location: int, slot: int) -> vo
 		var own_plan: Array = snapshot.get("players", [])[0].get("plan", [])
 		if pending_sacrifice_action_index >= own_plan.size() or int(own_target.get("uid", -1)) == int(own_plan[pending_sacrifice_action_index].get("card_uid", -2)):
 			return
-		var sacrifice_result: Dictionary = game_engine.set_action_sacrifice(0, pending_sacrifice_action_index, int(own_target.get("uid", -1)))
+		var sacrifice_result: Dictionary = await _game_action("set_action_sacrifice", [pending_sacrifice_action_index, int(own_target.get("uid", -1))])
 		if bool(sacrifice_result.get("ok", false)):
 			pending_sacrifice_action_index = -1
 			status_message = "%s reservado como sacrifício. O custo será pago ao revelar os planos." % String(card_catalog.get(String(own_target.get("card_id", "")), {}).get("name", "A criatura"))
@@ -1984,7 +2275,7 @@ func _on_field_card_activated(player_index: int, location: int, slot: int) -> vo
 		status_message = "Salvaguarda impede escolher essa criatura como alvo."
 		_render_game()
 		return
-	var result: Dictionary = game_engine.set_action_targets(0, pending_target_action_index, [{"kind":"unit","uid":int(target.get("uid", -1))}])
+	var result: Dictionary = await _game_action("set_action_targets", [pending_target_action_index, [{"kind":"unit","uid":int(target.get("uid", -1))}]])
 	if bool(result.get("ok", false)):
 		pending_target_action_index = -1
 		status_message = "Alvo do Ao Entrar escolhido. A criatura já está reservada no plano."
@@ -2034,7 +2325,7 @@ func _on_card_drop(payload: Dictionary, role: String, context: Dictionary) -> vo
 	_queue_dropped_card(payload, action)
 
 func _queue_mobility_drop(uid: int, location: int, slot: int) -> void:
-	var movement: Dictionary = game_engine.queue_mobility(0, uid, location, slot)
+	var movement: Dictionary = await _game_action("queue_mobility", [uid, location, slot])
 	status_message = "Mobilidade planejada." if movement.get("ok", false) else " ".join(movement.get("errors", []))
 	_render_game()
 
@@ -2085,7 +2376,7 @@ func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
 	if String(payload.get("card_id", "")) == "voltexz" and not action.has("use_entry_effect"):
 		_ask_optional_effect(payload, "Gaste toda a mana restante para fortalecer as outras criaturas aliadas neste Local em 2 por mana gasta (mín. 2).", "use_entry_effect", action)
 		return
-	var result: Dictionary = game_engine.queue_action(0, action)
+	var result: Dictionary = await _game_action("queue_action", [action])
 	if bool(result.get("ok", false)):
 		var card_id := String(payload.get("card_id", ""))
 		var card_name := String(card_catalog.get(card_id, {}).get("name", card_id))
@@ -2114,7 +2405,7 @@ func _undo_last_action() -> void:
 	var plan: Array = snapshot.get("players", [])[0].get("plan", [])
 	if plan.is_empty():
 		return
-	var result: Dictionary = game_engine.unqueue_action(0, plan.size() - 1)
+	var result: Dictionary = await _game_action("unqueue_action", [plan.size() - 1])
 	status_message = "Última ação removida." if bool(result.get("ok", false)) else "Não foi possível desfazer essa ação."
 	if pending_target_action_index == plan.size() - 1:
 		pending_target_action_index = -1
@@ -2147,6 +2438,16 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 			add_child(warning)
 			return
 	var combat_event_start: int = game_engine.state.get("events", []).size()
+	if online_mode:
+		turn_resolving = true
+		var committed := await _game_action("commit_plan", [])
+		if not bool(committed.get("ok", false)):
+			turn_resolving = false
+			status_message = " ".join(committed.get("errors", []))
+		else:
+			status_message = "Plano confirmado. Aguardando o oponente…"
+		_render_game()
+		return
 	_plan_ai()
 	var ai_commit: Dictionary = game_engine.commit_plan(1)
 	if not bool(ai_commit.get("ok", false)):
@@ -2160,6 +2461,9 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 		return
 	status_message = ""
 	turn_resolving = true
+	await _replay_resolved_turn(combat_event_start)
+
+func _replay_resolved_turn(combat_event_start: int) -> void:
 	await _resolve_pending_discards_ui()
 	_mark_pending_draws(combat_event_start)
 	var preparation_start := combat_event_start
@@ -2814,6 +3118,7 @@ func _append_new_events() -> void:
 	if game_engine == null or game_engine.state.is_empty():
 		return
 	var events: Array = game_engine.state.get("events", [])
+	chronicle_log.ingest(events, processed_event_count)
 	for index in range(processed_event_count, events.size()):
 		var line := _format_event(events[index])
 		if not line.is_empty():
@@ -2825,7 +3130,7 @@ func _append_new_events() -> void:
 func _format_event(event: Dictionary) -> String:
 	var data: Dictionary = event.get("data", {})
 	var player := int(data.get("player", -1))
-	var who := "Você" if player == 0 else "IA"
+	var who := "Você" if player == 0 else "Oponente" if online_mode else "IA"
 	var card_id := String(data.get("card_id", data.get("source", "")))
 	var card_name := String(card_catalog.get(card_id, {}).get("name", card_id))
 	match String(event.get("type", "")):
@@ -2862,7 +3167,17 @@ func _format_event(event: Dictionary) -> String:
 			var fill_label := "ele enche" if amount == 1 else "eles enchem"
 			return "%s ganhou %d %s; %s no próximo turno." % [who, amount, orb_label, fill_label]
 		"temporary_mana_gained":
-			return "%s ganhou %d de mana temporária com Fagulha Bocejante." % [who, int(data.get("amount", 0))]
+			var amount := int(data.get("amount", 0))
+			var source_id := String(data.get("source_card", ""))
+			var source_name := String(card_catalog.get(source_id, {}).get("name", source_id if not source_id.is_empty() else "um efeito"))
+			var orb_text := "orbe de mana temporário" if amount == 1 else "orbes de mana temporários"
+			return "%s ganhou %d %s com %s." % [who, amount, orb_text, source_name]
+		"temporary_mana_scheduled":
+			var amount := int(data.get("amount", 0))
+			var source_id := String(data.get("source_card", ""))
+			var source_name := String(card_catalog.get(source_id, {}).get("name", source_id if not source_id.is_empty() else "um efeito"))
+			var orb_text := "orbe de mana temporário" if amount == 1 else "orbes de mana temporários"
+			return "%s preparou %d %s para o próximo turno com %s." % [who, amount, orb_text, source_name]
 		"lifesteal_healed":
 			return "%s recuperou %d de Vida com Roubo de Vida." % [who, int(data.get("amount", 0))]
 		"unit_healed":
@@ -2935,7 +3250,7 @@ func _open_card_overlay(definition: Dictionary, cost: int, power: int, status: S
 	overlay.status = status
 	if source_uid >= 0 and definition.has("activated") and not combat_animating:
 		overlay.activate_callback = func():
-			var result: Dictionary = game_engine.queue_activation(0, source_uid)
+			var result: Dictionary = await _game_action("queue_activation", [source_uid])
 			var activation: Dictionary = definition.get("activated", {})
 			status_message = "Prelúdio resolvido agora; seus efeitos já podem ser usados." if bool(result.get("ok", false)) and String(activation.get("resolutionPhase", "")) == "preparation" else ("Ativação planejada." if bool(result.get("ok", false)) else " ".join(result.get("errors", [])))
 			_render_game()

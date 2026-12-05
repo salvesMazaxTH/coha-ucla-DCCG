@@ -1,6 +1,10 @@
-# Raízes e Cinzas
+# UCLA 3
 
-Jogo de cartas para dois jogadores, com uma partida contra IA. A tela inicial leva a um hub para escolher entre os dois decks adaptados.
+Jogo de cartas para dois jogadores, com partidas contra IA e online por código de sala. A tela inicial leva ao hub de decks pré-prontos e personalizados.
+
+## Online
+
+Execute `iniciar_servidor_online.bat` no PC hospedeiro. No jogo, abra **ONLINE**, escolha o deck e clique em **CRIAR SALA** ou **ENTRAR COM CÓDIGO**. Em outro aparelho, configure **SERVIDOR** com `ws://IP-DO-PC:8072`. O servidor Web também inicia o servidor de partidas e oferece a conexão `/ws`. Veja [configuração e funcionamento](docs/online.md).
 
 ## Abrir
 

@@ -20,9 +20,12 @@
 
 ## O que está implementado
 
+- **Online por código de sala**, com fluxo de criação/entrada do UCLA 1, seleção de decks pré-prontos e personalizados, teclado de código na tela e retomada de conexão. O servidor Godot autoritativo usa o motor UCLA 3, mantém mãos e planos privados e envia a resolução para o mesmo reprodutor de eventos da arena. Configuração, limites de sessão e ferramentas estão em [`online.md`](online.md).
+
 - Tela de título, hub dos dois prebuilt, partida contra IA, mão com arrastar e soltar, colocação de criaturas, escolha de alvos de feitiços/ETBs, desfazer ação, confirmação simultânea, combate, status, vitória/empate e retorno ao menu. Não há sistema ou posição de Líder.
 - Dois decks adaptados: **Raízes do Trovão** e **Cinzas e Sangue**. Cada um tem 25 cartas e respeita os limites de cópias e Champion.
 - Card-view vertical com arte quase integral, moldura estreita dourada, custo em vermelho no canto superior esquerdo e Poder atual em azul no canto superior direito. O nome fica abaixo da imagem; o texto completo aparece na dica ao passar o cursor.
+- **Dock Pilha/Crônica** (coluna direita da arena, largura 252, `scripts/ui/stack_dock.gd`): a Pilha (ações planejadas) fica oculta enquanto vazia e a Crônica (histórico da partida, derivado dos eventos do motor por `chronicle_log.gd`) ocupa o lugar sem seletor. Com ao menos uma ação planejada surge o seletor PILHA | CRÔNICA (`dock_tabs.gd`) com contador de ações; a escolha manual é respeitada entre renderizações e os vínculos de alvo da Pilha só aparecem com a aba Pilha ativa. Clicar numa carta de uma linha da Crônica abre o overlay da carta. A Crônica é só apresentação: não altera nem decide regras.
 - O motor está em `scripts/game/game_engine.gd`; a interface e IA em `scripts/game/main.gd`; as cartas individuais em `data/cards/`.
 
 ## Suposições de regra ainda abertas

@@ -184,7 +184,7 @@ func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 func _colorize_rules(body: String) -> String:
-	var triggers := RegEx.create_from_string(r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Ao Início do Turno do Oponente|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
+	var triggers := RegEx.create_from_string(r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Atingir o Jogador Inimigo|Ao Início do Turno|Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Ao Início do Turno do Oponente|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
 	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Repulsão(?: \d+)?|Rompante|Maestria|Toque Letal|Salvaguarda|Rapidez(?: \d+)?|Voo(?: \d+)?|Veneno|Sangramento|Queimadura|Congelad[oa]s?)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):
