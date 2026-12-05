@@ -2,7 +2,7 @@
   "id": "carneiro_das_copas",
   "name": "Carneiro das Copas",
   "type": "creature",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "element": "vegetal",
   "domains": ["natureza"],
   "tribes": [],

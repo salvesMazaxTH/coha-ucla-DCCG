@@ -1,0 +1,15 @@
+{
+  "id": "aurelia_cabo_solto",
+  "name": "Aurelia Cabo-Solto",
+  "type": "creature",
+  "rarity": "common",
+  "element": "raio",
+  "domains": ["tormenta"],
+  "tribes": ["elfo"],
+  "cost": 3,
+  "power": 2,
+  "keywords": ["rapidez:1", "provocacao"],
+  "rules_text": "Rapidez 1. Provocação.",
+  "art": "res://assets/portraits/tormenta/aurelia_cabo_solto.webp",
+  "flavor_text": "Ela jura que o cabo soltou sozinho. O cabo discorda."
+}

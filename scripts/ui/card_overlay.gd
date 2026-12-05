@@ -61,7 +61,7 @@ func _ready() -> void:
 	head = _make_text_label(true)
 	column.add_child(head)
 	panel = _make_text_label(false)
-	var rarity := String({"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã"}.get(String(definition.get("rarity", "")), ""))
+	var rarity := String({"common": "Incomum", "epic": "Épica", "mythic": "Mítica", "champion": "Campeã"}.get(String(definition.get("rarity", "")), ""))
 	var kind := "Criatura" if String(definition.get("type", "")) == "creature" else "Feitiço"
 	head.text = "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n[color=#aaaaaa]%s · %s · custo %d[/color]\n\n" % [_escape(String(definition.get("name", ""))), kind, rarity, cost]
 	if kind == "Criatura":
@@ -184,7 +184,7 @@ func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 func _colorize_rules(body: String) -> String:
-	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Ao Início do Turno do Oponente|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
+	var triggers := RegEx.create_from_string(r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Ao Início do Turno do Oponente|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
 	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Repulsão(?: \d+)?|Rompante|Maestria|Toque Letal|Salvaguarda|Rapidez(?: \d+)?|Voo(?: \d+)?|Veneno|Sangramento|Queimadura|Congelad[oa]s?)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):

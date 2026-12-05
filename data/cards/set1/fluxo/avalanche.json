@@ -1,0 +1,15 @@
+{
+  "id": "avalanche",
+  "name": "Avalanche",
+  "type": "spell",
+  "rarity": "epic",
+  "element": "gelo",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 4,
+  "power": 0,
+  "rules_text": "Cause 2 de dano a cada criatura inimiga no Local escolhido. Para cada uma que estiver Congelada, cause 3 de dano em vez disso.",
+  "effects": [{"op": "damage", "target": "all_enemy_units", "location": "chosen", "amount": 2, "amount_if_status": {"status": "frozen", "amount": 3}}],
+  "flavor_text": "Ninguém escuta o primeiro estalo. Só o resto.",
+  "art": "res://assets/portraits/fluxo/avalanche.webp"
+}

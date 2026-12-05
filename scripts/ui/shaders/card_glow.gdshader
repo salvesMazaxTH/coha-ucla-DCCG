@@ -1,9 +1,9 @@
 shader_type canvas_item;
 // Everything that keeps moving around or across a card face, animated by the GPU so the card itself never
 // has to redraw for it (see CardView._place_card_glow):
-// - up to 8 sets of glowing rings around the frame (legendary halo, playable/target glow, Ao Ativar,
+// - up to 8 sets of glowing rings around the frame (mythic halo, playable/target glow, Ao Ativar,
 //   Reservatório, death ward, frost, stun, condemned);
-// - the glassy shine that sweeps across legendary and champion cards;
+// - the glassy shine that sweeps across mythic and champion cards;
 // - the stars circling a stunned card and the "z"s rising from a summoning-sick one.
 // Drawn on a ColorRect a bit bigger than the card face, on top of the card.
 
@@ -14,7 +14,7 @@ uniform float chamfer_cut = 0.0; // > 0: the frame has cut corners instead (arti
 uniform float base_pixel = 1.0; // one card base pixel (the "s" in CardView), in pixels
 uniform float phase = 0.0; // per-card time offset, so two cards don't pulse in lockstep
 uniform float dim = 0.0; // 1 = the card is dimmed: what is drawn over the face is darkened like the face
-uniform bool shine = false; // the glassy shine of legendary and champion cards
+uniform bool shine = false; // the glassy shine of mythic and champion cards
 uniform bool stun_stars = false;
 uniform bool drowsy = false; // summoning sickness: "z"s rise from the art
 uniform vec4 art_rect = vec4(0.0); // the art window: x, y, width, height in pixels from the face's top-left corner

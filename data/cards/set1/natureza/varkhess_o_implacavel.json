@@ -2,7 +2,7 @@
   "id": "varkhess_o_implacavel",
   "name": "Varkhess, o Implacável",
   "type": "creature",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "domains": ["natureza", "trevas"],
   "tribes": ["divindade", "ave"],
   "cost": 4,

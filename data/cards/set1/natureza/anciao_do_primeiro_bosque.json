@@ -2,7 +2,7 @@
   "id": "anciao_do_primeiro_bosque",
   "name": "Ancião do Primeiro Bosque",
   "type": "creature",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "element": "vegetal",
   "domains": ["natureza"],
   "tribes": [

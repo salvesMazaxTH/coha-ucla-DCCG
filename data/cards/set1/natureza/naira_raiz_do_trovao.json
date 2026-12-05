@@ -2,7 +2,7 @@
   "id": "naira_raiz_do_trovao",
   "name": "Naira, Raiz do Trovão",
   "type": "creature",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "element": "vegetal",
   "domains": ["natureza", "tormenta"],
   "tribes": [

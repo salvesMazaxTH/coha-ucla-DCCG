@@ -9,7 +9,7 @@
     "elemental",
     "titã"
   ],
-  "cost": 11,
+  "cost": 12,
   "power": 9,
   "rapidez": 1,
   "rules_text": "Rapidez 1.\nAo Fim do Turno: se sobrar mana, o custo desta carta diminui em 1 (mín. 5).\nAtivar (5, 1x em campo): bana todas as criaturas inimigas neste Local.",

@@ -2,7 +2,7 @@
   "id": "sylvar_cerne_andante",
   "name": "Sylvar, Cerne Andante",
   "type": "creature",
-  "rarity": "champion",
+  "rarity": "mythic",
   "element": "vegetal",
   "domains": ["natureza"],
   "tribes": [
@@ -15,14 +15,14 @@
     "provocacao",
     "regeneracao"
   ],
-  "rules_text": "Provocação. Regeneração.\nAo Entrar: fortaleça todas as criaturas aliadas em 1 neste turno.",
+  "rules_text": "Provocação. Regeneração.\nAo Entrar: fortaleça todas as criaturas aliadas em 1.",
   "etb": [
     {
       "op": "buff_power",
       "target": "friendly_units",
       "location": "all",
       "amount": 1,
-      "duration": "turn"
+      "duration": "permanent"
     }
   ],
   "art": "res://assets/portraits/natureza/sylvar_cerne_andante.webp"

@@ -49,11 +49,11 @@ const STYLES := {
 	"natureza": {"top": "#4a9a3c", "bot": "#12301a", "trim": "#c9d89a", "glow": "#8cf06a"},
 	"tormenta": {"top": "#9446f2", "bot": "#1a0a4d", "trim": "#c9a2f8", "glow": "#c58cff"}, ## saturated storm violet fading into deep indigo, with a lighter tint of the badge violet (#9446f2) as trim so the thin outline reads violet too: the only vivid violet, so it never reads as the blue of Fluxo (periwinkle "vento" and the indigo card back are both paler / duller)
 	"trevas": {"top": "#34343a", "bot": "#030304", "trim": "#7c7c85", "glow": "#8a8a96"}, ## near-black gradient, dark-grey trim
-	"devocao": {"top": "#fffaee", "bot": "#b8a676", "trim": "#e6c25a", "glow": "#fff6c8"}, ## pearl white over champagne, gold trim: the only frame that stays light all the way down (legendary is saturated gold)
+	"devocao": {"top": "#fffaee", "bot": "#b8a676", "trim": "#e6c25a", "glow": "#fff6c8"}, ## pearl white over champagne, gold trim: the only frame that stays light all the way down (mythic is saturated gold)
 	"neutra": {"top": "#7b7a78", "bot": "#1f1f20", "trim": "#b49b72", "glow": "#dcd8d0"}, ## colourless dark grey with a bronze trim
 	# Free hue for a future domain: periwinkle lilac, the only violet frame
 	# "vento": {"top": "#c4bdf2", "bot": "#37336a", "trim": "#f2f0ff", "glow": "#cfc8ff"},
-	"legendary": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold leaning toward the orange rarity gem, but only slightly: it must not read as Fúria to new players
+	"mythic": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold leaning toward the orange rarity gem, but only slightly: it must not read as Fúria to new players
 	"back": {"top": "#2e2658", "bot": "#100c22", "trim": "#c9a24e", "glow": "#9d86ff"},
 	"back_fonte": {"top": "#fdfbf4", "bot": "#c9c3b0", "trim": "#c9a24e", "glow": "#ffffff"}, ## the back of a Fonte: white, so it never gets mixed up with a main-deck card
 }
@@ -442,6 +442,14 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 		_draw_spell_frame(trim)
 	else:
 		_rrect_grad(r, 10, Color(border["top"]), Color(border["bot"]))
+		if domains.size() > 1:
+			var second_style: Dictionary = _bright_border_style(STYLES.get(domains[1], STYLES["neutra"]))
+			var right_half := PackedVector2Array([Vector2(60, 0), Vector2(120, 0), Vector2(120, 170), Vector2(60, 170)])
+			for half in Geometry2D.intersect_polygons(_rrect_pts(r, 10), right_half):
+				var colors := PackedColorArray()
+				for point in half:
+					colors.append(Color(second_style["top"]).lerp(Color(second_style["bot"]), point.y / BASE.y))
+				draw_polygon(half, colors)
 		_rrect_line(r.grow(-0.5), 10, Color("#07060a"), 1.6)
 		draw_line(Vector2(10, 1.6), Vector2(110, 1.6), Color(1, 1, 1, 0.3), 1)
 	var border_width := FULL_ART_BORDER if is_spell else CREATURE_BORDER
@@ -457,6 +465,18 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	_draw_full_art_shading(art, 1)
 	var outline := Geometry2D.offset_polygon(_art_window, 0.5)[0]
 	draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2, true)
+	if domains.size() > 1 and not is_spell:
+		var second_trim := Color(STYLES.get(domains[1], STYLES["neutra"])["trim"], 0.9)
+		for index in outline.size():
+			var start := outline[index]
+			var finish := outline[(index + 1) % outline.size()]
+			if start.x < BASE.x * 0.5 and finish.x < BASE.x * 0.5:
+				continue
+			if start.x < BASE.x * 0.5:
+				start = start.lerp(finish, (BASE.x * 0.5 - start.x) / (finish.x - start.x))
+			elif finish.x < BASE.x * 0.5:
+				finish = start.lerp(finish, (BASE.x * 0.5 - start.x) / (finish.x - start.x))
+			draw_line(start, finish, second_trim, 1.2, true)
 	var frozen := bool(definition.get("visual_statuses", {}).get("frozen", false))
 	if frozen:
 		_draw_frost(art)
@@ -856,7 +876,7 @@ static func draw_rarity_gem(canvas: CanvasItem, c: Vector2, r: float, rarity: St
 	var col := Color("#2f5fd0") # Incomum: azul-cobalto
 	if rarity == "epic":
 		col = Color("#9b4fd6")
-	elif rarity == "legendary":
+	elif rarity == "mythic":
 		col = Color("#d0103a") # Mítica: vermelho-rubi
 	var pts := PackedVector2Array()
 	for p in [[0, -1.0], [0.85, -0.3], [0.85, 0.3], [0, 1.0], [-0.85, 0.3], [-0.85, -0.3]]:
