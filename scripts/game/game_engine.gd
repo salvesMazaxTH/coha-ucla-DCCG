@@ -211,6 +211,12 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 			errors.append("Um dos alvos escolhidos não existe ou não é válido.")
 			return _operation_result(event_start, false, errors)
 		normalized_action["targets"].append(target.duplicate(true))
+	var tax := repulsion_tax(player_index, normalized_action["targets"])
+	cost += tax
+	if int(player_state.get("reserved_mana", 0)) + cost > int(player_state.get("mana", 0)):
+		return _operation_result(event_start, false, ["Mana insuficiente para pagar Repulsão (%d)." % tax])
+	normalized_action["cost"] = cost
+	normalized_action["repulsion_tax"] = tax
 	var requires_missing_target := _action_requires_missing_target(definition, normalized_action)
 	var defer_target := bool(action.get("defer_target", false))
 	if requires_missing_target and not defer_target:
@@ -221,15 +227,16 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 	var sacrifice_mode := get_sacrifice_mode(definition)
 	var sacrifice_requested := action.has("sacrifice_uid") or bool(action.get("defer_sacrifice", false))
 	if sacrifice_mode == "required" or (sacrifice_mode == "optional" and sacrifice_requested):
+		var required_sacrifice_location := _sacrifice_location_for_action(action, definition)
 		var sacrifice_uid := int(action.get("sacrifice_uid", -1))
 		if bool(action.get("defer_sacrifice", false)):
-			if not has_available_sacrifice(player_index):
+			if not has_available_sacrifice(player_index, required_sacrifice_location):
 				errors.append("Não há criatura aliada disponível para sacrificar.")
 				return _operation_result(event_start, false, errors)
 			normalized_action["awaiting_sacrifice"] = true
 			if sacrifice_mode == "optional":
 				normalized_action["sacrifice_optional"] = true
-		elif not _sacrifice_target_is_available(player_index, sacrifice_uid, -1):
+		elif not _sacrifice_target_is_available(player_index, sacrifice_uid, -1, required_sacrifice_location):
 			errors.append("Escolha outra criatura aliada para sacrificar como custo.")
 			return _operation_result(event_start, false, errors)
 		else:
@@ -296,8 +303,13 @@ func set_action_sacrifice(player_index: int, action_index: int, sacrifice_uid: i
 	var action: Dictionary = plan[action_index].duplicate(true)
 	if not bool(action.get("awaiting_sacrifice", false)):
 		return _operation_result(event_start, false, ["Esta ação não está aguardando um sacrifício."])
-	if not _sacrifice_target_is_available(player_index, sacrifice_uid, action_index):
-		return _operation_result(event_start, false, ["Escolha outra criatura aliada que ainda não esteja reservada como custo."])
+	var action_definition := _definition(String(action.get("card_id", "")))
+	var required_location := _sacrifice_location_for_action(action, action_definition)
+	if not _sacrifice_target_is_available(player_index, sacrifice_uid, action_index, required_location):
+		var error := "Escolha outra criatura aliada que ainda não esteja reservada como custo."
+		if required_location >= 0:
+			error = "Escolha outra criatura aliada neste Local que ainda não esteja reservada como custo."
+		return _operation_result(event_start, false, [error])
 	action["sacrifice_uid"] = sacrifice_uid
 	action.erase("awaiting_sacrifice")
 	action.erase("defer_sacrifice")
@@ -339,10 +351,17 @@ func skip_action_sacrifice(player_index: int, action_index: int) -> Dictionary:
 	_set_player(player_index, player_state)
 	return _operation_result(event_start, true, [])
 
-func _sacrifice_target_is_available(player_index: int, sacrifice_uid: int, except_action_index: int) -> bool:
+func _sacrifice_location_for_action(action: Dictionary, definition: Dictionary) -> int:
+	return int(action.get("location", -1)) if bool(definition.get("sacrifice_same_location", false)) else -1
+
+func _sacrifice_target_is_available(player_index: int, sacrifice_uid: int, except_action_index: int, required_location: int = -1) -> bool:
 	var unit := _find_unit(sacrifice_uid)
 	if unit.is_empty() or int(unit.get("owner", -1)) != player_index:
 		return false
+	if required_location >= 0:
+		var position := _find_unit_position(sacrifice_uid)
+		if position.is_empty() or int(position.get("location", -1)) != required_location:
+			return false
 	for index in range(_player(player_index).get("plan", []).size()):
 		if index == except_action_index:
 			continue
@@ -351,12 +370,12 @@ func _sacrifice_target_is_available(player_index: int, sacrifice_uid: int, excep
 			return false
 	return true
 
-func can_sacrifice_unit(player_index: int, sacrifice_uid: int) -> bool:
+func can_sacrifice_unit(player_index: int, sacrifice_uid: int, required_location: int = -1) -> bool:
 	if not _is_player_index(player_index):
 		return false
-	return _sacrifice_target_is_available(player_index, sacrifice_uid, -1)
+	return _sacrifice_target_is_available(player_index, sacrifice_uid, -1, required_location)
 
-func has_available_sacrifice(player_index: int) -> bool:
+func has_available_sacrifice(player_index: int, required_location: int = -1) -> bool:
 	if not _is_player_index(player_index):
 		return false
 	var pending_choices := 0
@@ -365,9 +384,11 @@ func has_available_sacrifice(player_index: int) -> bool:
 			pending_choices += 1
 	var available_count := 0
 	for location in range(Rules.LOCATION_ORDER.size()):
+		if required_location >= 0 and location != required_location:
+			continue
 		for slot in range(Rules.SLOTS_PER_LOCATION):
 			var unit: Variant = _get_board_unit(player_index, location, slot)
-			if unit != null and can_sacrifice_unit(player_index, int(unit.get("uid", -1))):
+			if unit != null and can_sacrifice_unit(player_index, int(unit.get("uid", -1)), required_location):
 				available_count += 1
 	return available_count > pending_choices
 
@@ -394,6 +415,21 @@ func unqueue_action(player_index: int, action_index: int) -> Dictionary:
 	_set_player(player_index, player_state)
 	return _operation_result(event_start, true, [])
 
+func repulsion_tax(player_index: int, targets: Array) -> int:
+	var counted := {}
+	var tax := 0
+	for target in targets:
+		if String(target.get("kind", "")) != "unit":
+			continue
+		var uid := int(target.get("uid", -1))
+		if counted.has(uid):
+			continue
+		counted[uid] = true
+		var unit := _find_unit(uid)
+		if not unit.is_empty() and int(unit.get("owner", -1)) != player_index:
+			tax += Rules.repulsion_level(_definition(String(unit.get("card_id", ""))))
+	return tax
+
 func set_action_targets(player_index: int, action_index: int, targets: Array) -> Dictionary:
 	var event_start := _event_count()
 	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
@@ -414,6 +450,14 @@ func set_action_targets(player_index: int, action_index: int, targets: Array) ->
 	action["targets"] = normalized_targets
 	if _action_requires_missing_target(definition, action):
 		return _operation_result(event_start, false, ["A ação ainda precisa de um alvo válido."])
+	var tax := repulsion_tax(player_index, normalized_targets)
+	var difference := tax - int(action.get("repulsion_tax", 0))
+	var reserved := int(player_state.get("reserved_mana", 0)) + difference
+	if reserved > int(player_state.get("mana", 0)):
+		return _operation_result(event_start, false, ["Mana insuficiente para pagar Repulsão (%d)." % tax])
+	action["cost"] = int(action.get("cost", 0)) + difference
+	action["repulsion_tax"] = tax
+	player_state["reserved_mana"] = reserved
 	action.erase("awaiting_target")
 	action.erase("defer_target")
 	plan[action_index] = action
@@ -491,7 +535,10 @@ func _pay_revealed_sacrifice_costs(revealed_plans: Array) -> void:
 			var victim_uid := int(action.get("sacrifice_uid", -1))
 			var victim := _find_unit(victim_uid)
 			var position := _find_unit_position(victim_uid)
-			if victim.is_empty() or int(victim.get("owner", -1)) != player_index or position.is_empty() or reserved_victims.has(victim_uid):
+			var action_definition := _definition(String(action.get("card_id", "")))
+			var required_location := _sacrifice_location_for_action(action, action_definition)
+			var wrong_location := required_location >= 0 and (position.is_empty() or int(position.get("location", -1)) != required_location)
+			if victim.is_empty() or int(victim.get("owner", -1)) != player_index or position.is_empty() or wrong_location or reserved_victims.has(victim_uid):
 				action["cost_failed"] = true
 				_emit("action_fizzled", {"player": player_index, "card_id": action.get("card_id", ""), "reason": "sacrifice_unavailable"})
 				continue
@@ -662,7 +709,42 @@ func _resolve_action(player_index: int, action: Dictionary) -> void:
 	var context := _make_effect_context(player_index, card, action)
 	_emit("spell_resolved", {"player": player_index, "card_id": card_id, "uid": card_uid})
 	_run_effect_list(_card_effects(definition, ["effects", "spell_effects"]), context)
+	_apply_maestria(player_index, card)
 	_discard_card(player_index, card)
+
+func _apply_maestria(owner: int, spell: Dictionary) -> void:
+	var boards_before: Array = []
+	var targets: Array[Dictionary] = []
+	for location in range(Rules.LOCATION_ORDER.size()):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = _get_board_unit(owner, location, slot)
+			if unit == null or not _unit_has_keyword(unit, "maestria"):
+				continue
+			if boards_before.is_empty():
+				boards_before = [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
+			unit["temporary_power_bonus"] = int(unit.get("temporary_power_bonus", 0)) + 2
+			_set_board_unit(owner, location, slot, unit)
+			var power_state := get_power_breakdown(unit)
+			targets.append({
+				"kind": "unit",
+				"uid": int(unit.get("uid", -1)),
+				"amount": 2,
+				"power": int(power_state["current_power"]),
+				"damage_marked": int(power_state["damage_marked"]),
+			})
+	if targets.is_empty():
+		return
+	_emit("maestria_triggered", {"player": owner, "spell_card": String(spell.get("card_id", "")), "amount": 2, "targets": targets})
+	_emit("effect_visual", {
+		"op": "buff_power",
+		"keyword": "maestria",
+		"source_uid": int(spell.get("uid", -1)),
+		"source_card": String(spell.get("card_id", "")),
+		"owner": owner,
+		"targets": targets,
+		"boards": boards_before,
+		"life": [int(_player(0)["life"]), int(_player(1)["life"])],
+	})
 
 func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 	var deck: Array = []
@@ -672,6 +754,7 @@ func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 	return {
 		"index": player_index,
 		"life": Rules.STARTING_LIFE,
+		"max_life": Rules.STARTING_LIFE,
 		"mana": Rules.STARTING_MANA_SOURCES,
 		"max_mana": Rules.STARTING_MANA_SOURCES,
 		"mana_sources": [true, true],
@@ -689,7 +772,7 @@ func _make_player(player_index: int, deck_ids: Array) -> Dictionary:
 
 func _make_card_instance(card_id: String, owner: int) -> Dictionary:
 	var definition := _definition(card_id)
-	var initial_statuses := {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
+	var initial_statuses := {"bleeding": 0, "poison": 0, "burning": false, "frozen": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
 	var card := {
 		"uid": _next_card_uid,
 		"card_id": card_id,
@@ -700,6 +783,7 @@ func _make_card_instance(card_id: String, owner: int) -> Dictionary:
 		"permanent_power_bonus": 0,
 		"temporary_power_bonus": 0,
 		"damage": 0,
+		"damage_check_pending": false,
 		"destroyed": false,
 		"statuses": initial_statuses,
 		"entered_turn": 0,
@@ -787,22 +871,35 @@ func _summon_token(owner: int, card_id: String, source_card: Dictionary, effect:
 	if definition.is_empty() or not bool(definition.get("token", false)):
 		_emit("effect_unimplemented", {"op": "summon_token", "card_id": card_id})
 		return
+	var controller := String(effect.get("controller", "owner")).strip_edges().to_lower()
+	var token_owner := 1 - owner if controller == "opponent" else owner
+	var source_uid := int(context.get("source_uid", source_card.get("uid", -1)))
+	var source_position := _find_unit_position(source_uid)
 	var locations := _effect_locations(effect, context)
 	if locations.is_empty():
 		_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "location_unavailable", "source_card": String(source_card.get("card_id", ""))})
 		return
+	var fill_empty_slots := bool(effect.get("fill_empty_slots", false))
+	var summoned_count := 0
 	for location_value in locations:
 		var location := int(location_value)
 		for slot in range(Rules.SLOTS_PER_LOCATION):
-			if _get_board_unit(owner, location, slot) != null:
+			if _get_board_unit(token_owner, location, slot) != null:
 				continue
-			var token := _make_card_instance(card_id, owner)
+			var token := _make_card_instance(card_id, token_owner)
 			token["zone"] = "board"
 			token["entered_turn"] = int(state.get("turn", 0))
-			_set_board_unit(owner, location, slot, token)
-			_emit("unit_entered", {"player": owner, "card_id": card_id, "uid": token.get("uid"), "location": location, "slot": slot, "token": true, "source_card": String(source_card.get("card_id", ""))})
-			return
-	_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "locations_full", "locations": locations, "source_card": String(source_card.get("card_id", ""))})
+			_set_board_unit(token_owner, location, slot, token)
+			_emit("unit_entered", {"player": token_owner, "card_id": card_id, "uid": token.get("uid"), "location": location, "slot": slot, "token": true,
+				"source_card": String(source_card.get("card_id", "")), "source_uid": source_uid,
+				"source_player": int(source_position.get("player", source_card.get("owner", owner))),
+				"source_location": int(source_position.get("location", source_card.get("last_location", -1))),
+				"source_slot": int(source_position.get("slot", source_card.get("last_slot", -1)))})
+			summoned_count += 1
+			if not fill_empty_slots:
+				return
+	if summoned_count == 0 and not fill_empty_slots:
+		_emit("token_summon_failed", {"player": token_owner, "card_id": card_id, "reason": "locations_full", "locations": locations, "source_card": String(source_card.get("card_id", ""))})
 
 func _canonical_card_type(card_type: Variant) -> String:
 	return Rules.canonical_card_type(card_type)
@@ -945,16 +1042,24 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 		if _targeted_effect_is_blocked(effect, context, target):
 			continue
 		allowed_targets.append(target)
+	var random_count := maxi(0, int(effect.get("random_count", 0)))
+	while random_count > 0 and allowed_targets.size() > random_count:
+		allowed_targets.remove_at(rng.randi_range(0, allowed_targets.size() - 1))
 	targets = allowed_targets
-	var visual_ops := ["damage", "deal_damage", "damage_unit", "damage_player", "heal", "heal_unit", "heal_player", "buff_power", "modify_power"]
+	var visual_status := Rules.normalize_status_name(String(effect.get("status", ""))) if operation in ["add_status", "apply_status"] else ""
+	var visual_status_before := {}
+	var visual_ops := ["add_status", "apply_status", "damage", "deal_damage", "damage_unit", "damage_player", "heal", "heal_unit", "heal_player", "buff_power", "modify_power"]
 	var visual_before: Array = []
 	var visual_life: Array = []
 	var visual_amounts: Array = []
-	if operation in visual_ops and not targets.is_empty() and state.get("phase", "") == "resolving_actions" and not _planning_preview_mode:
+	if operation in visual_ops and not targets.is_empty() and String(state.get("phase", "")) in ["resolving_actions", "turn_start"] and not _planning_preview_mode:
 		visual_before = [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
 		visual_life = [int(_player(0)["life"]), int(_player(1)["life"])]
 		for target in targets:
-			visual_amounts.append(_resolve_effect_amount(effect, context, target))
+			visual_amounts.append(_resolve_effect_amount(effect, context, target) if visual_status.is_empty() else 0)
+			if not visual_status.is_empty() and String(target.get("kind", "")) == "unit":
+				var uid := int(target.get("uid", -1))
+				visual_status_before[uid] = _find_unit(uid).get("statuses", {}).get(visual_status, 0)
 	match operation:
 		"damage", "deal_damage", "damage_unit":
 			for target in targets:
@@ -1024,17 +1129,26 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 		for index in targets.size():
 			var target: Dictionary = targets[index]
 			var entry: Dictionary = target.duplicate(true)
+			if operation in ["add_status", "apply_status"] and (visual_status.is_empty() or String(entry.get("kind", "")) != "unit"):
+				continue
 			entry["amount"] = int(visual_amounts[index])
 			if String(entry.get("kind", "")) == "unit":
 				var affected := _find_unit(int(entry.get("uid", -1)))
+				if not visual_status.is_empty():
+					var statuses: Dictionary = affected.get("statuses", {})
+					if statuses.get(visual_status, 0) == visual_status_before.get(int(entry.get("uid", -1)), 0):
+						continue
+					entry["statuses"] = statuses.duplicate(true)
 				if not affected.is_empty():
 					entry["power"] = _current_power(affected)
+					entry["damage_marked"] = int(affected.get("damage", 0))
 			else:
 				var player_index := int(entry.get("index", -1))
 				if _is_player_index(player_index):
 					entry["life"] = int(_player(player_index).get("life", 0))
 			visual_targets.append(entry)
-		_emit("effect_visual", {"op": operation, "source_uid": int(context.get("source_uid", -1)), "source_card": _source_card_id(context), "owner": int(context.get("owner", 0)), "targets": visual_targets, "boards": visual_before, "life": visual_life})
+		if not visual_targets.is_empty():
+			_emit("effect_visual", {"status": visual_status, "op": operation, "source_uid": int(context.get("source_uid", -1)), "source_card": _source_card_id(context), "owner": int(context.get("owner", 0)), "targets": visual_targets, "boards": visual_before, "life": visual_life})
 	if not operation.is_empty():
 		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
 
@@ -1045,14 +1159,23 @@ func _targeted_effect_is_blocked(effect: Dictionary, context: Dictionary, target
 	if unit.is_empty() or int(unit.get("owner", -1)) == int(context.get("owner", -2)):
 		return false
 	var source_id := _source_card_id(context)
+	# One cast is blocked as a whole: later effects of the same card on a unit it already failed to
+	# target stay blocked, without consuming another Escudo Mágico or repeating the event.
+	var blocked_uids: Array = context.get("blocked_uids", [])
+	if blocked_uids.has(int(unit.get("uid", -1))):
+		return true
 	if _unit_has_keyword(unit, "salvaguarda"):
 		_emit("safeguard_blocked", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "source_card": source_id})
+		blocked_uids.append(int(unit.get("uid", -1)))
+		context["blocked_uids"] = blocked_uids
 		return true
 	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
 	if bool(statuses.get("magic_shield", false)):
 		statuses["magic_shield"] = false
 		unit["statuses"] = statuses
 		_emit("magic_shield_blocked", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "source_card": source_id})
+		blocked_uids.append(int(unit.get("uid", -1)))
+		context["blocked_uids"] = blocked_uids
 		return true
 	return false
 
@@ -1158,6 +1281,12 @@ func _resolve_effect_targets(effect: Dictionary, context: Dictionary, default_ta
 
 func _resolve_effect_amount(effect: Dictionary, context: Dictionary, target: Dictionary) -> int:
 	var amount: Variant = effect.get("amount", effect.get("value", 0))
+	# "amount_if_status": {"status": "frozen", "amount": 4} replaces the amount while the target unit has that status.
+	var conditional: Variant = effect.get("amount_if_status", null)
+	if typeof(conditional) == TYPE_DICTIONARY and String(target.get("kind", "")) == "unit":
+		var conditional_unit := _find_unit(int(target.get("uid", -1)))
+		if not conditional_unit.is_empty() and bool(conditional_unit.get("statuses", {}).get(Rules.normalize_status_name(String(conditional.get("status", ""))), false)):
+			amount = conditional.get("amount", amount)
 	if typeof(amount) == TYPE_INT or typeof(amount) == TYPE_FLOAT:
 		return int(amount)
 	var mode := String(amount)
@@ -1207,6 +1336,10 @@ func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> voi
 		var applied := _mark_damage(unit, amount)
 		if applied <= 0:
 			return
+		var source: Dictionary = context.get("source_card", {})
+		if _unit_has_keyword(source, "toque_letal") and not _unit_has_keyword(unit, "indestrutivel"):
+			unit["destroyed"] = true
+			_emit("deathtouch_applied", {"source_uid": int(source.get("uid", -1)), "source_card": _source_card_id(context), "target_uid": int(unit.get("uid", -1))})
 		_emit("unit_damaged", {"uid": unit.get("uid"), "card_id": unit.get("card_id"), "amount": applied, "power": _current_power(unit), "source": _source_card_id(context)})
 		_apply_lifesteal(context, damage_dealt)
 	elif kind == "player":
@@ -1247,6 +1380,7 @@ func _mark_damage(unit: Dictionary, amount: int) -> int:
 	var applied := _damage_taken(unit, amount)
 	if applied > 0:
 		unit["damage"] = int(unit.get("damage", 0)) + applied
+		unit["damage_check_pending"] = true
 	return applied
 
 func _apply_lifesteal(context: Dictionary, amount: int) -> void:
@@ -1260,7 +1394,7 @@ func _apply_lifesteal(context: Dictionary, amount: int) -> void:
 		return
 	var player_state := _player(owner)
 	var previous_life := int(player_state.get("life", 0))
-	var restored := mini(amount, maxi(0, Rules.STARTING_LIFE - previous_life))
+	var restored := mini(amount, maxi(0, _player_max_life(player_state) - previous_life))
 	if restored <= 0:
 		return
 	player_state["life"] = previous_life + restored
@@ -1283,9 +1417,16 @@ func _heal_target(target: Dictionary, amount: int) -> void:
 		if not _is_player_index(player_index):
 			return
 		var player_state := _player(player_index)
-		player_state["life"] = int(player_state.get("life", 0)) + amount
+		var previous_life := int(player_state.get("life", 0))
+		var restored := mini(amount, maxi(0, _player_max_life(player_state) - previous_life))
+		if restored <= 0:
+			return
+		player_state["life"] = previous_life + restored
 		_set_player(player_index, player_state)
-		_emit("player_healed", {"player": player_index, "amount": amount, "life": player_state["life"]})
+		_emit("player_healed", {"player": player_index, "amount": restored, "life": player_state["life"]})
+
+func _player_max_life(player_state: Dictionary) -> int:
+	return maxi(0, int(player_state.get("max_life", Rules.STARTING_LIFE)))
 
 func _add_status(target: Dictionary, status_name: String, stacks: int) -> void:
 	if String(target.get("kind", "")) != "unit":
@@ -1296,19 +1437,28 @@ func _add_status(target: Dictionary, status_name: String, stacks: int) -> void:
 	var status := Rules.normalize_status_name(status_name)
 	if status.is_empty():
 		return
-	if status not in ["bleeding", "poison", "burning"]:
+	if status not in ["bleeding", "poison", "burning", "frozen"]:
 		_emit("status_unimplemented", {"uid": unit.get("uid"), "status": status})
 		return
 	if _unit_is_immune(unit, status):
 		return
 	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
-	if status == "burning":
+	if status == "frozen":
+		# Boolean and lasts only until this turn's combat ends; a unit already dying is not frozen.
+		if _current_power(unit) <= 0 or _is_frozen(unit):
+			return
+		statuses["frozen"] = true
+	elif status == "burning":
 		statuses["burning"] = true
 	elif status in ["bleeding", "poison"]:
 		statuses[status] = int(statuses.get(status, 0)) + maxi(1, stacks)
 	else:
 		statuses[status] = int(statuses.get(status, 0)) + maxi(1, stacks)
 	unit["statuses"] = statuses
+	if status == "frozen":
+		# The freeze thaws before the replay runs, so the event carries boards that still show it.
+		_emit("status_applied", {"uid": unit.get("uid"), "status": status, "stacks": 1, "boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]})
+		return
 	_emit("status_applied", {"uid": unit.get("uid"), "status": status, "stacks": statuses.get(status, 1)})
 
 func _remove_status(target: Dictionary, status_name: String, stacks: int) -> void:
@@ -1320,18 +1470,21 @@ func _remove_status(target: Dictionary, status_name: String, stacks: int) -> voi
 	var status := Rules.normalize_status_name(status_name)
 	if status.is_empty():
 		return
-	if status not in ["bleeding", "poison", "burning"]:
+	if status not in ["bleeding", "poison", "burning", "frozen"]:
 		_emit("status_unimplemented", {"uid": unit.get("uid"), "status": status})
 		return
 	var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
-	if status == "burning":
-		statuses["burning"] = false
+	if status in ["burning", "frozen"]:
+		statuses[status] = false
 	elif statuses.has(status) and typeof(statuses[status]) in [TYPE_INT, TYPE_FLOAT]:
 		statuses[status] = maxi(0, int(statuses[status]) - maxi(1, stacks))
 	else:
 		statuses.erase(status)
 	unit["statuses"] = statuses
 	_emit("status_removed", {"uid": unit.get("uid"), "status": status})
+
+func _is_frozen(unit: Dictionary) -> bool:
+	return bool(unit.get("statuses", {}).get("frozen", false))
 
 func _unit_is_immune(unit: Dictionary, status: String) -> bool:
 	var definition := _definition(String(unit.get("card_id", "")))
@@ -1351,6 +1504,11 @@ func _would_die_from_damage(unit: Dictionary, amount: int) -> bool:
 		return false
 	var breakdown := get_power_breakdown(unit)
 	return int(breakdown["current_power"]) - amount <= 0 and int(breakdown["damage_marked"]) + amount > 0
+
+func _combat_hit_is_lethal(attacker: Dictionary, defender: Dictionary, amount: int) -> bool:
+	if _would_die_from_damage(defender, amount):
+		return true
+	return amount > 0 and _unit_has_keyword(attacker, "toque_letal") and not _unit_has_keyword(defender, "indestrutivel")
 
 func _unit_rapidez(unit: Dictionary) -> int:
 	var definition := _definition(String(unit.get("card_id", "")))
@@ -1374,6 +1532,14 @@ func _maximum_power(unit: Dictionary) -> int:
 	return int(get_power_breakdown(unit)["maximum_power"])
 
 func get_power_breakdown(unit: Dictionary) -> Dictionary:
+	var breakdown := _power_breakdown_without_conditional_bonus(unit)
+	var conditional_bonus := _conditional_power_bonus(unit)
+	breakdown["maximum_power"] = int(breakdown["maximum_power"]) + conditional_bonus
+	breakdown["current_power"] = int(breakdown["current_power"]) + conditional_bonus
+	breakdown["conditional_power_bonus"] = conditional_bonus
+	return breakdown
+
+func _power_breakdown_without_conditional_bonus(unit: Dictionary) -> Dictionary:
 	var definition := _definition(String(unit.get("card_id", "")))
 	var owner := int(unit.get("owner", -1))
 	var graveyard_power := _own_graveyard_creature_count(owner) * int(definition.get("power_per_own_graveyard_creature", 0))
@@ -1388,6 +1554,37 @@ func get_power_breakdown(unit: Dictionary) -> Dictionary:
 		"current_power": maximum_power - damage_marked,
 		"graveyard_power": graveyard_power,
 	}
+
+func _conditional_power_bonus(unit: Dictionary) -> int:
+	var definition := _definition(String(unit.get("card_id", "")))
+	var condition: Variant = definition.get("conditional_power_bonus", {})
+	if typeof(condition) != TYPE_DICTIONARY or condition.is_empty():
+		return 0
+	var threshold := int(condition.get("ally_power_at_least", 0))
+	var amount := int(condition.get("amount", 0))
+	var owner := int(unit.get("owner", -1))
+	if threshold <= 0 or amount == 0 or not _is_player_index(owner):
+		return 0
+	var source_position := _find_unit_position(int(unit.get("uid", -1)))
+	if source_position.is_empty():
+		return 0
+	var locations: Array[int] = []
+	var scope := String(condition.get("location", "all"))
+	if scope == "source":
+		locations.append(int(source_position.get("location", -1)))
+	else:
+		for location in range(Rules.LOCATION_ORDER.size()):
+			if scope != "other" or source_position.is_empty() or location != int(source_position.get("location", -1)):
+				locations.append(location)
+	for location in locations:
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var ally: Variant = _get_board_unit(owner, location, slot)
+			if ally == null or int(ally.get("uid", -1)) == int(unit.get("uid", -1)):
+				continue
+			var ally_power := int(_power_breakdown_without_conditional_bonus(ally)["current_power"])
+			if ally_power >= threshold:
+				return amount
+	return 0
 
 func _own_graveyard_creature_count(player_index: int) -> int:
 	if not _is_player_index(player_index):
@@ -1466,7 +1663,10 @@ func _collect_pending_deaths() -> void:
 				if unit == null:
 					continue
 				var power_state := get_power_breakdown(unit)
-				var dead_from_damage := int(power_state["damage_marked"]) > 0 and int(power_state["current_power"]) <= 0
+				var took_damage_since_last_check := bool(unit.get("damage_check_pending", false))
+				unit["damage_check_pending"] = false
+				_set_board_unit(player_index, location, slot, unit)
+				var dead_from_damage := took_damage_since_last_check and int(power_state["damage_marked"]) > 0 and int(power_state["current_power"]) <= 0
 				if _unit_has_keyword(unit, "indestrutivel") or (not bool(unit.get("destroyed", false)) and not dead_from_damage):
 					continue
 				deaths.append({"player": player_index, "location": location, "slot": slot, "unit": unit})
@@ -1554,13 +1754,14 @@ func _resolve_scheduled_returns() -> void:
 			card["zone"] = "board"
 			card.erase("mobility_used")
 			card["damage"] = 0
+			card["damage_check_pending"] = false
 			card["destroyed"] = false
 			card["permanent_power_bonus"] = 0
 			card["temporary_power_bonus"] = 0
 			card["activation_used"] = false
 			card["entered_turn"] = int(state.get("turn", 1))
 			var definition := _definition(String(card.get("card_id", "")))
-			card["statuses"] = {"bleeding": 0, "poison": 0, "burning": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
+			card["statuses"] = {"bleeding": 0, "poison": 0, "burning": false, "frozen": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
 			player_state["discard"] = discard
 			_set_player(player_index, player_state)
 			_set_board_unit(player_index, location, slot, card)
@@ -1597,6 +1798,7 @@ func _resolve_combat_and_finish_round() -> void:
 		if _check_victory():
 			return
 	_expire_temporary_power_bonuses()
+	_thaw_all_units()
 	if _check_victory():
 		return
 	_resolve_scheduled_returns()
@@ -1639,6 +1841,7 @@ func _resolve_location_combat(location: int) -> void:
 	_apply_provocation_to_clashes(location, clashes)
 
 	var incoming_damage: Array[Dictionary] = [{}, {}]
+	var deathtouch_targets: Dictionary = {}
 	var life_healing: Array[int] = [0, 0]
 	for clash in clashes:
 		var first_unit := _find_unit(int(clash.get("first_uid", -1)))
@@ -1657,24 +1860,27 @@ func _resolve_location_combat(location: int) -> void:
 		# Escudo absorbs the whole hit. *_hit is the damage that would land without the Escudo.
 		var first_shield := _has_shield(first_unit)
 		var second_shield := _has_shield(second_unit)
-		var first_hit := _damage_taken(second_unit, maxi(0, first_power))
-		var second_hit := _damage_taken(first_unit, maxi(0, second_power))
+		# Congelado: the unit still takes damage but deals none this combat.
+		var first_attack := 0 if _is_frozen(first_unit) else maxi(0, first_power)
+		var second_attack := 0 if _is_frozen(second_unit) else maxi(0, second_power)
+		var first_hit := _damage_taken(second_unit, first_attack)
+		var second_hit := _damage_taken(first_unit, second_attack)
 		var first_damage := 0 if second_shield else first_hit
 		var second_damage := 0 if first_shield else second_hit
 		var first_strike_uid := -1
 		var retaliation_uid := -1
 		if first_rapidez > second_rapidez:
 			first_strike_uid = first_uid
-			second_hit = _damage_taken(first_unit, maxi(0, second_power - first_damage))
-			if not _would_die_from_damage(second_unit, first_damage):
+			second_hit = _damage_taken(first_unit, maxi(0, second_attack - first_damage))
+			if not _combat_hit_is_lethal(first_unit, second_unit, first_damage):
 				retaliation_uid = second_uid
 			else:
 				second_hit = 0
 			second_damage = 0 if first_shield else second_hit
 		elif second_rapidez > first_rapidez:
 			first_strike_uid = second_uid
-			first_hit = _damage_taken(second_unit, maxi(0, first_power - second_damage))
-			if not _would_die_from_damage(first_unit, second_damage):
+			first_hit = _damage_taken(second_unit, maxi(0, first_attack - second_damage))
+			if not _combat_hit_is_lethal(second_unit, first_unit, second_damage):
 				retaliation_uid = first_uid
 			else:
 				first_hit = 0
@@ -1683,6 +1889,10 @@ func _resolve_location_combat(location: int) -> void:
 		var second_blocked := second_shield and first_hit > 0
 		incoming_damage[first_owner][first_uid] = int(incoming_damage[first_owner].get(first_uid, 0)) + second_damage
 		incoming_damage[second_owner][second_uid] = int(incoming_damage[second_owner].get(second_uid, 0)) + first_damage
+		if second_damage > 0 and _unit_has_keyword(second_unit, "toque_letal"):
+			deathtouch_targets[first_uid] = true
+		if first_damage > 0 and _unit_has_keyword(first_unit, "toque_letal"):
+			deathtouch_targets[second_uid] = true
 		if _unit_has_keyword(first_unit, "roubo_de_vida"):
 			life_healing[first_owner] += mini(first_damage, maxi(0, second_power))
 		if _unit_has_keyword(second_unit, "roubo_de_vida"):
@@ -1716,13 +1926,16 @@ func _resolve_location_combat(location: int) -> void:
 			var unit := _find_unit(int(unit_uid))
 			var applied := _mark_damage(unit, int(incoming_damage[player_index][unit_uid]))
 			if applied > 0:
+				if deathtouch_targets.has(int(unit_uid)) and not _unit_has_keyword(unit, "indestrutivel"):
+					unit["destroyed"] = true
+					_emit("deathtouch_applied", {"target_uid": int(unit_uid)})
 				_emit("unit_damaged", {"uid": unit_uid, "amount": applied, "power": _current_power(unit), "source": "combat"})
 	_flush_pending_deaths()
 	var life_damage: Array[int] = [0, 0]
 	for player_index in range(2):
 		for slot in range(Rules.SLOTS_PER_LOCATION):
 			var unit: Variant = _get_board_unit(player_index, location, slot)
-			if unit == null or not can_fight_in_current_combat(unit) or _get_board_unit(1 - player_index, location, slot) != null:
+			if unit == null or not can_fight_in_current_combat(unit) or _is_frozen(unit) or _get_board_unit(1 - player_index, location, slot) != null:
 				continue
 			var face_damage := maxi(0, _current_power(unit))
 			life_damage[player_index] += face_damage
@@ -1745,7 +1958,7 @@ func _resolve_location_combat(location: int) -> void:
 			continue
 		var player_state := _player(player_index)
 		var previous_life := int(player_state.get("life", 0))
-		var restored := mini(amount, maxi(0, Rules.STARTING_LIFE - previous_life))
+		var restored := mini(amount, maxi(0, _player_max_life(player_state) - previous_life))
 		if restored <= 0:
 			continue
 		player_state["life"] = previous_life + restored
@@ -1847,8 +2060,8 @@ func _normalize_keyword_name(keyword: String) -> String:
 			return "regeneracao"
 	return normalized
 
-## End of turn: temporary Poder bonuses expire. Marked damage stays until healed, so a creature
-## that only survived thanks to a temporary bonus dies here.
+## End of turn: temporary Poder bonuses expire. A stat reduction alone is not damage, so a
+## wounded creature can remain at 0 or less Poder until it takes damage again.
 func _expire_temporary_power_bonuses() -> void:
 	for player_index in range(2):
 		for location in range(Rules.LOCATION_ORDER.size()):
@@ -1859,6 +2072,19 @@ func _expire_temporary_power_bonuses() -> void:
 				unit["temporary_power_bonus"] = 0
 				_emit("temporary_power_expired", {"uid": unit.get("uid"), "power": _current_power(unit)})
 	_flush_pending_deaths()
+
+## Congelado only lasts for the turn it was applied in: it ends after that turn's combat.
+func _thaw_all_units() -> void:
+	for player_index in range(2):
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(player_index, location, slot)
+				if unit == null or not _is_frozen(unit):
+					continue
+				var statuses: Dictionary = unit.get("statuses", {}).duplicate(true)
+				statuses["frozen"] = false
+				unit["statuses"] = statuses
+				_emit("status_removed", {"uid": unit.get("uid"), "status": "frozen"})
 
 func _begin_next_turn() -> void:
 	var next_turn := int(state.get("turn", 1)) + 1
@@ -1901,6 +2127,7 @@ func _begin_next_turn() -> void:
 		player_state["committed"] = false
 		_set_player(player_index, player_state)
 	_emit("turn_started", {"turn": next_turn, "initiative": state["initiative"]})
+	_resolve_turn_start_triggers()
 	_regenerate_units()
 	_tick_persistent_statuses()
 	if _check_victory():
@@ -1908,6 +2135,24 @@ func _begin_next_turn() -> void:
 	_draw_cards(0, Rules.DRAW_PER_TURN)
 	_draw_cards(1, Rules.DRAW_PER_TURN)
 	state["phase"] = "planning"
+
+func _resolve_turn_start_triggers() -> void:
+	var active_player := int(state.get("initiative", 0))
+	for owner in [active_player, 1 - active_player]:
+		var trigger_key := "on_own_turn_start" if owner == active_player else "on_opponent_turn_start"
+		for location in range(Rules.LOCATION_ORDER.size()):
+			for slot in range(Rules.SLOTS_PER_LOCATION):
+				var unit: Variant = _get_board_unit(owner, location, slot)
+				if unit == null:
+					continue
+				var definition := _definition(String(unit.get("card_id", "")))
+				var effects := _card_effects(definition, [trigger_key])
+				if effects.is_empty():
+					continue
+				var context := _make_effect_context(owner, unit, {"targets": []})
+				context["source_card"] = unit.duplicate(true)
+				_emit("unit_turn_start_triggered", {"player": owner, "uid": unit.get("uid", -1), "card_id": unit.get("card_id", ""), "trigger": trigger_key})
+				_run_effect_list(effects, context)
 
 ## Regeneração: at the start of every turn, all marked damage of each creature that has it is healed.
 ## It runs before the status ticks, so damage dealt by this turn's Veneno/Sangramento/Queimadura stays.
@@ -1990,33 +2235,48 @@ func get_card_cost(player_index: int, definition: Dictionary, card_instance: Dic
 		minimum_cost = maxi(0, int(reduction.get("min_cost", 0)))
 	return maxi(minimum_cost, printed - total_reduction)
 
-func queue_activation(player_index: int, uid: int) -> Dictionary:
-	var event_start := _event_count()
+func activation_error(player_index: int, uid: int) -> String:
 	if not _is_player_index(player_index) or state.get("phase", "") != "planning":
-		return _operation_result(event_start, false, ["Ativação disponível apenas no planejamento."])
+		return "Ativação disponível apenas no planejamento."
 	var player_state := _player(player_index)
 	var unit := _find_unit(uid)
 	if unit.is_empty() or int(unit.get("owner", -1)) != player_index or bool(unit.get("activation_used", false)):
-		return _operation_result(event_start, false, ["Habilidade indisponível."])
+		return "Habilidade indisponível."
 	var card_id := String(unit.get("card_id", ""))
 	var definition := _definition(card_id)
 	var activated: Dictionary = definition.get("activated", {})
 	if activated.is_empty():
-		return _operation_result(event_start, false, ["Habilidade indisponível."])
+		return "Habilidade indisponível."
 	if bool(player_state.get("committed", false)):
-		return _operation_result(event_start, false, ["Plano já confirmado."])
+		return "Plano já confirmado."
 	for action in player_state.get("plan", []):
 		if String(action.get("kind", "")) == "activate" and int(action.get("card_uid", -1)) == uid:
-			return _operation_result(event_start, false, ["Habilidade já planejada."])
+			return "Habilidade já planejada."
 	if String(activated.get("resolutionPhase", "")) == "preparation":
 		if int(unit.get("entered_turn", 0)) >= int(state.get("turn", 1)):
-			return _operation_result(event_start, false, ["Esta habilidade exige que a criatura esteja em campo desde um turno anterior."])
+			return "Esta habilidade exige que a criatura esteja em campo desde um turno anterior."
 		var position := _find_unit_position(uid)
 		if position.is_empty():
-			return _operation_result(event_start, false, ["Habilidade indisponível."])
-		var cost := maxi(0, int(activated.get("cost", 0)))
-		if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < cost:
-			return _operation_result(event_start, false, ["Mana insuficiente para ativar esta habilidade."])
+			return "Habilidade indisponível."
+	elif _card_effects(activated, ["effects"]).is_empty():
+		return "Esta habilidade não tem efeitos suportados pelo motor."
+	var cost := maxi(0, int(activated.get("cost", 0)))
+	if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < cost:
+		return "Mana insuficiente para ativar esta habilidade."
+	return ""
+
+func queue_activation(player_index: int, uid: int) -> Dictionary:
+	var event_start := _event_count()
+	var error := activation_error(player_index, uid)
+	if not error.is_empty():
+		return _operation_result(event_start, false, [error])
+	var player_state := _player(player_index)
+	var unit := _find_unit(uid)
+	var card_id := String(unit.get("card_id", ""))
+	var activated: Dictionary = _definition(card_id).get("activated", {})
+	var cost := maxi(0, int(activated.get("cost", 0)))
+	if String(activated.get("resolutionPhase", "")) == "preparation":
+		var position := _find_unit_position(uid)
 		if cost > 0:
 			_spend_mana_sources(player_state, cost)
 		unit["activation_used"] = true
@@ -2025,11 +2285,6 @@ func queue_activation(player_index: int, uid: int) -> Dictionary:
 		var context := _make_effect_context(player_index, unit, {"targets":[]})
 		_run_effect_list(_card_effects(activated, ["effects"]), context)
 		return _operation_result(event_start, true, [])
-	if _card_effects(activated, ["effects"]).is_empty():
-		return _operation_result(event_start, false, ["Esta habilidade não tem efeitos suportados pelo motor."])
-	var cost := maxi(0, int(activated.get("cost", 0)))
-	if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < cost:
-		return _operation_result(event_start, false, ["Mana insuficiente para ativar esta habilidade."])
 	player_state["plan"].append({"kind":"activate", "card_uid":uid, "card_id":card_id, "card_type":"ability", "cost":cost, "targets":[]})
 	player_state["reserved_mana"] = int(player_state.get("reserved_mana", 0)) + cost
 	_set_player(player_index, player_state)

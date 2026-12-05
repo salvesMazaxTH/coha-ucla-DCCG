@@ -1,0 +1,28 @@
+{
+  "id": "geada_relampago",
+  "name": "Geada Relâmpago",
+  "type": "spell",
+  "rarity": "common",
+  "element": "gelo",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Congele uma criatura inimiga neste turno e cause 1 de dano a ela.",
+  "effects": [
+    {
+      "op": "add_status",
+      "target": "chosen",
+      "location": "all",
+      "status": "frozen"
+    },
+    {
+      "op": "damage",
+      "target": "chosen",
+      "location": "all",
+      "amount": 1
+    }
+  ],
+  "flavor_text": "Pisque e você perde.",
+  "art": "res://assets/portraits/fluxo/geada_relampago.webp"
+}

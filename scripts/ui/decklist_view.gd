@@ -3,6 +3,7 @@ extends Control
 signal card_chosen(card_id: String)
 
 const UI := preload("res://scripts/ui/ui_theme.gd")
+const ArtBanner := preload("res://scripts/ui/art_banner.gd")
 const Face := preload("res://scripts/ui/card_face.gd")
 var deck: Dictionary
 var catalog: Dictionary
@@ -121,14 +122,8 @@ func _card_row(id: String, copies: int) -> Control:
 	row.clip_contents = true
 	row.tooltip_text = "Ver carta"
 	row.pressed.connect(func(): card_chosen.emit(id))
-	var art := TextureRect.new()
-	var path := String(card.get("art", ""))
-	if ResourceLoader.exists(path):
-		art.texture = load(path)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var art := ArtBanner.make(String(card.get("art", "")))
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(art)
 	var gradient := Gradient.new()
 	gradient.colors = PackedColorArray([Color(0.04, 0.035, 0.06, 0.95), Color(0.04, 0.035, 0.06, 0.4)])

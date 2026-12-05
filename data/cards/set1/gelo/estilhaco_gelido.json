@@ -1,0 +1,22 @@
+{
+  "id": "estilhaco_gelido",
+  "name": "Estilhaço Gélido",
+  "type": "spell",
+  "rarity": "common",
+  "element": "gelo",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Cause 2 de dano a uma criatura inimiga. Se ela estiver Congelada, cause 4.",
+  "effects": [
+    {
+      "op": "damage",
+      "target": "chosen",
+      "location": "all",
+      "amount": 2,
+      "amount_if_status": {"status": "frozen", "amount": 4}
+    }
+  ],
+  "art": "res://assets/portraits/fluxo/estilhaco_gelido.webp"
+}

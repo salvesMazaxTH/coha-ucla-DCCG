@@ -8,9 +8,12 @@ const ManaOrb := preload("res://scripts/ui/mana_orb.gd")
 const Rules := preload("res://scripts/game/game_rules.gd")
 const CardOverlay := preload("res://scripts/ui/card_overlay.gd")
 const DecklistView := preload("res://scripts/ui/decklist_view.gd")
+const ArtBanner := preload("res://scripts/ui/art_banner.gd")
 const DeckBuilder := preload("res://scripts/ui/deck_builder.gd")
 const DrawFlight := preload("res://scripts/ui/draw_flight.gd")
 const EffectShot := preload("res://scripts/ui/effect_shot.gd")
+const SummonBurst := preload("res://scripts/ui/summon_burst.gd")
+const CardFace := preload("res://scripts/ui/card_face.gd")
 const RapidezSparksOverlay := preload("res://scripts/ui/rapidez_sparks_overlay.gd")
 const CardView := preload("res://scripts/game/field_card_view.gd")
 const PowerDamageBadge := preload("res://scripts/game/power_damage_badge.gd")
@@ -36,6 +39,7 @@ const ROOTS_DECK_PATH := "res://data/decks/prebuilt/raizes_do_trovao.json"
 const ASHES_DECK_PATH := "res://data/decks/prebuilt/cinzas_e_sangue.json"
 
 var combat_huds: Dictionary = {}
+var opening_hand_pending := false
 var combat_animating := false:
 	set(value):
 		combat_animating = value
@@ -50,6 +54,16 @@ var confirm_button: Button
 var combat_visual_snapshot: Dictionary = {}
 
 var game_engine: RefCounted
+## The marble shader is intentionally static. Keep one low-resolution render target alive
+## for the match instead of evaluating its layered noise across the whole screen every frame.
+var table_background_viewport: SubViewport
+var table_background_rect: ColorRect
+var table_background_material: ShaderMaterial
+var table_background_texture: TextureRect
+var _table_background_baked_size := Vector2i.ZERO
+var _table_background_baked_aspect := -1.0
+var _table_background_is_mobile := false
+var _table_background_has_baked := false
 var card_catalog: Dictionary = {}
 var deck_catalog: Dictionary = {}
 var deck_store: Node
@@ -68,6 +82,7 @@ var hub_collapsed := {}
 var hub_scroll_position := 0
 var target_arrow: Control
 var deck_views: Dictionary = {}
+var graveyard_views: Dictionary = {}
 var pending_draw_uids: Dictionary = {}
 var target_hand_views: Dictionary = {}
 var pending_target_action_index := -1
@@ -91,11 +106,16 @@ var hand_limit_warning_open := false
 
 func _ready() -> void:
 	DisplayServer.window_set_title("UCLA 3")
+	_table_background_is_mobile = _is_mobile_device()
+	if _table_background_is_mobile:
+		# Avoid rendering decorative frames the display cannot show on most phones.
+		Engine.max_fps = 60
 	theme = UI.make()
 	game_engine = EngineScript.new()
 	deck_store = DeckStoreScript.new()
 	deck_store.name = "UCLA3DeckStore"
 	add_child(deck_store)
+	_setup_table_background_cache()
 	deck_store.changed.connect(_on_deck_store_changed)
 	supabase_auth = get_node_or_null("/root/SupabaseAuth")
 	if supabase_auth != null:
@@ -159,8 +179,10 @@ func _clear_screen() -> void:
 	_close_graveyard()
 	account_button = null
 	auth_status_label = null
+	if is_instance_valid(table_background_texture):
+		table_background_texture.hide()
 	for child in get_children():
-		if child == deck_store:
+		if child == deck_store or child == table_background_viewport or child == table_background_texture:
 			continue
 		remove_child(child)
 		child.queue_free()
@@ -346,21 +368,71 @@ func _add_account_control() -> void:
 	_sync_auth_controls()
 
 func _add_background(match_table: bool = false) -> void:
+	if match_table:
+		_update_table_background_cache()
+		table_background_texture.show()
+		return
 	var background := ColorRect.new()
 	background.color = Color("#09090d")
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if match_table:
-		var table_material := ShaderMaterial.new()
-		table_material.shader = TableShader
-		table_material.set_shader_parameter("marble_floor", true)
-		table_material.set_shader_parameter("top_tint", Color("#355b7e"))
-		table_material.set_shader_parameter("bottom_tint", Color("#803b2c"))
-		table_material.set_shader_parameter("divider_y", 0.48)
-		table_material.set_shader_parameter("aspect", get_viewport_rect().size.x / maxf(1.0, get_viewport_rect().size.y))
-		table_material.set_shader_parameter("intensity", 0.68)
-		background.material = table_material
 	add_child(background)
+
+func _is_mobile_device() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("android") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+func _setup_table_background_cache() -> void:
+	table_background_viewport = SubViewport.new()
+	table_background_viewport.name = "CachedMarbleViewport"
+	table_background_viewport.disable_3d = true
+	table_background_viewport.transparent_bg = false
+	table_background_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(table_background_viewport)
+
+	table_background_rect = ColorRect.new()
+	table_background_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	table_background_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	table_background_material = ShaderMaterial.new()
+	table_background_material.shader = TableShader
+	table_background_material.set_shader_parameter("marble_floor", true)
+	table_background_material.set_shader_parameter("top_tint", Color("#355b7e"))
+	table_background_material.set_shader_parameter("bottom_tint", Color("#803b2c"))
+	table_background_material.set_shader_parameter("divider_y", 0.48)
+	table_background_material.set_shader_parameter("intensity", 0.68)
+	table_background_rect.material = table_background_material
+	table_background_viewport.add_child(table_background_rect)
+
+	table_background_texture = TextureRect.new()
+	table_background_texture.name = "CachedMarbleTexture"
+	table_background_texture.texture = table_background_viewport.get_texture()
+	table_background_texture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	table_background_texture.stretch_mode = TextureRect.STRETCH_SCALE
+	table_background_texture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	table_background_texture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	table_background_texture.hide()
+	add_child(table_background_texture)
+	get_viewport().size_changed.connect(_update_table_background_cache)
+
+func _update_table_background_cache() -> void:
+	if not is_instance_valid(table_background_viewport) or not is_instance_valid(table_background_material):
+		return
+	var viewport_size := get_viewport_rect().size
+	var aspect := viewport_size.x / maxf(1.0, viewport_size.y)
+	var bake_height := 720 if _table_background_is_mobile else 1080
+	var bake_size := Vector2i(maxi(1, roundi(float(bake_height) * aspect)), bake_height)
+	var size_changed := bake_size != _table_background_baked_size
+	var aspect_changed := not is_equal_approx(aspect, _table_background_baked_aspect)
+	if size_changed or aspect_changed:
+		table_background_viewport.size = bake_size
+		table_background_rect.size = Vector2(bake_size)
+		table_background_material.set_shader_parameter("aspect", aspect)
+		_table_background_baked_size = bake_size
+		_table_background_baked_aspect = aspect
+		_table_background_has_baked = false
+	if size_changed or aspect_changed or not _table_background_has_baked:
+		# UPDATE_ONCE automatically returns to UPDATE_DISABLED after baking the static shader.
+		table_background_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		_table_background_has_baked = true
 
 func _build_menu() -> void:
 	_clear_screen()
@@ -662,14 +734,8 @@ func _deck_showcase(deck_id: String) -> Control:
 	art_area.size_flags_stretch_ratio = 1.0
 	art_area.clip_contents = true
 	content.add_child(art_area)
-	var art := TextureRect.new()
-	var art_path := String(cover.get("art", ""))
-	if ResourceLoader.exists(art_path):
-		art.texture = load(art_path)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var art := ArtBanner.make(String(cover.get("art", "")))
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	art_area.add_child(art)
 	var fade := GradientTexture2D.new()
 	var gradient := Gradient.new()
@@ -742,15 +808,10 @@ func _build_deck_tile(deck_id: String, selected: bool) -> Button:
 	tile.add_theme_stylebox_override("normal", UI.box(Color("#15131b", 0.94), 8, UI.GOLD if selected else Color(UI.GOLD, 0.34), 2 if selected else 1, 8))
 	tile.add_theme_stylebox_override("hover", UI.box(Color("#25202b", 0.98), 8, UI.GOLD_LIGHT, 2, 10))
 	tile.add_theme_stylebox_override("pressed", UI.box(Color("#0c0a10", 0.98), 8, UI.GOLD_LIGHT, 2, 2))
-	var art_path := String(card_catalog.get(cover_card_id, {}).get("art", ""))
-	var art := TextureRect.new()
-	if not deck_id.is_empty() and ResourceLoader.exists(art_path):
-		art.texture = load(art_path)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var art_path := "" if deck_id.is_empty() else String(card_catalog.get(cover_card_id, {}).get("art", ""))
+	var art := ArtBanner.make(art_path)
 	art.anchor_right = 1.0
 	art.anchor_bottom = 0.64
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(art)
 	if deck_id.is_empty():
 		var question := _label("?", 100, Color(UI.GOLD_LIGHT, 0.55), HORIZONTAL_ALIGNMENT_CENTER, "title_bold")
@@ -895,7 +956,8 @@ func _start_game(deck_id: String, opponent_deck_id: String, first_player: int = 
 	pending_target_action_index = -1
 	pending_sacrifice_action_index = -1
 	turn_resolving = false
-	status_message = "Mão inicial de 3 cartas: você pode trocar as três uma vez, sem penalidade, antes de jogar."
+	opening_hand_pending = true
+	status_message = ""
 	event_log.clear()
 	processed_event_count = 0
 	_mark_pending_draws(0)
@@ -950,6 +1012,8 @@ func _render_game() -> void:
 	content.add_child(_build_hand(snapshot))
 	content.add_child(_build_planning_controls(snapshot))
 	content.add_child(_build_event_log())
+	if opening_hand_pending:
+		_add_opening_hand_controls()
 	if String(snapshot.get("phase", "")) == "game_over" and combat_visual_snapshot.is_empty() and not combat_animating:
 		_show_game_over(int(snapshot.get("winner", -1)))
 
@@ -1107,6 +1171,7 @@ func _build_piles(player_index: int, player_state: Dictionary) -> Control:
 	row.add_child(deck)
 	var discarded: Array = player_state.get("discard", [])
 	var grave := PileView.new()
+	graveyard_views[player_index] = grave
 	grave.graveyard = true
 	grave.count = discarded.size()
 	if not discarded.is_empty():
@@ -1392,6 +1457,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 	var own_state: Dictionary = players[0]
 	var available_mana := _available_mana(own_state)
 	var drop_blocked := String(snapshot.get("phase", "")) != "planning" or pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0
+	var pending_sacrifice_location := _pending_sacrifice_location()
 	var lane := VBoxContainer.new()
 	lane.mouse_filter = Control.MOUSE_FILTER_PASS
 	lane.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1416,6 +1482,16 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 		view.custom_minimum_size = Vector2(80, 113)
 		view.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		view.set_meta("unit_uid", int(unit.get("uid", -1)) if unit != null else -1)
+		view.set_meta("board_slot", Vector3i(player_index, location, slot))
+		var sacrifice_target_ready: bool = (
+			unit != null and player_index == 0 and pending_sacrifice_action_index >= 0 and not combat_animating
+			and game_engine.can_sacrifice_unit(0, int(unit.get("uid", -1)), pending_sacrifice_location)
+		)
+		view.ability_ready = sacrifice_target_ready or (
+			unit != null and player_index == 0 and not combat_animating
+			and pending_target_action_index < 0 and pending_sacrifice_action_index < 0
+			and game_engine.activation_error(0, int(unit.get("uid", -1))) == ""
+		)
 		view.activated.connect(_on_field_card_activated.bind(player_index, location, slot))
 		view.data_dropped.connect(_on_card_drop)
 		var caption_text := "ESPAÇO %d" % (slot + 1)
@@ -1457,6 +1533,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 				view.add_child(CombatReadinessBadge.new())
 			var base_power := int(unit.get("base_power", definition.get("power", 0)))
 			var damage_marked := int(power_state["damage_marked"])
+			view.damage_marked = damage_marked
 			var maximum_power := int(power_state["maximum_power"])
 			if damage_marked > 0 or maximum_power != base_power or power != maximum_power:
 				view.add_child(PowerDamageBadge.new().setup(damage_marked, maximum_power, power, base_power))
@@ -1470,7 +1547,7 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			"slot": slot,
 			"available_mana": available_mana,
 			"blocked": drop_blocked,
-			"sacrifice_available": unit != null and game_engine.can_sacrifice_unit(0, int(unit.get("uid", -1))),
+			"sacrifice_available": unit != null and game_engine.can_sacrifice_unit(0, int(unit.get("uid", -1)), pending_sacrifice_location),
 			"safeguarded": unit != null and player_index == 1 and _definition_has_keyword(card_catalog.get(String(unit.get("card_id", "")), {}), "salvaguarda"),
 		})
 		drop_views.append(view)
@@ -1493,7 +1570,7 @@ func _build_hand(snapshot: Dictionary) -> Control:
 			visible_cards.append(card)
 	var available_mana := _available_mana(own)
 	var sacrifice_available: bool = game_engine.has_available_sacrifice(0)
-	var planning_open := String(snapshot.get("phase", "")) == "planning" and pending_target_action_index < 0 and pending_sacrifice_action_index < 0
+	var planning_open := not opening_hand_pending and String(snapshot.get("phase", "")) == "planning" and pending_target_action_index < 0 and pending_sacrifice_action_index < 0
 	var creatures_only := false
 	for planned in own.get("plan", []):
 		creatures_only = creatures_only or bool(planned.get("creatures_only_prelude", false))
@@ -1504,7 +1581,7 @@ func _build_hand(snapshot: Dictionary) -> Control:
 		var definition: Dictionary = card_catalog.get(String(card.get("card_id", "")), {})
 		var cost: int = game_engine.get_card_cost(0, definition, card)
 		var blocked_spell := creatures_only and Rules.canonical_card_type(definition.get("type", "")) == "spell"
-		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _has_enemy_spell_target(snapshot)
+		var no_target := Rules.canonical_card_type(definition.get("type", "")) == "spell" and _definition_needs_chosen_unit(definition) and not _has_enemy_spell_target(snapshot, available_mana - cost)
 		var sacrifice_mode: String = game_engine.get_sacrifice_mode(definition)
 		var needs_sacrifice := sacrifice_mode == "required"
 		var no_sacrifice: bool = needs_sacrifice and not sacrifice_available
@@ -1537,6 +1614,7 @@ func _build_hand(snapshot: Dictionary) -> Control:
 			"needs_target": _definition_needs_chosen_unit(definition),
 			"needs_sacrifice": needs_sacrifice,
 			"optional_sacrifice": sacrifice_mode == "optional",
+			"sacrifice_same_location": bool(definition.get("sacrifice_same_location", false)),
 			"sacrifice_available": sacrifice_available,
 		}, can_drag)
 		view.size = Vector2(112, 150)
@@ -1549,11 +1627,14 @@ func _build_hand(snapshot: Dictionary) -> Control:
 	_layout_hand.call_deferred(panel)
 	return panel
 
-func _has_enemy_spell_target(snapshot: Dictionary) -> bool:
+func _has_enemy_spell_target(snapshot: Dictionary, remaining_mana: int) -> bool:
 	for location in range(2):
 		for slot in range(Rules.SLOTS_PER_LOCATION):
 			var unit: Variant = _board_unit(snapshot, 1, location, slot)
-			if unit != null and not _definition_has_keyword(card_catalog.get(String(unit.get("card_id", "")), {}), "salvaguarda"):
+			if unit != null:
+				var definition: Dictionary = card_catalog.get(String(unit.get("card_id", "")), {})
+				if _definition_has_keyword(definition, "salvaguarda") or Rules.repulsion_level(definition) > remaining_mana:
+					continue
 				return true
 	return false
 
@@ -1601,23 +1682,20 @@ func _build_planning_controls(snapshot: Dictionary) -> Control:
 	row.add_theme_constant_override("separation", 9)
 	var snapshot_players: Array = snapshot.get("players", [])
 	var plan: Array = snapshot_players[0].get("plan", [])
-	if String(snapshot.get("phase", "")) != "game_over":
+	if not opening_hand_pending and String(snapshot.get("phase", "")) != "game_over":
 		var leave := _button("MENU", false)
 		leave.tooltip_text = "Abandonar a partida e voltar ao menu principal."
 		leave.pressed.connect(_confirm_leave_match)
 		row.add_child(leave)
-	var status := _label(_current_prompt(snapshot, plan), 14, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "bold")
+	var prompt := _current_prompt(snapshot, plan)
+	if opening_hand_pending:
+		prompt = status_message if not status_message.is_empty() else "Mão inicial: escolha se quer manter ou trocar as três cartas."
+	var status := _label(prompt, 14, UI.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "bold")
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	row.add_child(status)
-	var own_state: Dictionary = snapshot.get("players", [])[0]
-	if int(snapshot.get("turn", 1)) == 1:
-		var mulligan_used := bool(own_state.get("mulligan_used", false))
-		var mulligan := _button("MULLIGAN USADO" if mulligan_used else "TROCAR MÃO", false)
-		mulligan.disabled = mulligan_used or not plan.is_empty() or bool(own_state.get("committed", false)) or pending_target_action_index >= 0 or pending_sacrifice_action_index >= 0
-		mulligan.tooltip_text = "Devolva as 3 cartas, embaralhe e compre outras 3. Uma vez, sem penalidade."
-		mulligan.pressed.connect(_on_mulligan)
-		row.add_child(mulligan)
+	if opening_hand_pending:
+		return row
 	if _pending_sacrifice_is_optional():
 		var skip_sacrifice := _button("SEM SACRIFÍCIO", false)
 		skip_sacrifice.tooltip_text = "Jogar a carta sem sacrificar nenhuma criatura."
@@ -1657,6 +1735,16 @@ func _pending_sacrifice_is_optional() -> bool:
 		return false
 	return bool(plan[pending_sacrifice_action_index].get("sacrifice_optional", false))
 
+func _pending_sacrifice_location() -> int:
+	if pending_sacrifice_action_index < 0:
+		return -1
+	var plan: Array = game_engine.get_snapshot(0).get("players", [])[0].get("plan", [])
+	if pending_sacrifice_action_index >= plan.size():
+		return -1
+	var action: Dictionary = plan[pending_sacrifice_action_index]
+	var definition: Dictionary = card_catalog.get(String(action.get("card_id", "")), {})
+	return int(action.get("location", -1)) if bool(definition.get("sacrifice_same_location", false)) else -1
+
 func _skip_pending_sacrifice() -> void:
 	var result: Dictionary = game_engine.skip_action_sacrifice(0, pending_sacrifice_action_index)
 	if bool(result.get("ok", false)):
@@ -1666,8 +1754,39 @@ func _skip_pending_sacrifice() -> void:
 		status_message = "Não foi possível dispensar o sacrifício: %s" % " ".join(result.get("errors", []))
 	_render_game()
 
+func _add_opening_hand_controls() -> void:
+	var blocker := Control.new()
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.z_index = 50
+	add_child(blocker)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 9)
+	blocker.add_child(buttons)
+	var exchange := _button("MULLIGAR", false)
+	exchange.focus_mode = Control.FOCUS_NONE
+	exchange.tooltip_text = "Troque as três cartas da mão inicial, uma vez e sem penalidade."
+	exchange.pressed.connect(_on_mulligan)
+	buttons.add_child(exchange)
+	var keep := _button("MANTER MÃO", true)
+	keep.focus_mode = Control.FOCUS_NONE
+	keep.pressed.connect(_keep_opening_hand)
+	buttons.add_child(keep)
+	buttons.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	buttons.offset_right = -16
+	buttons.offset_left = -16 - buttons.get_combined_minimum_size().x
+	buttons.offset_bottom = -43
+	buttons.offset_top = -109
+
+func _keep_opening_hand() -> void:
+	if combat_animating or not opening_hand_pending:
+		return
+	opening_hand_pending = false
+	status_message = "Mão inicial mantida."
+	_render_game()
+
 func _on_mulligan() -> void:
-	if combat_animating:
+	if combat_animating or not opening_hand_pending:
 		return
 	var event_start: int = game_engine.state.get("events", []).size()
 	var result: Dictionary = game_engine.mulligan_initial_hand(0)
@@ -1680,6 +1799,8 @@ func _on_mulligan() -> void:
 	_append_new_events()
 	_render_game()
 	await _animate_draw_events(event_start, "mulligan")
+	opening_hand_pending = false
+	_render_game()
 
 func _build_event_log() -> Control:
 	var label := _label(" · ".join(event_log.slice(maxi(0, event_log.size() - 4))), 12, UI.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "bold")
@@ -1695,7 +1816,8 @@ func _current_prompt(snapshot: Dictionary, plan: Array) -> String:
 		return "A criatura está no espaço escolhido. Agora selecione o alvo do Ao Entrar antes de continuar."
 	if pending_sacrifice_action_index >= 0:
 		if _pending_sacrifice_is_optional():
-			return "Clique em outra criatura sua para sacrificá-la, ou em SEM SACRIFÍCIO para jogar sem sacrificar. O sacrifício é mostrado agora só para você; o adversário vê na resolução."
+			var location_note := " neste Local" if _pending_sacrifice_location() >= 0 else ""
+			return "Clique em outra criatura sua%s para sacrificá-la, ou em SEM SACRIFÍCIO para jogar sem sacrificar. O sacrifício é mostrado agora só para você; o adversário vê na resolução." % location_note
 		return "Clique em outra criatura sua no campo para sacrificá-la como custo. O sacrifício é mostrado agora só para você; o adversário vê na resolução."
 	if not status_message.is_empty():
 		return status_message
@@ -1773,7 +1895,7 @@ func _on_card_drop(payload: Dictionary, role: String, context: Dictionary) -> vo
 				# Dropping on an ally sacrifices it; an empty slot asks, with the option to skip.
 				if bool(context.get("occupied", false)):
 					action["sacrifice_uid"] = int(context.get("uid", -1))
-				elif game_engine.has_available_sacrifice(0):
+				elif game_engine.has_available_sacrifice(0, int(context.get("location", -1)) if bool(payload.get("sacrifice_same_location", false)) else -1):
 					action["defer_sacrifice"] = true
 		"unit_target":
 			if String(payload.get("card_type", "")) != "spell" or not bool(payload.get("needs_target", false)):
@@ -1838,7 +1960,8 @@ func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
 			var sacrifice_players: Array = game_engine.get_snapshot(0).get("players", [])
 			pending_sacrifice_action_index = sacrifice_players[0].get("plan", []).size() - 1
 			if _pending_sacrifice_is_optional():
-				status_message = "%s entrou no plano. Clique numa criatura aliada para sacrificá-la ou em SEM SACRIFÍCIO." % card_name
+				var location_note := " neste Local" if _pending_sacrifice_location() >= 0 else ""
+				status_message = "%s entrou no plano. Clique numa criatura aliada%s para sacrificá-la ou em SEM SACRIFÍCIO." % [card_name, location_note]
 			else:
 				status_message = "%s saiu da mão e entrou no plano. Escolha outra criatura aliada para sacrificar." % card_name
 		elif action.has("sacrifice_uid"):
@@ -1913,14 +2036,76 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 	await _animate_sacrifice_replay(combat_event_start)
 	await _animate_creature_entries(combat_event_start)
 	await _animate_draw_events(combat_event_start, "effects")
-	await _animate_effect_events(combat_event_start)
+	var turn_start_event_index := int(game_engine.state.get("events", []).size())
+	var resolved_events: Array = game_engine.state.get("events", [])
+	for index in range(combat_event_start, resolved_events.size()):
+		if String(resolved_events[index].get("type", "")) == "turn_started":
+			turn_start_event_index = index
+			break
+	await _animate_effect_events(combat_event_start, turn_start_event_index)
 	await _animate_shield_block_events(combat_event_start)
+	await _animate_freeze_events(combat_event_start)
 	await _animate_combat_events(combat_event_start)
+	await _animate_turn_start_effect_events(combat_event_start)
 	await _animate_status_ticks(combat_event_start)
 	_append_new_events()
 	_render_game()
+	await _animate_resurrections(combat_event_start)
 	await _animate_draw_events(combat_event_start, "turn")
 	turn_resolving = false
+
+func _animate_resurrections(event_start: int) -> void:
+	var returns: Array[Dictionary] = []
+	for event in game_engine.state.get("events", []).slice(event_start):
+		if String(event.get("type", "")) == "unit_returned":
+			returns.append(event["data"])
+	if returns.is_empty():
+		return
+	var views := {}
+	for view in drop_views:
+		views[int(view.get_meta("unit_uid", -1))] = view
+	for data in returns:
+		var view: Control = views.get(int(data.get("uid", -1)))
+		if is_instance_valid(view):
+			view.modulate.a = 0.0
+	var blocker := Control.new()
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.z_index = 100
+	add_child(blocker)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for data in returns:
+		var view: Control = views.get(int(data.get("uid", -1)))
+		if not is_instance_valid(view):
+			continue
+		var spectral := String(data.get("card_id", "")) == "jeff_the_death"
+		var tint := Color("#a58aff") if spectral else Color("#76d6ae")
+		var destination := get_global_transform().affine_inverse() * (view.get_global_transform() * (view.size / 2.0))
+		var grave: Control = graveyard_views.get(int(data.get("player", -1)))
+		if is_instance_valid(grave):
+			var origin := get_global_transform().affine_inverse() * (grave.get_global_transform() * (grave.size / 2.0))
+			var shot := EffectShot.new().setup(origin, destination, "summon", tint)
+			add_child(shot)
+			await get_tree().create_timer(shot.charge + shot.flight).timeout
+		var burst := SummonBurst.new().setup(destination, view.size.x, tint)
+		add_child(burst)
+		await get_tree().create_timer(burst.impact_time).timeout
+		var previous_material := view.material
+		var reveal := ShaderMaterial.new()
+		reveal.shader = DissolveShader
+		reveal.set_shader_parameter("size", view.size)
+		reveal.set_shader_parameter("edge_color", tint)
+		reveal.set_shader_parameter("resurrection", true)
+		reveal.set_shader_parameter("spectral", spectral)
+		reveal.set_shader_parameter("progress", 1.0)
+		view.material = reveal
+		view.modulate.a = 1.0
+		var tween := create_tween()
+		tween.tween_property(reveal, "shader_parameter/progress", 0.0, 0.52 if spectral else 0.63).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		await tween.finished
+		view.material = previous_material
+	blocker.queue_free()
 
 func _animate_mobility_replay(event_start: int) -> void:
 	for event in game_engine.state.get("events", []).slice(event_start):
@@ -1964,6 +2149,8 @@ const ENTRY_STAGGER := 0.45
 
 func _animate_creature_entries(event_start: int) -> void:
 	var entries: Array = []
+	var early_summons: Array = []
+	var summons_before_entry: Array = []
 	var boards: Array = []
 	var life: Array = []
 	for event in game_engine.state.get("events", []).slice(event_start):
@@ -1971,8 +2158,13 @@ func _animate_creature_entries(event_start: int) -> void:
 		if event_type == "location_combat_started":
 			break
 		var data: Dictionary = event.get("data", {})
-		if event_type != "unit_entered" or bool(data.get("token", false)) or not data.has("boards"):
+		if event_type == "unit_entered" and bool(data.get("token", false)):
+			summons_before_entry.append(data)
 			continue
+		if event_type != "unit_entered" or not data.has("boards"):
+			continue
+		early_summons.append_array(summons_before_entry)
+		summons_before_entry.clear()
 		entries.append(data)
 		boards = data["boards"]
 		life = data.get("life", [])
@@ -1997,6 +2189,12 @@ func _animate_creature_entries(event_start: int) -> void:
 		var view: Control = views.get(int(data.get("uid", -1)))
 		if is_instance_valid(view):
 			view.modulate.a = 0.0 if int(data.get("player", -1)) == 1 else 0.7
+	var visible_summons: Array = []
+	for data in early_summons:
+		var token: Control = views.get(int(data.get("uid", -1)))
+		if is_instance_valid(token):
+			token.modulate.a = 0.0
+			visible_summons.append(data)
 	var blocker := Control.new()
 	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2017,10 +2215,81 @@ func _animate_creature_entries(event_start: int) -> void:
 		delay += ENTRY_STAGGER
 	if last != null:
 		await last.finished
+	if not visible_summons.is_empty():
+		await _play_token_summons(visible_summons)
 	await get_tree().create_timer(0.2).timeout
 	blocker.queue_free()
 	combat_visual_snapshot.clear()
 	combat_animating = false
+
+## Tokens summoned by effects (Esqueleto Guerreiro, Espírito Choroso...) never go through the creature-entry replay,
+## so each one gets its own beat here: the slot charges, flashes, and the card materialises inside the burst.
+## The ghost card stays in place until the next render, which already contains the real token.
+func _play_token_summons(summons: Array) -> void:
+	var blocker := Control.new()
+	blocker.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	blocker.mouse_filter = Control.MOUSE_FILTER_STOP
+	blocker.z_index = 100
+	add_child(blocker)
+	await get_tree().process_frame
+	for data in summons:
+		var slot_key := Vector3i(int(data.get("player", -1)), int(data.get("location", -1)), int(data.get("slot", -1)))
+		var slot_view: Control = null
+		var source_view: Control = null
+		var source_slot: Control = null
+		var source_uid := int(data.get("source_uid", -1))
+		var source_key := Vector3i(int(data.get("source_player", -1)), int(data.get("source_location", -1)), int(data.get("source_slot", -1)))
+		for view in drop_views:
+			if not is_instance_valid(view):
+				continue
+			var view_key: Vector3i = view.get_meta("board_slot", Vector3i(-1, -1, -1))
+			if view_key == slot_key:
+				slot_view = view
+			if source_uid >= 0 and int(view.get_meta("unit_uid", -1)) == source_uid:
+				source_view = view
+			if source_key.x >= 0 and view_key == source_key:
+				source_slot = view
+		if not is_instance_valid(source_view):
+			source_view = source_slot
+		var definition: Dictionary = card_catalog.get(String(data.get("card_id", "")), {})
+		if slot_view == null or definition.is_empty():
+			continue
+		var center := get_global_transform().affine_inverse() * (slot_view.get_global_transform() * (slot_view.size / 2.0))
+		var ghost := CardView.new()
+		ghost.size = slot_view.size
+		ghost.custom_minimum_size = slot_view.size
+		ghost.position = center - slot_view.size / 2.0
+		ghost.pivot_offset = slot_view.size / 2.0
+		ghost.z_index = 110
+		ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ghost.modulate.a = 0.0
+		ghost.scale = Vector2.ONE * 0.6
+		ghost.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, "", false, "", "", false, true, String(definition.get("art", "")), definition)
+		add_child(ghost)
+		var tint := _summon_tint(definition)
+		if is_instance_valid(source_view):
+			var origin := get_global_transform().affine_inverse() * (source_view.get_global_transform() * (source_view.size / 2.0))
+			var shot := EffectShot.new().setup(origin, center, "summon", tint)
+			add_child(shot)
+			await get_tree().create_timer(shot.charge + shot.flight).timeout
+		var burst := SummonBurst.new().setup(center, slot_view.size.x, tint)
+		add_child(burst)
+		var tween := create_tween()
+		tween.tween_interval(burst.impact_time)
+		tween.tween_property(ghost, "modulate:a", 1.0, 0.14)
+		tween.parallel().tween_property(ghost, "scale", Vector2.ONE * 1.12, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(ghost, "scale", Vector2.ONE, 0.12)
+		await tween.finished
+		await get_tree().create_timer(maxf(0.01, burst.duration - burst.elapsed)).timeout
+		await get_tree().create_timer(0.15).timeout
+	blocker.queue_free()
+
+func _summon_tint(definition: Dictionary) -> Color:
+	var domains := Rules.card_domains(definition)
+	var kind := String(domains[0]) if not domains.is_empty() else "neutra"
+	if kind == "trevas":
+		return Color("#7fe0b8") # the dark grey glow would vanish on the board; necrotic green reads
+	return Color(String(CardFace.STYLES.get(kind, CardFace.STYLES["neutra"])["glow"]))
 
 func _fly_enemy_entry(view: Control, delay: float) -> Tween:
 	var ghost := CardView.new()
@@ -2437,14 +2706,23 @@ func _layout_board_slots(row: Control) -> void:
 		slot.size = slot_size
 		slot.position = Vector2(left + index * (width + gap), (row.size.y - slot_size.y) / 2)
 
-func _animate_effect_events(event_start: int) -> void:
-	var events: Array = game_engine.state.get("events", []).slice(event_start)
+func _animate_effect_events(event_start: int, event_end: int = -1) -> void:
+	var all_events: Array = game_engine.state.get("events", [])
+	var events: Array = all_events.slice(event_start, event_end) if event_end >= event_start else all_events.slice(event_start)
 	var shots: Array = []
-	for event in events:
+	# Tokens summoned before the creatures entered (a sacrificed Replicador) are already in the entry snapshot.
+	var last_entry_index := -1
+	for event_index in range(events.size()):
+		if String(events[event_index].get("type", "")) == "unit_entered" and events[event_index].get("data", {}).has("boards"):
+			last_entry_index = event_index
+	for event_index in range(events.size()):
+		var event: Dictionary = events[event_index]
 		var event_type := String(event.get("type", ""))
 		if event_type == "location_combat_started":
 			break
 		if event_type == "effect_visual" or (event_type == "spell_resolved" and int(event.get("data", {}).get("player", -1)) == 1):
+			shots.append(event)
+		elif event_type == "unit_entered" and bool(event.get("data", {}).get("token", false)) and event_index > last_entry_index:
 			shots.append(event)
 	# A death belongs to the immediately preceding effect, not an earlier hit
 	# against the same creature elsewhere in the action queue.
@@ -2476,6 +2754,9 @@ func _animate_effect_events(event_start: int) -> void:
 		var data: Dictionary = event.get("data", {})
 		if String(event.get("type", "")) == "spell_resolved":
 			await _reveal_opponent_spell(String(data.get("card_id", "")))
+			continue
+		if String(event.get("type", "")) == "unit_entered":
+			await _play_token_summons([data])
 			continue
 		var effect_deaths: Array = deaths_by_effect.get(events.find(event), [])
 		var boards: Array = data.get("boards", [])
@@ -2530,10 +2811,14 @@ func _animate_effect_events(event_start: int) -> void:
 				var kind := "heal" if op.begins_with("heal") else "buff" if op in ["buff_power", "modify_power"] and int(target_data.get("amount", 0)) >= 0 else "damage"
 				var from := get_global_transform().affine_inverse() * (source.get_global_transform() * (source.size / 2.0))
 				var to := get_global_transform().affine_inverse() * (target.get_global_transform() * (target.size / 2.0))
-				var shot := EffectShot.new().setup(from, to, kind)
+				var status := String(data.get("status", ""))
+				var shot := EffectShot.new().setup(from, to, status if not status.is_empty() else kind)
 				add_child(shot)
 				await get_tree().create_timer(shot.charge + shot.flight).timeout
 				if target_data.has("power"):
+					if target_data.has("statuses"):
+						target.card_status = _status_summary(target_data["statuses"])
+					target.damage_marked = int(target_data.get("damage_marked", target.damage_marked))
 					target.card_power = int(target_data["power"])
 					target.queue_redraw()
 				elif target_data.has("life"):
@@ -2558,6 +2843,16 @@ func _animate_effect_events(event_start: int) -> void:
 	combat_visual_snapshot.clear()
 	combat_animating = false
 
+func _animate_turn_start_effect_events(event_start: int) -> void:
+	var events: Array = game_engine.state.get("events", [])
+	var turn_started_index := -1
+	for index in range(events.size() - 1, event_start - 1, -1):
+		if String(events[index].get("type", "")) == "turn_started":
+			turn_started_index = index
+			break
+	if turn_started_index >= event_start:
+		await _animate_effect_events(turn_started_index + 1)
+
 func _animate_combat_events(event_start: int) -> void:
 	var events: Array = game_engine.state.get("events", []).slice(event_start)
 	combat_animating = true
@@ -2575,6 +2870,7 @@ func _animate_combat_events(event_start: int) -> void:
 		var damage_events: Array = []
 		var dead_uids: Array = []
 		var lifesteal_heals: Array = []
+		var token_summons: Array = []
 		var has_fresh_unit := false
 		if boards.size() == 2 and combat_location >= 0:
 			for owner in range(2):
@@ -2595,8 +2891,10 @@ func _animate_combat_events(event_start: int) -> void:
 				dead_uids.append(int(events[index]["data"].get("uid", -1)))
 			if String(events[index].get("type", "")) == "lifesteal_healed":
 				lifesteal_heals.append(events[index]["data"])
+			if String(events[index].get("type", "")) == "unit_entered" and bool(events[index]["data"].get("token", false)):
+				token_summons.append(events[index]["data"])
 			index += 1
-		if (pairs.is_empty() and spills.is_empty() and not has_fresh_unit) or boards.size() != 2:
+		if (pairs.is_empty() and spills.is_empty() and not has_fresh_unit and token_summons.is_empty()) or boards.size() != 2:
 			continue
 		combat_visual_snapshot = game_engine.get_snapshot(0)
 		combat_visual_snapshot["phase"] = "combat"
@@ -2694,7 +2992,9 @@ func _animate_combat_events(event_start: int) -> void:
 			var uid := int(damage.get("uid", -1))
 			if actors.has(uid):
 				var actor: Control = actors[uid]
-				actor.card_power = int(damage.get("power", 0))
+				var new_power := int(damage.get("power", 0))
+				actor.damage_marked += maxi(0, int(actor.card_power) - new_power)
+				actor.card_power = new_power
 				actor.queue_redraw()
 		if not damage_events.is_empty():
 			await get_tree().create_timer(0.55).timeout
@@ -2720,6 +3020,8 @@ func _animate_combat_events(event_start: int) -> void:
 			var heal_tween := _animate_player_heal(int(heal.get("player", -1)), int(heal.get("amount", 0)), int(heal.get("life", 0)))
 			if heal_tween != null:
 				await heal_tween.finished
+		if not token_summons.is_empty():
+			await _play_token_summons(token_summons)
 		if has_fresh_unit and pairs.is_empty() and spills.is_empty():
 			await get_tree().create_timer(0.65).timeout
 		await get_tree().create_timer(0.3).timeout
@@ -2797,7 +3099,9 @@ func _animate_status_ticks(event_start: int) -> void:
 	for tick in ticks:
 		var actor: Control = actors.get(int(tick.get("uid", -1)))
 		if is_instance_valid(actor):
-			actor.card_power = int(tick.get("power", actor.card_power))
+			var new_power := int(tick.get("power", actor.card_power))
+			actor.damage_marked += maxi(0, int(actor.card_power) - new_power)
+			actor.card_power = new_power
 			actor.queue_redraw()
 	await get_tree().create_timer(0.45).timeout
 	var death_tweens: Array = []
@@ -2845,6 +3149,100 @@ func _animate_shield_block_events(event_start: int) -> void:
 		await get_tree().create_timer(0.12).timeout
 	combat_visual_snapshot.clear()
 	combat_animating = false
+
+## Congelado replay. The freeze has thawed in the live state by now, so each application carries the boards
+## as they were; the ice is wiped off the target and slams back on (UCLA Card 2 freeze_fx).
+func _animate_freeze_events(event_start: int) -> void:
+	var freezes: Array = []
+	for event in game_engine.state.get("events", []).slice(event_start):
+		var event_type := String(event.get("type", ""))
+		if event_type == "location_combat_started":
+			break
+		if event_type == "status_applied" and String(event.get("data", {}).get("status", "")) == "frozen":
+			freezes.append(event.get("data", {}))
+	if freezes.is_empty():
+		return
+	combat_animating = true
+	for data in freezes:
+		var boards: Array = data.get("boards", [])
+		if boards.size() != 2:
+			continue
+		combat_visual_snapshot = game_engine.get_snapshot(0)
+		combat_visual_snapshot["phase"] = "resolving_actions"
+		for owner in range(2):
+			combat_visual_snapshot["players"][owner]["board"] = boards[owner].duplicate(true)
+		_render_game()
+		var actor: Control = null
+		for view in drop_views:
+			if int(view.get_meta("unit_uid", -1)) == int(data.get("uid", -2)):
+				actor = view
+		if not is_instance_valid(actor):
+			continue
+		actor.set("frost_grow", 0.0)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await get_tree().create_timer(0.2).timeout
+		if not is_instance_valid(actor):
+			continue
+		_freeze_fx(actor)
+		await get_tree().create_timer(0.75).timeout
+	combat_visual_snapshot.clear()
+	combat_animating = false
+
+## Flash, two shockwaves, ice growing over the card from nothing, a shiver and a burst of flying shards.
+func _freeze_fx(actor: Control) -> void:
+	var unit_scale := actor.size.x / 120.0
+	var spread := actor.create_tween()
+	spread.tween_property(actor, "frost_grow", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var burst := actor.create_tween()
+	burst.tween_property(actor, "frost_burst", 1.0, 0.65).from(0.001)
+	burst.tween_callback(_reset_frost_burst.bind(actor))
+	var rest := actor.position
+	var shiver := actor.create_tween()
+	shiver.tween_method(_shiver_card.bind(actor, rest, 4.0 * unit_scale), 0.0, 1.0, 0.4)
+	shiver.tween_callback(_rest_card.bind(actor, rest))
+	_frost_shards(get_global_transform().affine_inverse() * (actor.global_position + actor.size / 2.0), unit_scale)
+
+func _reset_frost_burst(actor: Control) -> void:
+	if is_instance_valid(actor):
+		actor.set("frost_burst", 0.0)
+
+func _shiver_card(progress: float, actor: Control, rest: Vector2, strength: float) -> void:
+	if is_instance_valid(actor):
+		actor.position = rest + Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * strength * (1.0 - progress)
+
+func _rest_card(actor: Control, rest: Vector2) -> void:
+	if is_instance_valid(actor):
+		actor.position = rest
+
+## Ice shards thrown outward from a point, falling a little as they fade (UCLA Card 2 frost_shards).
+func _frost_shards(center: Vector2, unit_scale: float) -> void:
+	var particles := CPUParticles2D.new()
+	particles.emitting = false
+	particles.one_shot = true
+	particles.amount = 30
+	particles.lifetime = 0.9
+	particles.explosiveness = 0.95
+	particles.position = center
+	particles.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
+	particles.emission_rect_extents = Vector2(45, 65) * unit_scale
+	particles.direction = Vector2(0, -1)
+	particles.spread = 180.0
+	particles.gravity = Vector2(0, 220) * unit_scale
+	particles.initial_velocity_min = 90.0 * unit_scale
+	particles.initial_velocity_max = 230.0 * unit_scale
+	particles.angular_velocity_min = -360.0
+	particles.angular_velocity_max = 360.0
+	particles.scale_amount_min = 3.0 * unit_scale
+	particles.scale_amount_max = 7.0 * unit_scale
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1.0))
+	ramp.set_color(ramp.get_point_count() - 1, Color("#bfefff", 0.0))
+	particles.color_ramp = ramp
+	particles.z_index = 30
+	add_child(particles)
+	particles.emitting = true
+	get_tree().create_timer(1.4).timeout.connect(particles.queue_free)
 
 ## Floating protection word over a creature. An Escudo that breaks also drops its dome.
 func _shield_burst(actor: Control, text: String, color: Color) -> Tween:

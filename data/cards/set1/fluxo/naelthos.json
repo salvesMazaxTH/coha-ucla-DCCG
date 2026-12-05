@@ -1,0 +1,27 @@
+{
+  "id": "naelthos",
+  "name": "Naelthos",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "agua",
+  "domains": ["fluxo"],
+  "tribes": ["tritão"],
+  "cost": 5,
+  "power": 4,
+  "keywords": ["provocacao", "regeneracao"],
+  "rules_text": "Provocação. Regeneração. Ao Entrar: você recupera 4 de Vida.\nAtivar (3), 1x por turno: você e cada criatura aliada AQUI recuperam 3 de Vida; esta criatura recebe +1 de Poder permanente.",
+  "etb": [
+    {"op": "heal_player", "target": "friendly_player", "amount": 4}
+  ],
+  "activated": {
+    "cost": 3,
+    "once_per_turn": true,
+    "effects": [
+      {"op": "heal_player", "target": "friendly_player", "amount": 3},
+      {"op": "heal_unit", "target": "all_friendly_units", "location": "source", "amount": 3},
+      {"op": "buff_power", "target": "self", "amount": 1, "duration": "permanent"}
+    ]
+  },
+  "flavor_text": "O mar sempre retorna.",
+  "art": "res://assets/portraits/fluxo/naelthos.webp"
+}

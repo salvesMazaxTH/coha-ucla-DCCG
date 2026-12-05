@@ -58,6 +58,8 @@ static func normalize_status_name(status_name: String) -> String:
 		return "poison"
 	if normalized in ["burning", "burn", "queimadura"]:
 		return "burning"
+	if normalized in ["frozen", "freeze", "congelado", "congelar", "congelada"]:
+		return "frozen"
 	return normalized
 
 ## Copy limit for one card: Champion rarity allows a single copy, any other rarity allows two.
@@ -159,6 +161,9 @@ static func validate_deck(card_ids: Array, catalog: Dictionary) -> Dictionary:
 			errors.append("Definição de carta inválida: %s." % card_id)
 			continue
 		var card: Dictionary = card_value
+		var is_token := bool(card.get("token", false))
+		if is_token:
+			errors.append("Fichas não podem ser incluídas em decks: %s." % card_id)
 		var rarity := String(card.get("rarity", "")).strip_edges().to_lower()
 		if rarity == "champion":
 			champion_copies += 1
@@ -170,7 +175,7 @@ static func validate_deck(card_ids: Array, catalog: Dictionary) -> Dictionary:
 			errors.append("Tipo ainda não suportado pelo motor: %s (%s)." % [card_id, card_type])
 		if int(card.get("cost", 0)) < 0:
 			errors.append("Custo negativo em %s." % card_id)
-		if normalized_type == "creature" and int(card.get("power", card.get("base_power", 0))) <= 0:
+		if normalized_type == "creature" and not is_token and int(card.get("power", card.get("base_power", 0))) <= 0:
 			errors.append("Criatura precisa ter Poder inicial acima de zero: %s." % card_id)
 
 	for card_id in copies_by_id:
@@ -188,3 +193,10 @@ static func validate_deck(card_ids: Array, catalog: Dictionary) -> Dictionary:
 	if not bool(domain_info["legal"]):
 		errors.append("O deck usa domínios demais (%s): dois domínios principais precisam cobrir todas as cartas não neutras." % domain_names(domain_info["used"]))
 	return {"valid": errors.is_empty(), "errors": errors, "champion_copies": champion_copies, "domains": domain_info["domains"]}
+
+static func repulsion_level(definition: Dictionary) -> int:
+	for keyword in definition.get("keywords", []):
+		var parts := String(keyword).strip_edges().to_lower().replace("repulsão", "repulsao").split(":", false, 1)
+		if not parts.is_empty() and parts[0] == "repulsao":
+			return maxi(1, int(parts[1])) if parts.size() > 1 else 1
+	return 0

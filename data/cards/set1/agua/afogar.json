@@ -1,0 +1,21 @@
+{
+  "id": "afogar",
+  "name": "Afogar",
+  "type": "spell",
+  "rarity": "common",
+  "element": "agua",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 5,
+  "power": 0,
+  "rules_text": "Destrua uma criatura inimiga.",
+  "effects": [
+    {
+      "op": "destroy",
+      "target": "chosen",
+      "location": "all"
+    }
+  ],
+  "flavor_text": "Respirar é um luxo que o mar empresta.",
+  "art": "res://assets/portraits/fluxo/afogar.webp"
+}

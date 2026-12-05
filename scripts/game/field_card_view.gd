@@ -33,6 +33,7 @@ var card_art_path := ""
 var occupied := false
 var highlighted := false
 var clickable := false
+var damage_marked := 0
 var card_status := ""
 var show_name_on_face := true
 var drag_enabled := false
@@ -40,6 +41,9 @@ var drag_payload: Dictionary = {}
 var drop_enabled := false
 var drop_role := ""
 var drop_context: Dictionary = {}
+const ABILITY_GLOW := Color("#c07bff")
+var ability_ready := false
+
 var drag_glowing := false
 var _drag_glow_is_mobility := false
 
@@ -230,7 +234,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _draw() -> void:
 	if occupied:
-		draw_card_face(_art_texture(), card_name, mana_cost, card_power, card_text, card_definition, show_name_on_face, card_status)
+		draw_card_face(_art_texture(), card_name, mana_cost, card_power, card_text, card_definition, show_name_on_face, card_status, damage_marked)
 	else:
 		draw_style_box(UI.box(Color(0.03, 0.025, 0.04, 0.25), 10, Color(UI.GOLD, 0.16)), Rect2(Vector2.ZERO, size))
 		if is_instance_valid(_gem_layer) and _gem_layer.visible:
@@ -249,7 +253,8 @@ func _art_texture() -> Texture2D:
 func _update_card_glow() -> void:
 	# Only hand cards show the green "playable" glow; a Mobility unit keeps its wind effect instead.
 	var playable := drag_enabled and String(drag_payload.get("source", "")) == "hand_card"
-	var active := highlighted or drag_glowing or playable
+	var frozen := bool(card_definition.get("visual_statuses", {}).get("frozen", false))
+	var active := highlighted or drag_glowing or playable or ability_ready or frozen
 	if not active:
 		if is_instance_valid(_card_glow):
 			_card_glow.hide()
@@ -265,6 +270,8 @@ func _update_card_glow() -> void:
 	var base_pixel := size.x / 120.0
 	# Original UCLA 2 highlight: four exterior rings, with its exact fade and pulse.
 	var margin := (2.0 + 3.0 * 2.2 + 2.2 / 2.0) * base_pixel + 1.0
+	if frozen:
+		margin = maxf(margin, (1.5 + 4.0 * 2.6 + 2.8 / 2.0) * base_pixel + 1.0)
 	_card_glow.position = -Vector2.ONE * margin
 	_card_glow.size = size + Vector2.ONE * margin * 2
 	var shader_material := _card_glow.material as ShaderMaterial
@@ -272,10 +279,16 @@ func _update_card_glow() -> void:
 	shader_material.set_shader_parameter("margin", margin)
 	shader_material.set_shader_parameter("corner_radius", 10.0 * base_pixel)
 	shader_material.set_shader_parameter("base_pixel", base_pixel)
-	shader_material.set_shader_parameter("ring0_color", _glow_color(playable))
+	var highlight_on := highlighted or drag_glowing or playable or ability_ready
+	shader_material.set_shader_parameter("ring0_color", _glow_color(playable) if highlight_on else Color(0, 0, 0, 0))
 	shader_material.set_shader_parameter("ring0_shape", Vector4(4, 2.0, 2.2, 2.2))
 	shader_material.set_shader_parameter("ring0_fade", Vector2(0.9, 0.22))
 	shader_material.set_shader_parameter("ring0_wave", Vector4(0.825, 0.175, 4.0, 0.0))
+	# Congelado: the ice-blue rings of UCLA Card 2, growing in with frost_grow.
+	shader_material.set_shader_parameter("ring1_color", Color(FROST_DEEP, frost_grow) if frozen else Color(0, 0, 0, 0))
+	shader_material.set_shader_parameter("ring1_shape", Vector4(5, 1.5, 2.6, 2.8))
+	shader_material.set_shader_parameter("ring1_fade", Vector2(0.95, 0.17))
+	shader_material.set_shader_parameter("ring1_wave", Vector4(0.75, 0.25, 2.5, 0.0))
 	_card_glow.show()
 
 func _glow_color(playable: bool) -> Color:
@@ -283,4 +296,6 @@ func _glow_color(playable: bool) -> Color:
 		return MOBILITY_GLOW
 	if playable and not drag_glowing and not highlighted:
 		return PLAYABLE_GLOW
+	if ability_ready and not drag_glowing and not highlighted:
+		return ABILITY_GLOW
 	return DROP_GLOW

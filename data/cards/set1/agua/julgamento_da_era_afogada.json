@@ -1,0 +1,20 @@
+{
+  "id": "julgamento_da_era_afogada",
+  "name": "Julgamento da Era Afogada",
+  "type": "spell",
+  "rarity": "epic",
+  "element": "agua",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 8,
+  "power": 0,
+  "rules_text": "Destrua todas as criaturas.",
+  "effects": [
+    {
+      "op": "destroy",
+      "target": "all_units",
+      "location": "all"
+    }
+  ],
+  "art": "res://assets/portraits/fluxo/julgamento_da_era_afogada.webp"
+}

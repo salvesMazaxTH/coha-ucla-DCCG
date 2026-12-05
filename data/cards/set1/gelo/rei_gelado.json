@@ -1,0 +1,29 @@
+{
+  "id": "rei_gelado",
+  "name": "Rei Gelado",
+  "type": "creature",
+  "rarity": "epic",
+  "element": "gelo",
+  "domains": ["fluxo"],
+  "tribes": ["espirito"],
+  "cost": 7,
+  "power": 6,
+  "keywords": ["repulsao:1"],
+  "rules_text": "Repulsão 1. Ao Entrar: congele todas as criaturas inimigas neste Local. Para cada espaço inimigo vazio neste Local, invoque sob controle do oponente um Cubo Glacial com 0 de Poder.",
+  "etb": [
+    {
+      "op": "add_status",
+      "target": "enemy_units",
+      "location": "source",
+      "status": "frozen"
+    },
+    {
+      "op": "summon_token",
+      "card_id": "cubo_glacial",
+      "location": "source",
+      "controller": "opponent",
+      "fill_empty_slots": true
+    }
+  ],
+  "art": "res://assets/portraits/fluxo/rei_gelado.png"
+}

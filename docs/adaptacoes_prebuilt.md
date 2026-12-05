@@ -57,7 +57,7 @@ Plano preservado: Fúria/Trevas aggro, com criaturas baratas, dano direto e feit
 - **Esquiva:** removida; não há bloqueadores dos quais desviar.
 - **Salvaguarda:** mantida. Impede efeitos do oponente que escolham a criatura como alvo; efeitos em área continuam afetando-a.
 - **Escudo Mágico:** mantido como uma carga de Salvaguarda. O primeiro efeito inimigo direcionado é bloqueado e consome o escudo; efeitos em área não o consomem.
-- **Roubo de Vida:** mantido. Cura o jogador controlador pelo dano que a criatura causa, até 30 de Vida; não cura a criatura atacante.
+- **Roubo de Vida:** mantido. Cura o jogador controlador pelo dano que a criatura causa, até o máximo de Vida atual dele (30 no início); não cura a criatura atacante.
 - **Intimidação e Obsessão:** removidas; não há regras de escolha de bloqueadores ou alvos que esses rótulos alterem no protótipo.
 - **Ao Atacar e Ao Atingir o Jogador:** esses gatilhos de origem ainda não são gerais no motor. Guerreiro Ígneo ficou sem o bônus Ao Atacar; Estrondador Ígneo recebeu dano direto Ao Entrar. Aliado Morre agora funciona especificamente para o Diabrete Sombrio, uma vez por turno.
 

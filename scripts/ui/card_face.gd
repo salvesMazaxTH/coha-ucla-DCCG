@@ -11,21 +11,36 @@ const DOMAIN_COLORS := {
 	"furia": "#e0572b", "fluxo": "#2f8fd6", "natureza": "#58b34a", "tormenta": "#9446f2",
 	"trevas": "#44444c", "devocao": "#f6e7b0", "neutra": "#8a8985",
 }
-const DOMAIN_BADGE_CENTER := Vector2(14, 42) ## below the cost orb, in the 120 x 170 base canvas
-const DOMAIN_BADGE_RADIUS := 9.0
 const FRAME_CORNER_MIN := 5.0
-const FULL_ART_BORDER := 3.0
+const FROST_DEEP := Color("#4fc3ff") ## saturated ice blue: what makes a frozen card readable across the table
+const FROST_ICICLES := [[0.24, 11.0, 2.6], [0.34, 19.0, 3.2], [0.45, 9.0, 2.2], [0.56, 24.0, 3.6], [0.67, 13.0, 2.6], [0.77, 20.0, 3.2], [0.88, 10.0, 2.4]] ## hang from the top edge
+const FROST_CRYSTALS := [[0.08, 16.0, 4.0], [0.21, 28.0, 5.0], [0.34, 13.0, 3.6], [0.5, 34.0, 5.6], [0.64, 17.0, 4.0], [0.78, 26.0, 5.0], [0.92, 15.0, 3.8]] ## stand on the bottom edge of the art
+const FROST_GLINTS := [Vector2(0.3, 0.2), Vector2(0.74, 0.3), Vector2(0.52, 0.58), Vector2(0.18, 0.5), Vector2(0.84, 0.12), Vector2(0.62, 0.8)] ## twinkling stars
+const FULL_ART_BORDER := 3.0 ## spell frames: tied to the hard-coded inner outline in _draw_spell_frame
+const CREATURE_BORDER := 3.3 ## creature frame ring, 10% wider than before so the domain colour reads better
 var _face_size := BASE
 var _chamfer_frame := false
 var _art_window := PackedVector2Array()
 var _gem_layer: Control = null
 var _gem_trim := Color.WHITE
+## Congelado, ported from UCLA Card 2: frost_grow is how far the ice has crept over the card (0 to 1) and
+## frost_burst the one-shot flash and shockwaves of the freezing moment (0 = idle).
+var frost_grow := 1.0:
+	set(value):
+		if frost_grow != value:
+			frost_grow = value
+			queue_redraw()
+var frost_burst := 0.0:
+	set(value):
+		if frost_burst != value:
+			frost_burst = value
+			queue_redraw()
 
 const STYLES := {
 	"furia": {"top": "#cf4a20", "bot": "#4a120a", "trim": "#e0a862", "glow": "#ff8a3c"},
 	"fluxo": {"top": "#2d7cc4", "bot": "#0b2448", "trim": "#c4dcec", "glow": "#5cc8ff"},
 	"natureza": {"top": "#4a9a3c", "bot": "#12301a", "trim": "#c9d89a", "glow": "#8cf06a"},
-	"tormenta": {"top": "#9446f2", "bot": "#1a0a4d", "trim": "#fff2a0", "glow": "#c58cff"}, ## saturated storm violet fading into deep indigo, with a pale lightning-yellow trim: the only vivid violet, so it never reads as the blue of Fluxo (periwinkle "vento" and the indigo card back are both paler / duller)
+	"tormenta": {"top": "#9446f2", "bot": "#1a0a4d", "trim": "#c9a2f8", "glow": "#c58cff"}, ## saturated storm violet fading into deep indigo, with a lighter tint of the badge violet (#9446f2) as trim so the thin outline reads violet too: the only vivid violet, so it never reads as the blue of Fluxo (periwinkle "vento" and the indigo card back are both paler / duller)
 	"trevas": {"top": "#34343a", "bot": "#030304", "trim": "#7c7c85", "glow": "#8a8a96"}, ## near-black gradient, dark-grey trim
 	"devocao": {"top": "#fffaee", "bot": "#b8a676", "trim": "#e6c25a", "glow": "#fff6c8"}, ## pearl white over champagne, gold trim: the only frame that stays light all the way down (legendary is saturated gold)
 	"neutra": {"top": "#7b7a78", "bot": "#1f1f20", "trim": "#b49b72", "glow": "#dcd8d0"}, ## colourless dark grey with a bronze trim
@@ -45,6 +60,7 @@ const KEYWORD_BADGES := {
 	"repulsao": Color("#8fc8ff"), "inerte": Color("#b5c0c8"),
 	"roubo_de_vida": Color("#ff6f8f"),
 	"toque_letal": Color("#d4e866"),
+	"maestria": Color("#ffd76b"),
 }
 
 static func art_source_rect(texture_size: Vector2, window_size: Vector2, crop: Dictionary, default_x := 0.5, default_y := 0.0) -> Rect2:
@@ -398,7 +414,7 @@ func _wrap_words(font: Font, t: String, fs: int, max_w: float) -> PackedStringAr
 		lines.append(cur)
 	return lines
 
-func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _rules: String, definition: Dictionary, _show_name: bool, _status: String) -> void:
+func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _rules: String, definition: Dictionary, _show_name: bool, _status: String, damage_marked: int = 0) -> void:
 	# The original renderer uses a 120 x 170 canvas. Scale it to the slot.
 	var sx := size.x / BASE.x
 	var sy := size.y / BASE.y
@@ -421,8 +437,9 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 		_rrect_grad(r, 10, Color(border["top"]), Color(border["bot"]))
 		_rrect_line(r.grow(-0.5), 10, Color("#07060a"), 1.6)
 		draw_line(Vector2(10, 1.6), Vector2(110, 1.6), Color(1, 1, 1, 0.3), 1)
-	var art := r.grow(-FULL_ART_BORDER)
-	_art_window = _spell_outline(FULL_ART_BORDER) if is_spell else _rrect_pts(art, 7)
+	var border_width := FULL_ART_BORDER if is_spell else CREATURE_BORDER
+	var art := r.grow(-border_width)
+	_art_window = _spell_outline(border_width) if is_spell else _rrect_pts(art, 10.0 - border_width)
 	var ts := texture.get_size()
 	var source := art_source_rect(ts, art.size, definition.get("art_crop", {}))
 	var k := art.size.x / source.size.x
@@ -433,6 +450,9 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	_draw_full_art_shading(art, 1)
 	var outline := Geometry2D.offset_polygon(_art_window, 0.5)[0]
 	draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2, true)
+	var frozen := bool(definition.get("visual_statuses", {}).get("frozen", false))
+	if frozen:
+		_draw_frost(art)
 	if is_spell:
 		_draw_spell_frame_details(trim)
 		_draw_spell_seal(trim)
@@ -446,14 +466,13 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	elif cost > printed_cost:
 		cost_color = Color("#ff625b")
 	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, UITheme.MANA, str(cost), cost_color, badge_scale)
-	draw_domain_badge(self, Vector2(DOMAIN_BADGE_CENTER.x * sx, DOMAIN_BADGE_CENTER.y * sy), DOMAIN_BADGE_RADIUS * badge_scale, domains, badge_scale)
 	if String(definition.get("type", "creature")) == "creature":
 		var power_color := Color.WHITE
 		var printed_power := int(definition.get("power", power))
-		if power > printed_power:
-			power_color = Color("#69ed8a")
-		elif power < printed_power:
+		if damage_marked > 0 or power < printed_power:
 			power_color = Color("#ff625b")
+		elif power > printed_power:
+			power_color = Color("#69ed8a")
 		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, power_color)
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
 	var rarity := String(definition.get("rarity", "common"))
@@ -468,6 +487,8 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 			call_deferred("_set_champion_gem_layer", false)
 	_draw_keyword_badges(definition, sx, sy)
 	_draw_status_medallions(definition.get("visual_statuses", {}))
+	if frozen:
+		_draw_frost_shell(r, 10.0)
 	draw_set_transform(Vector2.ZERO)
 	_draw_keyword_tags(definition, sx, sy)
 	if is_spell:
@@ -515,6 +536,8 @@ func _draw_spell_frame_details(trim: Color) -> void:
 ## tick (`burning_damage`, filled by the arena from the engine rule); 0 still shows the medallion.
 func _draw_status_medallions(statuses: Dictionary) -> void:
 	var entries: Array = []
+	if bool(statuses.get("frozen", false)):
+		entries.append(["frozen", 0, FROST_DEEP, Color("#0c2f4d")])
 	if bool(statuses.get("burning", false)):
 		entries.append(["burning", maxi(0, int(statuses.get("burning_damage", 0))), Color("#ff7043"), Color("#7d2114")])
 	for entry in [["poison", Color("#86d95b"), Color("#241332")], ["bleeding", Color("#e8484a"), Color("#5d1723")]]:
@@ -533,6 +556,9 @@ func _draw_status_medallions(statuses: Dictionary) -> void:
 		draw_circle(center, radius * 1.08, Color("#ffb04d") if status_id == "burning" else col)
 		draw_circle(center, radius, col.darkened(0.58))
 		draw_arc(center, radius * 1.07, 0, TAU, 28, Color(col.lightened(0.32), 0.9), 1.4, true)
+		if status_id == "frozen":
+			_draw_snowflake_icon(center, radius, col)
+			continue
 		if status_id == "burning":
 			_draw_flame(center, radius)
 		else:
@@ -544,6 +570,89 @@ func _draw_status_medallions(statuses: Dictionary) -> void:
 		var pos := center + Vector2(-width / 2.0, radius * 0.46)
 		draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color(col.lightened(0.7), 0.95))
 		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#120a18"))
+
+## The art of a frozen unit sealed in ice: a deep blue veil, rime on top, ice piling up at the bottom
+## with crystals standing on it, and a big snowflake in the middle.
+func _draw_frost(art: Rect2) -> void:
+	var grow := frost_grow
+	draw_colored_polygon(_art_window, Color(FROST_DEEP, 0.42 * grow))
+	_window_vgrad(Rect2(art.position, Vector2(art.size.x, art.size.y * 0.4)), Color(1, 1, 1, 0.5 * grow), Color(1, 1, 1, 0))
+	var pile_top := art.end.y - art.size.y * 0.45
+	_window_vgrad(Rect2(Vector2(art.position.x, pile_top), Vector2(art.size.x, art.end.y - pile_top)), Color(0.85, 0.96, 1, 0), Color(0.85, 0.96, 1, 0.6 * grow))
+	for crystal in FROST_CRYSTALS:
+		var base := Vector2(art.position.x + art.size.x * crystal[0], art.end.y + 1.0)
+		var half_width: float = crystal[2]
+		var tip := base + Vector2(0, -crystal[1] * grow)
+		_window_polygon(PackedVector2Array([base + Vector2(-half_width, 0), tip, base + Vector2(half_width, 0)]), Color(0.7, 0.92, 1.0, 0.92 * grow))
+		_window_polygon(PackedVector2Array([base, tip, base + Vector2(half_width, 0)]), Color(1, 1, 1, 0.85 * grow))
+	_draw_snowflake(art.get_center(), art.size.x * 0.3 * (0.4 + 0.6 * grow), Color(1, 1, 1, 0.78 * grow))
+	draw_polyline(_art_window + PackedVector2Array([_art_window[0]]), Color(1, 1, 1, 0.95 * grow), 2.2, true)
+
+## Ice over the whole card: a cold tint, a white crust on the frame, icicles hanging from the top edge,
+## twinkling glints, and the flash and shockwaves of the freezing moment.
+func _draw_frost_shell(r: Rect2, rad: float) -> void:
+	var grow := frost_grow
+	_rrect_fill(r, rad, Color(0.45, 0.8, 1.0, 0.2 * grow))
+	_rrect_line(r.grow(-1.0), rad, Color(1, 1, 1, 0.95 * grow), 2.6)
+	_rrect_line(r.grow(-3.6), maxf(rad - 2.0, 0.0), Color(FROST_DEEP, 0.7 * grow), 1.6)
+	for icicle in FROST_ICICLES:
+		var base := Vector2(_face_size.x * icicle[0], 1.0)
+		var half_width: float = icicle[2]
+		var tip := base + Vector2(0, icicle[1] * grow)
+		draw_colored_polygon(PackedVector2Array([base + Vector2(-half_width, 0), tip, base + Vector2(half_width, 0)]), Color(0.72, 0.93, 1.0, 0.95 * grow))
+		draw_colored_polygon(PackedVector2Array([base, tip, base + Vector2(-half_width, 0)]), Color(1, 1, 1, 0.9 * grow))
+		draw_polyline(PackedVector2Array([base + Vector2(-half_width, 0), tip, base + Vector2(half_width, 0)]), Color(FROST_DEEP.darkened(0.2), 0.8 * grow), 0.8, true)
+	for glint_index in FROST_GLINTS.size():
+		var twinkle := 0.4 + 0.6 * float(glint_index % 3) / 2.0
+		_draw_glint(FROST_GLINTS[glint_index] * _face_size, 3.0 + 6.0 * twinkle, Color(1, 1, 1, twinkle * grow))
+	if frost_burst > 0.0 and frost_burst < 1.0:
+		var reach := 1.0 - pow(1.0 - frost_burst, 3.0)
+		var fade := 1.0 - frost_burst
+		_rrect_fill(r, rad, Color(0.85, 0.97, 1.0, 0.75 * fade * fade))
+		_rrect_line(r.grow(4.0 + 44.0 * reach), rad + 16.0 * reach, Color(1, 1, 1, 0.95 * pow(fade, 1.4)), 6.0 - 4.0 * reach)
+		var late_reach := 1.0 - pow(1.0 - clampf(frost_burst * 1.3 - 0.15, 0.0, 1.0), 3.0)
+		_rrect_line(r.grow(4.0 + 30.0 * late_reach), rad + 10.0 * late_reach, Color(FROST_DEEP, 0.8 * pow(fade, 1.4)), 5.0 - 3.0 * late_reach)
+
+## A six-armed snowflake with side branches.
+func _draw_snowflake(c: Vector2, arm: float, col: Color) -> void:
+	for i in 6:
+		var direction := Vector2.from_angle(i * TAU / 6.0)
+		draw_line(c, c + direction * arm, col, 2.0, true)
+		for branch_at in [0.55, 0.8]:
+			var branch_base: Vector2 = c + direction * arm * branch_at
+			for side in [-1.0, 1.0]:
+				draw_line(branch_base, branch_base + direction.rotated(side * 0.9) * arm * 0.28, col, 1.5, true)
+	_diamond(c, arm * 0.14, Color(1, 1, 1, col.a))
+
+## A four-pointed star of light.
+func _draw_glint(c: Vector2, radius: float, col: Color) -> void:
+	var inner := radius * 0.18
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -radius), c + Vector2(inner, -inner), c + Vector2(radius, 0), c + Vector2(inner, inner),
+		c + Vector2(0, radius), c + Vector2(-inner, inner), c + Vector2(-radius, 0), c + Vector2(-inner, -inner)]), col)
+
+## Fills a polygon, keeping only the part that falls inside the art window.
+func _window_polygon(polygon: PackedVector2Array, col: Color) -> void:
+	for piece in Geometry2D.intersect_polygons(polygon, _art_window):
+		draw_colored_polygon(piece, col)
+
+## Congelado's medallion icon: a six-armed snowflake, each arm with a pair of little branches. A dark stroke
+## goes under the pale one so the thin lines stay readable on the ice-blue medallion.
+func _draw_snowflake_icon(center: Vector2, radius: float, ice_color: Color) -> void:
+	var arm_length := 0.86 * radius
+	var branch_length := 0.3 * radius
+	var pale := ice_color.lightened(0.62)
+	var outline := Color("#0c2f4d")
+	for pass_index in 2:
+		var stroke_color := outline if pass_index == 0 else pale
+		var arm_width := 3.6 if pass_index == 0 else 1.9
+		var branch_width := 3.0 if pass_index == 0 else 1.4
+		for arm_index in 6:
+			var angle := -PI / 2.0 + arm_index * TAU / 6.0
+			var direction := Vector2(cos(angle), sin(angle))
+			draw_line(center, center + direction * arm_length, stroke_color, arm_width, true)
+			var fork := center + direction * arm_length * 0.52
+			for side in [-1.0, 1.0]:
+				draw_line(fork, fork + direction.rotated(side * PI / 3.0) * branch_length, stroke_color, branch_width, true)
 
 ## Sangramento/Veneno icon from UCLA Card 2: a smooth drop with a dark rim and a glossy shine.
 func _draw_drop(center: Vector2, radius: float, fill_color: Color, rim_color: Color) -> void:
@@ -594,7 +703,7 @@ static func _curves_to_polygon(curves: Array, center: Vector2, radius: float) ->
 	return polygon
 
 func _draw_keyword_tags(definition: Dictionary, sx: float, sy: float) -> void:
-	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo": "Escudo", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração"}
+	var names := {"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante", "maestria": "Maestria", "toque_letal": "Toque Letal", "roubo_de_vida": "Roubo de Vida", "salvaguarda": "Salvaguarda", "escudo": "Escudo", "escudo_magico": "Escudo Mágico", "indestrutivel": "Indestrutível", "regeneracao": "Regeneração"}
 	var tags: Array[String] = []
 	for keyword in definition.get("keywords", []):
 		var id := String(keyword).to_lower()
@@ -614,16 +723,25 @@ func _draw_keyword_tags(definition: Dictionary, sx: float, sy: float) -> void:
 ## UCLA Card 2's keyword medallions, adapted to UCLA 3's extended-art frame.
 func _draw_keyword_badges(definition: Dictionary, sx: float, sy: float) -> void:
 	var keywords: Array = definition.get("keywords", [])
-	var shown: Array = ["mobilidade"] if keywords.has("mobilidade") else []
+	var shown: Array[String] = []
+	for keyword in keywords:
+		var id := String(keyword).strip_edges().to_lower()
+		if id.begins_with("repulsao") or id.begins_with("repulsão"):
+			id = "repulsao"
+		if KEYWORD_BADGES.has(id) and not shown.has(id):
+			shown.append(id)
+	var repulsion := Rules.repulsion_level(definition)
 	if shown.is_empty():
 		return
 	var shrink := 0.9 if shown.size() >= 3 else 1.0
 	var radius := 10.0 * shrink
-	var first_y := 66.0 ## the domain badge sits between the cost orb and the first medallion
+	var first_y := 44.0 ## just below the cost orb
 	var spacing := minf(23.0 * shrink, (BASE.y - first_y - radius) / maxf(1.0, float(shown.size() - 1)))
 	for index in shown.size():
 		var center := Vector2(radius * 0.4, first_y + spacing * index)
 		_draw_keyword_medallion(String(shown[index]), center, radius)
+		if shown[index] == "repulsao":
+			_text(UITheme.font("heavy"), str(repulsion), center + Vector2(0, radius * 0.36), int(radius), Color("#d5edff"))
 
 func _draw_keyword_medallion(id: String, center: Vector2, radius: float) -> void:
 	var color: Color = KEYWORD_BADGES[id]
@@ -690,6 +808,8 @@ func _draw_keyword_medallion(id: String, center: Vector2, radius: float) -> void
 			draw_circle(center + Vector2(-g * 0.15, -g * 0.06), g * 0.07, color.darkened(0.8))
 			draw_circle(center + Vector2(g * 0.15, -g * 0.06), g * 0.07, color.darkened(0.8))
 			draw_line(center + Vector2(-g * 0.4, g * 0.62), center + Vector2(g * 0.4, g * 0.62), lit, g * 0.16, true)
+		"maestria":
+			draw_colored_polygon(_keyword_poly(center, g, [[0, -0.9], [0.19, -0.22], [0.83, -0.1], [0.31, 0.25], [0.5, 0.88], [0, 0.49], [-0.5, 0.88], [-0.31, 0.25], [-0.83, -0.1], [-0.19, -0.22]]), lit)
 
 func _keyword_poly(center: Vector2, radius: float, points: Array) -> PackedVector2Array:
 	var polygon := PackedVector2Array()

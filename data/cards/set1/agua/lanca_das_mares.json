@@ -1,0 +1,28 @@
+{
+  "id": "lanca_das_mares",
+  "name": "Lança das Marés",
+  "type": "spell",
+  "rarity": "common",
+  "element": "agua",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 2,
+  "power": 0,
+  "rules_text": "Cause 3 de dano a uma criatura inimiga. Se ela sobreviver, ela fica Congelada neste turno.",
+  "effects": [
+    {
+      "op": "damage",
+      "target": "chosen",
+      "location": "all",
+      "amount": 3
+    },
+    {
+      "op": "add_status",
+      "target": "chosen",
+      "location": "all",
+      "status": "frozen"
+    }
+  ],
+  "flavor_text": "O mar também sabe furar.",
+  "art": "res://assets/portraits/fluxo/lanca_das_mares.webp"
+}

@@ -3,6 +3,7 @@ extends CanvasLayer
 const CardView := preload("res://scripts/game/field_card_view.gd")
 const UI := preload("res://scripts/ui/ui_theme.gd")
 const Rules := preload("res://scripts/game/game_rules.gd")
+const DomainIconRow := preload("res://scripts/ui/domain_icon_row.gd")
 var activate_callback := Callable()
 var definition: Dictionary = {}
 var cost := 0
@@ -10,6 +11,8 @@ var power := 0
 var status := ""
 var content: Control
 var big: Control
+var column: VBoxContainer
+var head: RichTextLabel
 var panel: RichTextLabel
 var close: Button
 
@@ -18,7 +21,10 @@ const GLOSSARY := {
 	"preludio": ["Prelúdio", "#9fd9ff", "Habilidade que resolve imediatamente durante a preparação, antes da confirmação do plano. Seus efeitos podem ser usados no plano deste turno."],
 	"rapidez": ["Rapidez X", "#ffe18a", "Em um confronto, se esta criatura tiver Rapidez maior que a oponente, causa dano primeiro. Se esse golpe for letal, a criatura atingida não revida; se não for, revida com o Poder que restaria após recebê-lo. Rapidez igual ou ausente: os danos são simultâneos."],
 	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
+	"repulsao": ["Repulsão", "#8fc8ff", "O adversário paga mana extra igual ao nível de Repulsão ao escolher esta criatura como alvo. Efeitos sem alvo escolhido não pagam esse custo."],
 	"rompante": ["Rompante", "#ff9c68", "Esta criatura pode lutar e causar dano à Vida inimiga no turno em que entra."],
+	"maestria": ["Maestria", "#ffd76b", "Depois que um feitiço seu resolve, esta criatura ganha +2 de Poder até o fim do turno."],
+	"toque_letal": ["Toque Letal", "#d4e866", "Qualquer dano de combate ou de efeito causado por esta criatura a outra criatura a destrói. Indestrutível ainda a protege."],
 	"indestrutivel": ["Indestrutível", "#ffe9a8", "Esta criatura não recebe dano (de combate, efeitos ou status) e não é destruída por efeitos de destruição."],
 	"regeneracao": ["Regeneração", "#8df0a0", "No começo de cada turno, antes do dano de Veneno, Sangramento e Queimadura, todo o dano marcado nesta criatura é curado."],
 	"roubo_de_vida": ["Roubo de Vida", "#e782a5", "O dano causado por esta criatura cura seu controlador, até 30 de Vida."],
@@ -27,7 +33,8 @@ const GLOSSARY := {
 	"escudo_magico": ["Escudo Mágico", "#99d8ff", "Bloqueia o primeiro efeito inimigo que escolher esta criatura como alvo e então é consumido."],
 	"veneno": ["Veneno", "#a3db82", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
 	"sangramento": ["Sangramento", "#ef8b8b", "Cada acúmulo causa 1 de dano no começo do turno e permanece na criatura."],
-	"queimadura": ["Queimadura", "#ffae72", "Causa dano igual à metade do Poder atual, arredondada para baixo, no começo do turno. Não acumula."]
+	"queimadura": ["Queimadura", "#ffae72", "Causa dano igual à metade do Poder atual, arredondada para baixo, no começo do turno. Não acumula."],
+	"congelado": ["Congelado", "#9fdcff", "Neste turno, a criatura congelada não causa o dano dela: é atacada sem revidar e não transborda dano à Vida do jogador sem opositor. Não acumula e termina após o combate do turno."]
 }
 
 func _ready() -> void:
@@ -48,26 +55,28 @@ func _ready() -> void:
 	big.set_card(String(definition.get("name", "")), cost, power, true, "", false, "", "", false, false, String(definition.get("art", "")), definition)
 	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(big)
-	panel = RichTextLabel.new()
-	panel.bbcode_enabled = true
-	panel.selection_enabled = true
-	panel.add_theme_font_size_override("normal_font_size", 28)
-	panel.add_theme_font_size_override("bold_font_size", 28)
+	column = VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	head = _make_text_label(true)
+	column.add_child(head)
+	panel = _make_text_label(false)
 	var rarity := String({"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã"}.get(String(definition.get("rarity", "")), ""))
 	var kind := "Criatura" if String(definition.get("type", "")) == "creature" else "Feitiço"
-	panel.text = "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n[color=#aaaaaa]%s · %s · custo %d[/color]\n\n" % [_escape(String(definition.get("name", ""))), kind, rarity, cost]
+	head.text = "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n[color=#aaaaaa]%s · %s · custo %d[/color]\n\n" % [_escape(String(definition.get("name", ""))), kind, rarity, cost]
 	if kind == "Criatura":
-		panel.text += "[b]Poder atual: %d[/b]\n" % power
+		head.text += "[b]Poder atual: %d[/b]\n" % power
 	var card_domains := Rules.card_domains(definition)
+	if kind == "Criatura":
+		head.text += "\n"
 	if not card_domains.is_empty():
-		panel.text += "[color=#aaaaaa]Domínio: %s[/color]\n" % _escape(Rules.domain_names(card_domains))
-	if kind == "Criatura" or not card_domains.is_empty():
-		panel.text += "\n"
+		column.add_child(_domain_line(card_domains))
 	var body := String(definition.get("rules_text", ""))
 	var explanation := "Provocação — no combate deste local, a criatura inimiga no menor espaço ocupado troca sua luta normal por um confronto contra esta criatura; esta mantém sua luta normal. Se sobreviver, ela sempre causa seu Poder restante à Vida quando o espaço oposto da coluna original estiver vazio."
 	body = body.replace(explanation, "Provocação.")
-	panel.text += "[font_size=32]%s[/font_size]" % _colorize_rules(_escape(body))
+	panel.text = "[font_size=32]%s[/font_size]" % _colorize_rules(_escape(body))
 	var glossary_ids: Array = []
+	if Rules.repulsion_level(definition) > 0 and not glossary_ids.has("repulsao"):
+		glossary_ids.append("repulsao")
 	for keyword in definition.get("keywords", []):
 		var keyword_name := String(keyword).strip_edges().to_lower()
 		if keyword_name.begins_with("rapidez"):
@@ -96,7 +105,8 @@ func _ready() -> void:
 	var flavor := String(definition.get("flavor_text", ""))
 	if not flavor.is_empty():
 		panel.text += "\n\n[i]%s[/i]" % _escape(flavor)
-	content.add_child(panel)
+	column.add_child(panel)
+	content.add_child(column)
 	close = Button.new()
 	close.text = "FECHAR · Esc"
 	close.pressed.connect(queue_free)
@@ -112,7 +122,7 @@ func _ready() -> void:
 			activate.text = "PRELÚDIO · ATIVAR (%d)" % activation_cost
 		else:
 			activate.text = "PLANEJAR ATIVAÇÃO · %d mana" % activation_cost
-		activate.position = Vector2(panel.position.x, content.size.y - 65)
+		activate.position = Vector2(column.position.x, content.size.y - 65)
 		activate.size = Vector2(330, 45)
 		activate.pressed.connect(func(): activate_callback.call(); queue_free())
 		content.add_child(activate)
@@ -127,10 +137,38 @@ func _layout() -> void:
 	big.position = Vector2(panel_x - 28 * scale_factor - card_size.x, (stage.y - card_size.y) / 2)
 	big.custom_minimum_size = card_size
 	big.size = card_size
-	panel.position = Vector2(panel_x, 135 * scale_factor)
-	panel.size = Vector2(stage.x - panel_x - 40 * scale_factor, stage.y - 220 * scale_factor)
+	column.position = Vector2(panel_x, 135 * scale_factor)
+	column.size = Vector2(stage.x - panel_x - 40 * scale_factor, stage.y - 220 * scale_factor)
 	close.position = Vector2(stage.x - 195 * scale_factor, 30 * scale_factor)
 	close.size = Vector2(165 * scale_factor, 44 * scale_factor)
+
+func _make_text_label(fit: bool) -> RichTextLabel:
+	var label := RichTextLabel.new()
+	label.bbcode_enabled = true
+	label.selection_enabled = true
+	label.fit_content = fit
+	label.size_flags_vertical = Control.SIZE_SHRINK_BEGIN if fit else Control.SIZE_EXPAND_FILL
+	label.add_theme_font_size_override("normal_font_size", 28)
+	label.add_theme_font_size_override("bold_font_size", 28)
+	return label
+
+## Domain seal(s) with the full name beside them, replacing the badge the physical card no longer carries.
+func _domain_line(card_domains: Array) -> Control:
+	var box := VBoxContainer.new()
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 10)
+	line.add_child(DomainIconRow.new().setup(card_domains, 34.0, 4))
+	var label := Label.new()
+	label.text = Rules.domain_names(card_domains)
+	label.add_theme_font_size_override("font_size", 28)
+	label.add_theme_color_override("font_color", Color("#aaaaaa"))
+	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(label)
+	box.add_child(line)
+	var gap := Control.new()
+	gap.custom_minimum_size.y = 24
+	box.add_child(gap)
+	return box
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel"):
@@ -141,8 +179,8 @@ func _escape(text: String) -> String:
 	return text.replace("[", "[lb]")
 
 func _colorize_rules(body: String) -> String:
-	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
-	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Rompante|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura)(?!\p{L})")
+	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Morrer|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|No Início da Manutenção do Oponente|Aliado Morre|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
+	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Repulsão(?: \d+)?|Rompante|Maestria|Toque Letal|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura|Congelad[oa]s?)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):
 		spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ff9a4a"})

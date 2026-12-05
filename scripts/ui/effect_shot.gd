@@ -1,5 +1,13 @@
 extends Control
 ## Adapted from UCLA Card 2's FxShots: charged boon arc and fast damage comet.
+# Cores dos projéteis de marcadores do UCLA Card 2.
+const STATUS_COLORS := {
+	"bleeding": Color("#e85d75"),
+	"poison": Color("#b8e86b"),
+	"burning": Color("#ff7043"),
+	"frozen": Color("#4fc3ff"),
+}
+
 var origin := Vector2.ZERO
 var destination := Vector2.ZERO
 var boon := false
@@ -9,14 +17,15 @@ var duration := 0.0
 var charge := 0.0
 var flight := 0.0
 
-func setup(from: Vector2, to: Vector2, kind: String) -> Control:
+func setup(from: Vector2, to: Vector2, kind: String, summon_color: Color = Color("#ff6fe0")) -> Control:
 	origin = from
 	destination = to
-	boon = kind in ["heal", "buff"]
+	boon = kind in ["heal", "buff", "summon"]
 	tint = Color("#5dff8a") if kind == "heal" else Color("#b6ff7a") if kind == "buff" else Color("#ff5a2e")
+	tint = summon_color if kind == "summon" else STATUS_COLORS.get(kind, tint)
 	charge = 0.16 if boon else 0.12
 	flight = 0.32 if boon else 0.15
-	duration = charge + flight + 0.30
+	duration = charge + flight + (0.08 if kind == "summon" else 0.30)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	z_index = 115
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

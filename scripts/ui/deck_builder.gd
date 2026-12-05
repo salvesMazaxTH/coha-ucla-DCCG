@@ -8,8 +8,22 @@ const CardView = preload("res://scripts/game/field_card_view.gd")
 const Face = preload("res://scripts/ui/card_face.gd")
 const DomainSeal = preload("res://scripts/ui/domain_seal.gd")
 const DomainIconRow = preload("res://scripts/ui/domain_icon_row.gd")
+const ArtBanner = preload("res://scripts/ui/art_banner.gd")
 const NEUTRAL_DOMAIN := "neutra"
 const SAVE_PATH = "user://custom_decks.json"
+## Deck status bars and badges, same values as UCLA 2.
+const NOTE_FONT_SIZE := 18
+const NOTE_TAG_FONT_SIZE := 15
+const NOTE_TAG_WIDTH := 100.0
+const NOTE_PADDING := Vector2(14, 10)
+const NOTE_BACKGROUND_ALPHA := 0.2
+const DECK_PANEL_WIDTH := 440.0
+const DECK_TILE := Vector2(340, 290)
+const GOOD := Color("#5fcf80")
+const WARN := Color("#e8a23a")
+const BAD := Color("#e8484a")
+const INFO := Color("#6aa7e8")
+const SIZE_ERROR_PREFIX := "O deck precisa ter exatamente"
 var catalog: Dictionary = {}
 var decks: Dictionary = {}
 var deck_store: Node
@@ -30,6 +44,7 @@ var domain_filter: Dictionary = {} ## selected domain ids (OR within the facet);
 var domain_filter_open := false ## the page is rebuilt on every change, so the folded state lives here
 var cost_filter := -1
 var sort_filter := 0
+var legal_only := true ## "Só legais": hides cards one more copy of which would break the deck rules
 var catalog_scroll: ScrollContainer
 var catalog_scroll_position := 0
 
@@ -188,40 +203,189 @@ func _show_list() -> void:
 		deck_name = "Novo deck"
 		notice = ""
 		_show_editor(), true)
-	new_deck.custom_minimum_size = Vector2(340, 290)
+	new_deck.custom_minimum_size = DECK_TILE
 	list.add_child(new_deck)
 	for id in decks:
 		var deck: Dictionary = decks[id]
-		var tile := PanelContainer.new()
-		tile.custom_minimum_size = Vector2(340, 290)
-		tile.add_theme_stylebox_override("panel", UI.box(Color("#17131e"), 12, Color(UI.GOLD, 0.55), 2, 8))
-		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		tile.add_child(row)
-		var art := TextureRect.new()
-		art.custom_minimum_size.y = 130
-		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		var card_ids: Array = deck.get("cards", {}).keys()
-		if not card_ids.is_empty():
-			var art_path := String(catalog.get(card_ids[0], {}).get("art", ""))
-			if ResourceLoader.exists(art_path): art.texture = load(art_path)
-		row.add_child(art)
-		var title := _label(String(deck.get("name", "Deck")), 24, UI.GOLD_LIGHT)
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(title)
-		var actions := HBoxContainer.new()
-		actions.add_theme_constant_override("separation", 6)
-		row.add_child(actions)
-		actions.add_child(_button("EDITAR", func():
-			editing = String(id)
-			editing_database_id = String(deck.get("database_id", ""))
-			cards = deck.get("cards", {}).duplicate(true)
-			deck_name = String(deck.get("name", "Deck"))
-			notice = ""
-			_show_editor()))
-		actions.add_child(_button("EXCLUIR", func(): _confirm_delete(String(id))))
-		list.add_child(tile)
+		list.add_child(_deck_tile(String(id), deck))
+
+func _edit_deck(id: String, deck: Dictionary) -> void:
+	editing = id
+	editing_database_id = String(deck.get("database_id", ""))
+	cards = deck.get("cards", {}).duplicate(true)
+	deck_name = String(deck.get("name", "Deck"))
+	notice = ""
+	_show_editor()
+
+## Status of a deck as UCLA 1 and 2 show it: legal; draft (INCOMPLETO) when the only problem is too few cards;
+## illegal (ILEGAL) for any other broken rule, or for too many cards.
+func _classify(deck_ids: Array) -> Dictionary:
+	var errors: Array = []
+	var shortages: Array = []
+	for message in Rules.validate_deck(deck_ids, catalog).get("errors", []):
+		var bucket := shortages if _is_size_shortage(String(message), deck_ids) else errors
+		if not bucket.has(message): bucket.append(message)
+	var status := "legal"
+	if not errors.is_empty():
+		status = "illegal"
+	elif not shortages.is_empty():
+		status = "draft"
+	return {"status": status, "errors": errors + shortages} ## broken rules first, missing cards last
+
+func _is_size_shortage(message: String, deck_ids: Array) -> bool:
+	return message.begins_with(SIZE_ERROR_PREFIX) and deck_ids.size() < Rules.DECK_SIZE
+
+## Turns an engine error into a player-facing sentence: card ids become card names and the size
+## rule says how many cards are missing or in excess.
+func _humanize(message: String, deck_ids: Array) -> String:
+	if message.begins_with(SIZE_ERROR_PREFIX):
+		var difference := deck_ids.size() - Rules.DECK_SIZE
+		if difference < 0:
+			return "Faltam %d carta%s para completar o deck (%d de %d)." % [-difference, "" if difference == -1 else "s", deck_ids.size(), Rules.DECK_SIZE]
+		return "Há %d carta%s a mais: o deck precisa ter exatamente %d." % [difference, "" if difference == 1 else "s", Rules.DECK_SIZE]
+	var result := message
+	for id in deck_ids:
+		var card_id := String(id)
+		if not catalog.has(card_id) or not result.contains(card_id):
+			continue
+		var pattern := RegEx.create_from_string("(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % card_id)
+		result = pattern.sub(result, String(catalog[card_id].get("name", card_id)), true)
+	return result
+
+func _status_color(status: String) -> Color:
+	return GOOD if status == "legal" else (WARN if status == "draft" else BAD)
+
+func _deck_tile(id: String, deck: Dictionary) -> Control:
+	var deck_cards: Dictionary = deck.get("cards", {})
+	var deck_ids := _expand_cards(deck_cards)
+	var verdict := _classify(deck_ids)
+	var status := String(verdict["status"])
+	var status_color := _status_color(status)
+	var bg := Color("#17131e")
+	var tile := Panel.new()
+	tile.custom_minimum_size = DECK_TILE
+	tile.clip_contents = true
+	tile.add_theme_stylebox_override("panel", UI.box(bg, 12, Color(UI.GOLD, 0.6), 2, 8))
+	var art_h := 150.0
+	var card_ids: Array = deck_cards.keys()
+	var cover_path := "" if card_ids.is_empty() else String(catalog.get(card_ids[0], {}).get("art", ""))
+	var art := ArtBanner.make(cover_path)
+	art.position = Vector2(4, 4)
+	art.size = Vector2(DECK_TILE.x - 8, art_h)
+	tile.add_child(art)
+	var fade_gradient := Gradient.new()
+	fade_gradient.set_color(0, Color(bg, 0.0))
+	fade_gradient.set_color(1, Color(bg, 0.96))
+	var fade_texture := GradientTexture2D.new()
+	fade_texture.gradient = fade_gradient
+	fade_texture.fill_from = Vector2(0, 0)
+	fade_texture.fill_to = Vector2(0, 1)
+	fade_texture.width = 4
+	fade_texture.height = 64
+	var fade := TextureRect.new()
+	fade.texture = fade_texture
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.position = Vector2(4, art_h - 60)
+	fade.size = Vector2(DECK_TILE.x - 8, 64)
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(fade)
+
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", UI.box(Color(status_color.darkened(0.55), 0.95), 8, status_color, 2))
+	badge.add_child(_label({"legal": "LEGAL", "draft": "INCOMPLETO", "illegal": "ILEGAL"}[status], 14, status_color.lightened(0.3)))
+	badge.position = Vector2(12, 12)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(badge)
+
+	var name_label := _label(String(deck.get("name", "Deck")), 22, UI.GOLD_LIGHT)
+	name_label.position = Vector2(12, art_h - 22)
+	name_label.size = Vector2(DECK_TILE.x - 24, 32)
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(name_label)
+
+	var count_row := HBoxContainer.new()
+	count_row.add_theme_constant_override("separation", 4)
+	count_row.position = Vector2(12, art_h + 8)
+	count_row.size = Vector2(DECK_TILE.x - 24, 28)
+	count_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var count := _label("%d/%d cartas" % [deck_ids.size(), Rules.DECK_SIZE], 16, UI.GOLD)
+	count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	count.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	count.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	count_row.add_child(count)
+	var domain_row := DomainIconRow.new().setup(Rules.deck_domain_info(deck_ids, catalog)["domains"], 23.0, 2)
+	domain_row.size_flags_horizontal = Control.SIZE_SHRINK_END
+	count_row.add_child(domain_row)
+	tile.add_child(count_row)
+
+	var note_text := "Pronto para jogar." if status == "legal" else _humanize(String(verdict["errors"][0]), deck_ids)
+	var note := _label(note_text, 14, status_color.lightened(0.15))
+	note.position = Vector2(12, art_h + 38)
+	note.size = Vector2(DECK_TILE.x - 24, 40)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.max_lines_visible = 2
+	note.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	note.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tile.add_child(note)
+
+	var actions := HBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	actions.position = Vector2(10, DECK_TILE.y - 56)
+	actions.size = Vector2(DECK_TILE.x - 20, 48)
+	var edit := _button("EDITAR", _edit_deck.bind(id, deck), true)
+	edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(edit)
+	var delete := _button("EXCLUIR", _confirm_delete.bind(id))
+	delete.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	actions.add_child(delete)
+	tile.add_child(actions)
+	return tile
+
+## Colored bar with a tag chip on the left and the message on the right, as in UCLA 2's deck warnings.
+func _note(text: String, color: Color, tag: String) -> Control:
+	var panel := PanelContainer.new()
+	var panel_style := UI.box(Color(color, NOTE_BACKGROUND_ALPHA), 8, Color(color, 0.75), 2)
+	panel_style.content_margin_left = NOTE_PADDING.x
+	panel_style.content_margin_right = NOTE_PADDING.x
+	panel_style.content_margin_top = NOTE_PADDING.y
+	panel_style.content_margin_bottom = NOTE_PADDING.y
+	panel.add_theme_stylebox_override("panel", panel_style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	var chip := _label(tag, NOTE_TAG_FONT_SIZE, color.lightened(0.35))
+	chip.custom_minimum_size = Vector2(NOTE_TAG_WIDTH, 0)
+	chip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	chip.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	row.add_child(chip)
+	var message := _label(text, NOTE_FONT_SIZE, UI.TEXT)
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	message.custom_minimum_size = Vector2(DECK_PANEL_WIDTH - NOTE_TAG_WIDTH - 2.0 * NOTE_PADDING.x - 70.0, 0)
+	row.add_child(message)
+	return panel
+
+## Why the deck is (or is not) ready: one bar per broken rule (ILEGAL) and one for missing cards (INCOMPLETO).
+func _warnings_box(deck_ids: Array) -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 128
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 5)
+	scroll.add_child(box)
+	if not notice.is_empty():
+		box.add_child(_note(notice, INFO, "AVISO"))
+	var errors: Array = _classify(deck_ids)["errors"]
+	if errors.is_empty():
+		box.add_child(_note("Deck legal: pronto para jogar.", GOOD, "LEGAL"))
+		return scroll
+	for message in errors:
+		var shortage := _is_size_shortage(String(message), deck_ids)
+		box.add_child(_note(_humanize(String(message), deck_ids), WARN if shortage else BAD, "INCOMPLETO" if shortage else "ILEGAL"))
+	return scroll
 
 func _confirm_delete(id: String) -> void:
 	var dialog := ConfirmationDialog.new()
@@ -306,7 +470,7 @@ func _show_editor() -> void:
 	filters.add_child(types)
 	filters.add_child(_label("ELEMENTO", 17, UI.GOLD))
 	var elements := OptionButton.new()
-	for entry in [["Todos", "all"], ["Fogo", "fogo"], ["Raio", "raio"], ["Vegetal", "vegetal"], ["Sombra", "sombra"], ["Sangue", "sangue"], ["Veneno", "veneno"]]: elements.add_item(entry[0]); elements.set_item_metadata(elements.item_count - 1, entry[1])
+	for entry in [["Todos", "all"], ["Fogo", "fogo"], ["Raio", "raio"], ["Vegetal", "vegetal"], ["Sombra", "sombra"], ["Sangue", "sangue"], ["Veneno", "veneno"], ["Água", "agua"], ["Gelo", "gelo"]]: elements.add_item(entry[0]); elements.set_item_metadata(elements.item_count - 1, entry[1])
 	for i in elements.item_count:
 		if elements.get_item_metadata(i) == element_filter: elements.select(i)
 	elements.item_selected.connect(func(index: int): element_filter = String(elements.get_item_metadata(index)); _show_editor())
@@ -353,7 +517,21 @@ func _show_editor() -> void:
 		if cost_filter >= 0 and not (card_cost >= 6 if cost_filter == 6 else card_cost == cost_filter): continue
 		visible_ids.append(id)
 	var deck_ids := _expanded_deck_ids()
-	collection.add_child(_label("%d de %d cartas" % [visible_ids.size(), ids.size()], 20, UI.GOLD_LIGHT))
+	if legal_only:
+		visible_ids = visible_ids.filter(func(id): return _card_is_addable(deck_ids, String(id)))
+	var count_row := HBoxContainer.new()
+	count_row.add_theme_constant_override("separation", 8)
+	var catalog_count := _label("%d de %d cartas" % [visible_ids.size(), ids.size()], 20, UI.GOLD_LIGHT)
+	catalog_count.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	count_row.add_child(catalog_count)
+	var legal_toggle := CheckButton.new()
+	legal_toggle.text = "Só legais"
+	legal_toggle.add_theme_font_size_override("font_size", 18)
+	legal_toggle.button_pressed = legal_only
+	legal_toggle.tooltip_text = "Mostra só as cartas que ainda podem entrar no deck sem quebrar a regra dos dois domínios nem o limite de Champions. As cartas que já estão no deck continuam aparecendo."
+	legal_toggle.toggled.connect(func(on: bool): legal_only = on; _show_editor())
+	count_row.add_child(legal_toggle)
+	collection.add_child(count_row)
 	var sc := ScrollContainer.new()
 	catalog_scroll = sc
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -400,7 +578,7 @@ func _show_editor() -> void:
 	_resize_catalog_cards.call_deferred(sc, flow)
 	call_deferred("_restore_catalog_scroll", sc, catalog_scroll_position)
 	var deck_panel := PanelContainer.new()
-	deck_panel.custom_minimum_size.x = 380
+	deck_panel.custom_minimum_size.x = DECK_PANEL_WIDTH
 	deck_panel.add_theme_stylebox_override("panel", UI.panel(10))
 	body.add_child(deck_panel)
 	var selected := VBoxContainer.new()
@@ -430,12 +608,7 @@ func _show_editor() -> void:
 	progress.value = total
 	progress.show_percentage = false
 	selected.add_child(progress)
-	var verdict: Dictionary = Rules.validate_deck(expanded, catalog)
-	var feedback := "Pronto para jogar." if verdict.get("valid", false) else " · ".join(verdict.get("errors", []))
-	if not notice.is_empty(): feedback = notice
-	var warning := _label(feedback, 15, UI.TEXT_DIM)
-	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	selected.add_child(warning)
+	selected.add_child(_warnings_box(expanded))
 	var deck_scroll := ScrollContainer.new()
 	deck_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	deck_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -443,7 +616,9 @@ func _show_editor() -> void:
 	var list := VBoxContainer.new()
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	deck_scroll.add_child(list)
-	for id in cards:
+	var ordered_ids: Array = cards.keys()
+	ordered_ids.sort_custom(_deck_row_before)
+	for id in ordered_ids:
 		list.add_child(_deck_card_row(String(id)))
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 6)
@@ -452,6 +627,16 @@ func _show_editor() -> void:
 	save.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer.add_child(save)
 	selected.add_child(footer)
+
+## Deck list order: mana cost, then name, instead of the order the cards were added.
+func _deck_row_before(a: Variant, b: Variant) -> bool:
+	var card_a: Dictionary = catalog.get(String(a), {})
+	var card_b: Dictionary = catalog.get(String(b), {})
+	var cost_a := int(card_a.get("cost", 0))
+	var cost_b := int(card_b.get("cost", 0))
+	if cost_a != cost_b:
+		return cost_a < cost_b
+	return String(card_a.get("name", a)) < String(card_b.get("name", b))
 
 func _restore_catalog_scroll(scroll: ScrollContainer, position: int) -> void:
 	await get_tree().process_frame
@@ -501,10 +686,29 @@ func _add_catalog_filter(parent: VBoxContainer, title: String, field: String, cu
 	parent.add_child(options)
 
 func _expanded_deck_ids() -> Array:
+	return _expand_cards(cards)
+
+func _expand_cards(deck_cards: Dictionary) -> Array:
 	var expanded := []
-	for id in cards:
-		for n in int(cards[id]): expanded.append(id)
+	for id in deck_cards:
+		for n in int(deck_cards[id]): expanded.append(id)
 	return expanded
+
+## "Só legais": a card stays when it is already in the deck (so its copies can be adjusted) or when one
+## more copy keeps both the Champion limit and the two-domain rule intact.
+func _card_is_addable(deck_ids: Array, id: String) -> bool:
+	if int(cards.get(id, 0)) > 0:
+		return true
+	if String(catalog[id].get("rarity", "")).to_lower() == "champion" and _champion_copies(deck_ids) >= Rules.MAX_CHAMPION_COPIES:
+		return false
+	return _deck_accepts_card(deck_ids, id)
+
+func _champion_copies(deck_ids: Array) -> int:
+	var total := 0
+	for id in deck_ids:
+		if String(catalog.get(id, {}).get("rarity", "")).to_lower() == "champion":
+			total += 1
+	return total
 
 ## The domain rule only: copy limits are checked by the callers.
 func _deck_accepts_card(deck_ids: Array, id: String) -> bool:
@@ -628,15 +832,12 @@ func _deck_card_row(id: String) -> Control:
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.clip_contents = true
 	tile.add_theme_stylebox_override("panel", UI.box(Color("#17131d"), 4, Color(UI.GOLD, 0.5), 1))
+	tile.mouse_filter = Control.MOUSE_FILTER_PASS # still lets the surrounding ScrollContainer scroll
+	tile.gui_input.connect(_on_deck_tile_input.bind(id))
 	row.add_child(tile)
-	var art := TextureRect.new()
-	var path := String(card.get("art", ""))
-	if ResourceLoader.exists(path): art.texture = load(path)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var art := ArtBanner.make(String(card.get("art", "")))
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.modulate = Color(0.42, 0.4, 0.42, 0.7)
-	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(art)
 	var content := HBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
@@ -676,6 +877,12 @@ func _deck_card_row(id: String) -> Control:
 		buttons.add_child(button)
 	row.add_child(buttons)
 	return row
+
+## Right-clicking a deck list tile opens the same full-screen card overlay as the collection tiles.
+func _on_deck_tile_input(event: InputEvent, id: String) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		_inspect(id)
+		get_viewport().set_input_as_handled()
 
 func _inspect(id: String) -> void:
 	var card: Dictionary = catalog.get(id, {})

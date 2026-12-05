@@ -1,0 +1,32 @@
+{
+  "id": "lucien",
+  "name": "Lucien, o Portador",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "luz",
+  "domains": ["devocao"],
+  "tribes": ["ascendido", "humano"],
+  "cost": 4,
+  "power": 2,
+  "keywords": ["repulsao:2"],
+  "rules_text": "Repulsão 2.\nAo Entrar: cause 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início da Manutenção do Oponente: esta criatura ganha +1 de Poder permanentemente.",
+  "etb": [
+    {
+      "op": "damage",
+      "target": "enemy_units",
+      "location": "all",
+      "amount": 2,
+      "random_count": 2
+    }
+  ],
+  "on_opponent_turn_start": [
+    {
+      "op": "buff_power",
+      "target": "source",
+      "location": "source",
+      "amount": 1,
+      "duration": "permanent"
+    }
+  ],
+  "art": "res://assets/portraits/devocao/lucien.webp"
+}

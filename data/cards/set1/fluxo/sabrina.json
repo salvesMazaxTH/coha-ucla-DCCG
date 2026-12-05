@@ -1,0 +1,23 @@
+{
+  "id": "sabrina",
+  "name": "Sabrina",
+  "type": "creature",
+  "rarity": "champion",
+  "element": "gelo",
+  "domains": ["fluxo"],
+  "tribes": [],
+  "cost": 4,
+  "power": 4,
+  "keywords": [],
+  "rules_text": "Ao Entrar: escolha uma criatura inimiga. Ela sofre 1 de dano, ou 3 se já estiver Congelada.",
+  "etb": [
+    {
+      "op": "damage_unit",
+      "target": "chosen",
+      "amount": 1,
+      "amount_if_status": {"status": "frozen", "amount": 3}
+    }
+  ],
+  "flavor_text": "Dilúvio de inverno.",
+  "art": "res://assets/portraits/fluxo/sabrina.webp"
+}
