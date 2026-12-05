@@ -8,8 +8,8 @@
   "tribes": ["fera"],
   "cost": 2,
   "power": 2,
-  "keywords": [],
-  "rules_text": "Ao Entrar: coloque 1 marcador de Sangramento em uma criatura inimiga.",
+  "keywords": ["voo:1"],
+  "rules_text": "Voo 1.\nAo Entrar: coloque 1 marcador de Sangramento em uma criatura inimiga.",
   "etb": [
     {
       "op": "add_status",

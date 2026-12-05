@@ -194,9 +194,17 @@ static func validate_deck(card_ids: Array, catalog: Dictionary) -> Dictionary:
 		errors.append("O deck usa domínios demais (%s): dois domínios principais precisam cobrir todas as cartas não neutras." % domain_names(domain_info["used"]))
 	return {"valid": errors.is_empty(), "errors": errors, "champion_copies": champion_copies, "domains": domain_info["domains"]}
 
-static func repulsion_level(definition: Dictionary) -> int:
+## Level of a leveled keyword written as "nome:N" (or just "nome" = level 1) in the card's `keywords`; 0 when absent.
+static func keyword_level(definition: Dictionary, keyword_name: String) -> int:
 	for keyword in definition.get("keywords", []):
 		var parts := String(keyword).strip_edges().to_lower().replace("repulsão", "repulsao").split(":", false, 1)
-		if not parts.is_empty() and parts[0] == "repulsao":
+		if not parts.is_empty() and parts[0] == keyword_name:
 			return maxi(1, int(parts[1])) if parts.size() > 1 else 1
 	return 0
+
+static func repulsion_level(definition: Dictionary) -> int:
+	return keyword_level(definition, "repulsao")
+
+## Voo N: N is the mana cost to take off. 0 means the card cannot fly.
+static func flight_level(definition: Dictionary) -> int:
+	return keyword_level(definition, "voo")

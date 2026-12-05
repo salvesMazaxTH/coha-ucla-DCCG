@@ -7,6 +7,8 @@ const UI := preload("res://scripts/ui/ui_theme.gd")
 const ManaOrb := preload("res://scripts/ui/mana_orb.gd")
 const Rules := preload("res://scripts/game/game_rules.gd")
 const CardOverlay := preload("res://scripts/ui/card_overlay.gd")
+const OptionalEffectPrompt := preload("res://scripts/ui/optional_effect_prompt.gd")
+const PlannedTargetLink := preload("res://scripts/ui/planned_target_link.gd")
 const DecklistView := preload("res://scripts/ui/decklist_view.gd")
 const ArtBanner := preload("res://scripts/ui/art_banner.gd")
 const DeckBuilder := preload("res://scripts/ui/deck_builder.gd")
@@ -18,6 +20,7 @@ const RapidezSparksOverlay := preload("res://scripts/ui/rapidez_sparks_overlay.g
 const CardView := preload("res://scripts/game/field_card_view.gd")
 const PowerDamageBadge := preload("res://scripts/game/power_damage_badge.gd")
 const CombatReadinessBadge := preload("res://scripts/game/combat_readiness_badge.gd")
+const FlightToggleButton := preload("res://scripts/game/flight_toggle_button.gd")
 const EngineScript := preload("res://scripts/game/game_engine.gd")
 const CardCatalog := preload("res://scripts/game/card_catalog.gd")
 const SpellDropZone := preload("res://scripts/game/spell_drop_zone.gd")
@@ -52,6 +55,8 @@ var turn_resolving := false:
 		_refresh_confirm_lock()
 var confirm_button: Button
 var combat_visual_snapshot: Dictionary = {}
+## Voo: last air state drawn for each creature uid, so a rebuilt view eases into a new state.
+var _flight_drawn: Dictionary = {}
 
 var game_engine: RefCounted
 ## The marble shader is intentionally static. Keep one low-resolution render target alive
@@ -81,6 +86,11 @@ var hub_first_choice := -1
 var hub_collapsed := {}
 var hub_scroll_position := 0
 var target_arrow: Control
+var plan_links: Control ## persistent tether from each targeted Pilha card to its target
+var plan_stack_views: Dictionary = {} ## plan index -> Pilha card view (rebuilt every render)
+var plan_stack_scroll: Control
+var plan_links_pending := false
+var plan_link_seen: Dictionary = {} ## link keys already revealed, so re-renders do not replay the draw-in
 var deck_views: Dictionary = {}
 var graveyard_views: Dictionary = {}
 var pending_draw_uids: Dictionary = {}
@@ -978,6 +988,9 @@ func _expand_deck(deck: Dictionary) -> Array[String]:
 
 func _render_game() -> void:
 	target_hand_views.clear()
+	plan_stack_views.clear()
+	plan_stack_scroll = null
+	plan_links = null
 	_clear_screen()
 	drop_views.clear()
 	field_furniture_views.clear()
@@ -1018,6 +1031,9 @@ func _render_game() -> void:
 		_add_opening_hand_controls()
 	if String(snapshot.get("phase", "")) == "game_over" and combat_visual_snapshot.is_empty() and not combat_animating:
 		_show_game_over(int(snapshot.get("winner", -1)))
+	if not plan_links_pending:
+		plan_links_pending = true
+		call_deferred("_build_plan_links")
 
 ## UCLA Card 2's end-of-match veil, shown after the combat replay finishes.
 func _show_game_over(winner: int) -> void:
@@ -1244,6 +1260,7 @@ func _build_action_stack(player_state: Dictionary) -> Control:
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
+	plan_stack_scroll = scroll
 	var stack := VBoxContainer.new()
 	stack.add_theme_constant_override("separation", 5)
 	scroll.add_child(stack)
@@ -1253,12 +1270,53 @@ func _build_action_stack(player_state: Dictionary) -> Control:
 	for index in range(plan.size()):
 		var action: Dictionary = plan[index]
 		var definition: Dictionary = card_catalog.get(String(action.get("card_id", "")), {})
+		if String(action.get("kind", "")) == "flight_toggle":
+			var flight_text := ("DECOLAR (%d)" % int(action.get("cost", 0))) if bool(action.get("takeoff", false)) else "POUSAR"
+			stack.add_child(_label(flight_text, 11, Color("#7cc8ff"), HORIZONTAL_ALIGNMENT_CENTER, "heavy"))
 		var view := CardView.new()
 		view.inspected.connect(_inspect_card.bind(view))
 		view.custom_minimum_size = Vector2(102, 138)
 		view.set_card(String(definition.get("name", "")), int(definition.get("cost", 0)), int(definition.get("power", 0)), true, String(definition.get("rules_text", "")), false, "", "", false, true, String(definition.get("art", "")), definition)
 		stack.add_child(view)
+		plan_stack_views[index] = view
 	return panel
+
+## Persistent links from each targeted Pilha entry to its target. Deferred so the containers have laid
+## out; the node itself tracks rect changes (scroll, resize). Skipped during the combat replay.
+func _build_plan_links() -> void:
+	plan_links_pending = false
+	if not combat_visual_snapshot.is_empty() or combat_animating or plan_stack_views.is_empty() or is_instance_valid(plan_links):
+		return
+	var plan: Array = game_engine.get_snapshot(0).get("players", [])[0].get("plan", [])
+	var links: Array = []
+	var live_keys: Dictionary = {}
+	for index in range(plan.size()):
+		var source: Control = plan_stack_views.get(index)
+		if not is_instance_valid(source):
+			continue
+		for target_ref in plan[index].get("targets", []):
+			var target := _plan_target_view(target_ref)
+			if target == null:
+				continue
+			var key := "%d:%s:%d" % [int(plan[index].get("card_uid", -1)), String(target_ref.get("kind", "")), int(target_ref.get("uid", target_ref.get("index", -1)))]
+			live_keys[key] = true
+			links.append({"number": index + 1, "key": key, "source": source, "target": target, "clip": plan_stack_scroll, "fresh": not plan_link_seen.has(key)})
+	plan_link_seen = live_keys
+	if links.is_empty():
+		return
+	plan_links = PlannedTargetLink.new()
+	add_child(plan_links)
+	plan_links.setup(links)
+
+func _plan_target_view(target_ref: Dictionary) -> Control:
+	if String(target_ref.get("kind", "")) == "player":
+		var hud: Control = combat_huds.get(int(target_ref.get("index", -1)))
+		return hud if is_instance_valid(hud) else null
+	var uid := int(target_ref.get("uid", -1))
+	for view in drop_views:
+		if is_instance_valid(view) and int(view.get_meta("unit_uid", -1)) == uid:
+			return view
+	return null
 
 func _show_graveyard(player_index: int) -> void:
 	if graveyard_overlay and graveyard_owner == player_index:
@@ -1567,10 +1625,20 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 			if _definition_has_keyword(definition, "mobilidade") and not bool(unit.get("mobility_used", false)):
 				view.show_mobility_wind()
 				if player_index == 0:
-					var can_move: bool = not drop_blocked and own_state.get("plan", []).is_empty() and not bool(own_state.get("committed", false))
+					var can_move: bool = not drop_blocked and _plan_only_flight(own_state.get("plan", [])) and not bool(own_state.get("committed", false))
 					view.configure_drag({"source": "mobility", "uid": int(unit.get("uid", -1))}, can_move)
 			view.set_protection_shields(bool(unit.get("statuses", {}).get("shield", false)), bool(unit.get("statuses", {}).get("magic_shield", false)))
 			view.set_safeguard_veil(_definition_has_keyword(definition, "salvaguarda"))
+			var unit_uid := int(unit.get("uid", -1))
+			if Rules.flight_level(definition) > 0:
+				# Start from the state last drawn; the real state is set once in the tree so a change eases in.
+				view.floating = bool(_flight_drawn.get(unit_uid, game_engine.is_airborne(unit)))
+				view.set_meta("flight_target", game_engine.is_airborne(unit))
+				if player_index == 0 and String(snapshot.get("phase", "")) == "planning" and not combat_animating:
+					var planned_index := _planned_flight_index(unit_uid)
+					var toggle := FlightToggleButton.new().setup(game_engine.is_airborne(unit), game_engine.flight_toggle_cost(unit), planned_index >= 0, game_engine.flight_toggle_error(0, unit_uid) if planned_index < 0 else "")
+					toggle.pressed.connect(_on_flight_toggle_pressed.bind(unit_uid))
+					view.add_child(toggle)
 			if not game_engine.can_fight_in_current_combat(unit, int(snapshot.get("turn", 1))):
 				var fresh_material := ShaderMaterial.new()
 				fresh_material.shader = FreshUnitShader
@@ -1597,6 +1665,9 @@ func _build_board_lane(snapshot: Dictionary, player_index: int, location: int, p
 		})
 		drop_views.append(view)
 		row.add_child(view)
+		if view.has_meta("flight_target"):
+			view.floating = bool(view.get_meta("flight_target"))
+			_flight_drawn[int(view.get_meta("unit_uid", -1))] = view.floating
 	row.resized.connect(_layout_board_slots.bind(row))
 	_layout_board_slots.call_deferred(row)
 	lane.add_child(row)
@@ -1972,6 +2043,16 @@ func _on_spell_zone_drop(payload: Dictionary) -> void:
 		return
 	if String(payload.get("card_type", "")) != "spell" or bool(payload.get("needs_target", false)):
 		return
+	var definition: Dictionary = card_catalog.get(String(payload.get("card_id", "")), {})
+	if game_engine._requires_chosen_location(definition):
+		var prompt := preload("res://scripts/ui/location_choice.gd").new()
+		prompt.definition = definition
+		prompt.snapshot = game_engine.get_snapshot(0)
+		prompt.chosen.connect(func(location: int):
+			_queue_dropped_card(payload, {"card_uid":int(payload.get("uid", -1)), "targets":[], "location":location})
+		)
+		add_child(prompt)
+		return
 	_queue_dropped_card(payload, {"card_uid":int(payload.get("uid", -1)),"targets":[]})
 
 func _on_player_hud_drop(payload: Dictionary, player_index: int) -> void:
@@ -1982,30 +2063,27 @@ func _on_player_hud_drop(payload: Dictionary, player_index: int) -> void:
 	var action := {"card_uid":int(payload.get("uid", -1)), "targets":[{"kind":"player", "index":player_index}]}
 	_queue_dropped_card(payload, action)
 
+## Optional-effect overlay (big card + ATIVAR / PULAR EFEITO). Records the answer under `key` and re-enters the queueing flow.
+func _ask_optional_effect(payload: Dictionary, detail: String, key: String, action: Dictionary) -> void:
+	var definition: Dictionary = card_catalog.get(String(payload.get("card_id", "")), {})
+	var prompt := OptionalEffectPrompt.new()
+	prompt.definition = definition.duplicate(true)
+	prompt.cost = int(definition.get("cost", 0))
+	prompt.power = int(definition.get("power", 0))
+	prompt.detail_text = detail
+	prompt.answered = func(activate: bool):
+		action[key] = activate
+		_queue_dropped_card(payload, action)
+	add_child(prompt)
+
 func _queue_dropped_card(payload: Dictionary, action: Dictionary) -> void:
 	if String(payload.get("card_id", "")) == "eletroad" and not action.has("use_prelude"):
 		var players: Array = game_engine.get_snapshot(0).get("players", [])
 		if players.size() == 2 and players[0].get("mana_sources", []).size() > players[1].get("mana_sources", []).size():
-			var choice := ConfirmationDialog.new()
-			choice.title = "Eletroad · Prelúdio"
-			choice.dialog_text = "Ganhar 1 orbe temporário cheio? Neste turno você só poderá jogar criaturas."
-			choice.ok_button_text = "Ganhar orbe"
-			choice.cancel_button_text = "Não usar"
-			choice.confirmed.connect(func(): action["use_prelude"] = true; choice.queue_free(); _queue_dropped_card(payload, action))
-			choice.canceled.connect(func(): action["use_prelude"] = false; choice.queue_free(); _queue_dropped_card(payload, action))
-			add_child(choice)
-			choice.popup_centered(Vector2i(570, 200))
+			_ask_optional_effect(payload, "Ganhe 1 orbe de mana temporário. Neste turno só poderá jogar criaturas.", "use_prelude", action)
 			return
 	if String(payload.get("card_id", "")) == "voltexz" and not action.has("use_entry_effect"):
-		var choice := ConfirmationDialog.new()
-		choice.title = "Voltexz · Ao Entrar"
-		choice.dialog_text = "Usar o efeito ao entrar? Fortalece as outras aliadas neste Local e esvazia todas as Fontes cheias restantes na resolução."
-		choice.ok_button_text = "Usar efeito"
-		choice.cancel_button_text = "Pular efeito"
-		choice.confirmed.connect(func(): action["use_entry_effect"] = true; choice.queue_free(); _queue_dropped_card(payload, action))
-		choice.canceled.connect(func(): action["use_entry_effect"] = false; choice.queue_free(); _queue_dropped_card(payload, action))
-		add_child(choice)
-		choice.popup_centered(Vector2i(570, 200))
+		_ask_optional_effect(payload, "Gaste toda a mana restante para fortalecer as outras criaturas aliadas neste Local em 2 por mana gasta (mín. 2).", "use_entry_effect", action)
 		return
 	var result: Dictionary = game_engine.queue_action(0, action)
 	if bool(result.get("ok", false)):
@@ -2092,6 +2170,7 @@ func _on_confirm_turn(skip_hand_limit_warning: bool = false) -> void:
 			break
 	await _animate_draw_events(preparation_start, "preparation")
 	await _animate_mobility_replay(combat_event_start)
+	await _animate_flight_toggles(combat_event_start)
 	await _animate_sacrifice_replay(combat_event_start)
 	await _animate_creature_entries(combat_event_start)
 	await _animate_draw_events(combat_event_start, "effects")
@@ -2196,6 +2275,38 @@ func _animate_mobility_replay(event_start: int) -> void:
 			tween.tween_property(source, "global_position", destination.global_position, 0.75)
 			await tween.finished
 			await get_tree().create_timer(0.25).timeout
+	combat_visual_snapshot = {}
+	combat_animating = false
+
+## Voo: planned take-offs and landings of both players happen together at the reveal.
+## The boards before the first toggle are drawn, then every toggled view eases to its
+## new height (FieldCardView spawns the wind/dust bursts).
+func _animate_flight_toggles(event_start: int) -> void:
+	var toggles: Array[Dictionary] = []
+	for event in game_engine.state.get("events", []).slice(event_start):
+		if String(event.get("type", "")) != "flight_toggled":
+			continue
+		var data: Dictionary = event.get("data", {})
+		if String(data.get("cause", "")) == "toggle":
+			toggles.append(data)
+	if toggles.is_empty():
+		return
+	combat_animating = true
+	combat_visual_snapshot = game_engine.get_snapshot(0)
+	combat_visual_snapshot["phase"] = "resolving_actions"
+	for owner in range(2):
+		combat_visual_snapshot["players"][owner]["board"] = toggles[0].boards[owner].duplicate(true)
+		combat_visual_snapshot["players"][owner]["plan"] = []
+	_render_game()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	for data in toggles:
+		var uid := int(data.get("uid", -1))
+		_flight_drawn[uid] = bool(data.get("flying", false))
+		for view in drop_views:
+			if int(view.get_meta("unit_uid", -1)) == uid and "floating" in view:
+				view.floating = bool(data.get("flying", false))
+	await get_tree().create_timer(1.05).timeout
 	combat_visual_snapshot = {}
 	combat_animating = false
 
@@ -2420,6 +2531,37 @@ func _solidify_own_entry(view: Control, delay: float) -> Tween:
 	tween.tween_property(view, "scale", Vector2.ONE, 0.1)
 	return tween
 
+## Voo for the AI: a grounded flyer facing a stronger ground creature takes off to dodge it
+## (both then hit the face); an airborne flyer lands when the ground creature in front is
+## weaker, to win the clash. Mobility moves are planned first, so the column is final.
+func _plan_ai_flight() -> void:
+	var snapshot: Dictionary = game_engine.get_snapshot(1)
+	var players: Array = snapshot.get("players", [])
+	if players.size() != 2:
+		return
+	for location in range(2):
+		for slot in range(Rules.SLOTS_PER_LOCATION):
+			var unit: Variant = players[1]["board"][location][slot]
+			if unit == null or Rules.flight_level(card_catalog.get(String(unit.get("card_id", "")), {})) <= 0:
+				continue
+			if not String(game_engine.flight_toggle_error(1, int(unit.uid))).is_empty():
+				continue
+			var foe: Variant = players[0]["board"][location][slot]
+			if foe == null or game_engine.is_airborne(foe):
+				continue
+			var own_power := _current_power(unit)
+			var foe_power := _current_power(foe)
+			var airborne: bool = game_engine.is_airborne(unit)
+			if (not airborne and foe_power > own_power) or (airborne and foe_power < own_power):
+				game_engine.queue_flight_toggle(1, int(unit.uid))
+
+## Mirrors queue_mobility: Mobilidade must come first, but planned Voo toggles do not count.
+func _plan_only_flight(plan: Array) -> bool:
+	for action in plan:
+		if String(action.get("kind", "")) != "flight_toggle":
+			return false
+	return true
+
 func _plan_ai() -> void:
 	var mobility_snapshot: Dictionary = game_engine.get_snapshot(1)
 	var mobility_players: Array = mobility_snapshot.get("players", [])
@@ -2440,6 +2582,7 @@ func _plan_ai() -> void:
 					break
 			if moved:
 				break
+	_plan_ai_flight()
 	for _planned_action in range(8):
 		var snapshot: Dictionary = game_engine.get_snapshot(1)
 		if String(snapshot.get("phase", "")) != "planning":
@@ -2489,6 +2632,13 @@ func _plan_ai() -> void:
 				if score > best_score:
 					best_score = score
 					best_action = {"card_uid":int(card.get("uid", -1)),"targets":[target] if not target.is_empty() else []}
+					if game_engine._requires_chosen_location(definition):
+						var counts := [0, 0]
+						for loc in range(2):
+							for unit in snapshot["players"][0]["board"][loc]:
+								if unit != null:
+									counts[loc] += 1
+						best_action["location"] = 0 if counts[0] >= counts[1] else 1
 		if best_action.is_empty():
 			return
 		var chosen_card: Dictionary = {}
@@ -2689,6 +2839,8 @@ func _format_event(event: Dictionary) -> String:
 			return "%s retornou ao Local %d, espaço %d: %s." % [who, int(data.get("location", 0)) + 1, int(data.get("slot", 0)) + 1, card_name]
 		"delayed_return_fizzled":
 			return "%s não retornou: não havia espaço vazio no campo." % card_name
+		"delayed_summon_fizzled":
+			return "%s não foi invocada: não havia espaço vazio no Local." % card_name
 		"unit_combat_skipped":
 			return "%s ainda não luta no turno em que entra." % card_name
 		"spell_resolved":
@@ -2753,6 +2905,25 @@ func _button(text_value: String, primary: bool) -> Button:
 	button.add_theme_font_size_override("font_size", 15)
 	return button
 
+func _planned_flight_index(uid: int) -> int:
+	var plan: Array = game_engine.state.get("players", [{}])[0].get("plan", [])
+	for index in range(plan.size()):
+		if String(plan[index].get("kind", "")) == "flight_toggle" and int(plan[index].get("card_uid", -1)) == uid:
+			return index
+	return -1
+
+## Voo pill: plans a take-off/landing for the reveal, or cancels the one already planned.
+func _on_flight_toggle_pressed(uid: int) -> void:
+	if combat_animating:
+		return
+	var planned_index := _planned_flight_index(uid)
+	var result: Dictionary = game_engine.unqueue_action(0, planned_index) if planned_index >= 0 else game_engine.queue_flight_toggle(0, uid)
+	if bool(result.get("ok", false)):
+		status_message = "Voo cancelado." if planned_index >= 0 else "Voo planejado: a criatura muda de altura na revelação."
+	else:
+		status_message = " ".join(result.get("errors", []))
+	_render_game()
+
 func _inspect_card(view: Control) -> void:
 	_open_card_overlay(view.card_definition, view.mana_cost, view.card_power, view.card_status, int(view.get_meta("unit_uid", -1)))
 
@@ -2780,7 +2951,11 @@ func _layout_board_slots(row: Control) -> void:
 	for index in range(row.get_child_count()):
 		var slot: Control = row.get_child(index)
 		slot.size = slot_size
-		slot.position = Vector2(left + index * (width + gap), (row.size.y - slot_size.y) / 2)
+		var slot_position := Vector2(left + index * (width + gap), (row.size.y - slot_size.y) / 2)
+		if slot.has_method("set_layout_position"):
+			slot.set_layout_position(slot_position)
+		else:
+			slot.position = slot_position
 
 func _animate_effect_events(event_start: int, event_end: int = -1) -> void:
 	var all_events: Array = game_engine.state.get("events", [])
@@ -3603,6 +3778,8 @@ func _player_damage_reaction(target: Control) -> Tween:
 	return reaction
 
 func _process(delta: float) -> void:
+	if is_instance_valid(plan_links):
+		plan_links.set_active(not combat_animating and not is_instance_valid(graveyard_overlay))
 	var dragging_spell_target := not active_drag_payload.is_empty() and String(active_drag_payload.get("card_type", "")) == "spell" and bool(active_drag_payload.get("needs_target", false))
 	var pending_target_ready := pending_target_action_index >= 0 and active_drag_payload.is_empty()
 	var aiming := not combat_animating and (pending_target_ready or dragging_spell_target)

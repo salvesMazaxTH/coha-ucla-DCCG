@@ -10,14 +10,16 @@
     "ave"
   ],
   "cost": 3,
-  "power": 3,
-  "keywords": ["mobilidade"],
-  "rules_text": "Mobilidade.\nAo Morrer: cause 1 de dano ao jogador inimigo.",
+  "power": 2,
+  "keywords": ["mobilidade", "voo:1"],
+  "rules_text": "Mobilidade. Voo 1.\nAo Morrer: no início do próximo turno, invoque 1 Fênix Menor (Ficha, 1 de Poder, Mobilidade, Voo 1) em um espaço vazio aleatório neste Local.",
   "on_death": [
     {
-      "op": "damage_player",
-      "target": "enemy_player",
-      "amount": 1
+      "op": "summon_token_delayed",
+      "card_id": "fenix_menor_ficha",
+      "location": "source",
+      "slot": "random",
+      "turns": 1
     }
   ],
   "art": "res://assets/portraits/furia/fenix_menor.webp"

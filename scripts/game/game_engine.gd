@@ -245,6 +245,11 @@ func queue_action(player_index: int, action: Dictionary) -> Dictionary:
 		else:
 			normalized_action["sacrifice_uid"] = sacrifice_uid
 
+	if card_type == "spell" and _requires_chosen_location(definition):
+		var chosen_location := int(action.get("location", -1))
+		if not _is_location_index(chosen_location):
+			return _operation_result(event_start, false, ["Escolha um Local válido para este feitiço."])
+		normalized_action["location"] = chosen_location
 	if card_type == "creature":
 		var location := int(action.get("location", -1))
 		var slot := int(action.get("slot", -1))
@@ -276,8 +281,12 @@ func queue_mobility(player_index: int, uid: int, location: int, slot: int) -> Di
 	if state.get("phase", "") != "planning" or not _is_player_index(player_index):
 		return _operation_result(start, false, ["Movimentação indisponível."])
 	var player := _player(player_index)
-	if bool(player.get("committed", false)) or not player.get("plan", []).is_empty():
+	if bool(player.get("committed", false)):
 		return _operation_result(start, false, ["Mobilidade deve ser a primeira ação da preparação."])
+	# Take-off/landing toggles resolve alongside Mobilidade before anything else, so they do not count as "other" actions.
+	for planned in player.get("plan", []):
+		if String(planned.get("kind", "")) != "flight_toggle":
+			return _operation_result(start, false, ["Mobilidade deve ser a primeira ação da preparação."])
 	var unit := _find_unit(uid)
 	var pos := _find_unit_position(uid)
 	if unit.is_empty() or pos.is_empty() or int(pos.player) != player_index:
@@ -292,6 +301,92 @@ func queue_mobility(player_index: int, uid: int, location: int, slot: int) -> Di
 	player["plan"] = plan
 	_set_player(player_index, player)
 	return _operation_result(start, true, [])
+
+## Voo: true while the creature is in the air (flag set and the card actually has the keyword).
+func is_airborne(unit: Variant) -> bool:
+	if typeof(unit) != TYPE_DICTIONARY or not bool(unit.get("flying", false)):
+		return false
+	return Rules.flight_level(_definition(String(unit.get("card_id", "")))) > 0
+
+## Empty string when the take-off/landing can be planned, otherwise the reason (shown by the UI).
+func flight_toggle_error(player_index: int, uid: int) -> String:
+	if not _is_player_index(player_index) or state.get("phase", "") != "planning":
+		return "Voo só pode ser alternado no planejamento."
+	var player_state := _player(player_index)
+	var unit := _find_unit(uid)
+	if unit.is_empty() or int(unit.get("owner", -1)) != player_index or _find_unit_position(uid).is_empty():
+		return "Criatura inválida."
+	var level := Rules.flight_level(_definition(String(unit.get("card_id", ""))))
+	if level <= 0:
+		return "Esta criatura não tem Voo."
+	if bool(player_state.get("committed", false)):
+		return "Plano já confirmado."
+	for action in player_state.get("plan", []):
+		if String(action.get("kind", "")) == "flight_toggle" and int(action.get("card_uid", -1)) == uid:
+			return "Esta criatura já alterna o Voo neste turno."
+	if not is_airborne(unit):
+		if _is_frozen(unit):
+			return "Criatura Congelada não pode decolar."
+		if int(player_state.get("mana", 0)) - int(player_state.get("reserved_mana", 0)) < level:
+			return "Mana insuficiente para decolar."
+	return ""
+
+## Cost of the next toggle of this creature: Voo N to take off, free to land.
+func flight_toggle_cost(unit: Variant) -> int:
+	if typeof(unit) != TYPE_DICTIONARY or is_airborne(unit):
+		return 0
+	return Rules.flight_level(_definition(String(unit.get("card_id", ""))))
+
+## Take-off/landing is planned privately and reserves its mana; the creature changes state at the reveal.
+func queue_flight_toggle(player_index: int, uid: int) -> Dictionary:
+	var event_start := _event_count()
+	var error := flight_toggle_error(player_index, uid)
+	if not error.is_empty():
+		return _operation_result(event_start, false, [error])
+	var player_state := _player(player_index)
+	var unit := _find_unit(uid)
+	var cost := flight_toggle_cost(unit)
+	player_state["plan"].append({"kind": "flight_toggle", "card_uid": uid, "card_id": unit.get("card_id", ""), "card_type": "ability", "cost": cost, "takeoff": not is_airborne(unit), "targets": []})
+	player_state["reserved_mana"] = int(player_state.get("reserved_mana", 0)) + cost
+	_set_player(player_index, player_state)
+	return _operation_result(event_start, true, [])
+
+## Resolves the revealed take-off/landing actions of one player, in plan order. The cost is spent even
+## when a frozen creature cannot take off; it is only lost to a fizzle when the creature or the mana is gone.
+func _resolve_flight_toggles(owner: int, plan: Array) -> void:
+	for action in plan:
+		if String(action.get("kind", "")) != "flight_toggle":
+			continue
+		var player_state := _player(owner)
+		var cost := maxi(0, int(action.get("cost", 0)))
+		player_state["reserved_mana"] = maxi(0, int(player_state.get("reserved_mana", 0)) - cost)
+		var uid := int(action.get("card_uid", -1))
+		var unit := _find_unit(uid)
+		var position := _find_unit_position(uid)
+		var takeoff := bool(action.get("takeoff", true))
+		if unit.is_empty() or position.is_empty() or int(position.get("player", -1)) != owner or int(player_state.get("mana", 0)) < cost or is_airborne(unit) == takeoff:
+			_set_player(owner, player_state)
+			_emit("action_fizzled", {"player": owner, "card_uid": uid, "card_id": action.get("card_id", ""), "reason": "flight_unavailable"})
+			continue
+		if cost > 0:
+			_spend_mana_sources(player_state, cost)
+		_set_player(owner, player_state)
+		if takeoff and _is_frozen(unit):
+			_emit("action_fizzled", {"player": owner, "card_uid": uid, "card_id": action.get("card_id", ""), "reason": "flight_frozen"})
+			continue
+		_set_flying(unit, takeoff, "toggle")
+
+## Flips the flying flag and emits `flight_toggled`. `boards` is the state right before the flip so the replay can animate it.
+func _set_flying(unit: Dictionary, flying: bool, cause: String) -> void:
+	var boards := [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]
+	var position := _find_unit_position(int(unit.get("uid", -1)))
+	unit["flying"] = flying
+	_emit("flight_toggled", {"player": int(unit.get("owner", -1)), "uid": unit.get("uid"), "card_id": unit.get("card_id", ""), "flying": flying, "cause": cause, "location": position.get("location", -1), "slot": position.get("slot", -1), "boards": boards})
+
+## Congelado or direct damage from an effect knocks a flyer to the ground (DoT and combat damage do not).
+func _ground_unit(unit: Variant, cause: String) -> void:
+	if is_airborne(unit):
+		_set_flying(unit, false, cause)
 
 func set_action_sacrifice(player_index: int, action_index: int, sacrifice_uid: int) -> Dictionary:
 	var event_start := _event_count()
@@ -505,6 +600,9 @@ func _resolve_revealed_plans() -> void:
 			_set_board_unit(owner, int(action.location), int(action.slot), moving)
 			_emit("mobility_resolved", {"player": owner, "uid": action.uid, "card_id": action.card_id, "from_location": pos.location, "from_slot": pos.slot, "location": action.location, "slot": action.slot, "boards": boards})
 	_emit("plans_revealed", {"initiative": int(state.get("initiative", 0)), "plans": revealed_plans})
+	# Take-offs and landings settle before sacrifices, entries and combat, initiative first.
+	for owner in [int(state.get("initiative", 0)), 1 - int(state.get("initiative", 0))]:
+		_resolve_flight_toggles(owner, revealed_plans[owner])
 	_pay_revealed_sacrifice_costs(revealed_plans)
 	# Put every planned creature from both players onto the board before any effect resolves.
 	var plans: Array = _enter_creatures_simultaneously(revealed_plans)
@@ -606,6 +704,7 @@ func _enter_creatures_simultaneously(revealed_plans: Array) -> Array:
 				continue
 			card["zone"] = "board"
 			card.erase("mobility_used")
+			card.erase("flying")
 			card["entered_turn"] = int(state.get("turn", 1))
 			_set_board_unit(player_index, location, slot, card)
 			entered_cards[player_index][card_uid] = card.duplicate(true)
@@ -845,6 +944,12 @@ func _definition(card_id: String) -> Dictionary:
 	var value: Variant = card_catalog.get(card_id, {})
 	return value if typeof(value) == TYPE_DICTIONARY else {}
 
+func _requires_chosen_location(definition: Dictionary) -> bool:
+	for effect in _card_effects(definition, ["effects", "spell_effects"]):
+		if typeof(effect) == TYPE_DICTIONARY and String(effect.get("location", "")) == "chosen":
+			return true
+	return false
+
 func _effect_locations(effect: Dictionary, context: Dictionary) -> Array:
 	var scope := String(effect.get("location", "all")).strip_edges().to_lower()
 	var source_card: Dictionary = context.get("source_card", {})
@@ -852,6 +957,10 @@ func _effect_locations(effect: Dictionary, context: Dictionary) -> Array:
 	var source_location := int(source_position.get("location", source_card.get("last_location", -1)))
 	var locations: Array = []
 	match scope:
+		"chosen":
+			var selected := int(context.get("action", {}).get("location", -1))
+			if _is_location_index(selected):
+				locations.append(selected)
 		"all":
 			for location in range(Rules.LOCATION_ORDER.size()):
 				locations.append(location)
@@ -876,33 +985,99 @@ func _summon_token(owner: int, card_id: String, source_card: Dictionary, effect:
 		return
 	var controller := String(effect.get("controller", "owner")).strip_edges().to_lower()
 	var token_owner := 1 - owner if controller == "opponent" else owner
-	var source_uid := int(context.get("source_uid", source_card.get("uid", -1)))
-	var source_position := _find_unit_position(source_uid)
 	var locations := _effect_locations(effect, context)
 	if locations.is_empty():
 		_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "location_unavailable", "source_card": String(source_card.get("card_id", ""))})
 		return
-	var fill_empty_slots := bool(effect.get("fill_empty_slots", false))
-	var summoned_count := 0
+	var summoned_count := _place_tokens(owner, token_owner, card_id, source_card, effect, locations, int(context.get("source_uid", source_card.get("uid", -1))))
+	if summoned_count == 0 and not bool(effect.get("fill_empty_slots", false)):
+		_emit("token_summon_failed", {"player": token_owner, "card_id": card_id, "reason": "locations_full", "locations": locations, "source_card": String(source_card.get("card_id", ""))})
+
+## Coloca fichas nos espaços vazios dos locais dados e devolve quantas entraram.
+## Padrão: menor espaço vazio; `"slot": "random"` sorteia (rng da partida) entre todos os vazios dos locais;
+## `fill_empty_slots` preenche todos.
+func _place_tokens(owner: int, token_owner: int, card_id: String, source_card: Dictionary, effect: Dictionary, locations: Array, source_uid: int) -> int:
+	var source_position := _find_unit_position(source_uid)
+	var open_positions: Array[Dictionary] = []
 	for location_value in locations:
 		var location := int(location_value)
 		for slot in range(Rules.SLOTS_PER_LOCATION):
-			if _get_board_unit(token_owner, location, slot) != null:
-				continue
-			var token := _make_card_instance(card_id, token_owner)
-			token["zone"] = "board"
-			token["entered_turn"] = int(state.get("turn", 0))
-			_set_board_unit(token_owner, location, slot, token)
-			_emit("unit_entered", {"player": token_owner, "card_id": card_id, "uid": token.get("uid"), "location": location, "slot": slot, "token": true,
-				"source_card": String(source_card.get("card_id", "")), "source_uid": source_uid,
-				"source_player": int(source_position.get("player", source_card.get("owner", owner))),
-				"source_location": int(source_position.get("location", source_card.get("last_location", -1))),
-				"source_slot": int(source_position.get("slot", source_card.get("last_slot", -1)))})
-			summoned_count += 1
-			if not fill_empty_slots:
-				return
-	if summoned_count == 0 and not fill_empty_slots:
-		_emit("token_summon_failed", {"player": token_owner, "card_id": card_id, "reason": "locations_full", "locations": locations, "source_card": String(source_card.get("card_id", ""))})
+			if _get_board_unit(token_owner, location, slot) == null:
+				open_positions.append({"location": location, "slot": slot})
+	if open_positions.is_empty():
+		return 0
+	var fill_empty_slots := bool(effect.get("fill_empty_slots", false))
+	if not fill_empty_slots:
+		var chosen := open_positions[0]
+		if String(effect.get("slot", "")).strip_edges().to_lower() == "random":
+			chosen = open_positions[rng.randi_range(0, open_positions.size() - 1)]
+		open_positions = [chosen]
+	for position in open_positions:
+		var token := _make_card_instance(card_id, token_owner)
+		token["zone"] = "board"
+		token["entered_turn"] = int(state.get("turn", 0))
+		_set_board_unit(token_owner, int(position["location"]), int(position["slot"]), token)
+		_emit("unit_entered", {"player": token_owner, "card_id": card_id, "uid": token.get("uid"), "location": int(position["location"]), "slot": int(position["slot"]), "token": true,
+			"source_card": String(source_card.get("card_id", "")), "source_uid": source_uid,
+			"source_player": int(source_position.get("player", source_card.get("owner", owner))),
+			"source_location": int(source_position.get("location", source_card.get("last_location", -1))),
+			"source_slot": int(source_position.get("slot", source_card.get("last_slot", -1)))})
+	return open_positions.size()
+
+## Agenda `summon_token_delayed`: a ficha entra no início de um turno futuro (`turns`, mínimo 1),
+## nos locais resolvidos agora (a fonte pode já ter morrido).
+func _schedule_delayed_summon(context: Dictionary, effect: Dictionary) -> void:
+	var owner := int(context.get("owner", -1))
+	var card_id := String(effect.get("card_id", ""))
+	var definition := _definition(card_id)
+	if not _is_player_index(owner) or definition.is_empty() or not bool(definition.get("token", false)):
+		_emit("effect_unimplemented", {"op": "summon_token_delayed", "card_id": card_id})
+		return
+	var locations := _effect_locations(effect, context)
+	if locations.is_empty():
+		_emit("token_summon_failed", {"player": owner, "card_id": card_id, "reason": "location_unavailable", "source_card": _source_card_id(context)})
+		return
+	var source_card: Dictionary = context.get("source_card", {})
+	var due_turn := int(state.get("turn", 1)) + maxi(1, int(effect.get("turns", 1)))
+	var player_state := _player(owner)
+	var summons: Array = player_state.get("scheduled_summons", [])
+	summons.append({
+		"card_id": card_id,
+		"due_turn": due_turn,
+		"locations": locations,
+		"effect": effect.duplicate(true),
+		"source_card": source_card.duplicate(true),
+		"source_uid": int(context.get("source_uid", source_card.get("uid", -1))),
+	})
+	player_state["scheduled_summons"] = summons
+	_set_player(owner, player_state)
+	_emit("delayed_summon_scheduled", {"player": owner, "card_id": card_id, "due_turn": due_turn, "locations": locations, "source_card": _source_card_id(context)})
+
+## Resolve as invocações agendadas vencidas; chamado no início do turno, depois de `turn_started`.
+func _resolve_scheduled_summons() -> void:
+	for player_index in range(2):
+		var player_state := _player(player_index)
+		var pending: Array = player_state.get("scheduled_summons", [])
+		if pending.is_empty():
+			continue
+		var remaining: Array = []
+		var due: Array = []
+		for scheduled in pending:
+			if int(scheduled.get("due_turn", 999999)) > int(state.get("turn", 1)):
+				remaining.append(scheduled)
+			else:
+				due.append(scheduled)
+		player_state["scheduled_summons"] = remaining
+		_set_player(player_index, player_state)
+		for scheduled in due:
+			var effect: Dictionary = scheduled.get("effect", {})
+			var controller := String(effect.get("controller", "owner")).strip_edges().to_lower()
+			var token_owner := 1 - player_index if controller == "opponent" else player_index
+			var card_id := String(scheduled.get("card_id", ""))
+			var source_card: Dictionary = scheduled.get("source_card", {})
+			var placed := _place_tokens(player_index, token_owner, card_id, source_card, effect, scheduled.get("locations", []), int(scheduled.get("source_uid", -1)))
+			if placed == 0:
+				_emit("delayed_summon_fizzled", {"player": player_index, "card_id": card_id, "reason": "no_open_slot", "source_card": String(source_card.get("card_id", ""))})
 
 func _canonical_card_type(card_type: Variant) -> String:
 	return Rules.canonical_card_type(card_type)
@@ -1043,6 +1218,10 @@ func _apply_effect(effect: Dictionary, context: Dictionary) -> void:
 		return
 	if operation == "summon_token":
 		_summon_token(int(context.get("owner", 0)), String(effect.get("card_id", "")), context.get("source_card", {}), effect, context)
+		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
+		return
+	if operation == "summon_token_delayed":
+		_schedule_delayed_summon(context, effect)
 		_emit("effect_resolved", {"op": operation, "source_card": _source_card_id(context)})
 		return
 	var targets := _resolve_effect_targets(effect, context, default_target)
@@ -1355,6 +1534,8 @@ func _damage_target(target: Dictionary, amount: int, context: Dictionary) -> voi
 		var applied := _mark_damage(unit, amount)
 		if applied <= 0:
 			return
+		# Voo: direct damage from a spell or effect knocks the creature to the ground (combat does not).
+		_ground_unit(unit, "damage")
 		var source: Dictionary = context.get("source_card", {})
 		if _unit_has_keyword(source, "toque_letal") and not _unit_has_keyword(unit, "indestrutivel"):
 			unit["destroyed"] = true
@@ -1475,6 +1656,7 @@ func _add_status(target: Dictionary, status_name: String, stacks: int) -> void:
 		statuses[status] = int(statuses.get(status, 0)) + maxi(1, stacks)
 	unit["statuses"] = statuses
 	if status == "frozen":
+		_ground_unit(unit, "frozen")
 		# The freeze thaws before the replay runs, so the event carries boards that still show it.
 		_emit("status_applied", {"uid": unit.get("uid"), "status": status, "stacks": 1, "boards": [_player(0)["board"].duplicate(true), _player(1)["board"].duplicate(true)]})
 		return
@@ -1778,6 +1960,7 @@ func _resolve_scheduled_returns() -> void:
 			card["permanent_power_bonus"] = 0
 			card["temporary_power_bonus"] = 0
 			card["activation_used"] = false
+			card.erase("flying")
 			card["entered_turn"] = int(state.get("turn", 1))
 			var definition := _definition(String(card.get("card_id", "")))
 			card["statuses"] = {"bleeding": 0, "poison": 0, "burning": false, "frozen": false, "magic_shield": _definition_has_keyword(definition, "escudo_magico"), "shield": _definition_has_keyword(definition, "escudo")}
@@ -1850,6 +2033,9 @@ func _resolve_location_combat(location: int) -> void:
 		if first_unit == null or second_unit == null:
 			continue
 		if not can_fight_in_current_combat(first_unit) or not can_fight_in_current_combat(second_unit):
+			continue
+		# Voo: air and ground never clash; both columns count as open (see the face-damage loop).
+		if is_airborne(first_unit) != is_airborne(second_unit):
 			continue
 		clashes.append({
 			"first_uid": int(first_unit.get("uid", -1)),
@@ -1969,7 +2155,7 @@ func _resolve_location_combat(location: int) -> void:
 	for slot in range(Rules.SLOTS_PER_LOCATION):
 		for player_index in range(2):
 			var unit: Variant = _get_board_unit(player_index, location, slot)
-			if unit == null or not can_fight_in_current_combat(unit) or _is_frozen(unit) or _get_board_unit(1 - player_index, location, slot) != null:
+			if unit == null or not can_fight_in_current_combat(unit) or _is_frozen(unit) or _blocks_face_damage(unit, _get_board_unit(1 - player_index, location, slot)):
 				continue
 			var face_damage := maxi(0, _current_power(unit))
 			life_damage[player_index] += face_damage
@@ -2018,6 +2204,10 @@ func _resolve_location_combat(location: int) -> void:
 		state["combat_verdict"] = 1 - verdict_dead[0]
 	_emit("location_combat_ended", {"location": location, "life_damage": life_damage, "decisive_slot": decisive_slot})
 
+## An occupied opposite slot shields the player from face damage only when both creatures share an air state.
+func _blocks_face_damage(unit: Dictionary, opposite: Variant) -> bool:
+	return opposite != null and is_airborne(opposite) == is_airborne(unit)
+
 func _add_lifesteal_column(columns: Dictionary, slot: int, amount: int) -> void:
 	if amount <= 0:
 		return
@@ -2052,7 +2242,7 @@ func _apply_provocation_to_clashes(location: int, clashes: Array[Dictionary]) ->
 			var target_slot := -1
 			for enemy_slot in range(Rules.SLOTS_PER_LOCATION):
 				var candidate: Variant = _get_board_unit(1 - player_index, location, enemy_slot)
-				if candidate == null or not can_fight_in_current_combat(candidate) or provocation_targets.has(int(candidate.get("uid", -1))):
+				if candidate == null or not can_fight_in_current_combat(candidate) or provocation_targets.has(int(candidate.get("uid", -1))) or is_airborne(candidate) != is_airborne(provoker):
 					continue
 				target = candidate
 				target_slot = enemy_slot
@@ -2110,7 +2300,7 @@ func _definition_has_keyword(definition: Dictionary, keyword: String) -> bool:
 		return false
 	var requested := _normalize_keyword_name(keyword)
 	for value in keywords:
-		if _normalize_keyword_name(String(value)) == requested:
+		if _normalize_keyword_name(String(value).get_slice(":", 0)) == requested:
 			return true
 	return false
 
@@ -2131,6 +2321,8 @@ func _normalize_keyword_name(keyword: String) -> String:
 			return "escudo_magico"
 		"regeneration", "regeneração":
 			return "regeneracao"
+		"flight", "flying":
+			return "voo"
 	return normalized
 
 ## End of turn: temporary Poder bonuses expire. A stat reduction alone is not damage, so a
@@ -2200,6 +2392,7 @@ func _begin_next_turn() -> void:
 		player_state["committed"] = false
 		_set_player(player_index, player_state)
 	_emit("turn_started", {"turn": next_turn, "initiative": state["initiative"]})
+	_resolve_scheduled_summons()
 	_resolve_turn_start_triggers()
 	_regenerate_units()
 	_tick_persistent_statuses()

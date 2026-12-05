@@ -51,6 +51,192 @@ const PLAYABLE_GLOW := Color("#4dff88")
 const DROP_GLOW := Color("#ffd23f")
 const MOBILITY_GLOW := Color("#4daaff")
 
+## Voo, after the UCLA Card 2 float: an airborne creature hovers above its slot with a slow breathing
+## bob and sway, while its shadow stays on the table. Fractions of the card size.
+const FLOAT_LIFT := 0.065
+const FLOAT_BOB := 0.032
+const FLOAT_SWAY := 0.05
+const FLOAT_GROW := 0.035
+const FLOAT_BLEND_TIME := 0.9
+var floating := false:
+	get:
+		return _floating
+	set(value):
+		_set_floating(value)
+var _floating := false
+var _float_strength := 0.0
+var _float_tween: Tween
+var _float_offset := Vector2.ZERO
+var _float_scale := 1.0
+var _layout_position := Vector2.ZERO
+var _layout_known := false
+var _flight_shadow: FlightShadow
+
+## Ground shadow of a flying card, drawn behind it at the slot it hovers over.
+class FlightShadow extends Control:
+	var height := 0.0
+	var strength := 0.0
+	var sideways := 0.0
+
+	func _draw() -> void:
+		if strength <= 0.001:
+			return
+		var face := size
+		var s := face.x / 120.0
+		var fall := Vector2(0.06, 0.16) * face * height
+		fall.x += sideways * 0.85
+		var shadow_size := face * (1.0 - 0.05 * height)
+		var origin := (face - shadow_size) / 2.0 + fall
+		var blur := (4.0 + 10.0 * height) * s
+		for layer in 5:
+			var spread := blur * (layer / 4.0 - 0.4)
+			var box := StyleBoxFlat.new()
+			box.bg_color = Color(0, 0, 0, 0.14 * (1.0 - 0.3 * height) * strength)
+			box.set_corner_radius_all(int(maxf(2.0, 10.0 * s + spread)))
+			draw_style_box(box, Rect2(origin, shadow_size).grow(spread))
+		var center := face / 2.0 + fall * 0.5
+		for factor in [0.37, 0.57]:
+			var r: float = face.x * factor
+			_draw_ellipse(center, Vector2(r, r * 0.45), Color(Color("#bfe6ff"), 0.06 * height * strength))
+
+	func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+		var points := PackedVector2Array()
+		for i in 28:
+			var angle := TAU * i / 28.0
+			points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
+		draw_colored_polygon(points, color)
+
+## One-shot Voo transition: a ring of wind under a take-off, a puff of dust at a landing.
+class FlightBurst extends Control:
+	var takeoff := true
+	var progress := 0.0:
+		set(value):
+			progress = value
+			queue_redraw()
+	var seed_value := 0
+
+	func _draw() -> void:
+		var face := size
+		var s := face.x / 120.0
+		var ground := Vector2(face.x / 2.0, face.y * 0.96)
+		var fade := 1.0 - progress
+		if takeoff:
+			# Down-draft rings spreading on the table and streaks rising past the card sides.
+			for ring in 3:
+				var t := clampf(progress * 1.25 - ring * 0.16, 0.0, 1.0)
+				if t <= 0.0:
+					continue
+				var r := face.x * (0.25 + 0.55 * t)
+				_ring(ground, Vector2(r, r * 0.3), Color(Color("#d8f1ff"), 0.5 * (1.0 - t)), maxf(1.0, 2.4 * s * (1.0 - t)))
+			for i in 6:
+				var side := -1.0 if i % 2 == 0 else 1.0
+				var pair := floorf(i / 2.0)
+				var x := face.x / 2.0 + side * face.x * (0.32 + 0.06 * pair)
+				var y := face.y * (0.95 - 0.75 * progress - 0.1 * pair)
+				var length := face.y * 0.16 * fade
+				draw_line(Vector2(x, y), Vector2(x, y + length), Color(Color("#e8f7ff"), 0.55 * fade), maxf(1.0, 1.6 * s), true)
+		else:
+			# Dust kicked sideways from the touchdown point.
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_value
+			for i in 10:
+				var side := -1.0 if i % 2 == 0 else 1.0
+				var reach := face.x * rng.randf_range(0.28, 0.62)
+				var rise := face.y * rng.randf_range(0.02, 0.1)
+				var eased := 1.0 - pow(1.0 - progress, 3.0)
+				var point := ground + Vector2(side * reach * eased, -rise * eased)
+				var radius := s * rng.randf_range(5.0, 10.0) * (0.6 + 0.8 * progress)
+				draw_circle(point, radius, Color(Color("#c9b79a"), 0.42 * fade))
+			_ring(ground, Vector2(face.x * (0.3 + 0.35 * progress), face.x * 0.08), Color(Color("#e9dcc4"), 0.4 * fade), maxf(1.0, 2.0 * s))
+
+	func _ring(center: Vector2, radius: Vector2, color: Color, width: float) -> void:
+		var points := PackedVector2Array()
+		for i in 33:
+			var angle := TAU * i / 32.0
+			points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
+		draw_polyline(points, color, width, true)
+
+## Called by the board layout instead of setting `position`, so the hover can ride on top of it.
+func set_layout_position(value: Vector2) -> void:
+	_layout_position = value
+	_layout_known = true
+	position = value + _float_offset
+
+func _set_floating(value: bool) -> void:
+	var changed := _floating != value
+	_floating = value
+	var target := 1.0 if value else 0.0
+	if _float_tween != null and _float_tween.is_valid():
+		_float_tween.kill()
+	if not is_inside_tree() or not changed:
+		_apply_float_strength(target)
+		return
+	if value:
+		_spawn_flight_burst(true)
+	_float_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_float_tween.tween_method(_apply_float_strength, _float_strength, target, FLOAT_BLEND_TIME)
+	if not value:
+		_float_tween.tween_callback(_spawn_flight_burst.bind(false))
+
+func _apply_float_strength(value: float) -> void:
+	_float_strength = value
+	resting_shadow = 1.0 - value
+	if value > 0.0 and not is_instance_valid(_flight_shadow):
+		_flight_shadow = FlightShadow.new()
+		_flight_shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_flight_shadow.show_behind_parent = true
+		add_child(_flight_shadow)
+	set_process(value > 0.0 or _floating)
+	_update_float()
+
+func _spawn_flight_burst(takeoff: bool) -> void:
+	if not occupied:
+		return
+	var burst := FlightBurst.new()
+	burst.takeoff = takeoff
+	burst.seed_value = int(get_meta("unit_uid", 0)) * 7919 + Time.get_ticks_msec()
+	burst.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	burst.show_behind_parent = takeoff
+	burst.z_index = 0 if takeoff else 6
+	burst.size = size
+	burst.position = -_float_offset
+	add_child(burst)
+	var tween := burst.create_tween()
+	tween.tween_property(burst, "progress", 1.0, 0.7 if takeoff else 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_callback(burst.queue_free)
+
+func _process(_delta: float) -> void:
+	if _float_strength <= 0.0 and not _floating:
+		set_process(false)
+		return
+	_update_float()
+
+func _update_float() -> void:
+	if not _layout_known:
+		return
+	# Another animation (mobility, attack lunge, death) moved the card: hold the hover until it is back.
+	if position.distance_to(_layout_position + _float_offset) > 0.5 or not is_equal_approx(scale.x, _float_scale):
+		return
+	var strength := _float_strength
+	var t := Time.get_ticks_msec() / 1000.0
+	var phase := float(get_meta("unit_uid", 0)) * 2.399
+	var breath := sin(t * TAU / 4.6 + phase) * 0.7 + sin(t * TAU / 8.9 + phase * 1.7) * 0.3
+	var sway := sin(t * TAU / 6.1 + phase * 0.6) * 0.7 + sin(t * TAU / 11.3 + phase * 2.3) * 0.3
+	var lift := FLOAT_LIFT + breath * FLOAT_BOB
+	var height := strength * lift / (FLOAT_LIFT + FLOAT_BOB)
+	_float_offset = Vector2(sway * size.x * FLOAT_SWAY * strength, -strength * lift * size.y)
+	_float_scale = 1.0 + FLOAT_GROW * height
+	pivot_offset = size / 2.0
+	scale = Vector2.ONE * _float_scale
+	position = _layout_position + _float_offset
+	if is_instance_valid(_flight_shadow):
+		_flight_shadow.size = size
+		_flight_shadow.position = -_float_offset / _float_scale
+		_flight_shadow.height = height
+		_flight_shadow.strength = strength
+		_flight_shadow.sideways = _float_offset.x / _float_scale
+		_flight_shadow.queue_redraw()
+
 func show_mobility_wind() -> void:
 	var wind := ColorRect.new()
 	wind.mouse_filter = Control.MOUSE_FILTER_IGNORE

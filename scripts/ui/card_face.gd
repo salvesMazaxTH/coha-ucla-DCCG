@@ -30,6 +30,13 @@ var frost_grow := 1.0:
 		if frost_grow != value:
 			frost_grow = value
 			queue_redraw()
+## Contact shadow under the card (1 = resting on the table). A flying creature fades it out and casts a
+## ground shadow of its own (field_card_view.gd).
+var resting_shadow := 1.0:
+	set(value):
+		if resting_shadow != value:
+			resting_shadow = value
+			queue_redraw()
 var frost_burst := 0.0:
 	set(value):
 		if frost_burst != value:
@@ -430,7 +437,7 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	for i in 5:
 		var shadow := r.grow(i * 2.2 + 1)
 		shadow.position.y += 4
-		_rrect_fill(shadow, 10 + i * 2, Color(0, 0, 0, 0.11))
+		_rrect_fill(shadow, 10 + i * 2, Color(0, 0, 0, 0.11 * resting_shadow))
 	if is_spell:
 		_draw_spell_frame(trim)
 	else:
@@ -728,6 +735,8 @@ func _draw_keyword_badges(definition: Dictionary, sx: float, sy: float) -> void:
 		var id := String(keyword).strip_edges().to_lower()
 		if id.begins_with("repulsao") or id.begins_with("repulsão"):
 			id = "repulsao"
+		elif id.begins_with("voo"):
+			id = "voo"
 		if KEYWORD_BADGES.has(id) and not shown.has(id):
 			shown.append(id)
 	var repulsion := Rules.repulsion_level(definition)
@@ -742,6 +751,8 @@ func _draw_keyword_badges(definition: Dictionary, sx: float, sy: float) -> void:
 		_draw_keyword_medallion(String(shown[index]), center, radius)
 		if shown[index] == "repulsao":
 			_text(UITheme.font("heavy"), str(repulsion), center + Vector2(0, radius * 0.36), int(radius), Color("#d5edff"))
+		elif shown[index] == "voo":
+			_text(UITheme.font("heavy"), str(Rules.flight_level(definition)), center + Vector2(radius * 0.95, radius * 0.9), int(radius * 0.85), Color("#d5edff"))
 
 func _draw_keyword_medallion(id: String, center: Vector2, radius: float) -> void:
 	var color: Color = KEYWORD_BADGES[id]

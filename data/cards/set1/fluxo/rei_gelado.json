@@ -8,8 +8,8 @@
   "tribes": ["espirito"],
   "cost": 7,
   "power": 6,
-  "keywords": ["repulsao:1"],
-  "rules_text": "Repulsão 1.\nAo Entrar: congele todas as criaturas inimigas neste Local. Para cada espaço inimigo vazio neste Local, invoque 1 Bloco Glacial (Ficha, 0 de Poder) sob o controle do oponente.",
+  "keywords": ["repulsao:1", "voo:2"],
+  "rules_text": "Repulsão 1. Voo 2.\nAo Entrar: congele todas as criaturas inimigas neste Local. Para cada espaço inimigo vazio neste Local, invoque 1 Bloco Glacial (Ficha, 0 de Poder) sob o controle do oponente.",
   "etb": [
     {
       "op": "add_status",

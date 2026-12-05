@@ -39,7 +39,7 @@ Esta é a lista viva solicitada pelo autor. Uma suposição que permite jogar n�
 ## Não incluído na primeira versão jogável; destino final ainda aberto
 
 - Outros status e proteções da origem ainda fora do conjunto atual: atordoamento, congelamento, paralisia, imobilização, imunidades, armadura e prevenção de dano.
-- Keywords de combate ainda fora do primeiro conjunto: sobrepujança, rapidez, voo, esquiva, longo alcance, toque letal, ataques extras e restrições de ataque/bloqueio. Rompante já está implementado.
+- Keywords de combate ainda fora do primeiro conjunto: sobrepujança, rapidez, esquiva, longo alcance, toque letal, ataques extras e restrições de ataque/bloqueio. Rompante já está implementado.
 - Gatilhos além de Ao Entrar/Ao Morrer: Ao Atacar, Ao Bloquear, Ao Atingir o Jogador, Ao Sofrer Dano, Aliado Morre, habilidades ativadas e efeitos que observam feitiços.
 - Resposta a feitiços depois da revelação, anulação, velocidade instantânea/lenta e escolhas no meio da resolução. Nesta versão a janela de planejamento fecha na revelação.
 - Retorno à mão, transformação e cópia continuam fora do conjunto. O motor já oferece retorno atrasado da própria criatura para cartas que o definem; o Revivente Eterno sorteia um espaço vazio entre os dois locais e falha se não houver espaço. Banimento e fichas têm suporte básico.

@@ -1,0 +1,18 @@
+{
+  "id": "fenix_menor_ficha",
+  "name": "Fênix Menor",
+  "type": "creature",
+  "rarity": "common",
+  "token": true,
+  "element": "fogo",
+  "domains": ["furia"],
+  "tribes": [
+    "fera",
+    "ave"
+  ],
+  "cost": 3,
+  "power": 1,
+  "keywords": ["mobilidade", "voo:1"],
+  "rules_text": "Mobilidade. Voo 1.",
+  "art": "res://assets/portraits/furia/fenix_menor.webp"
+}

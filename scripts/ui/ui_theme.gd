@@ -145,6 +145,9 @@ static func make() -> Theme:
 	# A safe default for direct PrimaryButton users; UI helpers select Cinzel for unaccented text.
 	t.set_font("font", "PrimaryButton", font("plate_name"))
 	t.set_font_size("font_size", "PrimaryButton", 17)
+	# BlueButton / BlueSkipButton: the big "ATIVAR EFEITO" / "PULAR EFEITO" pair of the optional-effect prompt.
+	_raised_button_styles(t, "BlueButton", Color("#2f7fe0"), Color("#8cc4ff"), Color("#164a96"))
+	_raised_button_styles(t, "BlueSkipButton", Color("#1e3a66"), Color("#5f86bf"), Color("#0f2140"))
 
 	t.set_stylebox("panel", "Panel", panel())
 	t.set_stylebox("panel", "PanelContainer", panel())
@@ -156,6 +159,40 @@ static func make() -> Theme:
 	t.set_font("bold_font", "RichTextLabel", font("heavy"))
 	t.set_color("default_color", "RichTextLabel", TEXT)
 	return t
+
+## A chunky raised button: a coloured face sitting on a darker "lip" (the thick bottom border). Pressing it
+## drops the face onto the lip; hovering lightens it and adds a glow in the rim colour.
+static func _raised_button_styles(t: Theme, type: String, bg: Color, rim: Color, lip: Color) -> void:
+	t.set_type_variation(type, "Button")
+	t.set_stylebox("normal", type, _raised_face(bg, lip, 7, Color(0, 0, 0, 0.55)))
+	t.set_stylebox("hover", type, _raised_face(bg.lightened(0.15), lip.lightened(0.08), 7, Color(rim, 0.6)))
+	t.set_stylebox("pressed", type, _raised_face(bg.darkened(0.15), lip, 2, Color(0, 0, 0, 0.4)))
+	t.set_stylebox("disabled", type, _raised_face(Color(bg.darkened(0.55), 0.8), Color(lip.darkened(0.4), 0.8), 7, Color(0, 0, 0, 0.3)))
+	t.set_stylebox("focus", type, StyleBoxEmpty.new())
+	t.set_font("font", type, font("title_bold"))
+	t.set_font_size("font_size", type, 30)
+	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(key, type, Color.WHITE)
+	t.set_color("font_disabled_color", type, Color(0.7, 0.7, 0.7, 0.5))
+	t.set_color("font_outline_color", type, Color(0, 0, 0, 0.5))
+	t.set_constant("outline_size", type, 4)
+
+static func _raised_face(face: Color, lip: Color, lip_height: int, glow: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = face
+	sb.set_corner_radius_all(14)
+	sb.anti_aliasing = true
+	sb.border_color = lip
+	sb.border_width_bottom = lip_height
+	sb.shadow_color = glow
+	sb.shadow_size = 14 if glow.a > 0.0 else 0
+	sb.shadow_offset = Vector2(0, 3)
+	sb.content_margin_left = 28
+	sb.content_margin_right = 28
+	# a lower lip means the face sank: push the text down by the same amount
+	sb.content_margin_top = 14 + (7 - lip_height)
+	sb.content_margin_bottom = 14
+	return sb
 
 static func _button_styles(t: Theme, type: String, bg: Color, rim: Color, bg_hover: Color, rim_hover: Color, bg_press: Color, fg: Color, fg_hover: Color) -> void:
 	var normal := box(bg, 7, rim, 2, 6)

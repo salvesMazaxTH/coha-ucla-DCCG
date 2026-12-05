@@ -21,6 +21,7 @@ const GLOSSARY := {
 	"preludio": ["Prelúdio", "#9fd9ff", "Habilidade que resolve imediatamente durante a preparação, antes da confirmação do plano. Seus efeitos podem ser usados no plano deste turno."],
 	"rapidez": ["Rapidez X", "#ffe18a", "Em um confronto, se esta criatura tiver Rapidez maior que a oponente, causa dano primeiro. Se esse golpe for letal, a criatura atingida não revida; se não for, revida com o Poder que restaria após recebê-lo. Rapidez igual ou ausente: os danos são simultâneos."],
 	"provocacao": ["Provocação", "#ffc66b", "No combate deste local, a criatura inimiga apta a lutar no menor espaço disponível enfrenta esta criatura no lugar de seu confronto normal. Esta criatura mantém seu próprio confronto. Os danos de combate são simultâneos; depois, sobreviventes diante de um espaço vazio causam seu Poder restante à Vida inimiga."],
+	"voo": ["Voo X", "#bfe6ff", "Decolar custa X de mana, planejada e paga como uma ação; pousar é grátis. Só uma alternância por turno. Criaturas entram em campo no chão. Voadora e terrestre não se enfrentam: ambas atacam o jogador inimigo com o próprio Poder. Dano direto de feitiço ou efeito, ou Congelado, derruba a criatura ao chão. Criatura Congelada não pode decolar."],
 	"repulsao": ["Repulsão", "#8fc8ff", "O adversário paga mana extra igual ao nível de Repulsão ao escolher esta criatura como alvo. Efeitos sem alvo escolhido não pagam esse custo."],
 	"rompante": ["Rompante", "#ff9c68", "Esta criatura pode lutar e causar dano à Vida inimiga no turno em que entra."],
 	"maestria": ["Maestria", "#ffd76b", "Depois que um feitiço aliado resolve, esta criatura é fortalecida em 2 neste turno."],
@@ -79,6 +80,8 @@ func _ready() -> void:
 		var keyword_name := String(keyword).strip_edges().to_lower()
 		if keyword_name.begins_with("rapidez"):
 			keyword_name = "rapidez"
+		elif keyword_name.begins_with("voo"):
+			keyword_name = "voo"
 		if GLOSSARY.has(keyword_name) and not glossary_ids.has(keyword_name):
 			glossary_ids.append(keyword_name)
 	if int(definition.get("rapidez", 0)) > 0 and not glossary_ids.has("rapidez"):
@@ -89,6 +92,8 @@ func _ready() -> void:
 			body_contains_keyword = RegEx.create_from_string(r"(?i)(?<!\p{L})Escudo(?! Mágico)(?!\p{L})").search(body) != null
 		if id == "rapidez":
 			body_contains_keyword = body.to_lower().contains("rapidez")
+		if id == "voo":
+			body_contains_keyword = RegEx.create_from_string(r"(?i)(?<!\p{L})Voo(?!\p{L})").search(body) != null
 		if body_contains_keyword and not glossary_ids.has(id):
 			glossary_ids.append(id)
 	for id in glossary_ids:
@@ -97,6 +102,8 @@ func _ready() -> void:
 			var glossary_title := String(entry[0])
 			if id == "rapidez":
 				glossary_title = "Rapidez %d" % int(definition.get("rapidez", 0))
+			if id == "voo":
+				glossary_title = "Voo %d" % Rules.flight_level(definition)
 			panel.text += "\n\n[color=%s][b]%s[/b][/color] — %s" % [entry[1], glossary_title, entry[2]]
 	if not status.is_empty():
 		panel.text += "\n\n[color=#aff2e0]%s[/color]" % _escape(status)
@@ -178,7 +185,7 @@ func _escape(text: String) -> String:
 
 func _colorize_rules(body: String) -> String:
 	var triggers := RegEx.create_from_string(r"(?i)(Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Ao Início do Turno do Oponente|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):")
-	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Repulsão(?: \d+)?|Rompante|Maestria|Toque Letal|Salvaguarda|Rapidez(?: \d+)?|Veneno|Sangramento|Queimadura|Congelad[oa]s?)(?!\p{L})")
+	var keywords := RegEx.create_from_string(r"(?i)(?<!\p{L})(Mobilidade|Escudo Mágico|Escudo|Roubo de Vida|Indestrutível|Regeneração|Provocação|Repulsão(?: \d+)?|Rompante|Maestria|Toque Letal|Salvaguarda|Rapidez(?: \d+)?|Voo(?: \d+)?|Veneno|Sangramento|Queimadura|Congelad[oa]s?)(?!\p{L})")
 	var spans: Array = []
 	for match_result in triggers.search_all(body):
 		spans.append({"start": match_result.get_start(), "end": match_result.get_end(), "color": "ff9a4a"})

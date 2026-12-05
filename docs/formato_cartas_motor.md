@@ -1,6 +1,6 @@
 # Formato de cartas e motor
 
-Cada carta tem um JSON próprio em `data/cards/set1/<elemento>/`, com seu `id` exclusivo. O catálogo é montado a partir desses arquivos ao iniciar o jogo. Os decks são arquivos JSON com mapa de `card_id` para quantidade. O menu expande cada quantidade em uma lista de 25 IDs; o motor valida o deck antes de iniciar.
+Cada carta tem um JSON próprio em `data/cards/set1/<domínio>/` (pasta do primeiro domínio de `domains`; o `element` é só um rótulo e não define a pasta), com seu `id` exclusivo. O catálogo é montado a partir desses arquivos ao iniciar o jogo. Os decks são arquivos JSON com mapa de `card_id` para quantidade. O menu expande cada quantidade em uma lista de 25 IDs; o motor valida o deck antes de iniciar.
 
 ## Campos de carta
 
@@ -33,6 +33,8 @@ Efeitos que afetam criaturas ou invocam fichas declaram `location` no próprio o
 ```json
 { "op": "summon_token", "card_id": "esqueleto_guerreiro", "location": "source" }
 { "op": "summon_token", "card_id": "bloco_glacial", "location": "source", "controller": "opponent", "fill_empty_slots": true }
+{ "op": "summon_token", "card_id": "esqueleto_guerreiro", "location": "source", "slot": "random" }
+{ "op": "summon_token_delayed", "card_id": "fenix_menor_ficha", "location": "source", "slot": "random", "turns": 1 }
 { "op": "buff_power", "target": "friendly_units", "location": "all", "amount": 1 }
 { "op": "banish_units", "target": "enemy_units", "location": "source" }
 ```
@@ -44,6 +46,7 @@ Operações usadas pelos dois prebuilt:
 - `destroy`: elimina a criatura e dispara seu Ao Morrer.
 - `banish_units`: bane criaturas dentro do alvo/local definido, sem disparar Ao Morrer.
 - `summon_token`: invoca a ficha indicada no primeiro espaço livre dentro do escopo de `location`; com `fill_empty_slots`, ocupa todos os espaços livres desse escopo.
+- `summon_token_delayed`: agenda a invocação da ficha para o início do turno `turns` turnos à frente (mínimo 1; `1` = início do próximo turno). Os locais são resolvidos ao agendar, então funciona num Ao Morrer: `source` usa o Local onde a criatura morreu. A ficha entra logo depois de `turn_started`, antes dos gatilhos de início de turno, da regeneração, dos status e da compra. Conta como recém-jogada: não luta no combate do turno em que entra (salvo Rompante). Sem espaço vazio nos locais no momento da entrada, a invocação falha (`delayed_summon_fizzled`, razão `no_open_slot`) sem nova tentativa. Eventos: `delayed_summon_scheduled` e, ao entrar, `unit_entered` com `token: true`. A fila fica em `scheduled_summons` do estado do jogador. `"slot": "random"` (também aceito em `summon_token`) sorteia, com o gerador da partida, entre todos os espaços vazios dos locais do escopo.
 - `heal` / `heal_player`: remove dano da criatura ou recupera Vida.
 - `add_status` / `remove_status`: adiciona ou remove Sangramento, Veneno, Queimadura e Congelado. Congelado é booleano (sem acúmulos), não se aplica a criatura com Poder 0 ou menos e termina após o combate do turno. A criatura congelada não causa dano de combate (é atacada sem revidar), não transborda dano à Vida do jogador e não gera Roubo de Vida; ela ainda recebe dano e ainda exerce Provocação. Escudo não impede o congelamento; só `status_immunities` impede.
 - Um feitiço cujo alvo é bloqueado por Escudo Mágico ou Salvaguarda fica bloqueado para todos os efeitos daquela conjuração, não só para o primeiro.
@@ -63,6 +66,8 @@ O `etb` de uma criatura com alvo escolhido nunca trava o plano: se o jogador ini
 
 `amount_if_status` num efeito numérico (ex.: `{ "status": "frozen", "amount": 4 }` ao lado de `amount: 2`) substitui a quantidade quando o alvo tem o status indicado.
 
+Em feitiços, `location: "chosen"` exige que o plano inclua `location` com o índice do Local escolhido. O motor valida a escolha e aplica o efeito às criaturas presentes nesse Local durante a resolução.
+
 Números podem ser literais ou derivados de Poder: `source_power`, `source_max_power`, `half_source_power`, `half_source_max_power`, `target_power`, `half_target_power`, `source_power_plus_one` e `sacrificed_power` (Poder atual da criatura sacrificada como custo, medido antes de ela sair do campo; vale 0 sem sacrifício). Efeitos desconhecidos geram o evento `effect_unimplemented`; nenhum dos efeitos das cartas nos dois decks atuais usa uma operação desconhecida.
 
 ## API principal
@@ -80,6 +85,10 @@ engine.commit_plan(player_index)
 ```
 
 Uma criatura exige local e espaço. O custo e o espaço ficam reservados durante o planejamento; uma carta não pode entrar em duas ações do mesmo plano. `unqueue_action` desfaz uma ação. Confirmar com fila vazia equivale a passar. Quando ambos confirmam, o motor revela, resolve primeiro todas as ações do jogador com Iniciativa e depois as do outro, combate nos dois locais, limpa dano e começa o próximo turno.
+
+### Voo
+
+A keyword `voo:N` (campo `keywords`; o nível é o custo de mana para decolar, lido por `GameRules.flight_level`) torna a criatura capaz de alternar entre solo e ar. O estado vive em `unit["flying"]`; criaturas entram pousadas. API do motor: `is_airborne(unit)`, `flight_toggle_cost(unit)`, `flight_toggle_error(player, uid)` (vazio se válido), `queue_flight_toggle(player, uid)` e `unqueue_action`. O plano guarda a ação `{"kind": "flight_toggle", "card_uid", "card_id", "card_type": "ability", "cost", "takeoff", "targets": []}`, com custo reservado só ao decolar. Ordem em `_resolve_revealed_plans`: Mobilidade, revelação, alternâncias de Voo, sacrifícios, entradas, ações, combate. Cada criatura alterna uma vez por turno e uma criatura Congelada não decola (o planejamento recusa; se ela ficar Congelada antes da revelação, a decolagem falha com `action_fizzled` `flight_frozen` e o custo é gasto). O evento `flight_toggled` traz `player`, `uid`, `card_id`, `flying`, `cause` (`toggle`, `damage` ou `frozen`), `location`, `slot` e `boards` (tabuleiros antes da virada, para a animação). Dano direto de feitiço ou efeito e o status Congelado derrubam a criatura (`cause` `damage`/`frozen`); dano de combate e ticks de status não. Regras de combate e Provocação por estado de voo estão em [`novo_jogo_design.md`](novo_jogo_design.md).
 
 No primeiro turno, antes de planejar ações, `mulligan_initial_hand(player_index)` devolve a mão inicial inteira ao deck, embaralha e compra a mesma quantidade. Cada jogador pode usar uma vez, sem penalidade.
 
