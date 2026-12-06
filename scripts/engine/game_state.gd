@@ -233,6 +233,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"hand": [],
 		"board": [],
 		"relics": [],
+		"scheduled_token_summons": [],
 		"graveyard": [],
 		"banished": [],
 		# cost_mod and non-death upgrades are shared by the Santuário and every copy in play
@@ -3799,13 +3800,16 @@ func _summon(
 	var cd := c.data()
 	if card_id == "eletroad" and not respond and not came_from_stack:
 		c.remove_meta("eletroad_paid_temporary")
+	summon_data: Dictionary = { },
 	_move(c, "board")
 	var board: Array = players[p]["board"]
 	if slot < 0 or slot >= board.size():
 		board.append(c)
 	else:
 		board.insert(slot, c)
-	emit_event({ "type": "summon", "player": p, "uid": uid, "card_id": card_id })
+	var entrance := { "type": "summon", "player": p, "uid": uid, "card_id": card_id }
+	entrance.merge(summon_data)
+	emit_event(entrance)
 	# Listeners such as Alderion react to the exact unit that just entered, including summoned Plants.
 	var entered := GameEvent.new("unit_entered", p, c)
 	entered.data["plant"] = CardDB.card(c.card_id).get("tribe", []).has("planta")
@@ -5802,6 +5806,8 @@ func _move_dead_units() -> void:
 						_move(c, "") # a ficha dies without ever reaching the graveyard (Vagante, Jeff don't count it)
 					else:
 						players[c.owner]["graveyard"].append(c)
+					var death_position: int = players[p]["board"].find(c)
+					var death_row_size: int = players[p]["board"].size() + players[p]["relics"].size() + int(players[p]["frozen_slots"])
 						_move(c, "graveyard", { "incarnation_revives": waits_to_revive, "returns_to_hand": _returns_to_hand_after_death(effects) })
 					var death_context := EffectContext.new(self, p, "on_death")
 					death_context.self_uid = dead_uid
@@ -5821,6 +5827,8 @@ func _move_dead_units() -> void:
 								{
 									"dying_is_token": dying_is_token,
 									"dying_card_id": dying_card_id,
+					death_context.death_position = death_position
+					death_context.death_row_size = death_row_size
 									"dying_equipment": dying_equipment,
 									"dying_was_sacrificed": dying_was_sacrificed,
 								},
@@ -6148,11 +6156,41 @@ func _resolve_delayed_self_revives() -> bool:
 				continue
 			players[p]["graveyard"].erase(card)
 			var overrides: Dictionary = card.over.duplicate(true)
+## A ficha é independente do original: não retira a carta do cemitério nem copia seus bônus.
+func schedule_token_summon(p: int, card_id: String, delay_turns: int, context: EffectContext) -> void:
+	players[p]["scheduled_token_summons"].append({
+		"card_id": card_id, "due_turn": turn + delay_turns,
+		"source_uid": context.self_uid, "source_player": context.controller,
+		"source_position": context.death_position, "source_row_size": context.death_row_size,
+	})
+
+
+func _resolve_scheduled_tokens() -> void:
+	for p in 2:
+		var scheduled: Array = players[p]["scheduled_token_summons"]
+		players[p]["scheduled_token_summons"] = []
+		for entry: Dictionary in scheduled:
+			if int(entry["due_turn"]) > turn:
+				players[p]["scheduled_token_summons"].append(entry)
+				continue
+			if not has_free_slot(p):
+				continue # never retries if the row was full at the start of the next turn
+			var card := Card.new(_uid(), String(entry["card_id"]), p)
+			var slot := rng.randi_range(0, players[p]["board"].size())
+			var visual := {}
+			if card.card_id == "fenix_menor_ficha":
+				visual = entry.duplicate()
+				visual.erase("due_turn")
+				visual["summon_vfx"] = "phoenix_rebirth"
+			_summon(p, card, false, 0, {}, false, slot, false, false, visual)
+
+
 			overrides["atk"] = revive_atk
 			overrides["hp"] = revive_hp
 			card.uid = _uid()
 			emit_event({ "type": "revive", "player": p, "card_id": card.card_id })
-			_summon(p, card, false, 0, overrides)
+			var visual := {"summon_vfx": "jeff_return"} if card.card_id == "jeff" else {}
+			_summon(p, card, false, 0, overrides, false, -1, false, false, visual)
 			revived_any = true
 	_send_stranded_incarnations_home() # a return that found the field full leaves the Encarnação stranded
 	return revived_any
@@ -6281,6 +6319,7 @@ func _start_turn(p: int, draw: bool) -> void:
 			c.armor_spent_since_turn_start = false
 			fire_trigger(c, "on_turn_start")
 	_fire_any_turn_trigger(p, "on_any_turn_start")
+	_resolve_scheduled_tokens()
 	for c in players[opponent(p)]["board"].duplicate():
 		if find_unit(c.uid) != null:
 			fire_trigger(c, "on_opp_upkeep")

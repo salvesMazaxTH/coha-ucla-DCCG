@@ -9,8 +9,10 @@ var card_id := "self"
 var overrides: Dictionary = {}
 var summon_count := 1
 var summons_for_enemy := false
+var delay_turns := 1
 
 func _read_parameters(data: Dictionary) -> void:
+	delay_turns = maxi(1, int(data.get("turns", 1)))
 	card_id = String(data.get("card", "self"))
 	overrides = data.get("overrides", {})
 	summon_count = maxi(1, int(data.get("count", 1)))
@@ -25,6 +27,10 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		summoned_id = context.dying_card.card_id
 	# "side": "enemy" puts the copies under the opponent's control (Cortejo de Cinzas); their board limit applies
 	var receiving_player: int = 1 - context.controller if summons_for_enemy else context.controller
+	if action == "summon_delayed":
+		if CardDB.card(summoned_id).get("token", false):
+			game.schedule_token_summon(receiving_player, summoned_id, delay_turns, context)
+		return
 	for _copy in summon_count:
 		if not game.has_free_slot(receiving_player):
 			return

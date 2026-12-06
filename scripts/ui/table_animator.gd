@@ -694,13 +694,29 @@ func animate(events: Array, old: Dictionary) -> float:
 				appear[e["uid"]] = cursor
 				cursor += 0.1
 				var summon_style := String(CardDB.card(String(e.get("card_id", ""))).get("summon_style", "")) if e["type"] == "summon" else ""
-				if host.fx_summons.has_style(summon_style) and actors.get(e["uid"]) is CardView:
+				var rebirth := String(e.get("summon_vfx", ""))
+				if rebirth in ["phoenix_rebirth", "jeff_return"] and actors.get(e["uid"]) is CardView:
+					var returning: CardView = actors[e["uid"]]
+					if short_lived.has(e["uid"]):
+						returning.scale = Vector2.ONE
+					var origin: Vector2 = fx_library.center_of(returning)
+					if rebirth == "jeff_return":
+						origin = host.graveyard_pose(int(e["player"]))["c"]
+					elif old.has(int(e.get("source_uid", 0))):
+						origin = old[int(e["source_uid"])]["pose"]["c"]
+					elif int(e.get("source_position", -1)) >= 0:
+						var source_player := int(e.get("source_player", e["player"]))
+						var cell: Vector2 = host.board_cell(int(e["source_row_size"]), int(e["source_position"]))
+						origin = Vector2(cell.x + cell.y * 0.5, host.board_lane_y(source_player) + returning.size.y * 0.5)
+					cursor = host.fx_summons.play_rebirth(returning, origin, cursor, rebirth == "jeff_return")
+					handled[e["uid"]] = true
+				elif host.fx_summons.has_style(summon_style) and actors.get(e["uid"]) is CardView:
 					var summon_color := Color(String(CardDB.card(String(e["card_id"])).get("summon_color", "#a63cff")))
 					var arrival: float = cursor + host.fx_summons.arrival_delay(summon_style)
 					appear[e["uid"]] = arrival
 					cursor = host.fx_summons.play(summon_style, fx_library.center_of(actors[e["uid"]]), cursor, summon_color)
 					ritual_active = false
-				if short_lived.has(e["uid"]):
+				if short_lived.has(e["uid"]) and not handled.has(e["uid"]):
 					# pops in with a flash and stays a moment, so the player sees it arrive before the blow lands
 					var arriving: CardView = short_lived[e["uid"]]
 					var pop := arriving.create_tween()

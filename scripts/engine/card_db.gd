@@ -400,10 +400,12 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 			if restriction_problem != "":
 				err.call(restriction_problem)
 		if (
-			action == "summon" and e.get("card", "self") != "self"
+			action in ["summon", "summon_delayed"] and e.get("card", "self") != "self"
 			and not _data["cards"].has(e["card"])
 		):
 			err.call("summon de carta inexistente \"%s\"" % e["card"])
+		if action == "summon_delayed" and not _data["cards"].get(e.get("card", ""), {}).get("token", false):
+			err.call("summon_delayed precisa referenciar uma Ficha")
 		if action == "summon_random":
 			var domain: Variant = e.get("domain", "all")
 			if not domain is String or String(domain) not in ["all", "leader"]:

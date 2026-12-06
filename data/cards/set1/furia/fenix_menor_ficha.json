@@ -1,0 +1,22 @@
+{
+  "name": "Fênix Menor",
+  "set": 1,
+  "type": "unit",
+  "rarity": "common",
+  "tribe": [
+    "fera",
+    "ave"
+  ],
+  "essence": "furia",
+  "element": "fogo",
+  "cost": 3,
+  "atk": 1,
+  "hp": 1,
+  "keywords": [
+    "voo"
+  ],
+  "art": "furia/fenix_menor.webp",
+  "token": true,
+  "text": "",
+  "effects": []
+}

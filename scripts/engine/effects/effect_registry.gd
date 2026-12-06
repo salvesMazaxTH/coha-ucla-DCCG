@@ -67,6 +67,7 @@ static var ACTIONS: Dictionary = {
 	"fight": FightEffect,
 	"summon": SummonEffect,
 	"shuffle_into_deck": ShuffleIntoDeckEffect,
+	"summon_delayed": SummonEffect,
 	"summon_random": SummonRandomEffectScript,
 	"summon_from": SummonFromEffect,
 	"summon_copy": SummonCopyEffect,

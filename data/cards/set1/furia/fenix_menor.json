@@ -3,7 +3,10 @@
   "set": 1,
   "type": "unit",
   "rarity": "common",
-  "tribe": ["fera", "ave"],
+  "tribe": [
+    "fera",
+    "ave"
+  ],
   "essence": "furia",
   "element": "fogo",
   "cost": 3,
@@ -16,17 +19,12 @@
   "effects": [
     {
       "trigger": "on_death",
-      "action": "summon",
+      "action": "summon_delayed",
       "target": "none",
-      "card": "self",
-      "overrides": {
-        "atk": 1,
-        "hp": 1,
-        "effects": [],
-        "text": ""
-      }
+      "card": "fenix_menor_ficha",
+      "turns": 1
     }
   ],
-  "text": "Ao Morrer: revive como 1/1, sem este texto.",
+  "text": "Ao Morrer: no início do próximo turno, invoque uma Fênix Menor (Ficha 1/1 com Voo) em uma posição aleatória na sua fileira.",
   "flavor": ""
 }

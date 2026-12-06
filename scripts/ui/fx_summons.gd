@@ -4,6 +4,8 @@ extends RefCounted
 ## is summoned onto the table (the TableAnimator calls it). A style name that is not in STYLES plays nothing extra.
 
 const STYLES := ["rai"]
+const Burst := preload("res://scripts/ui/summon_burst.gd")
+const Shot := preload("res://scripts/ui/summon_effect_shot.gd")
 
 ## Rai, Imortal Imperfeito: he rises instead of falling. The slot cracks open with violet light, a pillar climbs
 ## out of it while Fragments rise from the ground and come together, and as he appears a flat shockwave rolls
@@ -191,3 +193,44 @@ func _rai_mote(center: Vector2, mote_color: Color, appear_t: float) -> void:
 	motion.parallel().tween_method(float_up, 0.0, 1.0, life)
 	motion.parallel().tween_property(mote, "modulate:a", 0.0, life * 0.5).set_delay(life * 0.5)
 	motion.tween_callback(mote.queue_free)
+
+
+## UCLA 3's return effects: a summon shot, a slot burst, then either a fiery pop or spectral materialization.
+func play_rebirth(card: CardView, origin: Vector2, t: float, spectral: bool) -> float:
+	var center := fx_library.center_of(card)
+	var tint := Color("#a58aff") if spectral else Color("#ff8a3c")
+	const FLIGHT := 0.16 + 0.32 # donor summon charge + flight
+	var width: float = fx_library.pose_of(card)["w"]
+	var hit := FLIGHT + Burst.CHARGE
+	var total := hit + Burst.IMPACT + Burst.EMBERS
+	card.modulate.a = 0.0
+	var layer := fx
+	var timeline := layer.create_tween()
+	if t > 0.0:
+		timeline.tween_interval(t)
+	timeline.tween_callback(func(): layer.add_child(Shot.new().setup(origin, center, "summon", tint)))
+	timeline.tween_interval(FLIGHT)
+	timeline.tween_callback(func(): layer.add_child(Burst.new().setup(center, width, tint)))
+	var reveal := card.create_tween()
+	reveal.tween_interval(t + hit)
+	if spectral:
+		var previous := card.material
+		var material := ShaderMaterial.new()
+		material.shader = preload("res://scripts/ui/shaders/spectral_resurrection.gdshader")
+		material.set_shader_parameter("size", card.size)
+		material.set_shader_parameter("edge_color", tint)
+		material.set_shader_parameter("resurrection", true)
+		material.set_shader_parameter("spectral", true)
+		material.set_shader_parameter("progress", 1.0)
+		reveal.tween_callback(func():
+			card.material = material
+			card.modulate.a = 1.0)
+		reveal.tween_property(material, "shader_parameter/progress", 0.0, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		reveal.tween_callback(func(): card.material = previous)
+	else:
+		var rest := card.scale
+		card.scale = rest * 0.6
+		reveal.tween_property(card, "modulate:a", 1.0, 0.14)
+		reveal.parallel().tween_property(card, "scale", rest * 1.12, 0.14).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		reveal.tween_property(card, "scale", rest, 0.12)
+	return t + total
