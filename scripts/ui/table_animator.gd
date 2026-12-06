@@ -189,6 +189,38 @@ func _ward_ribbon(source: LeaderView, target: Control, at: float) -> void:
 	ribbon.play(source.position + Vector2(12.5, 109.0), fx_library.center_of(target), at)
 
 
+## Play the existing elemental leads in parallel, then every member leaves on the same beat.
+func _banish_group(group: Array, actors: Dictionary, old: Dictionary, ghosts: Array,
+		short_lived: Dictionary, handled_exits: Dictionary, style: String, start: float) -> float:
+	var members: Array[CardView] = []
+	var styled: Array[CardView] = []
+	for e: Dictionary in group:
+		var uid := int(e["uid"])
+		var card: CardView = actors.get(uid)
+		if e.get("relic", false) and old.has(uid):
+			card = fx_library.make_ghost(String(e["card_id"]), old[uid]["inst"], old[uid]["pose"])
+			card.z_index = 20
+		elif card == null or not ghosts.has(card) or handled_exits.has(card):
+			continue
+		# A never-rendered unit uses its stand-in. Do not schedule the fallback exit again.
+		handled_exits[card] = true
+		if not short_lived.has(uid):
+			styled.append(card)
+		members.append(card)
+	if members.is_empty():
+		return start
+	var prelude := 0.0
+	if style != "":
+		for i in styled.size():
+			prelude = maxf(prelude, fx_casts.destroy_cast(style, styled[i], start, i == 0))
+	var impact := start + prelude
+	for card in members:
+		card.banish(impact, FxLibraryScript.BANISH_COL, 0.9)
+		fx_library.banish_fx(fx_library.center_of(card), fx_library.pose_of(card)["w"], impact)
+	Sfx.play_in("banish", impact)
+	return impact + 0.35
+
+
 ## Returns the time (s) at which everything has settled.
 func animate(events: Array, old: Dictionary) -> float:
 	if pending_pass or fx == null:
@@ -207,10 +239,17 @@ func animate(events: Array, old: Dictionary) -> float:
 			ward_timeline[uid] = visible_leader.serene_ward.until_turn
 	var ghosts: Array = []
 	var exiled := { } ## uids banished by these events: they get the banish effect, not the death dissolve
+	var banish_groups: Dictionary = {}
+	var played_banish_groups: Dictionary = {}
 	var special_relic_exit_uids := { } ## relics whose dedicated event already animates their exit
 	for e in events:
 		if e["type"] == "banish":
 			exiled[e["uid"]] = true
+			var visual_group := int(e.get("visual_group", 0))
+			if visual_group > 0:
+				if not banish_groups.has(visual_group):
+					banish_groups[visual_group] = []
+				banish_groups[visual_group].append(e)
 		elif e["type"] == "lethal_ward":
 			special_relic_exit_uids[int(e["uid"])] = true
 		elif e["type"] == "death_prevented":
@@ -773,6 +812,14 @@ func animate(events: Array, old: Dictionary) -> float:
 						dissolved_early[destroyed_view] = true
 						cursor += 0.2
 			"banish":
+				var visual_group := int(e.get("visual_group", 0))
+				var group: Array = banish_groups.get(visual_group, [])
+				if group.size() > 1:
+					if not played_banish_groups.has(visual_group):
+						played_banish_groups[visual_group] = true
+						cursor = _banish_group(group, actors, old, ghosts, short_lived, dissolved_early,
+							"" if area_cast_active else destroy_cast_style, cursor)
+					continue
 				# a unit banished by an element spell (Capina Seletiva, Ponto Final sem Vírgula): the vines /
 				# the venom take it first, then it leaves with the usual banish look (not the death dissolve)
 				var banished_view = actors.get(e["uid"])

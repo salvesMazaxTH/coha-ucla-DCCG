@@ -101,8 +101,8 @@ func _banish(context: EffectContext, target_uid: int) -> void:
 	if exiled == null:
 		var relic := game.find_relic(target_uid)
 		if relic != null and required_dot == "":
-			game.banish_relic(relic)
+			game.banish_relic(relic, context.banish_visual_group)
 		return
 	if required_dot != "" and int(exiled.dot_markers.get(required_dot, 0)) < required_dot_amount:
 		return
-	game.banish_unit(exiled)
+	game.banish_unit(exiled, context.banish_visual_group)

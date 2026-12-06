@@ -753,7 +753,7 @@ func destroy_style_of(card_id: String) -> String:
 
 ## Plays the destroy animation of `style` over the unit `unit_view` at moment t.
 ## Returns the time from t until the unit should start dissolving (inside the fire / under the water).
-func destroy_cast(style: String, unit_view: Control, t: float) -> float:
+func destroy_cast(style: String, unit_view: Control, t: float, screen_shake := true) -> float:
 	var center: Vector2 = fx_library.center_of(unit_view)
 	var card_size: Vector2 = unit_view.size * unit_view.scale
 	match style:
@@ -774,7 +774,7 @@ func destroy_cast(style: String, unit_view: Control, t: float) -> float:
 		"rai":
 			return _rai_unit(center, card_size, t)
 		"raio":
-			return _electrocute_unit(center, card_size, t)
+			return _electrocute_unit(center, card_size, t, screen_shake)
 		"gelo":
 			return _freeze_unit(unit_view, center, card_size, t)
 		"luz":
@@ -1083,7 +1083,7 @@ const XRAY_FLASH_MOMENTS := [0.12, 0.3]
 const XRAY_RISE_TIME := 0.02
 const XRAY_FALL_TIME := 0.07
 static var _electrocute_shader: Shader
-func _electrocute_unit(center: Vector2, card_size: Vector2, t: float) -> float:
+func _electrocute_unit(center: Vector2, card_size: Vector2, t: float, screen_shake: bool) -> float:
 	if _electrocute_shader == null:
 		_electrocute_shader = load("res://scripts/ui/shaders/unit_electrocute.gdshader")
 	var arc_size := card_size * Vector2(1.18, 1.12)
@@ -1105,11 +1105,13 @@ func _electrocute_unit(center: Vector2, card_size: Vector2, t: float) -> float:
 		xray_tween.tween_method(func(value: float): electric_material.set_shader_parameter("xray", value), 0.0, 1.0, XRAY_RISE_TIME)
 		xray_tween.tween_method(func(value: float): electric_material.set_shader_parameter("xray", value), 1.0, 0.0, XRAY_FALL_TIME)
 		xray_clock = flash_start + XRAY_RISE_TIME + XRAY_FALL_TIME
-		_shake(flash_start, 3.0, 0.1)
+		if screen_shake:
+			_shake(flash_start, 3.0, 0.1)
 	# sparks off the card, and a jolt with the first strike
 	fx_library.spawn_embers(center, t + 0.05, BOLT_BLUE, 14)
 	fx_library.spawn_embers(Vector2(center.x, center.y + card_size.y * 0.3), t + 0.25, BOLT_BLUE, 10)
-	_shake(t, 4.0, 0.2)
+	if screen_shake:
+		_shake(t, 4.0, 0.2)
 	# the unit starts dissolving between the two flashes
 	return XRAY_FLASH_MOMENTS[0] + XRAY_RISE_TIME + XRAY_FALL_TIME + 0.05
 

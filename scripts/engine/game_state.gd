@@ -134,6 +134,7 @@ var combat_reflect_owners: Array = []
 var rng := RandomNumberGenerator.new()
 var _next_uid := 1
 var _events: Array = []
+var _banish_visual_serial := 0
 ## Triggers that happened but have not resolved yet (PendingTrigger), oldest first.
 var _pending: Array = []
 var _trigger_items: Dictionary = {}
@@ -322,7 +323,7 @@ func flush_events() -> Array:
 
 ## Variables a preview never copies or compares: the helper systems are rebuilt on first use, the event list
 ## starts empty, and the random generator / uid counter move on even when a spell changes nothing.
-const PREVIEW_SKIPPED_VARIABLES := ["_bus", "_stack_system", "_combat_system", "_events", "rng", "_next_uid"]
+const PREVIEW_SKIPPED_VARIABLES := ["_bus", "_stack_system", "_combat_system", "_events", "rng", "_next_uid", "_banish_visual_serial"]
 static var _variable_names_by_script := { } ## Script -> names of its variables, read once (listing them on every copy was slow)
 static var _card_variables_sorted := false
 static var _card_plain_list_names: Array = [] ## a Card's lists and dictionaries of plain data (see _sort_card_variables)
@@ -3169,7 +3170,7 @@ func _return_borrowed_unit(c: Card) -> void:
 ## Exiles a unit from the board: it never dies (no Ao Morrer) and never reaches the graveyard;
 ## its equipment does. A banished ficha just vanishes. A banished Encarnação goes back to the
 ## Santuário (or retires) exactly as if it had died, so a single banish never costs a deck its Encarnação.
-func banish_unit(exiled: Card) -> void:
+func banish_unit(exiled: Card, visual_group := 0) -> void:
 	if _save_unit_with_survival_ward(exiled, "banish"):
 		return
 	players[exiled.owner]["board"].erase(exiled)
@@ -3184,7 +3185,16 @@ func banish_unit(exiled: Card) -> void:
 	else:
 		players[owner_player]["banished"].append(exiled)
 		_move(exiled, "banished")
-	emit_event({ "type": "banish", "uid": exiled.uid, "player": owner_player, "card_id": exiled.card_id })
+	_emit_banish(exiled, owner_player, visual_group)
+
+
+func _emit_banish(card: Card, player: int, visual_group: int, relic := false) -> void:
+	var event := {"type": "banish", "uid": card.uid, "player": player, "card_id": card.card_id}
+	if relic:
+		event["relic"] = true
+	if visual_group > 0:
+		event["visual_group"] = visual_group
+	emit_event(event)
 
 
 ## Sends a card back to its owner's hand: a unit from the board (a bounce, not a death: no Ao Morrer, no Aliado Morre;
@@ -3719,14 +3729,14 @@ func destroy_relic(c: Card) -> void:
 
 ## Exiles a free-standing artifact from the field: it never goes to the graveyard, so no Ao Morrer
 ## and no "fell recently" memory (unlike destroy_relic). Its slot is free again.
-func banish_relic(c: Card) -> void:
+func banish_relic(c: Card, visual_group := 0) -> void:
 	var p := c.owner
 	if not players[p]["relics"].has(c):
 		return
 	players[p]["relics"].erase(c)
 	players[p]["banished"].append(c)
 	_move(c, "banished")
-	emit_event({ "type": "banish", "uid": c.uid, "player": p, "card_id": c.card_id, "relic": true })
+	_emit_banish(c, p, visual_group, true)
 
 
 func _release_equipment(c: Card, unit_died := false) -> void:
@@ -4057,7 +4067,13 @@ func _run_effects(context: EffectContext, effects: Array, resume := false) -> vo
 				for target_uid in effect.target.resolve_hit(context, effect):
 					effect.apply_to(context, target_uid)
 		else:
-			for target_uid in effect.target.resolve(context, effect):
+			var targets := effect.target.resolve(context, effect)
+			var previous_group := context.banish_visual_group
+			if effect.action == "banish" and effect.target is GroupTarget and targets.size() > 1:
+				_banish_visual_serial += 1
+				context.banish_visual_group = _banish_visual_serial
+			for target_uid in targets:
+			context.banish_visual_group = previous_group
 				effect.apply_to(context, target_uid)
 		context.shielded_uids.append_array(context.shielded_this_effect)
 		context.shielded_this_effect.clear()

@@ -7,6 +7,7 @@ extends RefCounted
 var game: GameState
 var controller := 0 ## the player whose effects are running
 var trigger := "" ## the trigger being resolved ("" = run every effect, e.g. spells on the stack)
+var banish_visual_group := 0 ## equal only for targets of the same simultaneous banish effect
 var self_uid := 0 ## the unit whose effects these are (0 for spells and leader abilities)
 var other_uid := 0 ## the opposing unit in combat triggers (blocker, attacker, damage source)
 var source_card_id := "" ## the card being resolved from the stack (spells...), "" when a unit's own effect runs
@@ -15,9 +16,9 @@ var chosen_target := 0 ## the target picked when the card was played
 var forced_target := false ## the chosen target needs no re-check (a Bola de Neve cast by a unit aims at what the unit attacked)
 var second_target := 0 ## the second pick ("pick"/"pick2", e.g. the damage target of a sacrifice spell)
 var dying_card: Card = null ## the unit whose Ao Morrer is resolving (for summon "self" and revive_self)
-var sacrificed_attack := 0 ## total attack of the unit a "sacrifice" just killed (read by its "then" effects)
 var death_position := -1 ## original position on the controller’s row
 var death_row_size := 0 ## includes occupied relic and frozen cells for visual projection
+var sacrificed_attack := 0 ## total attack of the unit a "sacrifice" just killed (read by its "then" effects)
 var paid_armor := 0 ## Armadura an Ao Ativar took from an ally as its extra cost (read by "confiscate_armor")
 var sacrificed_cost := 0 ## printed Momentum cost of the unit a "sacrifice" just killed (read by its "then" effects)
 var sacrificed_count := 0 ## units the "sacrifice" effects of this run have killed so far (read by the "sacrificed_units" compare stat)
