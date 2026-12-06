@@ -545,6 +545,20 @@ func room_banish_options(p: int) -> Array:
 	return options
 
 
+## Move a card from its owner's graveyard into the deck, then shuffle.
+func shuffle_into_deck(c: Card) -> bool:
+	if c == null or c.zone != "graveyard":
+		return false
+	var player: Dictionary = players[c.owner]
+	if not player["graveyard"].has(c):
+		return false
+	player["graveyard"].erase(c)
+	player["deck"].append(c)
+	_move(c, "deck")
+	_shuffle(player["deck"])
+	return true
+
+
 ## Moves a card to another zone (the caller takes it out of its old array and puts it in the new one).
 ## The single place a card changes zone, so later "goes to the graveyard" hooks live here.
 ## `extra_data` is added to the card_moved event ("unit_died": true tells that an equipment fell because its unit died).

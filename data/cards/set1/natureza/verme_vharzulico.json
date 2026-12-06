@@ -1,0 +1,83 @@
+{
+  "name": "Verme Vharzúlico",
+  "set": 1,
+  "type": "unit",
+  "rarity": "common",
+  "tribe": [
+    "vharzulico"
+  ],
+  "essence": "natureza",
+  "cost": 7,
+  "atk": 7,
+  "hp": 7,
+  "keywords": [
+    "regeneracao"
+  ],
+  "art": "natureza/verme_vharzulico.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "ATIVAR EFEITO",
+          "effects": [
+            {
+              "action": "draw",
+              "target": "own_leader",
+              "amount": 1
+            },
+            {
+              "action": "heal_leader",
+              "target": "own_leader",
+              "amount": 5
+            }
+          ]
+        },
+        {
+          "title": "PULAR EFEITO",
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "trigger": "on_death",
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "ATIVAR EFEITO",
+          "effects": [
+            {
+              "action": "draw",
+              "target": "own_leader",
+              "amount": 1
+            },
+            {
+              "action": "heal_leader",
+              "target": "own_leader",
+              "amount": 5
+            }
+          ]
+        },
+        {
+          "title": "PULAR EFEITO",
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar e Ao Morrer: você pode comprar 1 carta e recuperar 5 de Vida.",
+  "flavor": "A terra se recompõe a cada movimento seu."
+}

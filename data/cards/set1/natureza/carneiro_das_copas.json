@@ -1,0 +1,19 @@
+{
+  "name": "Carneiro das Copas",
+  "set": 1,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "natureza",
+  "element": "vegetal",
+  "cost": 6,
+  "atk": 5,
+  "hp": 6,
+  "keywords": [
+    "regeneracao",
+    "sobrepujanca"
+  ],
+  "effects": [],
+  "art": "natureza/carneiro_das_copas.webp",
+  "text": "",
+  "flavor": "Ninguém sabe o que ele é. As copas sabem, e não contam."
+}

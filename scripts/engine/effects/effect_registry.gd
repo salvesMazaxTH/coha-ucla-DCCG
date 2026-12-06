@@ -66,6 +66,7 @@ static var ACTIONS: Dictionary = {
 	"summon_hand_pick": DeckEffect,
 	"fight": FightEffect,
 	"summon": SummonEffect,
+	"shuffle_into_deck": ShuffleIntoDeckEffect,
 	"summon_random": SummonRandomEffectScript,
 	"summon_from": SummonFromEffect,
 	"summon_copy": SummonCopyEffect,
@@ -149,6 +150,7 @@ static var ACTIONS: Dictionary = {
 	"opponent_cost_tax": StaticEffect,
 	"spell_amplifier": StaticEffect,
 	"strike_cap": StaticEffect,
+	"inert_combat_override": StaticEffect,
 	"auto_attack": AutoAttackEffectScript,
 	"shout": ShoutEffectScript,
 }
@@ -176,6 +178,7 @@ const STATIC_ACTIONS := [
 	"opponent_cost_tax",
 	"spell_amplifier",
 	"strike_cap",
+	"inert_combat_override",
 ]
 
 

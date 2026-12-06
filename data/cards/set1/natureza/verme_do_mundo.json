@@ -1,0 +1,19 @@
+{
+  "name": "Verme do Mundo",
+  "set": 1,
+  "type": "unit",
+  "rarity": "common",
+  "token": true,
+  "tribe": [],
+  "essence": "natureza",
+  "cost": 0,
+  "atk": 4,
+  "hp": 4,
+  "keywords": [
+    "sobrepujanca"
+  ],
+  "art": "natureza/vermiforme_da_espinha_do_mundo.webp",
+  "effects": [],
+  "text": "Ficha: não vai para o cemitério ao morrer.",
+  "flavor": "A espinha se rompe em novos corpos."
+}

@@ -1,0 +1,51 @@
+{
+  "name": "Vermiforme da Espinha do Mundo",
+  "set": 1,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [],
+  "essence": "natureza",
+  "cost": 11,
+  "atk": 12,
+  "hp": 12,
+  "keywords": [
+    "sobrepujanca"
+  ],
+  "art": "natureza/vermiforme_da_espinha_do_mundo.webp",
+  "effects": [
+    {
+      "trigger": "on_death",
+      "action": "summon",
+      "target": "none",
+      "card": "verme_do_mundo",
+      "count": 2
+    },
+    {
+      "trigger": "on_death",
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Embaralhar no deck",
+          "effects": [
+            {
+              "action": "shuffle_into_deck",
+              "target": "self_card"
+            }
+          ]
+        },
+        {
+          "title": "Não embaralhar",
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Morrer: invoca duas fichas Verme do Mundo 4/4 com Sobrepujança. Você pode embaralhar esta carta no seu deck.",
+  "flavor": "Da espinha enterrada, a terra volta a se mover."
+}

@@ -24,9 +24,12 @@ func _run() -> void:
 	var game := GameState.new("fogo", "agua", 42)
 	var lucien := Card.new(game._uid(), "lucien", 1, "board")
 	lucien.enter_board(false)
-	game.players[1]["board"] = [lucien]
-	_check(lucien.has_kw("salvaguarda") and not game.valid_targets(0, "enemy_unit").has(lucien.uid), "enemy aimed effects cannot select the protected unit")
-	_check(game.valid_targets(0, "enemy_unit", 0, true).has(lucien.uid), "unit is still discoverable for the target-refusal explanation")
+	# Lucien now has Repulsao; use the printed Salvaguarda on Despota for targeting.
+	var protected := Card.new(game._uid(), "despota_da_chacina", 1, "board")
+	protected.enter_board(false)
+	game.players[1]["board"] = [protected]
+	_check(protected.has_kw("salvaguarda") and not game.valid_targets(0, "enemy_unit").has(protected.uid), "enemy aimed effects cannot select the protected unit")
+	_check(game.valid_targets(0, "enemy_unit", 0, true).has(protected.uid), "unit is still discoverable for the target-refusal explanation")
 	var reported := lucien.to_dict()
 	reported["keywords"] = []
 	reported["aura_keywords"] = ["salvaguarda"]

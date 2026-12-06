@@ -166,6 +166,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		multiplier = clampi(int(game.players[context.controller]["momentum"]), multiplier_min, multiplier_max) + multiplier_offset
 	elif per == "own_artifacts":
 		multiplier = game.artifact_count(context.controller)
+	elif per == "other_ally_units":
+		multiplier = 0
+		for ally: Card in game.players[context.controller]["board"]:
+			if ally.uid != context.self_uid:
+				multiplier += 1
 	elif per == "sacrificed_atk":
 		multiplier = context.sacrificed_attack
 	var attack_gain: int = attack * multiplier

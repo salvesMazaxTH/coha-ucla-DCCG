@@ -1,0 +1,22 @@
+{
+  "name": "Déspota da Chacina",
+  "set": 1,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "fera"
+  ],
+  "essence": "natureza",
+  "element": "vegetal",
+  "cost": 6,
+  "atk": 7,
+  "hp": 5,
+  "keywords": [
+    "sobrepujanca",
+    "salvaguarda"
+  ],
+  "effects": [],
+  "art": "natureza/despota_da_chacina.webp",
+  "text": "",
+  "flavor": "Os portões do templo caíram antes de qualquer ordem. Ele só atravessou."
+}
