@@ -160,7 +160,7 @@ func _heal_source_unit(context: EffectContext, heal_amount: int) -> void:
 	if healed > 0:
 		context.game.emit_event({"type": "heal", "uid": source_unit.uid, "amount": healed})
 		source_unit.damage -= healed
-		context.game.emit_unit_healed(source_unit, healed, context.heal_origin())
+		context.game.emit_unit_healed(source_unit, healed, context.heal_origin(), source_unit)
 
 ## The Ataque of the unit that owns this effect: live while it is on the board, otherwise the
 ## Ataque it had when it dealt the damage that fired an Ao Causar Dano (0 if neither is known).

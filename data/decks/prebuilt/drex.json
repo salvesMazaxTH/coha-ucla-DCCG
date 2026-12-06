@@ -1,6 +1,6 @@
 {
   "name": "Atrito Sangrento",
-  "description": "Vampiros baratos espalham Sangramento e se curam, cada tique engorda Drex, cada cura feita por uma criatura planta mais Sangramento, e o Banquete Carmesim converte toda essa cura em dano no final.",
+  "description": "Vampiros baratos espalham Sangramento e se curam, Drex ganha Ataque e Armadura quando os inimigos sangram, cada cura feita por uma criatura planta mais Sangramento, e o Banquete Carmesim converte toda essa cura em dano no final.",
   "order": 26,
   "leader": "drex",
   "ai_profile": "midrange",

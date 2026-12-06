@@ -4,7 +4,7 @@
   "type": "unit",
   "rarity": "champion",
   "tribe": ["vampiro"],
-  "essence": "furia",
+  "essence": ["furia", "trevas"],
   "cost": 4,
   "atk": 4,
   "hp": 5,

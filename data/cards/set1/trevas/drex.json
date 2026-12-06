@@ -13,186 +13,124 @@
   "cost": 4,
   "atk": 2,
   "hp": 4,
-  "keywords": ["escudo", "roubo_de_vida"],
+  "keywords": [
+    "escudo",
+    "roubo_de_vida"
+  ],
   "element": "sangue",
-  "shared_x": { "start": 2 },
   "conditional_uses_per_turn": 2,
   "art": "trevas/drex.webp",
   "effects": [
     {
       "listen": "unit_damaged",
       "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
-      "if": { "compare": { "stat": "source_x", "op": "<", "value": 6 } },
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "dot": "sangramento"
+      },
       "action": "buff",
       "target": "self",
-      "hp": 1
-    },
-    {
-      "listen": "unit_damaged",
-      "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "buff",
-      "target": "self",
+      "atk": 1,
       "armor": 1
     },
     {
       "listen": "unit_damaged",
       "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "dot": "sangramento"
+      },
       "action": "heal_leader",
       "target": "own_leader",
-      "amount_from": "shared_x",
-      "amount": 1,
-      "heal_origin": "reaction",
-      "per_turn_cap": 10
-    },
-    {
-      "listen": "unit_damaged",
-      "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "heal_unit",
-      "target": "self",
-      "amount_from": "shared_x",
-      "amount": 1,
+      "amount": 4,
       "heal_origin": "reaction"
     },
     {
       "listen": "leader_damaged",
       "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
-      "if": { "compare": { "stat": "source_x", "op": "<", "value": 6 } },
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "dot": "sangramento"
+      },
       "action": "buff",
       "target": "self",
-      "hp": 1
-    },
-    {
-      "listen": "leader_damaged",
-      "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "buff",
-      "target": "self",
+      "atk": 1,
       "armor": 1
     },
     {
       "listen": "leader_damaged",
       "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "dot": "sangramento"
+      },
       "action": "heal_leader",
       "target": "own_leader",
-      "amount_from": "shared_x",
-      "amount": 1,
-      "heal_origin": "reaction",
-      "per_turn_cap": 10
-    },
-    {
-      "listen": "leader_damaged",
-      "scope": "enemy",
-      "zones": ["board"],
-      "when": { "dot": "sangramento" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "heal_unit",
-      "target": "self",
-      "amount_from": "shared_x",
-      "amount": 1,
+      "amount": 4,
       "heal_origin": "reaction"
     },
     {
       "listen": "unit_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
-      "if": { "compare": { "stat": "source_x", "op": "<", "value": 6 } },
+      "scope": "other_ally_healer",
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "healed_by": "unit"
+      },
       "action": "buff",
       "target": "self",
-      "hp": 1
-    },
-    {
-      "listen": "unit_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "buff",
-      "target": "self",
+      "atk": 1,
       "armor": 1
     },
     {
       "listen": "unit_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
+      "scope": "other_ally_healer",
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "healed_by": "unit"
+      },
       "action": "heal_leader",
       "target": "own_leader",
-      "amount_from": "shared_x",
-      "amount": 1,
-      "heal_origin": "reaction",
-      "per_turn_cap": 10
-    },
-    {
-      "listen": "unit_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "heal_unit",
-      "target": "self",
-      "amount_from": "shared_x",
-      "amount": 1,
+      "amount": 4,
       "heal_origin": "reaction"
     },
     {
       "listen": "leader_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
-      "if": { "compare": { "stat": "source_x", "op": "<", "value": 6 } },
+      "scope": "other_ally_healer",
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "healed_by": "unit"
+      },
       "action": "buff",
       "target": "self",
-      "hp": 1
-    },
-    {
-      "listen": "leader_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "buff",
-      "target": "self",
+      "atk": 1,
       "armor": 1
     },
     {
       "listen": "leader_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
+      "scope": "other_ally_healer",
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "healed_by": "unit"
+      },
       "action": "heal_leader",
       "target": "own_leader",
-      "amount_from": "shared_x",
-      "amount": 1,
-      "heal_origin": "reaction",
-      "per_turn_cap": 10
-    },
-    {
-      "listen": "leader_healed",
-      "scope": "other_ally",
-      "zones": ["board"],
-      "when": { "healed_by": "unit" },
-      "if": { "compare": { "stat": "source_x", "op": ">=", "value": 6 } },
-      "action": "heal_unit",
-      "target": "self",
-      "amount_from": "shared_x",
-      "amount": 1,
+      "amount": 4,
       "heal_origin": "reaction"
     }
   ],
@@ -203,8 +141,12 @@
     "extra_cost": {
       "kind": "pay_one_of",
       "options": [
-        { "pick": "hand_card" },
-        { "pick": "other_ally_unit" }
+        {
+          "pick": "hand_card"
+        },
+        {
+          "pick": "other_ally_unit"
+        }
       ]
     },
     "effects": [
@@ -212,12 +154,11 @@
         "action": "add_dot",
         "dot": "sangramento",
         "target": "random_enemy_spread",
-        "hits_from": "shared_x",
-        "amount": 1
-      },
-      { "action": "grow_shared_x", "target": "self", "amount": 1 }
+        "amount": 1,
+        "hits": 3
+      }
     ]
   },
-  "text": "Ao Ativar (1) {lento} (1x por turno) (como custo adicional, você descarta uma carta ou sacrifica outra criatura aliada): distribui X (inicial = 2) marcadores de Sangramento entre os inimigos, incluindo o Líder; X aumenta 1 em todos os seus Drex.\nCondicional (2x por turno): quando o Sangramento causa dano a um inimigo ou outra criatura aliada cura, seu Líder recupera X+1 de Vida (máximo de 10 de Vida por turno) e esta criatura recebe +1 de Vida permanente. Com X igual a 6 ou mais, em vez disso recebe +1 de Armadura permanente e também recupera X+1 de Vida.",
+  "text": "Ao Ativar (1) {lento} (1x por turno): descarte uma carta ou sacrifique outra criatura aliada para distribuir aleatoriamente 3 marcadores de Sangramento entre os inimigos, incluindo o Líder.\nCondicional (2x por turno): quando um inimigo sofre dano de Sangramento ou outra criatura aliada cura, Drex ganha +1 de Ataque e +1 de Armadura permanentes, e seu Líder recupera 4 de Vida.",
   "flavor": "Ele nunca pede sangue. Só espera você começar a sangrar e agradece pela gentileza."
 }

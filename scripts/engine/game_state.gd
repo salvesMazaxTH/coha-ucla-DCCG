@@ -5541,7 +5541,7 @@ func _apply_capped_leader_heal(context: EffectContext, amount: int, per_turn_cap
 	amount = mini(amount, per_turn_cap - source.capped_heal_total)
 	if amount <= 0 or leader_heal_prevented(context.controller, amount):
 		return
-	_heal_leader(context.controller, amount, heal_origin if heal_origin != "" else context.heal_origin())
+	_heal_leader(context.controller, amount, heal_origin if heal_origin != "" else context.heal_origin(), source)
 	source.capped_heal_total += amount
 	if source_temp_hp > 0:
 		source.temp_hp_until_next_turn += source_temp_hp
@@ -5579,23 +5579,25 @@ func set_leader_max_hp(p: int, new_max: int, lock: bool, heal_full: bool, healed
 
 ## Tells the listeners (Seymour) that a unit just got `amount` Vida back. Call it after the damage was removed.
 ## `healed_by` says who is healing (see _heal_leader); listeners read it with "when": {"healed_by": ...}.
-func emit_unit_healed(unit: Card, amount: int, healed_by := "") -> void:
+func emit_unit_healed(unit: Card, amount: int, healed_by := "", healer: Card = null) -> void:
 	players[unit.owner]["healing_this_round"] = int(players[unit.owner]["healing_this_round"]) + amount
 	var healed := GameEvent.new("unit_healed", unit.owner, unit)
 	healed.amount = amount
 	healed.hp_after = unit.hp_left()
 	healed.hp_before = healed.hp_after - amount
-	healed.data = { "healed_by": healed_by }
+	healed.data = { "healed_by": healed_by, "healer_uid": healer.uid if healer != null else 0,
+		"healer_owner": healer.owner if healer != null else -1 }
 	bus().emit(healed)
 
 
 func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", healer: Card = null) -> void:
-	# the source is only set when a unit's own lifesteal heals (so "other_ally" listeners can skip it)
+	# When known, keep the healing creature as the source of a Leader heal.
 	var healed := GameEvent.new("leader_healed", p, healer)
 	healed.amount = amount
 	healed.hp_before = hp_before
 	healed.hp_after = players[p]["leader_hp"]
-	healed.data = { "healed_by": healed_by }
+	healed.data = { "healed_by": healed_by, "healer_uid": healer.uid if healer != null else 0,
+		"healer_owner": healer.owner if healer != null else -1 }
 	bus().emit(healed)
 
 

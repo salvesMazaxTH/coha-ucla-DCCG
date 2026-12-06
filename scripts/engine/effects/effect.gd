@@ -28,7 +28,7 @@ var shout_style := ""
 ## "listen": the effect reacts to a game event from anywhere (see TriggerBus). Its `trigger` then
 ## becomes LISTEN_PREFIX + the event name, so no ordinary trigger ever matches it.
 var listen := ""
-var scope := "any" ## listen only: self | ally | enemy | any, relative to the card that listens
+var scope := "any" ## listen only: see SCOPES; relative to the card that listens
 var zones: Array = ["board"] ## listen only: where the card must be ("any" = every zone)
 var when: Dictionary = {} ## listen only: facts the event must have, e.g. {"to": "graveyard"}
 var min_amount := 0 ## listen only: the event's amount (healing, damage...) must be at least this much
@@ -52,7 +52,7 @@ var durability_after_attack := false
 var every_n_events := 1
 
 const LISTEN_PREFIX := "listen_"
-const SCOPES := ["self", "carrier", "ally", "other_ally", "enemy", "any"]
+const SCOPES := ["self", "carrier", "ally", "other_ally", "other_ally_healer", "enemy", "any"]
 
 ## Fills the shared fields, then lets the subclass read its own parameters.
 func setup(data: Dictionary) -> void:

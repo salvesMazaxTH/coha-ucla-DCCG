@@ -83,13 +83,14 @@ func _current_attack_of_source(context: EffectContext) -> int:
 	return 0
 
 func apply(context: EffectContext, target_uid: int) -> void:
+	var healer: Card = context.dying_card if context.dying_card != null else context.game.find_unit(context.self_uid)
 	match action:
 		"heal_leader":
 			var heal_amount := _leader_heal_amount(context)
 			if per_turn_cap > 0:
 				context.game._apply_capped_leader_heal(context, heal_amount, per_turn_cap, source_temp_hp, origin_override)
 			else:
-				context.game._heal_leader(context.controller, heal_amount, origin_override if origin_override != "" else context.heal_origin())
+				context.game._heal_leader(context.controller, heal_amount, origin_override if origin_override != "" else context.heal_origin(), healer)
 			if cleanse:
 				context.game.cleanse_leader_markers(context.controller)
 		"leader_max_up":
@@ -108,12 +109,12 @@ func apply(context: EffectContext, target_uid: int) -> void:
 				var healed_amount := unit.damage
 				context.game.emit_event({"type": "heal", "uid": target_uid, "amount": healed_amount})
 				unit.damage = 0
-				context.game.emit_unit_healed(unit, healed_amount, context.heal_origin())
+				context.game.emit_unit_healed(unit, healed_amount, context.heal_origin(), healer)
 		"heal_unit":
 			if target_uid < 0: # a Leader was picked: heal the controller's Leader
 				var leader_player := context.controller
 				var leader_missing: int = context.game.players[leader_player]["leader_max"] - context.game.players[leader_player]["leader_hp"]
-				context.game._heal_leader(leader_player, amount, context.heal_origin())
+				context.game._heal_leader(leader_player, amount, context.heal_origin(), healer)
 				if cleanse:
 					context.game.cleanse_leader_markers(leader_player)
 				if overflow_max_hp > 0 and amount > leader_missing and not context.game.leader_heal_blocked(leader_player):
@@ -137,7 +138,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			if healed > 0:
 				context.game.emit_event({"type": "heal", "uid": target_uid, "amount": healed})
 				unit.damage -= healed
-				context.game.emit_unit_healed(unit, healed, origin_override if origin_override != "" else context.heal_origin())
+				context.game.emit_unit_healed(unit, healed, origin_override if origin_override != "" else context.heal_origin(), healer)
 			# opt-in overflow: a heal that goes past what the unit was missing grows its maximum Vida for good
 			if overflow_max_hp > 0 and heal_amount > healed:
 				unit.hp += overflow_max_hp

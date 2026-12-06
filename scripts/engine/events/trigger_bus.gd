@@ -263,6 +263,10 @@ func _scope_matches(scope: String, card: Card, event: GameEvent) -> bool:
 		"carrier": return event.source != null and event.source == game.equipment_carrier(card)
 		"ally": return event.player == card.owner
 		"other_ally": return event.player == card.owner and event.source != card ## an ally, but not this very card
+		"other_ally_healer": # Healing targets and healing sources need not be the same card.
+			var healer_uid := int(event.data.get("healer_uid", 0))
+			return event.player == card.owner and healer_uid > 0 and healer_uid != card.uid \
+				and int(event.data.get("healer_owner", -1)) == card.owner
 		"enemy": return event.player != card.owner
 	return true
 

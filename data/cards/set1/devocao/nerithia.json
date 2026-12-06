@@ -3,30 +3,26 @@
   "set": 1,
   "type": "unit",
   "rarity": "champion",
-  "tribe": ["celestial", "divindade"],
+  "tribe": [
+    "celestial",
+    "divindade"
+  ],
   "essence": "devocao",
-  "cost": 4,
-  "atk": 2,
+  "cost": 5,
+  "atk": 4,
   "hp": 5,
   "max_copies": 1,
-  "keywords": ["rompante", "imunidade_trevas"],
+  "keywords": [
+    "rompante",
+    "roubo_de_vida"
+  ],
   "art": "devocao/nerithia.webp",
   "effects": [
-    {
-      "trigger": "constante",
-      "action": "graveyard_damage_reduction",
-      "essence": "devocao",
-      "card_type": "spell",
-      "minimum_count": 3,
-      "divisor": 2,
-      "flat_reduction": 1
-    },
     {
       "trigger": "on_challenge",
       "action": "buff",
       "target": "self",
       "copy_atk": "highest_ally",
-      "copy_atk_min_gain": 2,
       "temp": true
     },
     {
@@ -34,14 +30,9 @@
       "action": "return_to_hand",
       "target": "self_card",
       "cost_increase": 2
-    },
-    {
-      "trigger": "on_deal_combat_damage",
-      "action": "heal_leader",
-      "target": "own_leader",
-      "amount_from": "self_half_atk"
     }
   ],
-  "text": "Constante: com 3 ou mais feitiços de Devoção no seu cemitério, o dano que ela sofre é reduzido à metade (arredondada para cima) e depois reduzido em 1 (mín. 0).\nAo Ser Bloqueada: ganha +2 de Ataque e, então, o Ataque dela fica igual ao da criatura aliada de maior Ataque neste turno.\nAo Causar Dano de Combate: o seu Líder recupera de Vida metade do Ataque dela (arredondada para cima).\nAo Morrer: volta para a sua mão e custa +2 a mais a cada morte.",
-  "flavor": "Cada oração rezada por alguém é um degrau a menos que a separa do chão."
+  "text": "Ao Ser Bloqueada: até o fim do turno, copie o maior Ataque entre suas outras criaturas, se for maior que o dela.\nAo Morrer: volta para a sua mão. Seu custo aumenta em 2.",
+  "flavor": "Cada oração rezada por alguém é um degrau a menos que a separa do chão.",
+  "armor": 1
 }

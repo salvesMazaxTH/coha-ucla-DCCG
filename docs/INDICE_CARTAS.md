@@ -172,7 +172,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `raizes_entrelacadas` | Raízes Entrelaçadas | Incomum | Feitiço | 4 |
 | `sapo_de_esquina` | Sapo de Esquina | Incomum | Unidade | 2 |
 | `semente_teimosa` | Semente Teimosa | Incomum | Unidade | 1 |
-| `sylvar_cerne_andante` | Sylvar, Cerne Andante | Campeã | Unidade | 8 |
+| `sylvar_cerne_andante` | Sylvar, Cerne Andante | Mítica | Unidade | 8 |
 | `thalvaressa` | Thalvaressa | Campeã | Unidade | 6 |
 | `tox_vipranna` | Tox Vipranna | Campeã | Unidade | 4 |
 | `vespa_de_telhado` | Vespa de Telhado | Incomum | Unidade | 2 |
@@ -377,7 +377,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `madre_badalo_torto` | Madre Badalo-Torto | Épica | Unidade | 5 |
 | `manto_da_ladainha` | Manto Consagrado | Incomum | Artefato | 3 |
 | `mefi_urdim` | Mefi'Urdim | Campeã | Unidade | 8 |
-| `nerithia` | Nerithia Aun'Sael | Campeã | Unidade | 4 |
+| `nerithia` | Nerithia Aun'Sael | Campeã | Unidade | 5 |
 | `novica_passo_miudo` | Noviça Passo-Miúdo | Incomum | Unidade | 2 |
 | `quarentena_sagrada` | Quarentena Sagrada | Épica | Feitiço | 2 |
 | `querubina_guarda_chuva` | Querubina Guarda-Chuva | Incomum | Unidade | 3 |
