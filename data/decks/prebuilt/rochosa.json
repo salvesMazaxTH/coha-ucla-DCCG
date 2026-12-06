@@ -4,6 +4,7 @@
   "order": 9,
   "leader": "tharox",
   "ai_profile": "midrange",
+  "domains": ["montanha", "natureza"],
   "cards": {
     "nucleo_de_geodo": 1,
     "bastionario_de_basalto": 2,

@@ -74,7 +74,7 @@ static func deck_payload(deck_id: String) -> Variant:
 	var deck: Dictionary = DeckDB.get_deck(deck_id)
 	return {"name": deck.get("name", ""), "description": deck.get("description", ""),
 		"leader": deck.get("leader", ""), "incarnation_id": deck.get("incarnation_id", ""), "cards": deck.get("cards", {}),
-		"domain_anchor_id": deck.get("domain_anchor_id", "")}
+		"domains": DeckDB.domains_in(String(deck["leader"]), deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck))}
 
 ## The game version this app was built with; the server refuses clients whose version differs from its own.
 static func game_version() -> String:

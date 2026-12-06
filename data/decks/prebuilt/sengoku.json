@@ -4,6 +4,7 @@
   "order": 27,
   "leader": "sengoku",
   "ai_profile": "midrange",
+  "domains": ["furia", "tormenta"],
   "cards": {
     "dragaozinho_flamejante": 2,
     "tullio_chamarisco": 2,

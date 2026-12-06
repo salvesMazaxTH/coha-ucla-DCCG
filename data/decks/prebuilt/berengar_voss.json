@@ -4,6 +4,7 @@
   "order": 24,
   "leader": "berengar_voss",
   "ai_profile": "midrange",
+  "domains": ["montanha", "devocao"],
   "cards": {
     "engrenagem_solta": 2,
     "mala_sem_alca": 1,

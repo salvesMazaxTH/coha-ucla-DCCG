@@ -5,6 +5,7 @@
   "leader": "rai_emofitir",
   "incarnation_id": "rai_emofitir_dissolvido",
   "ai_profile": "midrange",
+  "domains": ["devocao", "trevas"],
   "cards": {
     "recruta_cinzento": 2,
     "agua_benta_de_garrafinha": 1,

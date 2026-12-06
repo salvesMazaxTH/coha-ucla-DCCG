@@ -5,6 +5,7 @@
   "ai_profile": "midrange",
   "leader": "naira",
   "incarnation_id": "naira_raiz_do_trovao",
+  "domains": ["tormenta", "natureza"],
   "cards": {
     "carga_acumulada": 1,
     "fio_desencapado": 1,

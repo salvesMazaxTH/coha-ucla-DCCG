@@ -141,6 +141,10 @@ static func normalize(row: Dictionary, cloud: bool) -> Dictionary:
 		incarnation_id = DeckDB.resolved_incarnation_id(leader, raw_incarnation)
 		if raw_incarnation != "" and raw_incarnation != incarnation_id:
 			problems.append("A Encarnação salva não combina com este Líder; a opção padrão foi restaurada.")
+	var selection: Variant = DeckDB.domain_selection_in(content)
+	if content.has("domains") and not DeckDB.domain_selection_error(leader, selection, true).is_empty():
+		problems.append("Os domínios salvos não combinam com este Líder. Revise a seleção.")
+		selection = DeckDB.fixed_domains(leader)
 	return {
 		"id": String(row.get("id", "")),
 		"name": String(row.get("name", "Deck sem nome")),
@@ -148,7 +152,7 @@ static func normalize(row: Dictionary, cloud: bool) -> Dictionary:
 		"leader": leader,
 		"incarnation_id": incarnation_id,
 		"cards": DeckDB.sorted_cards(cards),
-		"domain_anchor_id": DeckDB.neutral_domain_anchor(leader, cards, String(content.get("domain_anchor_id", "")), incarnation_id),
+		"domains": DeckDB.resolve_deck_domains(leader, cards, selection, incarnation_id),
 		"created_at": String(row.get("created_at", row.get("updated_at", ""))),
 		"updated_at": String(row.get("updated_at", row.get("created_at", ""))),
 		"cloud": cloud,
@@ -156,12 +160,10 @@ static func normalize(row: Dictionary, cloud: bool) -> Dictionary:
 	}
 
 ## The JSON that gets stored for a deck.
-static func to_content(leader: String, cards: Dictionary, description := "", incarnation_id := "", domain_anchor_id := "") -> Dictionary:
+static func to_content(leader: String, cards: Dictionary, description := "", incarnation_id := "", selection: Variant = null) -> Dictionary:
 	var selected := DeckDB.resolved_incarnation_id(leader, incarnation_id)
 	var content := {"leader": leader, "incarnation_id": selected, "cards": DeckDB.sorted_cards(cards), "description": description}
-	var anchor := DeckDB.neutral_domain_anchor(leader, cards, domain_anchor_id, selected)
-	if anchor != "":
-		content["domain_anchor_id"] = anchor
+	content["domains"] = DeckDB.resolve_deck_domains(leader, cards, selection, selected)
 	return content
 
 static func clean_name(deck_name: String) -> String:
@@ -171,8 +173,8 @@ static func clean_name(deck_name: String) -> String:
 # ---------------------------------------------------------------- writing
 
 ## Creates (deck_id == "") or updates a deck. Emits `saved` with the stored deck, or `failed`.
-func save_deck(deck_id: String, deck_name: String, leader: String, cards: Dictionary, description := "", incarnation_id := "", domain_anchor_id := "") -> void:
-	var content := to_content(leader, cards, description, incarnation_id, domain_anchor_id)
+func save_deck(deck_id: String, deck_name: String, leader: String, cards: Dictionary, description := "", incarnation_id := "", selection: Variant = null) -> void:
+	var content := to_content(leader, cards, description, incarnation_id, selection)
 	var clean := clean_name(deck_name)
 	if deck_id == "" and is_full():
 		failed.emit("Limite de %d decks atingido. Exclua algum para criar outro." % MAX_DECKS)
@@ -210,7 +212,7 @@ func import_local_decks() -> void:
 			continue
 		free_slots -= 1
 		var deck := normalize(row, false)
-		_enqueue({"kind": "save_deck", "id": "", "name": clean_name(deck["name"]), "content": to_content(deck["leader"], deck["cards"], deck["description"], deck["incarnation_id"], deck["domain_anchor_id"]), "import_local_id": deck["id"]})
+		_enqueue({"kind": "save_deck", "id": "", "name": clean_name(deck["name"]), "content": to_content(deck["leader"], deck["cards"], deck["description"], deck["incarnation_id"], deck["domains"]), "import_local_id": deck["id"]})
 	if _queue.is_empty() and _current.is_empty(): # nothing could be sent (the account is full)
 		_importing = false
 		import_finished.emit(_import_ok, _import_failed)

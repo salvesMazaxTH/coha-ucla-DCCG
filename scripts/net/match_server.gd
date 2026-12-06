@@ -221,7 +221,7 @@ func _pending_peer(ws: WebSocketPeer) -> Dictionary:
 ## the deck registered under a room-specific id ("room:<code>:<seat>"). Returns {id, error}.
 func _accept_deck(code: String, seat: int, raw: Variant) -> Dictionary:
 	if raw is String:
-		if DeckDB.ids().has(raw):
+		if DeckDB.ids().has(raw) and DeckDB.validate(raw).is_empty() and not DeckDB.is_deck_banned(raw):
 			return {"id": raw, "error": ""}
 		return {"id": "", "error": "Deck inválido."}
 	var checked := DeckDB.check_incoming(raw)
@@ -232,7 +232,7 @@ func _accept_deck(code: String, seat: int, raw: Variant) -> Dictionary:
 	var deck: Dictionary = checked["deck"]
 	DeckDB.register_custom(
 		room_deck_id, deck["name"], deck["description"], deck["leader"], deck["cards"],
-		String(deck.get("incarnation_id", "")), String(deck.get("domain_anchor_id", "")),
+		String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck),
 	)
 	return {"id": room_deck_id, "error": ""}
 
@@ -314,7 +314,7 @@ func _profile_data(r: Dictionary) -> Array:
 		data[seat] = {
 			"leader_id": leader_id,
 			"deck_cards": cards,
-			"deck_domains": DeckDB.domains_in(leader_id, cards, String(deck.get("incarnation_id", "")), String(deck.get("domain_anchor_id", ""))),
+			"deck_domains": DeckDB.domains_in(leader_id, cards, String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck)),
 			"card_plays": r.get("plays", [{}, {}])[seat],
 		}
 	return data

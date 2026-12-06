@@ -4,6 +4,7 @@
   "order": 28,
   "leader": "layla",
   "ai_profile": "aggro",
+  "domains": ["tormenta", "fluxo"],
   "cards": {
     "molly_piscaluz": 2,
     "wendy_pingo_curto": 2,

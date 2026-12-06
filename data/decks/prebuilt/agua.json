@@ -4,6 +4,7 @@
   "order": 2,
   "leader": "naelthos",
   "ai_profile": "control",
+  "domains": ["fluxo", "natureza"],
   "cards": {
     "espirito_da_mare": 2,
     "tritao_lanceiro": 2,

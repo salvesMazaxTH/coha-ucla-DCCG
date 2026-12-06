@@ -4,6 +4,7 @@
   "order": 29,
   "leader": "drake",
   "ai_profile": "aggro",
+  "domains": ["tormenta", "trevas"],
   "cards": {
     "molly_piscaluz": 2,
     "recruta_cinzento": 2,

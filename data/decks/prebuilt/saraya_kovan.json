@@ -4,6 +4,7 @@
   "order": 25,
   "leader": "saraya_kovan",
   "ai_profile": "midrange",
+  "domains": ["furia", "fluxo"],
   "cards": {
     "filhote_fujao": 2,
     "mala_sem_alca": 1,

@@ -4,6 +4,7 @@
   "order": 23,
   "leader": "kazeminus",
   "ai_profile": "aggro",
+  "domains": ["tormenta", "fluxo"],
   "cards": {
     "diabrete_eletrico": 2,
     "choque_de_largada": 2,

@@ -4,6 +4,7 @@
   "order": 17,
   "leader": "naelys",
   "ai_profile": "midrange",
+  "domains": ["fluxo", "devocao"],
   "cards": {
     "mare_curativa": 2,
     "ampola_curativa": 1,

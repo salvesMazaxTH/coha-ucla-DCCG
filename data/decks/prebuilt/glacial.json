@@ -4,6 +4,7 @@
   "order": 7,
   "leader": "nythera",
   "ai_profile": "control",
+  "domains": ["fluxo", "tormenta"],
   "cards": {
     "amuleto_do_primeiro_floco": 2,
     "espirito_da_aurora": 1,

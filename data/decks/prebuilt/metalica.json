@@ -4,6 +4,7 @@
   "order": 11,
   "leader": "morakhan",
   "ai_profile": "control",
+  "domains": ["montanha", "tormenta"],
   "cards": {
     "engrenagem_solta": 1,
     "relojoeiro_pino_14": 2,

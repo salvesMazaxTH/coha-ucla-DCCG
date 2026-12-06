@@ -4,6 +4,7 @@
   "order": 4,
   "leader": "jeff",
   "ai_profile": "control",
+  "domains": ["trevas", "fluxo"],
   "cards": {
     "cantora_de_velorio": 1,
     "diabrete_sombrio": 2,

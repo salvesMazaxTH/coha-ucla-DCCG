@@ -4,6 +4,7 @@
   "order": 30,
   "leader": "mali_magarc",
   "ai_profile": "control",
+  "domains": ["furia", "fluxo"],
   "cards": {
     "cartomante_de_praca": 2,
     "remendeira_de_esquina": 2,

@@ -4,6 +4,7 @@
   "order": 18,
   "leader": "ivan_ignisar",
   "ai_profile": "control",
+  "domains": ["furia", "montanha"],
   "cards": {
     "dragaozinho_flamejante": 2,
     "fada_do_fogo": 2,

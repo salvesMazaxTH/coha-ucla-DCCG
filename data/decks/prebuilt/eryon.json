@@ -4,6 +4,7 @@
   "order": 16,
   "leader": "eryon",
   "ai_profile": "control",
+  "domains": ["furia", "fluxo"],
   "cards": {
     "ajudante_de_gambiarra": 2,
     "cartomante_de_praca": 2,

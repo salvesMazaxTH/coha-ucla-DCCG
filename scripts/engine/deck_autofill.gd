@@ -214,11 +214,12 @@ static func complete(
 	candidates: Array,
 	profile: String,
 	focus: String,
-	domain_anchor_id := "",
+	selection: Variant = null,
 ) -> Dictionary:
 	var result_cards: Dictionary = cards.duplicate()
-	var anchor := DeckDB.neutral_domain_anchor(leader_id, result_cards, domain_anchor_id, incarnation_id)
-	var domains := DeckDB.allowed_domains(leader_id, result_cards, anchor, incarnation_id)
+	var domains := DeckDB.allowed_domains(leader_id, result_cards, selection, incarnation_id)
+	if domains.size() != DeckDB.DECK_DOMAIN_COUNT:
+		return {"cards": result_cards, "added": 0, "domains": domains}
 	var goals := _goals(profile, focus)
 	var ideal_curve := _ideal_curve(profile)
 	var pursued_tribe := ""
@@ -259,13 +260,10 @@ static func complete(
 			break # nothing legal is left to add
 		_apply(state, descriptions[best_id], 1)
 		result_cards[best_id] = int(result_cards.get(best_id, 0)) + 1
-		if domains.is_empty():
-			anchor = DeckDB.neutral_domain_anchor(leader_id, result_cards, best_id, incarnation_id)
-			domains = DeckDB.allowed_domains(leader_id, result_cards, anchor, incarnation_id)
 		if descriptions[best_id]["counts_toward_elite_limit"]:
 			champions += 1
 		added += 1
-	return {"cards": result_cards, "added": added, "domain_anchor_id": anchor}
+	return {"cards": result_cards, "added": added, "domains": domains}
 
 ## Everything the fill needs to know about one candidate card, worked out once.
 static func _describe(card_id: String, leader_id: String, pursued_tribe: String) -> Dictionary:

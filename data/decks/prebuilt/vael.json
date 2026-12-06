@@ -4,6 +4,7 @@
   "order": 10,
   "leader": "vael",
   "ai_profile": "aggro",
+  "domains": ["furia", "fluxo"],
   "cards": {
     "gatuno_do_beco_torto": 2,
     "afiar_a_lamina": 2,

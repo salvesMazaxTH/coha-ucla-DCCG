@@ -393,20 +393,20 @@ func _same_copies(first: Dictionary, second: Dictionary) -> bool:
 	return true
 
 
-## Deck codes: the compact CSA3 format must give back exactly the deck that was written, and old CSA1 codes must still open.
+## Deck codes: the compact CSA4 format must give back exactly the deck that was written, and old CSA1 codes must still open.
 func _test_deck_code() -> void:
 	check(DeckCode.collisions().is_empty(), "deckCode: ids com o mesmo número: %s" % [DeckCode.collisions()])
 	for deck_id in DeckDB.ids():
 		var deck: Dictionary = DeckDB.get_deck(deck_id)
 		var incarnation_id := String(deck.get("incarnation_id", ""))
-		var code := DeckCode.encode("Deck é ção", deck["leader"], incarnation_id, deck["cards"])
+		var code := DeckCode.encode("Deck é ção", deck["leader"], incarnation_id, deck["cards"], deck["domains"])
 		# more than 4 copies of a card (the Fragmento deck) does not fit the compact format, so it is written as CSA1
-		var fits_compact := DeckDB.neutral_domain_anchor(deck["leader"], deck["cards"], "", incarnation_id).is_empty()
+		var fits_compact := true
 		for copies in deck["cards"].values():
 			if int(copies) > DeckCode.MAX_COPIES_IN_CODE:
 				fits_compact = false
 		if fits_compact:
-			check(code.begins_with(DeckCode.PREFIX_V3), "deckCode: %s sai no formato compacto" % deck_id)
+			check(code.begins_with(DeckCode.PREFIX_V4), "deckCode: %s sai no formato compacto" % deck_id)
 		else:
 			check(code.begins_with(DeckCode.PREFIX_V1), "deckCode: %s com metadados ou contagens extras sai em CSA1" % deck_id)
 		var decoded := DeckCode.decode(code)
@@ -415,7 +415,7 @@ func _test_deck_code() -> void:
 			continue
 		var payload: Dictionary = decoded["payload"]
 		check(
-			payload["leader"] == deck["leader"] and _same_copies(payload["cards"], deck["cards"]),
+			payload["leader"] == deck["leader"] and payload["domains"] == deck["domains"] and _same_copies(payload["cards"], deck["cards"]),
 			"deckCode: %s volta igual" % deck_id,
 		)
 		check(
@@ -3853,20 +3853,11 @@ func _test_domain_display_order() -> void:
 	var shuffled_array := ["natureza", "furia"]
 	CardDB.essences_of({ "essence": shuffled_array })
 	check(shuffled_array == ["natureza", "furia"], "ordenar domínios não muda o array do JSON")
-	# the deck's row of domain badges is the exception: most numerous first, ties by the fixed order
+	# The deck badge row represents declared access, not the list's most common cards.
 	var fire_leader: String = DeckDB.get_deck("fogo")["leader"]
-	var neutral_id := ""
-	var fire_id := ""
-	for card_id in CardDB.data()["cards"]:
-		var domains := CardDB.essences_of(CardDB.card(card_id))
-		if neutral_id == "" and domains == ["neutra"]:
-			neutral_id = card_id
-		if fire_id == "" and domains == ["furia"]:
-			fire_id = card_id
-	var deck_domains := DeckDB.domains_in(fire_leader, { neutral_id: 5, fire_id: 1 })
-	check(deck_domains == ["neutra", "furia"], "linha de domínios do deck: o mais numeroso vem primeiro")
-	deck_domains = DeckDB.domains_in(fire_leader, { neutral_id: 2, fire_id: 2 })
-	check(deck_domains == ["furia", "neutra"], "linha de domínios do deck: empate segue a ordem fixa")
+	var pair := ["furia", "tormenta"]
+	check(DeckDB.domains_in(fire_leader, {"bola_de_neve": 2}, "", pair) == pair,
+		"linha de domínios mostra o par declarado")
 
 
 func _first_card_with_domains(domains: Array) -> String:
@@ -3913,22 +3904,24 @@ func _test_domain_rules() -> void:
 	check(DeckDB.domain_check(fire_leader, {neutral_card: 29})["mode"] == "ok", "neutras não têm cota de domínio")
 	check(DeckDB.domain_check(fire_leader, {"esther": 1, "giripoca": 1, "lady_vultrixana": 1})["mode"] == "ok",
 		"cartas duais e triplas só precisam de um domínio em comum")
-	check(DeckDB.domain_check(fire_leader, {"giripoca": 1, water_card: 1})["mode"] == "invalid",
+	check(DeckDB.domain_check(fire_leader, {"giripoca": 1, water_card: 1}, ["furia", "tormenta"])["mode"] == "invalid",
 		"um domínio extra da carta não libera outras cartas desse domínio")
 	check(DeckDB.domain_check("drex", {water_card: 1, "esther": 1, neutral_card: 1})["mode"] == "ok",
 		"qualquer um dos domínios do Líder serve")
 	check(DeckDB.domain_check("drex", {storm_card: 1})["mode"] == "invalid", "Líder dual não libera terceiro domínio")
 	for neutral_leader in ["vael", "saraya_kovan", "eryon", "mali_magarc"]:
-		check(DeckDB.domain_check(neutral_leader, {neutral_card: 29})["mode"] == "ok", "Líder neutro aceita neutras")
-		check(DeckDB.domain_check(neutral_leader, {fire_card: 1})["mode"] == "ok", "a primeira carta não neutra define Fúria")
-		check(DeckDB.domain_check(neutral_leader, {fire_card: 1, water_card: 1}, fire_card)["mode"] == "invalid",
-			"depois de fixar Fúria, o deck neutro não abre Fluxo")
+		check(DeckDB.domain_check(neutral_leader, {neutral_card: 29}, ["furia", "tormenta"])["mode"] == "ok",
+			"Líder neutro pode declarar dois domínios mesmo sem usar cartas deles")
+		check(DeckDB.domain_check(neutral_leader, {fire_card: 1}, [])["mode"] == "invalid",
+			"a primeira carta não escolhe o domínio")
+		check(DeckDB.domain_check(neutral_leader, {fire_card: 1, water_card: 1}, ["furia", "tormenta"])["mode"] == "invalid",
+			"o deck neutro não libera um terceiro domínio")
 	var broken := DeckDB.get_deck("fogo")["cards"].duplicate() as Dictionary
 	broken[water_card] = 2
-	var domain_stats := DeckDB.stats(fire_leader, broken)
+	var domain_stats := DeckDB.stats(fire_leader, broken, "", ["furia", "tormenta"])
 	check(domain_stats["incompatible_copies"] == 2 and "não compartilha domínio" in domain_stats["domain_error"],
 		"stats identifica as cópias incompatíveis")
-	check(DeckDB.validate_cards(fire_leader, broken).has(domain_stats["domain_error"]), "validação aplica a regra de domínio")
+	check(DeckDB.validate_cards(fire_leader, broken, "", ["furia", "tormenta"]).has(domain_stats["domain_error"]), "validação aplica a regra de domínio")
 
 
 func _kill(g: GameState, c: Card) -> void:

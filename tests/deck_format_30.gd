@@ -16,7 +16,8 @@ func _run() -> void:
 	for id in ids:
 		var deck := DeckDB.get_deck(id)
 		var errors := DeckDB.validate(id)
-		var stats := DeckDB.stats(deck.leader, deck.cards, deck.get("incarnation_id", ""))
+		var stats := DeckDB.stats(deck.leader, deck.cards, deck.get("incarnation_id", ""), deck.domains)
+		_check(DeckDB.domain_selection_error(deck.leader, deck.domains).is_empty(), "%s: declares a legal pair" % id)
 		_check(errors.is_empty() and stats.total == 29 and stats.incarnation == 1 and DeckDB.card_count(id) == 29,
 			"%s: 29 cards plus Encarnação and legal: %s" % [id, errors])
 		_check(deck.cards.keys() == DeckDB.sorted_cards(deck.cards).keys(), "%s: file follows deck list sort order" % id)
@@ -90,90 +91,104 @@ func _check_builder() -> void:
 func _check_domains() -> void:
 	var deck := DeckDB.get_deck("fogo").duplicate(true)
 	var leader := String(deck.leader)
-	var incarnation := DeckDB.resolved_incarnation_id(leader)
+	var inc := DeckDB.resolved_incarnation_id(leader)
 	var neutral_pool: Array = CardDB.data()["cards"].keys().filter(func(id):
-		return (CardDB.has_essence(CardDB.card(id), "neutra") and DeckDB.is_card_visible(id)
-			and DeckDB.is_deckable(id, leader) and not DeckDB.is_card_banned(id)))
-	var matchable := ["ysolde_estocada", "giripoca"]
-	var outside := "azkharon"
-	var filled := DeckAutofill.complete(leader, incarnation, {incarnation: 1}, neutral_pool + [outside], "aggro", "")
+		return CardDB.has_essence(CardDB.card(id), "neutra") and DeckDB.is_card_visible(id) \
+			and DeckDB.is_deckable(id, leader) and not DeckDB.is_card_banned(id))
+	var pair: Array[String] = ["furia", "tormenta"]
+	deck.domains = pair
+	var bridge := "giripoca" # Fúria/Fluxo; matches by Fúria, does not unlock Fluxo.
+	var outside := "azkharon" # Natureza/Fluxo.
+	var filled := DeckAutofill.complete(leader, inc, {inc: 1}, neutral_pool + [outside], "aggro", "", pair)
 	deck.cards = filled.cards
 	_check(filled.added == 29 and DeckDB.check_incoming(deck).errors.is_empty() and not deck.cards.has(outside),
-		"Completar and online validation accept 29 neutrals, but no outside-domain cards")
-	var neutral_id: String = deck.cards.keys().filter(func(id): return id != incarnation)[0]
+		"a declared domain does not require any cards from it")
+	var neutral_id: String = deck.cards.keys().filter(func(id): return id != inc)[0]
 	deck.cards[neutral_id] -= 1
 	if deck.cards[neutral_id] == 0:
 		deck.cards.erase(neutral_id)
-	deck.cards[matchable[0]] = 1
-	_check(DeckDB.check_incoming(deck).errors.is_empty(), "a two-domain card only needs one match")
-	deck.cards.erase(matchable[0])
+	deck.cards[bridge] = 1
+	_check(DeckDB.check_incoming(deck).errors.is_empty(), "a dual card needs only one matching domain")
+	deck.cards.erase(bridge)
 	deck.cards[outside] = 1
 	_check(DeckDB.check_incoming(deck).errors.any(func(e): return "não compartilha domínio" in e),
-		"online rejects a single outside-domain card at legal deck size")
-	_check(DeckDB.domain_check("vael", {neutral_id: 1}).mode == "ok" and
-		DeckDB.domain_check("vael", {matchable[0]: 1}).mode == "ok", "neutral Leader accepts an initial non-neutral card")
-	_check_neutral_builder(neutral_pool, neutral_id)
+		"server rejects outsiders even at legal deck size")
+	deck.cards.erase(outside)
+	deck.cards[bridge] = 1
+	for invalid in [["furia"], ["furia", "furia"], ["furia", "neutra"], ["furia", "unknown"],
+			["furia", 3], ["tormenta", "fluxo"], ["furia", "fluxo", "tormenta"], null]:
+		deck.domains = invalid
+		_check(not DeckDB.check_incoming(deck).errors.is_empty(), "rejects invalid declared pair %s" % [invalid])
+	deck.domains = pair
+	_check(DeckDB.domain_selection_error("drake", ["tormenta", "trevas"]).is_empty() and
+		not DeckDB.domain_selection_error("drake", pair).is_empty(), "dual Leader's two domains are locked")
+	_check(DeckDB.card_fits_domains("liam_tornagron", ["furia", "trevas"], "vaelor_valkaitor") and
+		not DeckDB.card_fits_domains("liam_tornagron", ["furia", "trevas"], leader), "Vaelor exemption remains explicit")
+
 	var builder = load("res://scripts/ui/deck_builder.gd").new()
 	builder.local_deck_path = "user://deck_domains_test.json"
 	root.add_child(builder)
-	builder._open_editor({"id": "", "name": "Domínios", "description": "", "leader": leader, "cards": {}, "problems": []})
+	builder._open_editor({"id": "", "name": "Domínios", "leader": leader, "domains": ["furia"], "cards": {}})
+	_check(builder._deck_domains == ["furia"] and builder._meters.domains.value.text == "1/2" and
+		builder._domain_picker_row.get_child(0).disabled and not builder._domain_picker_row.get_child(1).disabled,
+		"mono deck builder exposes exactly one selector")
+	builder._select_deck_domain(1, "tormenta")
 	builder._add_card(outside)
-	builder._add_card(matchable[0])
-	builder._add_card(neutral_id)
-	var allowed: Array = builder._legally_addable([matchable[0], matchable[1], outside, neutral_id])
-	_check(allowed == [matchable[0], matchable[1], neutral_id] and not builder._cards.has(outside) and
-		builder._cards.has(matchable[0]) and builder._cards.has(neutral_id), "deck builder filter and add buttons agree")
-	builder._cards[outside] = 1
-	builder._refresh_deck_panel()
-	_check(builder._legally_addable([outside]) == [outside] and builder._meters.domains.value.text == "1 fora",
-		"an old incompatible card is flagged and can still be removed")
+	builder._add_card(bridge)
+	_check(builder._deck_domains == pair and builder._cards.has(bridge) and not builder._cards.has(outside),
+		"choosing a second domain filters catalog and validates additions")
+	builder._select_deck_domain(1, "fluxo")
+	builder._add_card(outside)
+	builder._select_deck_domain(1, "tormenta")
+	_check(builder._cards.has(outside) and builder._meters.domains.value.text == "1 fora",
+		"changing domains flags existing cards without deleting them")
 	builder._remove_card(outside)
-	_check(builder._meters.domains.value.text == "OK", "removing a stale card restores the compatibility meter")
-	builder.queue_free()
+	_check(builder._meters.domains.value.text == "2/2", "removing last incompatible card restores the domain meter")
 
-func _check_neutral_builder(neutral_pool: Array, neutral_id: String) -> void:
+	builder._open_editor({"id": "", "name": "Vael", "leader": "vael", "domains": [], "cards": {}})
+	builder._add_card(bridge)
+	builder._add_card(neutral_id)
+	_check(builder._deck_domains.is_empty() and builder._cards.has(neutral_id) and not builder._cards.has(bridge),
+		"neutral cards do not decide the two choices")
+	builder._select_deck_domain(0, "furia")
+	builder._select_deck_domain(1, "tormenta")
+	builder._add_card(bridge)
+	builder._remove_card(bridge)
+	_check(builder._deck_domains == pair and outside not in builder._legally_addable([outside]), "removing cards never changes the explicit pair")
+	builder._set_leader("drake")
+	_check(builder._deck_domains.has("tormenta") and builder._deck_domains.has("trevas") and
+		builder._domain_picker_row.get_child(0).disabled and builder._domain_picker_row.get_child(1).disabled,
+		"switching to a dual Leader locks both selectors")
+	builder.queue_free()
+	_check_roundtrip(neutral_pool)
+
+func _check_roundtrip(neutral_pool: Array) -> void:
 	var leader := "vael"
 	var inc := DeckDB.resolved_incarnation_id(leader)
-	var anchor := "ysolde_estocada" # Fúria / Tormenta
-	var bridge := "giripoca" # Fúria / Fluxo, does not grant Fluxo to this deck
-	var foreign := "azkharon" # Natureza / Fluxo
-	var builder = load("res://scripts/ui/deck_builder.gd").new()
-	builder.local_deck_path = "user://neutral_deck_domains_test.json"
-	root.add_child(builder)
-	builder._open_editor({"id": "", "name": "Vael", "leader": leader, "cards": {}, "problems": []})
-	builder._add_card(neutral_id)
-	_check(builder._domain_anchor_id == "" and builder._meters.domains.value.text == "A definir",
-		"only neutral cards leaves all domains available")
-	builder._add_card(anchor)
-	builder._add_card(bridge)
-	builder._add_card(foreign)
-	_check(builder._domain_anchor_id == anchor and builder._cards.has(bridge) and not builder._cards.has(foreign)
-		and foreign not in builder._legally_addable([foreign, bridge, neutral_id]), "first dual card locks both domains without chaining")
-	_check(DeckDB.domains_in(leader, builder._cards, inc, anchor) == ["furia", "tormenta"],
-		"deck summaries display the anchor domains, not the guest domains")
-	builder._remove_card(anchor)
-	_check(builder._domain_anchor_id == bridge and foreign in builder._legally_addable([foreign, bridge, neutral_id]),
-		"removing the anchor promotes a remaining non-neutral card")
-	builder._remove_card(bridge)
-	_check(builder._domain_anchor_id == "" and foreign in builder._legally_addable([foreign]), "last non-neutral removal reopens the catalog")
-	builder.queue_free()
-
-	var filled := DeckAutofill.complete(leader, inc, {inc: 1, bridge: 1, anchor: 1}, neutral_pool + [foreign], "aggro", "", anchor)
-	_check(filled.get("domain_anchor_id") == anchor and not filled.cards.has(foreign), "autofill respects an explicit anchor")
-	var open_fill := DeckAutofill.complete(leader, inc, {inc: 1}, [anchor, foreign] + neutral_pool, "aggro", "")
-	_check(DeckDB.validate_cards(leader, open_fill.cards, inc, open_fill.domain_anchor_id).is_empty(),
-		"autofill starting unbound never mixes incompatible domains")
-	var content := DeckStore.to_content(leader, filled.cards, "", inc, anchor)
+	var pair: Array[String] = ["tormenta", "furia"] # preserve the chosen order through sorted JSON.
+	var partial := DeckAutofill.complete(leader, inc, {inc: 1}, neutral_pool, "aggro", "", [])
+	_check(partial.added == 0 and partial.domains.is_empty(), "autofill never decides missing domains")
+	var filled := DeckAutofill.complete(leader, inc, {inc: 1, "ysolde_estocada": 1}, neutral_pool, "aggro", "", pair)
+	var content := DeckStore.to_content(leader, filled.cards, "", inc, pair)
 	var saved := DeckStore.normalize({"content": JSON.parse_string(JSON.stringify(content))}, false)
-	_check(saved.domain_anchor_id == anchor and DeckDB.validate_cards(leader, saved.cards, inc, saved.domain_anchor_id).is_empty(),
-		"save and reload preserve the explicit anchor despite sorted JSON")
-	var code := DeckCode.encode("Vael", leader, inc, filled.cards, anchor)
+	_check(saved.domains == pair and DeckDB.validate_cards(leader, saved.cards, inc, saved.domains).is_empty(), "local/account save preserves the explicit pair")
+	var code := DeckCode.encode("Vael", leader, inc, filled.cards, pair)
 	var decoded := DeckCode.decode(code)
-	_check(decoded.get("payload", {}).get("domain_anchor_id", "") == anchor, "deck code roundtrip preserves the chosen anchor")
-	var key := DeckDB.PLAYER_PREFIX + "neutral_domains_test"
-	DeckDB.register_custom(key, "Vael", "", leader, filled.cards, inc, anchor)
+	_check(code.begins_with(DeckCode.PREFIX_V4) and decoded.get("payload", {}).get("domains", []) == pair, "CSA4 round-trips the explicit pair")
+	var raw := {"name": "Old", "leader": leader, "cards": filled.cards, "incarnation_id": inc, "domain_anchor_id": "ysolde_estocada"}
+	var legacy := DeckCode.PREFIX_V1 + DeckCode._to_base64url(JSON.stringify(raw).to_utf8_buffer())
+	var migrated := DeckStore.normalize({"content": DeckCode.decode(legacy).payload}, false)
+	_check(migrated.domains.has("furia") and migrated.domains.has("tormenta") and migrated.cards == saved.cards, "legacy anchored JSON migrates without losing cards")
+	var bytes := DeckCode._encode_compact("Old", leader, inc, filled.cards, pair)
+	var old_compact := DeckCode.PREFIX_V3 + DeckCode._to_base64url(bytes.slice(0, 4) + bytes.slice(7))
+	_check(DeckCode.decode(old_compact).get("payload", {}).get("cards", {}) == saved.cards, "legacy CSA3 still decodes")
+	bytes[6] = bytes[5]
+	var malformed := DeckCode.PREFIX_V4 + DeckCode._to_base64url(bytes)
+	_check(DeckCode.decode(malformed).has("error"), "deckCode refuses duplicate domains")
+
+	var key := DeckDB.PLAYER_PREFIX + "declared_domains_test"
+	DeckDB.register_custom(key, "Vael", "", leader, filled.cards, inc, pair)
 	var wire: Dictionary = JSON.parse_string(JSON.stringify(NetClient.deck_payload(key)))
-	_check(wire.domain_anchor_id == anchor and DeckDB.check_incoming(wire).errors.is_empty(), "online validates the same anchor as the editor")
-	wire.domain_anchor_id = foreign
-	_check(not DeckDB.check_incoming(wire).errors.is_empty(), "server rejects an anchor outside the submitted deck")
+	var checked := DeckDB.check_incoming(wire)
+	_check(wire.domains == pair and checked.errors.is_empty() and checked.deck.domains == pair, "online payload and server validation preserve the same declared pair")
 	DeckDB.clear_custom(key)

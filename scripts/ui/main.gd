@@ -492,7 +492,7 @@ func _register_room_decks(deck_data: Variant) -> void:
 				String(deck.get("leader", "")),
 				deck.get("cards", { }),
 				String(deck.get("incarnation_id", "")),
-				String(deck.get("domain_anchor_id", "")),
+				DeckDB.domain_selection_in(deck),
 			)
 
 

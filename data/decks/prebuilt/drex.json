@@ -4,6 +4,7 @@
   "order": 26,
   "leader": "drex",
   "ai_profile": "midrange",
+  "domains": ["fluxo", "trevas"],
   "cards": {
     "visconde_mordisco": 2,
     "dentadura_postica": 1,

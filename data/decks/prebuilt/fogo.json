@@ -4,6 +4,7 @@
   "order": 1,
   "leader": "ronan",
   "ai_profile": "aggro",
+  "domains": ["furia", "tormenta"],
   "cards": {
     "dragaozinho_flamejante": 2,
     "fada_do_fogo": 2,

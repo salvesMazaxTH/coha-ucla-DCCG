@@ -4,6 +4,7 @@
   "order": 13,
   "leader": "thalvaressa",
   "ai_profile": "midrange",
+  "domains": ["natureza", "devocao"],
   "cards": {
     "semente_teimosa": 2,
     "cervo_musgoso": 2,

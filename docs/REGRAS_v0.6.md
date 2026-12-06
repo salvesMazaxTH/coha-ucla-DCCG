@@ -10,8 +10,8 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 
 - São **30 cartas no total**: **29 no deck de compra** e a **Encarnação** no Santuário. O Líder fica fora dessa contagem.
 - O máximo é de **2 cópias** por carta, inclusive Míticas. **Campeãs** e cartas **Únicas** só podem ter **1 cópia** de cada. A lista pode ter até **16 Campeãs**, contando a Encarnação.
-- Cartas **Neutras** entram em qualquer deck, sem cota própria. As demais precisam compartilhar **pelo menos um domínio** com o Líder. Uma carta de Fúria/Tormenta pode entrar com um Líder de Fúria ou de Tormenta.
-- Um **Líder neutro** só aceita cartas Neutras. Não há domínio principal, mínimo de cartas de um domínio nem domínios convidados.
+- Todo deck declara **dois domínios distintos**. Os domínios não neutros do Líder são fixos: Líder dual já define ambos; Líder de um domínio escolhe o segundo; Líder neutro escolhe os dois.
+- Cartas **Neutras** entram em qualquer deck. As demais precisam compartilhar pelo menos um domínio declarado. Não há quantidade mínima por domínio, e uma carta dual não libera um terceiro. Exceções explícitas, como a passiva do Vaelor, continuam valendo.
 - O deck tem exatamente **1 Encarnação do Líder**, a carta Campeã que é a versão em carta do próprio Líder.
 
 ## Encarnação do Líder (Santuário)

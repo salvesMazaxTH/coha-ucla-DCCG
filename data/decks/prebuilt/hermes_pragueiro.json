@@ -4,6 +4,7 @@
   "order": 32,
   "leader": "hermes_pragueiro",
   "ai_profile": "midrange",
+  "domains": ["natureza", "trevas"],
   "cards": {
     "semente_teimosa": 2,
     "esporos_de_emergencia": 1,

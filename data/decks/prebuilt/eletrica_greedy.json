@@ -4,6 +4,7 @@
   "order": 6,
   "leader": "voltexz",
   "ai_profile": "control",
+  "domains": ["tormenta", "furia"],
   "cards": {
     "carga_acumulada": 2,
     "faisca_viva": 2,
