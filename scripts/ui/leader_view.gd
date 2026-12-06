@@ -31,6 +31,8 @@ const RAD := 10.0
 const ART := Rect2(58, 7, 128, 84)
 const BANNER := Rect2(58, 96, 128, 24)
 const CUT_SHADER := preload("res://scripts/ui/shaders/leader_top_cut.gdshader")
+const SereneWardView := preload("res://scripts/ui/serene_ward_view.gd")
+var serene_ward: SereneWardView
 const CUT_START_X := 48.0 ## the jagged cut spans the whole plate width
 const CUT_END_X := 196.0
 const CUT_POINT_COUNT := 9 ## heights of the cut line, evenly spaced between CUT_START_X and CUT_END_X
@@ -171,6 +173,8 @@ func setup(id: String) -> LeaderView:
 	_deck_pile = DeckPile.new()
 	_deck_pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_deck_pile)
+	serene_ward = SereneWardView.new()
+	add_child(serene_ward)
 	return self
 
 ## Heights of the jagged cut, the same for a given Leader every time (it must survive re-renders).

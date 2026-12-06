@@ -523,7 +523,7 @@ func has_free_slot(p: int) -> bool:
 ## True when p can put one more permanent on the field: either a slot is free, or the field is full
 ## but something on it can be banished to make room (see room_banish_options).
 func has_slot_or_banish(p: int) -> bool:
-	return has_free_slot(p) or players[p]["board"].size() + players[p]["relics"].size() > 0
+	return has_free_slot(p) or not room_banish_options(p).is_empty()
 
 
 ## The uids p may banish from their own field to make room for a new permanent when the field is
@@ -532,8 +532,9 @@ func room_banish_options(p: int) -> Array:
 	var options: Array = []
 	if has_free_slot(p):
 		return options
-	for unit: Card in players[p]["board"]:
-		options.append(unit.uid)
+	if not survival_ward_active(p): # a banish prevented by the ward cannot pay a placement cost
+		for unit: Card in players[p]["board"]:
+			options.append(unit.uid)
 	for artifact: Card in players[p]["relics"]:
 		options.append(artifact.uid)
 	return options
@@ -2254,14 +2255,17 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 		if not _sorcery_time(p):
 			return false
 		if cd.get("cost_sacrifice", false):
-			return not players[p]["board"].is_empty() # the sacrifice also frees the slot
+			return not survival_ward_active(p) and not players[p]["board"].is_empty()
 		return has_slot_or_banish(p) # on a full field the player banishes one of their permanents
 	if CardDB.is_relic(cd):
 		return _sorcery_time(p) and has_slot_or_banish(p) # put on the field like a unit, but through the stack
 	if not can_cast_speed(p, speed_of(cd)):
 		return false
-	if cd.has("extra_cost") and valid_targets(p, String(cd["extra_cost"]["target"])).is_empty():
-		return false # nobody can pay the extra cost (no ally to sacrifice, none with Armadura...)
+	if cd.has("extra_cost"):
+		if cd["extra_cost"].get("kind") == "sacrifice" and survival_ward_active(p):
+			return false
+		if valid_targets(p, String(cd["extra_cost"]["target"])).is_empty():
+			return false # nobody can pay the extra cost (no ally to sacrifice, none with Armadura...)
 	var spec := target_spec(cd["effects"])
 	return spec == "" or not card_targets(p, cd, inst).is_empty() or (allow_unreachable and targets_blocked_by_reach(p, spec))
 
@@ -2452,6 +2456,8 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 		return false
 	if ab.get("once_per_zone", false) and c.activated_zone_used:
 		return false
+	if _has_action(ab["effects"], "arm_survival_ward") and survival_ward_active(p):
+		return false # one team ward at a time
 	if _has_action(ab["effects"], "arm_death_ward") and c.death_ward_armed:
 		return false # rearming an already active death shield would only waste Momentum
 	if ab.get("exhaust", false) and is_unit and c.exhausted:
@@ -2510,14 +2516,20 @@ func activation_cost_option_targets(p: int, uid: int, index: int) -> Array:
 	var options := activation_cost_options(uid)
 	if index < 0 or index >= options.size():
 		return []
-	return ChoiceOptions.targets(self, p, uid, 0, options[index])
+	var option: Dictionary = options[index]
+	if survival_ward_active(p) and option.get("pick") in ["ally_unit", "other_ally_unit"]:
+		return [] # paid unit sacrifices must actually remove the unit
+	return ChoiceOptions.targets(self, p, uid, 0, option)
 
 
 func activation_cost_option_available(p: int, uid: int, index: int) -> bool:
 	var options := activation_cost_options(uid)
 	if index < 0 or index >= options.size():
 		return false
-	return ChoiceOptions.available(self, p, uid, 0, options[index])
+	var option: Dictionary = options[index]
+	if survival_ward_active(p) and option.get("pick") in ["ally_unit", "other_ally_unit"]:
+		return false
+	return ChoiceOptions.available(self, p, uid, 0, option)
 
 
 ## All valid payers for the alternative cost; activate() validates again before paying.
@@ -3157,6 +3169,8 @@ func _return_borrowed_unit(c: Card) -> void:
 ## its equipment does. A banished ficha just vanishes. A banished Encarnação goes back to the
 ## Santuário (or retires) exactly as if it had died, so a single banish never costs a deck its Encarnação.
 func banish_unit(exiled: Card) -> void:
+	if _save_unit_with_survival_ward(exiled, "banish"):
+		return
 	players[exiled.owner]["board"].erase(exiled)
 	_end_borrowed_control(exiled)
 	var owner_player: int = exiled.owner
@@ -4424,15 +4438,18 @@ func _begin_enemy_sacrifice(p: int, source_uid: int) -> void:
 
 ## Every sacrifice goes through here: lethal damage plus the mark that tells the Aliado Morre it causes that the
 ## unit was sacrificed (filter "dying_sacrificed"). The death itself is settled later by _move_dead_units.
-func kill_as_sacrifice(unit: Card, lethal_damage: int) -> void:
+func kill_as_sacrifice(unit: Card, lethal_damage: int) -> bool:
+	if _save_unit_with_survival_ward(unit, "sacrifice"):
+		return false
 	unit.sacrificed = true
 	unit.damage = lethal_damage
+	return true
 
 
 ## The unit dies as a sacrifice: lethal damage and a "sacrifice" event; the death itself is settled by check_state.
 func _sacrifice_unit(owner_player: int, victim: Card) -> void:
-	kill_as_sacrifice(victim, victim.hp_total())
-	emit_event({ "type": "sacrifice", "player": owner_player, "uid": victim.uid })
+	if kill_as_sacrifice(victim, victim.hp_total()):
+		emit_event({ "type": "sacrifice", "player": owner_player, "uid": victim.uid })
 
 
 ## The answer to the screen above: the chosen unit (it must be on the picker's own board) is sacrificed.
@@ -4953,7 +4970,7 @@ func deal_damage(t: int, amount: int, source: Card) -> int:
 
 
 func deal_combat_damage(target_uid: int, amount: int, source: Card) -> int:
-	return deal_damage(target_uid, amount, source)
+	return _deal_damage_internal(target_uid, amount, source, false, "", true)
 
 
 ## Periodic damage is already an applied status, so its damage bypasses Armadura, Escudo and
@@ -5008,7 +5025,7 @@ func _reflect_combat_damage(t: int, source: Card) -> int:
 	return own_leader
 
 
-func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "") -> int:
+func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false) -> int:
 	if amount <= 0:
 		return 0
 	t = _reflect_combat_damage(t, source)
@@ -5042,6 +5059,10 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		if ward != null and amount >= hp_before:
 			_trigger_lethal_ward(tp, ward, amount, src_uid)
 			return 0
+		if amount >= hp_before and hp_before > 0 and not leader_is_undying(tp) and _consume_survival_ward(tp, t, "damage"):
+			amount = hp_before - 1
+			if amount == 0:
+				return 0
 		players[tp]["leader_hp"] -= amount
 		dealt = amount
 		# "hp_after": the life left once this hit landed (the Chronicle shows it next to the damage)
@@ -5064,7 +5085,11 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			return 0
 		if has_kw(c, "indestrutivel"):
 			return 0 # damage is always 0 against it (Escudo isn't consumed)
-		# Imunidade contra Trevas: the combat damage of an enemy Trevas unit is always 0 (Escudo isn't
+		# Effects and reflected hits can resolve during the combat damage step without being strikes.
+		if not is_combat_hit and has_kw(c, "inabalavel"):
+			emit_event({ "type": "dot_immune", "uid": t, "dot": "", "src": src_uid })
+			return 0
+		# Proteção contra Trevas: the combat damage of an enemy Trevas unit is always 0 (Escudo isn't
 		# consumed). Effect damage is covered in Effect.apply_to, and only when it aims at this unit.
 		if combat_damage and source != null and source.owner != c.owner and is_immune_to_essence_of(c, source.card_id):
 			emit_event({ "type": "dot_immune", "uid": t, "dot": "" })
@@ -5097,7 +5122,14 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 				and not _immune_to_lethal_touch(c)
 		if (c.damage + amount >= total_hp or lethal_touch) and _consume_death_ward(c, src_uid):
 			return 0
-		c.damage += amount
+		var hp_before_hit := c.hp_left()
+		var saved := hp_before_hit > 0 and (amount >= hp_before_hit or lethal_touch) \
+				and _consume_survival_ward(c.owner, c.uid, "damage")
+		if saved:
+			amount = mini(amount, hp_before_hit - 1)
+			if amount <= 0:
+				return 0
+		c.damage = total_hp - 1 if saved else c.damage + amount
 		dealt = amount
 		unit_victim = c
 		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": c.hp_left() }
@@ -5107,7 +5139,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		var unit_hurt := GameEvent.new("unit_damaged", c.owner, c)
 		unit_hurt.other_uid = src_uid
 		unit_hurt.amount = amount
-		unit_hurt.hp_before = c.hp_left() + amount
+		unit_hurt.hp_before = hp_before_hit
 		unit_hurt.hp_after = c.hp_left()
 		unit_hurt.data = { "survived": c.hp_left() > 0 } # a "when": {"survived": true} listener ignores lethal hits (Ampola Curativa)
 		if damage_kind != "":
@@ -5131,8 +5163,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		# Toque Letal is a combat-damage rider, not a destroy effect: Escudo and Esquiva
 		# return before this point with dealt == 0, while Indestrutível is checked here as
 		# the first absolute protection. Keep the data flag/keyword hook for future protections
-		# such as Imunidade contra Trevas without making them damage effects.
-		if combat_damage and source != null and has_kw(source, "toque_letal") and dealt > 0 \
+		# such as Proteção contra Trevas without making them damage effects.
+		if not saved and combat_damage and source != null and has_kw(source, "toque_letal") and dealt > 0 \
 				and not _immune_to_lethal_touch(c):
 			c.damage = maxi(c.damage, c.hp_total())
 		# Rai'Emofitir: a unit whose lethal damage came from a "banish_what_it_kills" source is exiled
@@ -5380,6 +5412,9 @@ func unit_is_immune_to_dot(unit: Card, dot_id: String) -> bool:
 func kill_leader_outright(p: int, dot_id := "", color_hex := "", style := "") -> void:
 	var hp_before: int = players[p]["leader_hp"]
 	if hp_before <= 0 or leader_is_undying(p):
+		return
+	if _consume_survival_ward(p, LEADER_UID[p], "execution"):
+		players[p]["leader_hp"] = 1
 		return
 	players[p]["leader_hp"] = 0
 	var execution_event := { "type": "leader_executed", "uid": LEADER_UID[p], "player": p, "hp_before": hp_before }
@@ -5879,10 +5914,46 @@ func _consume_death_ward(victim: Card, source_uid := 0) -> bool:
 ## Fallback for deaths from effects not intercepted at their damage/removal point.
 func _prevent_unit_death(victim: Card) -> bool:
 	if not _consume_death_ward(victim):
-		return false
+		return _save_unit_with_survival_ward(victim, "death")
 	var total_hp := victim.hp_total()
 	victim.damage = maxi(0, total_hp - 1)
 	victim.condemned_turn = 0
+	return true
+
+
+## One shared insurance charge per controller; the current turn counts toward duration.
+func arm_survival_ward(p: int, source_uid: int, turns: int) -> void:
+	if survival_ward_active(p):
+		return
+	var until := turn + maxi(1, turns) - 1
+	players[p]["survival_ward"] = {"until_turn": until, "source_uid": source_uid}
+	emit_event({"type": "survival_ward_armed", "player": p, "uid": source_uid, "until_turn": until})
+
+
+func survival_ward_active(p: int) -> bool:
+	return int(players[p].get("survival_ward", {}).get("until_turn", -1)) >= turn
+
+
+func _consume_survival_ward(p: int, target_uid: int, cause: String) -> bool:
+	if not survival_ward_active(p):
+		return false
+	var ward: Dictionary = players[p]["survival_ward"]
+	players[p].erase("survival_ward")
+	var unit := find_unit(target_uid) if target_uid > 0 else null
+	emit_event({"type": "survival_ward_saved", "player": p, "uid": target_uid,
+		"src": ward["source_uid"], "cause": cause, "hp_after": 1,
+		"card_id": unit.card_id if unit != null else ""})
+	return true
+
+
+func _save_unit_with_survival_ward(unit: Card, cause: String) -> bool:
+	if unit == null or unit.zone != "board" or not _consume_survival_ward(unit.owner, unit.uid, cause):
+		return false
+	unit.temp_hp += maxi(0, 1 - unit.hp_total())
+	unit.damage = unit.hp_total() - 1
+	unit.banish_on_death = false
+	unit.sacrificed = false
+	unit.condemned_turn = 0
 	return true
 
 
@@ -6419,8 +6490,9 @@ func _resolve_condemned() -> void:
 			if unit.has_kw("indestrutivel"):
 				emit_event({ "type": "doom_resisted", "uid": unit.uid })
 				continue
-			unit.damage = 1000000
-			emit_event({ "type": "doom", "uid": unit.uid })
+			if not _save_unit_with_survival_ward(unit, "death"):
+				unit.damage = 1000000
+				emit_event({ "type": "doom", "uid": unit.uid })
 	# Clear the dead right away, so a doomed unit gets no start-of-turn trigger.
 	check_state()
 
@@ -6466,7 +6538,7 @@ func resolve_dot(unit: Card, dot_id: String, keep_markers := false, only_ripe :=
 ## Calculates the damage for one periodic marker type without applying it. `tick_turn` is the turn whose end
 ## does the ticking (the current turn by default); Neráxia's window is read at that turn.
 func dot_damage(dot_id: String, unit: Card, markers: int, tick_turn := -1) -> int:
-	if unit == null or markers <= 0:
+	if unit == null or markers <= 0 or has_kw(unit, "inabalavel"):
 		return 0
 	if dot_id == "queimadura":
 		return floori(maxi(0, hp_left(unit)) * 0.5)

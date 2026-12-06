@@ -1,0 +1,39 @@
+{
+  "name": "Serene",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "devocao",
+  "cost": 4,
+  "atk": 2,
+  "hp": 4,
+  "keywords": [],
+  "art": "devocao/serene.webp",
+  "activated": {
+    "cost": 2,
+    "speed": "rapido",
+    "exhaust": true,
+    "once_per_turn": true,
+    "text": "Até o fim do próximo turno, salve a primeira criatura aliada que fosse morrer, ser banida ou sacrificada, ou o seu Líder se ele fosse morrer primeiro. Quem for salvo fica com 1 de Vida.",
+    "effects": [
+      {
+        "action": "arm_survival_ward",
+        "target": "none",
+        "duration": 2
+      }
+    ]
+  },
+  "effects": [
+    {
+      "trigger": "on_turn_start",
+      "action": "heal_full",
+      "target": "all_ally_units",
+      "requires_hp_left": 1
+    }
+  ],
+  "text": "No Início do Seu Turno: suas criaturas com exatamente 1 de Vida recuperam toda a Vida.",
+  "element": "luz"
+}

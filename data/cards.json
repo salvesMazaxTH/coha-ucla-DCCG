@@ -413,6 +413,10 @@
       "name": "Saque Rápido",
       "text": "Equipamento que pode ser jogado com velocidade Rápida (também nas janelas de combate)."
     },
+    "inabalavel": {
+      "name": "Inabalável",
+      "text": "Esta criatura só sofre dano de combate."
+    },
     "indestrutivel": {
       "name": "Indestrutível",
       "text": "Não sofre dano (sempre 0) e não é destruída por efeitos de \"destruir\" (nem por dano). Sacrifício e remoção do jogo (banimento) ainda a afetam."

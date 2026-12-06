@@ -628,9 +628,15 @@ func _play_waiting_events() -> void:
 func _play_events(events: Array) -> void:
 	HitchLog.note_events(events)
 	var old := fx_library.snapshot_views()
+	var previous_wards := {}
+	for uid in GameState.LEADER_UID:
+		var leader: LeaderView = views.get(uid)
+		if is_instance_valid(leader):
+			previous_wards[uid] = [leader.serene_ward.until_turn, leader.serene_ward.shown_turns]
 	leader_ko_time = -1.0
 	_over_from = -1
-	_render_now() # not render_table: other batches may still be waiting, and this one must be drawn now
+	# Start from the displayed state, not engine state ahead of the replay. Apply it only once.
+	_render_now(previous_wards if not pending_pass and fx != null else {})
 	var end := table_animator.animate(events, old)
 	_animation_busy_until_ms = Time.get_ticks_msec() + int(end * 1000.0)
 	_settle_timer.start(maxf(end, 0.05))
@@ -833,7 +839,7 @@ func _wait_for_table(input: Callable) -> bool:
 	return true
 
 
-func _render_now() -> void:
+func _render_now(previous_wards: Dictionary = {}) -> void:
 	_render_when_settled = false
 	_keep_table_panels = true
 	clear_table()
@@ -863,8 +869,8 @@ func _render_now() -> void:
 	_render_command(me, Vector2(SANCTUARY_X + 1, SANCTUARY_Y_ME + 6.0))
 	_render_enemy_hand(op)
 	_render_hand(me)
-	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), Vector2(20, SANCTUARY_Y_OP - 62.0))
-	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), Vector2(20, SANCTUARY_Y_ME + 272.0))
+	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), Vector2(20, SANCTUARY_Y_OP - 62.0), previous_wards)
+	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), Vector2(20, SANCTUARY_Y_ME + 272.0), previous_wards)
 	_render_board(op, board_lane_y(op))
 	_render_board(me, board_lane_y(me))
 	_place_combat_units()
@@ -1091,7 +1097,7 @@ func _render_pass() -> void:
 	center_in_screen.call_deferred(pc)
 
 
-func _render_leader(p: int, pos: Vector2, mana_pos: Vector2) -> void:
+func _render_leader(p: int, pos: Vector2, mana_pos: Vector2, previous_wards: Dictionary = {}) -> void:
 	var pl: Dictionary = g.players[p]
 	var uid: int = GameState.LEADER_UID[p]
 	var hp: int = pl["leader_hp"]
@@ -1153,6 +1159,12 @@ func _render_leader(p: int, pos: Vector2, mana_pos: Vector2) -> void:
 	else:
 		_leader_back_to_rest(lv)
 	lv.position = pos
+	if previous_wards.has(uid):
+		var before: Array = previous_wards[uid]
+		lv.serene_ward.sync(before[0], int(before[0]) - int(before[1]) + 1)
+	else:
+		var ward_until := int(pl.get("survival_ward", {}).get("until_turn", -1)) if g.survival_ward_active(p) else -1
+		lv.serene_ward.sync(ward_until, g.turn)
 	lv.deck = pl["deck"].size()
 	lv.fatigue = g.fatigue_next(p)
 	lv.grave = pl["graveyard"].size()

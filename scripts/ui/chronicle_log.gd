@@ -326,6 +326,11 @@ func log_event(e: Dictionary) -> void:
 			add_line("%s colocou %s em campo" % [_pname(e["player"]), _cname(e["card_id"])])
 		"summon":
 			add_line("%s invocou %s" % [_pname(e["player"]), _cname(e["card_id"])])
+		"survival_ward_armed":
+			add_line("Serene protege %s até o fim do turno %d." % [_pname(e["player"]), int(e["until_turn"])])
+		"survival_ward_saved":
+			var survivor := _cname(e["card_id"]) if int(e["uid"]) > 0 else ("o Líder de " + _pname(e["player"]))
+			add_line("Serene salvou %s com 1 de Vida." % survivor)
 		"relic_destroyed":
 			add_line("%s foi destruído" % _cname(e["card_id"]))
 		"durability_lost":

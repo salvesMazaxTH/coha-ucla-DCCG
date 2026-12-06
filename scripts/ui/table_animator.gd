@@ -175,6 +175,20 @@ func play_leader_death(leader_view: LeaderView, burst_time: float) -> float:
 
 ## Plays the events out over the freshly rendered table: cards fly from where
 ## they were, attackers lunge, victims shake, numbers float, the dead dissolve.
+# The per-portrait timeline keeps ward events in replay order even when the engine is ahead.
+func _ward_at(leader: LeaderView, delay: float, action: Callable) -> void:
+	var tw := leader.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_callback(action)
+
+
+func _ward_ribbon(source: LeaderView, target: Control, at: float) -> void:
+	var ribbon := preload("res://scripts/ui/serene_ward_ribbon.gd").new()
+	fx.add_child(ribbon)
+	ribbon.play(source.position + Vector2(12.5, 109.0), fx_library.center_of(target), at)
+
+
 ## Returns the time (s) at which everything has settled.
 func animate(events: Array, old: Dictionary) -> float:
 	if pending_pass or fx == null:
@@ -186,6 +200,11 @@ func animate(events: Array, old: Dictionary) -> float:
 	fx_library.fx_chain_scale = 1.0 / maxf(1.0, (bursts + _count_ghosts(old)) / 3.0)
 	fx_library.fx_scale = fx_library.fx_chain_scale * GraphicsQuality.effect_detail
 	var actors := views.duplicate()
+	var ward_timeline := {}
+	for uid in GameState.LEADER_UID:
+		var visible_leader: LeaderView = actors.get(uid)
+		if is_instance_valid(visible_leader) and visible_leader.serene_ward.shown_turns > 0:
+			ward_timeline[uid] = visible_leader.serene_ward.until_turn
 	var ghosts: Array = []
 	var exiled := { } ## uids banished by these events: they get the banish effect, not the death dissolve
 	var special_relic_exit_uids := { } ## relics whose dedicated event already animates their exit
@@ -804,6 +823,38 @@ func animate(events: Array, old: Dictionary) -> float:
 				in_combat = true
 			"start_turn", "end_turn", "combat_end":
 				in_combat = false
+				if et == "start_turn":
+					var new_turn := int(e["turn"])
+					for uid in ward_timeline.keys():
+						var active_ward_leader: LeaderView = actors.get(uid)
+						if is_instance_valid(active_ward_leader):
+							_ward_at(active_ward_leader, cursor, active_ward_leader.serene_ward.advance.bind(new_turn))
+						if new_turn > int(ward_timeline[uid]):
+							ward_timeline.erase(uid)
+			"survival_ward_armed":
+				var arm_uid: int = GameState.LEADER_UID[e["player"]]
+				var arm_leader: LeaderView = actors.get(arm_uid)
+				var expiry := int(e["until_turn"])
+				ward_timeline[arm_uid] = expiry
+				if is_instance_valid(arm_leader):
+					_ward_at(arm_leader, cursor, arm_leader.serene_ward.arm.bind(expiry, expiry - 1))
+					cursor += 0.16
+			"survival_ward_saved":
+				var ward_uid: int = GameState.LEADER_UID[e["player"]]
+				var saved_leader: LeaderView = actors.get(ward_uid)
+				var saved_actor: Control = actors.get(e["uid"])
+				ward_timeline.erase(ward_uid)
+				if is_instance_valid(saved_leader):
+					_ward_at(saved_leader, cursor, saved_leader.serene_ward.dismiss.bind(true))
+				if is_instance_valid(saved_actor):
+					var ward_col := Color("#fce4a3")
+					var rescue_beat := cursor
+					if is_instance_valid(saved_leader) and saved_leader != saved_actor:
+						_ward_ribbon(saved_leader, saved_actor, cursor)
+						rescue_beat += 0.21
+					fx_library.hit_impact(saved_actor, "Salvo!", ward_col, rescue_beat, false)
+					fx_library.spawn_embers(fx_library.center_of(saved_actor), rescue_beat, ward_col, 8)
+					cursor = rescue_beat + 0.18
 			"lethal_ward":
 				# Câmara de Êxtase: the blow lands on the Leader, the Chamber answers and fades away
 				var ward_leader: Control = actors.get(GameState.LEADER_UID[e["player"]])

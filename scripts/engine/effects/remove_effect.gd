@@ -79,6 +79,8 @@ func _destroy(context: EffectContext, target_uid: int) -> void:
 	if context.game.banishes_what_it_kills(context.game.find_unit(context.self_uid)):
 		context.game.banish_unit(doomed) # the destroyer exiles what it destroys (Rai'Emofitir): it never dies
 		return
+	if context.game._save_unit_with_survival_ward(doomed, "death"):
+		return
 	var had_shield: bool = doomed.shield
 	doomed.damage = 1000000
 	context.game.emit_event({"type": "destroy", "uid": target_uid, "card_id": doomed.card_id})

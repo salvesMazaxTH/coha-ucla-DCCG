@@ -76,6 +76,7 @@ static var ACTIONS: Dictionary = {
 	"inherit_equipment": InheritEquipmentEffect,
 	"lose_durability": LoseDurabilityEffect,
 	"arm_death_ward": DeathWardEffectScript,
+	"arm_survival_ward": preload("res://scripts/engine/effects/survival_ward_effect.gd"),
 	"redirect_next_damage": RedirectDamageEffectScript,
 	"reflect_combat_damage": ReflectCombatDamageEffectScript,
 	"confiscate_armor": ConfiscateArmorEffectScript,

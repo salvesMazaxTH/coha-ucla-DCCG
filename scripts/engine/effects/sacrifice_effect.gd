@@ -21,7 +21,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	var then_context := context.for_then_effects()
 	then_context.sacrificed_attack = victim.atk_total() # last known attack, buffs included
 	then_context.sacrificed_cost = int(CardDB.card(victim.card_id).get("cost", 0))
-	game.kill_as_sacrifice(victim, victim.hp_total())
+	if not game.kill_as_sacrifice(victim, victim.hp_total()):
+		return
 	context.sacrificed_count += 1
 	game.emit_event({"type": "sacrifice", "player": context.controller, "uid": target_uid})
 	if not then_effects.is_empty():

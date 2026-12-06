@@ -44,12 +44,14 @@ var overflow_max_hp := 0
 var cleanse := false
 var lock := false
 var heal_full_afterwards := false
+var required_hp_left := -1 ## Optional exact remaining Vida for heal_full.
 
 func _read_parameters(data: Dictionary) -> void:
 	overflow_max_hp = int(data.get("overflow_max_hp", 0))
 	cleanse = bool(data.get("cleanse", false))
 	lock = bool(data.get("lock", false))
 	heal_full_afterwards = bool(data.get("heal_full", false))
+	required_hp_left = int(data.get("requires_hp_left", -1))
 	amount = int(data.get("amount", 0))
 	per = String(data.get("per", ""))
 	amount_from = String(data.get("amount_from", ""))
@@ -98,6 +100,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 				context.game.set_leader_max_hp(leader_player, amount, lock, heal_full_afterwards, context.heal_origin())
 		"heal_full":
 			var unit := context.game.find_unit(target_uid)
+			if required_hp_left >= 0 and (unit == null or unit.hp_left() != required_hp_left):
+				return
 			if unit != null and cleanse:
 				context.game.cleanse_unit_markers(unit)
 			if unit != null and not context.game.unit_heal_prevented(unit, unit.damage) and unit.damage > 0:
