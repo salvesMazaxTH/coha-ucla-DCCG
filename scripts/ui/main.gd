@@ -1370,7 +1370,7 @@ func _render_board(p: int, y: float) -> void:
 		unit_view_data["constant_sources"] = g.constant_sources_of(unit) # who gives each Constante bonus (card overlay)
 		unit_view_data["heal_block_turns_left"] = CardView.heal_block_turns_left(unit.heal_blocked_until, g.turn)
 		# summoning sickness is only worth showing while it really keeps the unit from attacking
-		unit_view_data["summoning_sick"] = unit.sick and not g.has_kw(unit, "impeto") and not g.has_kw(unit, "rompante")
+		unit_view_data["summoning_sick"] = unit.sick and not g.has_kw(unit, "rompante")
 		# Condicional uses already spent THIS turn (Seymour's "(0/2)"): the stored count belongs to the turn it was spent in
 		if int(unit.data().get("conditional_uses_per_turn", 0)) > 0:
 			unit_view_data["conditional_uses_now"] = unit.conditional_uses if unit.conditional_uses_turn == g.turn else 0

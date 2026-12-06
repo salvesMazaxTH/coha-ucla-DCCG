@@ -233,8 +233,8 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"deck": deck,
 		"hand": [],
 		"board": [],
-		"relics": [],
 		"scheduled_token_summons": [],
+		"relics": [],
 		"graveyard": [],
 		"banished": [],
 		# cost_mod and non-death upgrades are shared by the Santuário and every copy in play
@@ -2440,8 +2440,8 @@ func _has_playable_with_discount(p: int, effect: GrantPlayDiscountEffect) -> boo
 
 ## Ao Ativar on a unit or free-standing artifact (`activated`: cost, speed, effects, once_per_turn, exhaust):
 ## paid like an ability (the Bateria counts) and put on the stack, so it can be answered and countered.
-## "once_per_turn" limits either kind of card. "exhaust" is unit-only: the unit must be ready and becomes
-## exhausted, so it cannot attack that turn (and an attacker cannot activate); the opponent may challenge it.
+## "once_per_turn" limits either kind of card. "exhaust" is unit-only: the unit must be ready and
+## cannot pay that cost while summoning sick unless it has Rompante.
 func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 	var c := _activatable_card(uid)
 	if c == null or c.owner != p:
@@ -2452,8 +2452,9 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 	var ab: Dictionary = card_of(c).get("activated", { })
 	if ab.is_empty() or not can_cast_speed(p, speed_of(ab)) or int(ab["cost"]) > budget(p, battery_pays(ab)):
 		return false
-	if ab.get("exhaust", false) and is_unit and c.has_kw("inerte"):
-		return false # an inert unit cannot turn to activate an ability
+	if ab.get("exhaust", false) and is_unit:
+		if c.exhausted or has_kw(c, "inerte") or (c.sick and not has_kw(c, "rompante")):
+			return false
 	if ab.get("once_per_turn", false) and c.activated_turn == turn:
 		return false
 	if ab.get("once_per_zone", false) and c.activated_zone_used:
@@ -2462,8 +2463,6 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 		return false # one team ward at a time
 	if _has_action(ab["effects"], "arm_death_ward") and c.death_ward_armed:
 		return false # rearming an already active death shield would only waste Momentum
-	if ab.get("exhaust", false) and is_unit and c.exhausted:
-		return false
 	if _has_action(ab["effects"], "revive_pick") and (not has_free_slot(p) or revive_options(p).is_empty()):
 		return false # nothing to bring back, or no slot for it
 	for effect: Dictionary in ab["effects"]:
@@ -3801,6 +3800,7 @@ func _summon(
 	slot := -1,
 	respond := false,
 	suppress_enter := false,
+	summon_data: Dictionary = { },
 ) -> void:
 	var uid := c.uid
 	var card_id := c.card_id
@@ -3810,7 +3810,6 @@ func _summon(
 	var cd := c.data()
 	if card_id == "eletroad" and not respond and not came_from_stack:
 		c.remove_meta("eletroad_paid_temporary")
-	summon_data: Dictionary = { },
 	_move(c, "board")
 	var board: Array = players[p]["board"]
 	if slot < 0 or slot >= board.size():
@@ -4073,8 +4072,8 @@ func _run_effects(context: EffectContext, effects: Array, resume := false) -> vo
 				_banish_visual_serial += 1
 				context.banish_visual_group = _banish_visual_serial
 			for target_uid in targets:
-			context.banish_visual_group = previous_group
 				effect.apply_to(context, target_uid)
+			context.banish_visual_group = previous_group
 		context.shielded_uids.append_array(context.shielded_this_effect)
 		context.shielded_this_effect.clear()
 		if phase == "effect_choice":
@@ -5807,6 +5806,8 @@ func _move_dead_units() -> void:
 					var effects: Array = c.effect_list()
 					# remembered before the equipment drops to the graveyard, so an Aliado Morre can still take it (Nina)
 					var dying_equipment: Array = c.equipped_cards.duplicate()
+					var death_position: int = players[p]["board"].find(c)
+					var death_row_size: int = players[p]["board"].size() + players[p]["relics"].size() + int(players[p]["frozen_slots"])
 					players[p]["board"].erase(c)
 					# a borrowed unit rests in its REAL owner's graveyard; the death triggers stay with the controller p
 					_end_borrowed_control(c)
@@ -5822,12 +5823,12 @@ func _move_dead_units() -> void:
 						_move(c, "") # a ficha dies without ever reaching the graveyard (Vagante, Jeff don't count it)
 					else:
 						players[c.owner]["graveyard"].append(c)
-					var death_position: int = players[p]["board"].find(c)
-					var death_row_size: int = players[p]["board"].size() + players[p]["relics"].size() + int(players[p]["frozen_slots"])
 						_move(c, "graveyard", { "incarnation_revives": waits_to_revive, "returns_to_hand": _returns_to_hand_after_death(effects) })
 					var death_context := EffectContext.new(self, p, "on_death")
 					death_context.self_uid = dead_uid
 					death_context.dying_card = c
+					death_context.death_position = death_position
+					death_context.death_row_size = death_row_size
 					if not _chain_stopped() and _has_trigger_effect(effects, "on_death"):
 						queue_trigger(PendingTrigger.new(c, effects, death_context, "on_death"))
 						if death_doubled[p]:
@@ -5843,8 +5844,6 @@ func _move_dead_units() -> void:
 								{
 									"dying_is_token": dying_is_token,
 									"dying_card_id": dying_card_id,
-					death_context.death_position = death_position
-					death_context.death_row_size = death_row_size
 									"dying_equipment": dying_equipment,
 									"dying_was_sacrificed": dying_was_sacrificed,
 								},
@@ -6157,21 +6156,6 @@ func _finish_turn() -> void:
 	_start_turn(opponent(active), true)
 
 
-func _resolve_delayed_self_revives() -> bool:
-	var revived_any := false
-	for p in 2:
-		for card: Card in players[p]["graveyard"].duplicate():
-			if card.pending_self_revive_turn <= 0 or card.pending_self_revive_turn > turn:
-				continue
-			var revive_atk := card.pending_self_revive_atk
-			var revive_hp := card.pending_self_revive_hp
-			card.pending_self_revive_turn = 0
-			card.pending_self_revive_atk = 0
-			card.pending_self_revive_hp = 0
-			if revive_atk + card.lasting_growth_atk <= 0 or revive_hp + card.lasting_growth_hp <= 0 or not has_free_slot(p):
-				continue
-			players[p]["graveyard"].erase(card)
-			var overrides: Dictionary = card.over.duplicate(true)
 ## A ficha é independente do original: não retira a carta do cemitério nem copia seus bônus.
 func schedule_token_summon(p: int, card_id: String, delay_turns: int, context: EffectContext) -> void:
 	players[p]["scheduled_token_summons"].append({
@@ -6201,6 +6185,21 @@ func _resolve_scheduled_tokens() -> void:
 			_summon(p, card, false, 0, {}, false, slot, false, false, visual)
 
 
+func _resolve_delayed_self_revives() -> bool:
+	var revived_any := false
+	for p in 2:
+		for card: Card in players[p]["graveyard"].duplicate():
+			if card.pending_self_revive_turn <= 0 or card.pending_self_revive_turn > turn:
+				continue
+			var revive_atk := card.pending_self_revive_atk
+			var revive_hp := card.pending_self_revive_hp
+			card.pending_self_revive_turn = 0
+			card.pending_self_revive_atk = 0
+			card.pending_self_revive_hp = 0
+			if revive_atk + card.lasting_growth_atk <= 0 or revive_hp + card.lasting_growth_hp <= 0 or not has_free_slot(p):
+				continue
+			players[p]["graveyard"].erase(card)
+			var overrides: Dictionary = card.over.duplicate(true)
 			overrides["atk"] = revive_atk
 			overrides["hp"] = revive_hp
 			card.uid = _uid()
@@ -6320,6 +6319,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	var upkeep_began := GameEvent.new("step_began", active)
 	upkeep_began.data["step"] = "upkeep"
 	bus().emit(upkeep_began)
+	_resolve_scheduled_tokens()
 	_regenerate_all_units()
 	_tick_burning()
 	_resolve_board_fragments(p)
@@ -6335,7 +6335,6 @@ func _start_turn(p: int, draw: bool) -> void:
 			c.armor_spent_since_turn_start = false
 			fire_trigger(c, "on_turn_start")
 	_fire_any_turn_trigger(p, "on_any_turn_start")
-	_resolve_scheduled_tokens()
 	for c in players[opponent(p)]["board"].duplicate():
 		if find_unit(c.uid) != null:
 			fire_trigger(c, "on_opp_upkeep")
