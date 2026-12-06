@@ -4,7 +4,7 @@ extends Effect
 ## stack item, not a unit), so it skips that check.
 ## The filters that decide which stack items it may hit ("max_cost", "only_if_ability"...) live in
 ## StackSystem.counter_extra.
-## "owner_draws": N gives the player whose spell/ability was countered N cards (Contracorrente).
+## "owner_draws": N gives the player whose spell/ability was countered N cards.
 ## "owner_gains_momentum": N gives that player N Momentum (Atraso de Voo).
 ## Both consolation prizes are paid only when the item really was cancelled.
 

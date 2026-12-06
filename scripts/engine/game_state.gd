@@ -1894,7 +1894,7 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 					out.append(it["sid"])
 			# a counter's own filters (max_cost, only_if_ability...) also bind an Ao Ativar that counters, not only a spell
 			# (a kicker price, if any, is checked against the budget by card_targets)
-			if _has_action(effects, "counter"):
+			if _has_action(effects, "counter") or _has_action(effects, "counter_unless_pay"):
 				out = out.filter(
 					func(stack_id: int) -> bool:
 						return counter_extra({ "effects": effects }, stack_id) >= 0,

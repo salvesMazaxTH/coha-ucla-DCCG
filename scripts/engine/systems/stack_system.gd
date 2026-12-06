@@ -69,7 +69,7 @@ func item_destroys_units(item: Dictionary) -> bool:
 	return false
 
 ## True when the stack item is an ability (a player's, a unit's Ao Ativar or an artifact's), not a spell
-## ("only_if_ability" counters, Contracorrente).
+## ("only_if_ability" counters).
 func item_is_ability(item: Dictionary) -> bool:
 	return item["kind"] in ["ability", "unit_ability", "artifact_equip"]
 

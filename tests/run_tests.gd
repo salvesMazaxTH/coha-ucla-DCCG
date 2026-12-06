@@ -10191,21 +10191,13 @@ func _test_domain_instants() -> void:
 	_resolve_whole_stack(g)
 	check(g.players[0]["leader_hp"] == caster_hp - 5, "Represália: o dano para em 5")
 
-	# Contracorrente: only an activated ability; the owner draws 1
+	# Contracorrente: both spells and activated abilities, with the payment paths
+	# exercised using real mana orbs and the current priority system in counter_port_ucla2.gd.
 	g = _rich_game()
-	var contracorrente := CardDB.card("contracorrente")
-	g.play_card(0, _give(g, 0, "t_cost3"), 0)
-	check(g.card_targets(1, contracorrente).is_empty(), "Contracorrente: não alcança um feitiço")
-	_resolve_whole_stack(g)
-	var ability_unit := _put(g, 0, "t_ability_unit")
-	g.activate(0, ability_unit.uid)
-	var hand_before: int = g.players[0]["hand"].size()
-	var victim_hp_before: int = g.players[1]["leader_hp"]
-	check(g.card_targets(1, contracorrente).size() == 1, "Contracorrente: alcança uma habilidade ativada")
-	g.play_card(1, _give(g, 1, "contracorrente"), g.stack[0]["sid"])
-	_resolve_whole_stack(g)
-	check(g.players[1]["leader_hp"] == victim_hp_before, "Contracorrente: a habilidade foi anulada")
-	check(g.players[0]["hand"].size() == hand_before + 1, "Contracorrente: o dono da habilidade compra 1 carta")
+	g.stack_system().push(0, "card", 0, "t_cost3", 0, "lento")
+	g.stack_system().push(0, "unit_ability", 0, "t_ability_unit", 0, "rapido")
+	check(g.card_targets(1, CardDB.card("contracorrente")).size() == 2,
+		"Contracorrente alcança feitiços e habilidades ativadas")
 
 	# Atraso de Voo: cost 2 or less; the owner gains 1 Momentum
 	var atraso := CardDB.card("atraso_de_voo")

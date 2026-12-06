@@ -14,6 +14,7 @@ const UntapReservoirEffectScript = preload("res://scripts/engine/effects/untap_r
 const EquipSelfEffectScript = preload("res://scripts/engine/effects/equip_self_effect.gd")
 const ShoutEffectScript = preload("res://scripts/engine/effects/shout_effect.gd")
 const ChooseEffectScript = preload("res://scripts/engine/effects/choose_effect.gd")
+const CounterUnlessPayScript = preload("res://scripts/engine/effects/counter_unless_pay_effect.gd")
 const EchoNextSpellEffectScript = preload("res://scripts/engine/effects/echo_next_spell_effect.gd")
 const SummonRandomEffectScript = preload("res://scripts/engine/effects/summon_random_effect.gd")
 const LastingGrowthEffectScript = preload("res://scripts/engine/effects/lasting_growth_effect.gd")
@@ -66,8 +67,8 @@ static var ACTIONS: Dictionary = {
 	"summon_hand_pick": DeckEffect,
 	"fight": FightEffect,
 	"summon": SummonEffect,
-	"shuffle_into_deck": ShuffleIntoDeckEffect,
 	"summon_delayed": SummonEffect,
+	"shuffle_into_deck": ShuffleIntoDeckEffect,
 	"summon_random": SummonRandomEffectScript,
 	"summon_from": SummonFromEffect,
 	"summon_copy": SummonCopyEffect,
@@ -118,6 +119,8 @@ static var ACTIONS: Dictionary = {
 	"buff": BuffEffect,
 	"put_counters": preload("res://scripts/engine/effects/put_counters_effect.gd"),
 	"counter": CounterEffect,
+	"counter_unless_pay": CounterUnlessPayScript,
+	"resolve_counter_payment": CounterUnlessPayScript,
 	"damage_leader_by_stack_cost": StackCostDamageEffect,
 	"modify_cost": ModifyCostEffect,
 	"discount_hand": DiscountHandEffect,

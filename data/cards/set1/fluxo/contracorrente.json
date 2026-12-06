@@ -4,18 +4,18 @@
   "type": "spell",
   "rarity": "epic",
   "essence": "fluxo",
-  "art": "fluxo/contracorrente.webp",
+  "element": "agua",
   "cost": 2,
   "speed": "instantaneo",
+  "art": "fluxo/contracorrente.webp",
   "effects": [
     {
       "trigger": "on_play",
-      "action": "counter",
+      "action": "counter_unless_pay",
       "target": "enemy_stack",
-      "only_if_ability": true,
-      "owner_draws": 1
+      "pay": 2
     }
   ],
-  "text": "Anula uma habilidade ativada inimiga; o dono dela compra 1 carta.",
+  "text": "Anula um feitiço, habilidade ou efeito inimigo na pilha, a menos que o controlador dele pague 2 de mana.",
   "flavor": ""
 }
