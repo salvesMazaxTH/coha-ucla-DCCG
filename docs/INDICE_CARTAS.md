@@ -2,9 +2,9 @@
 
 Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está em `data/cards/<set>/<domínio>/<id>.json`.
 
-## Set 1: Origem (406 cartas)
+## Set 1: Origem (407 cartas)
 
-### Fúria (53)
+### Fúria (54)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -24,6 +24,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `fiado_de_taverna` | Fiado de Taverna | Incomum | Feitiço | 3 |
 | `furador_de_casca` | Furador de Casca | Incomum | Unidade | 2 |
 | `fenix_menor` | Fênix Menor | Incomum | Unidade | 3 |
+| `frenesi_escarlate` | Frenesi Escarlate | Incomum | Feitiço | 3 |
 | `furia_ardente` | Fúria Ardente | Incomum | Feitiço | 2 |
 | `gigante_vulcanico` | Gigante Vulcânico | Épica | Unidade | 9 |
 | `goblin_das_brasas` | Goblin das Brasas | Incomum | Unidade | 2 |

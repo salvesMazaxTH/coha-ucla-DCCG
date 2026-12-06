@@ -1,0 +1,30 @@
+{
+  "name": "Frenesi Escarlate",
+  "set": 1,
+  "type": "spell",
+  "rarity": "uncommon",
+  "essence": "furia",
+  "cost": 3,
+  "speed": "instantaneo",
+  "art": "furia/frenesi_escarlate.webp",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "buff",
+      "target": "ally_unit",
+      "atk": 4,
+      "temp": true,
+      "keywords": [
+        "sobrepujanca"
+      ]
+    },
+    {
+      "trigger": "on_play",
+      "action": "damage",
+      "target": "ally_unit",
+      "amount": 1
+    }
+  ],
+  "text": "Uma criatura aliada à sua escolha recebe +4 de Ataque e Sobrepujança até o fim do turno. Ela sofre 1 de dano.",
+  "flavor": "A última chama abre caminho."
+}
