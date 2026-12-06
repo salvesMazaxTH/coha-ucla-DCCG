@@ -406,12 +406,12 @@ func _leader_color(p: int) -> Color:
 # ---------------------------------------------------------------- match start and online link
 
 
-func start_match(ai: bool, deck_a: String, deck_b: String) -> void:
+func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0) -> void:
 	if online:
 		net.disconnect_server()
 		online = false
 	vs_ai = ai
-	g = GameState.new(deck_a, deck_b)
+	g = GameState.new(deck_a, deck_b, 0, first_player)
 	_queue_deck_arts([deck_a, deck_b])
 
 	_locked_hand_uids.clear()

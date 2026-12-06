@@ -20,7 +20,8 @@ func _run() -> void:
 	var game := _new_game()
 	_check(game.mana_orb_count(0) == 2 and game.mana_orb_count(1) == 2 and game.budget(0, false) == 2 and game.budget(1, false) == 2, "both players open with two full orbs")
 	_check(game.players[0].reservoir.is_empty() and game.players[1].reservoir.is_empty(), "mulligan creates no Reservoir cards")
-	_check(game.players[1].hand.all(func(c: Card): return c.card_id != "cristal_de_momentum"), "no automatic second-player Crystal")
+	_check(game.players[0].hand.size() == 4 and game.players[1].hand.size() == 5 and game.players[1].hand.back().card_id == GameState.SECOND_PLAYER_CRYSTAL_ID, "only second player gets Crystal after mulligan")
+	_check_crystal()
 	_check(game.battery_pays({"speed": "instantaneo"}) and not game.battery_pays({"speed": "lento"}), "only fast actions qualify for Battery")
 	game.gain_momentum(0, 3)
 	game.pay_momentum(0, 3, true)
@@ -48,6 +49,32 @@ func _run() -> void:
 	_check_refill_cards()
 	_check_battery_refill()
 	quit(1 if failures else 0)
+
+func _check_crystal() -> void:
+	var g := GameState.new("fogo", "agua", 43, 1)
+	g.choose_opening_hand(0, true)
+	_check(g.players[0].hand.size() == 4, "Crystal is not part of the mulligan")
+	var events := g.choose_opening_hand(1, false)
+	_check(g.players[0].hand.size() == 5 and g.players[1].hand.size() == 4 and g.players[1].deck.size() == 25, "initiative seat gets no Crystal or opening draw")
+	_check(events.any(func(e): return e.type == "card_created" and e.player == 0 and e.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID), "Crystal delivery is recorded once")
+	var crystal: Card = g.players[0].hand.back()
+	_check(crystal.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID and g.choose_opening_hand(1, false).is_empty(), "repeat mulligan cannot create a second Crystal")
+	g._finish_turn()
+	for i in range(8):
+		if g.can_play(0, crystal.uid):
+			break
+		g.pass_priority(g.priority)
+	_check(g.players[0].deck.size() == 24, "second player still draws on their first turn")
+	g.players[0].battery = 0
+	_check(not g.play_card(0, crystal.uid).is_empty(), "Crystal can be cast normally")
+	for i in range(8):
+		if g.stack.is_empty():
+			break
+		g.pass_priority(g.priority)
+	_check(int(g.players[0].temporary_mana) == 1 and g.budget(0, false) == 3 and g.mana_orb_count(0) == 2 and int(g.players[0].battery) == 0, "Crystal adds exactly one temporary orb and no Battery or permanent orbs")
+	g._finish_turn()
+	_check(int(g.players[0].temporary_mana) == 0, "Crystal mana expires at turn end")
+
 
 func _check_ramp_cards() -> void:
 	var g := _new_game()

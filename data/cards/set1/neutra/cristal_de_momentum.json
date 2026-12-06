@@ -1,5 +1,5 @@
 {
-  "name": "Cristal de mana",
+  "name": "Cristal de Momentum",
   "set": 1,
   "type": "spell",
   "rarity": "uncommon",
@@ -15,14 +15,8 @@
       "action": "gain_momentum",
       "target": "none",
       "amount": 1
-    },
-    {
-      "trigger": "on_play",
-      "action": "gain_battery",
-      "target": "none",
-      "amount": 2
     }
   ],
-  "text": "Você ganha 1 de mana temporária. A Bateria é recarregada.",
+  "text": "Você ganha 1 orbe de mana temporário neste turno.",
   "flavor": ""
 }

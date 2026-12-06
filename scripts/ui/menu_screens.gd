@@ -63,6 +63,10 @@ const HUB_SUBSECTION_GAP := 16.0
 const HUB_DRAG_SLOP := 12.0 ## pixels a press may move and still count as a tap on a deck
 var ai_deck := "" ## deck the AI plays, picked in the second step of the AI hub ("" = a random other deck)
 
+const FIRST_CHOICES := ["random", "me", "ai"] ## who takes turn 1 against the AI, cycled by one button
+const FIRST_CHOICE_LABELS := { "random": "ALEATÓRIO", "me": "VOCÊ", "ai": "A IA" }
+var first_choice := "random" ## the pick above; it survives between matches
+
 var _menu_cover: Array[String] = []
 var host
 
@@ -751,6 +755,22 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 			]
 		)
 	elif ai:
+		if not hub_hotseat:
+			# cycles ALEATÓRIO -> VOCÊ -> A IA; the label changes in place so the deck gallery is not rebuilt
+			var first_button_holder: Array = [null]
+			actions.append(
+				[
+					_first_choice_text(),
+					func() -> void:
+						first_choice = FIRST_CHOICES[(FIRST_CHOICES.find(first_choice) + 1) % FIRST_CHOICES.size()]
+						var first_button: Button = first_button_holder[0]
+						if is_instance_valid(first_button):
+							first_button.text = _first_choice_text(),
+					false,
+					330.0,
+					first_button_holder,
+				]
+			)
 		actions.append(
 			[
 				"JOGAR",
@@ -762,7 +782,10 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 								return d != sel_deck,
 						)
 						opponent_deck = String(others.pick_random()) if not others.is_empty() else sel_deck
-					_start_match_after_loading(not hub_hotseat, sel_deck, opponent_deck),
+					var first_player := 0
+					if not hub_hotseat:
+						first_player = _vs_ai_first_player()
+					_start_match_after_loading(not hub_hotseat, sel_deck, opponent_deck, first_player),
 				true,
 			]
 		)
@@ -801,7 +824,9 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	# one row: Voltar on the left, then the actions
 	var bw := 400.0
 	var back_w := 240.0
-	var row_w := back_w + actions.size() * (bw + 24.0)
+	var row_w := back_w
+	for action in actions:
+		row_w += (float(action[3]) if action.size() > 3 else bw) + 24.0
 	var bx: float = (host.stage_w - row_w) / 2.0
 	# from the AI-deck step, Voltar goes back to picking your own deck
 	var back_action: Callable = show_menu
@@ -813,11 +838,17 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	bk.position = Vector2(bx, y)
 	bk.size = Vector2(back_w, 72)
 	host.layer.add_child(bk)
-	for i in actions.size():
-		var b: Button = host.make_button(actions[i][0], actions[i][1], actions[i][2])
-		b.position = Vector2(bx + back_w + 24.0 + i * (bw + 24.0), y)
-		b.size = Vector2(bw, 72)
+	var action_x := bx + back_w + 24.0
+	for action in actions:
+		var action_w: float = float(action[3]) if action.size() > 3 else bw
+		var b: Button = host.make_button(action[0], action[1], action[2])
+		b.position = Vector2(action_x, y)
+		b.size = Vector2(action_w, 72)
 		host.layer.add_child(b)
+		if action.size() > 4:
+			b.tooltip_text = "Escolha quem joga primeiro: Aleatório, Você ou a IA."
+			action[4][0] = b # the button that rewrites its own label (see "who starts")
+		action_x += action_w + 24.0
 
 
 ## Height of the deck tiles below a section title, or of its empty-state hint.
@@ -1740,9 +1771,23 @@ func press_main_action_with_keyboard() -> bool:
 	return false
 
 
+func _first_choice_text() -> String:
+	return "COMEÇA: %s" % FIRST_CHOICE_LABELS[first_choice]
+
+
+func _vs_ai_first_player() -> int:
+	match first_choice:
+		"me":
+			return 0
+		"ai":
+			return 1
+		_:
+			return randi_range(0, 1)
+
+
 ## Opens every art the two decks can show behind a "Preparando a partida" screen, then starts the match,
 ## so the mulligan and the first hand never stall to open an art.
-func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String) -> void:
+func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String, first_player := 0) -> void:
 	host.reset_animation_state()
 	host.clear_table()
 	host.table.visible = false
@@ -1770,7 +1815,7 @@ func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String) -> voi
 			if not is_instance_valid(bar) or not bar.is_inside_tree():
 				return # another screen took over while loading
 			start_ms = Time.get_ticks_msec()
-	host.start_match(ai, deck_a, deck_b)
+	host.start_match(ai, deck_a, deck_b, first_player)
 
 
 func show_wait(text: String, show_code := "") -> void:

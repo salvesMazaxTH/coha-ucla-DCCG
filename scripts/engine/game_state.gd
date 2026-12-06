@@ -2755,6 +2755,11 @@ func mulligan(p: int, hand_uids: Array) -> Array:
 		_shuffle(pl["deck"])
 		_draw(p, back.size(), true)
 	if players[0]["mulligan_done"] and players[1]["mulligan_done"]:
+		var second := opponent(first)
+		var crystal := Card.new(_uid(), SECOND_PLAYER_CRYSTAL_ID, second)
+		players[second]["hand"].append(crystal)
+		_move(crystal, "hand")
+		emit_event({"type": "card_created", "player": second, "uid": crystal.uid, "card_id": crystal.card_id, "to": "hand"})
 		_start_turn(first, false)
 	return flush_events()
 

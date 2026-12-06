@@ -31,8 +31,9 @@ func _run() -> void:
 	check(game.choose_opening_hand(1, true).is_empty() and game.phase == "mulligan", "no second decision")
 	ev = game.choose_opening_hand(0, true)
 	check(ev.filter(func(e): return e.type == "draw" and e.player == 0).size() == 4 and
-		game.players[0].hand.size() == 4 and game.players[0].deck.size() == 25 and game.players[0].graveyard.is_empty(),
-		"full redraw makes four draws without penalty or discards")
+		game.players[0].hand.size() == 5 and game.players[0].hand.back().card_id == GameState.SECOND_PLAYER_CRYSTAL_ID and
+		game.players[0].deck.size() == 25 and game.players[0].graveyard.is_empty(),
+		"full redraw makes four draws without penalty, then second player gets the Crystal")
 	check(game.turn == 1 and game.active == 1 and game.players[1].hand == hand, "only starts after both, first player skips draw")
 	var auth := root.get_node_or_null("SupabaseAuth")
 	if auth:
