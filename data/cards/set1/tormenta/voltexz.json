@@ -57,6 +57,6 @@
       "target": "none"
     }
   ],
-  "text": "Ao Entrar: concede +X/+X permanente e Rapidez 1 (se for menor) às suas outras criaturas, onde X é a mana restante + 1. Em seguida, você gasta toda a sua mana (a Bateria não conta).\nCondicional: no início do seu turno, se sobraram pelo menos 2 pontos de mana, o custo desta carta diminui em (1) por ponto de mana que sobrou, até (4) por turno, onde quer que ela esteja.\nNo Início do Seu Turno: se sobraram pelo menos 2 pontos de mana no turno anterior, esta criatura ganha +2/+1 e Escudo Mágico até o fim do turno.",
+  "text": "Ao Entrar: concede +X/+X permanente e Rapidez 1 (se for menor) às suas outras criaturas, onde X é a mana restante + 1. Em seguida, você gasta toda a sua mana (a Bateria não conta).\nCondicional: no início do seu turno, se sobraram pelo menos 2 pontos de mana, o custo desta carta diminui em (1) por ponto de mana que sobrou, até (4) por turno, onde quer que ela esteja.\nNo Início da Sua Manutenção: se sobraram pelo menos 2 pontos de mana no turno anterior, esta criatura ganha +2/+1 e Escudo Mágico até o fim do turno.",
   "flavor": ""
 }

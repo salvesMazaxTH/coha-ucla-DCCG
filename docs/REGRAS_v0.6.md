@@ -224,7 +224,7 @@ Gatilhos dizem _quando_ um efeito acontece. Eles abrem o texto da carta no lugar
 | Ao Sofrer Dano              | A unidade sofre dano, mesmo letal (Escudo anulando o dano não conta). |
 | Ao Sobreviver a Dano        | A unidade sofre dano e continua em campo.                |
 | Ao Atingir o Líder          | A unidade causa dano a um Líder.                         |
-| No Início do Seu Turno      | Começa o turno do dono da unidade.                       |
+| No Início da Sua Manutenção      | Começa o turno do dono da unidade.                       |
 | No Fim do Seu Turno         | Termina o turno do dono da unidade.                      |
 | No Início de Qualquer Turno | Começa qualquer turno (do dono ou do oponente).          |
 | No Fim de Qualquer Turno    | Termina qualquer turno (do dono ou do oponente).         |

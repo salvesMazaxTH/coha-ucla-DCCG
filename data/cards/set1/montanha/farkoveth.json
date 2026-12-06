@@ -28,6 +28,6 @@
       { "action": "damage", "target": "enemy_unit", "amount_from": "self_atk", "spend_own_armor": true }
     ]
   },
-  "text": "Ao Entrar: ganha Armadura 3 permanente.\nNo Início do Seu Turno: se não gastou Armadura no turno anterior, recupera 2 de Armadura, até o máximo de 3.\nAo Ativar (1) {lento} (exaure esta criatura): gasta toda a sua Armadura e causa a uma criatura inimiga dano igual ao seu Ataque mais a Armadura gasta.",
+  "text": "Ao Entrar: ganha Armadura 3 permanente.\nNo Início da Sua Manutenção: se não gastou Armadura no turno anterior, recupera 2 de Armadura, até o máximo de 3.\nAo Ativar (1) {lento} (exaure esta criatura): gasta toda a sua Armadura e causa a uma criatura inimiga dano igual ao seu Ataque mais a Armadura gasta.",
   "flavor": ""
 }

@@ -117,8 +117,8 @@
       "text": "O efeito acontece cada vez que a criatura causa dano de combate a uma criatura ou a um Líder (o golpe de um ataque ou de uma luta). Dano de efeitos não conta."
     },
     "on_turn_start": {
-      "name": "No Início do Seu Turno",
-      "text": "O efeito acontece no início do turno do dono da criatura."
+      "name": "No Início da Sua Manutenção",
+      "text": "Dispara na sua Manutenção, antes da Compra."
     },
     "on_opp_upkeep": {
       "name": "No Início da Manutenção do Oponente",
