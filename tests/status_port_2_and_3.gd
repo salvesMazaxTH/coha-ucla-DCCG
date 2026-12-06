@@ -68,7 +68,7 @@ func _run() -> void:
 	g._resolve_dot_markers(g.active)
 	_check(g.hp_left(unit) == 12 and int(unit.dot_markers.get("veneno", 0)) == 1, "held poison hurts without consuming its markers")
 	var metal := _put(g, g.active, "moedor_de_sucata", {"atk": 2, "hp": 9})
-	_check(g.unit_is_immune_to_dot(metal, "veneno") and not g.unit_is_immune_to_dot(metal, "sangramento"), "poison immunity does not grant bleeding immunity")
+	_check(not g.unit_is_immune_to_dot(metal, "veneno") and not g.unit_is_immune_to_dot(metal, "sangramento"), "Metal alone grants no immunity")
 
 	g = _game()
 	unit = _put(g, g.active, "labareda", {"atk": 5, "hp": 9})

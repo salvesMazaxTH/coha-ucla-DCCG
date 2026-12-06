@@ -34,12 +34,6 @@ const ChoiceOptions = preload("res://scripts/engine/choice_options.gd")
 ## (unless held). Only Veneno itself is affected by its hold/lethal cards (see veneno_is_held).
 const DOT_RULES := { "veneno": "poison", "sangramento": "poison" }
 
-## Innate immunity of UNITS to a marker kind, given by element: a unit with any of these
-## elements can never receive that kind of marker. Leaders have no immunity. A card effect skips it by saying so explicitly
-## ("ignores_immunity" in the effect, "toxico_ignores_immunity" on the card for its Tóxico).
-## Sangramento has no immune element yet.
-const DOT_IMMUNE_ELEMENTS := { "veneno": ["veneno", "metal"], "sangramento": [] }
-
 ## Each marker of a "poison" kind (Veneno, Sangramento) deals 2 damage, then the whole pile is removed.
 const VENENO_DAMAGE_PER_MARKER := 2
 
@@ -5371,17 +5365,13 @@ func cleanse_leader_markers(p: int) -> void:
 	emit_event({ "type": "cleanse", "uid": LEADER_UID[p] })
 
 
-## True when one of the unit's elements makes it immune to markers of `dot_id`.
+## Only explicit card keywords prevent status markers; an element never does.
 func unit_is_immune_to_dot(unit: Card, dot_id: String) -> bool:
-	if dot_id == "queimadura":
-		var definition := unit.data()
-		var immunities: Variant = definition.get("status_immunities", definition.get("immune_statuses", []))
-		return immunities is Array and immunities.any(func(id): return String(id).to_lower() in ["burn", "burning", "queimadura"])
-	var unit_elements := CardDB.elements_of(unit.data())
-	for immune_element in DOT_IMMUNE_ELEMENTS.get(dot_id, []):
-		if unit_elements.has(immune_element):
-			return true
-	return false
+	match dot_id:
+		"congelar", "congelamento": return has_kw(unit, "imune_congelamento")
+		"veneno": return has_kw(unit, "imune_veneno")
+		"queimadura": return has_kw(unit, "imune_queimadura")
+		_: return false
 
 
 ## Kills the Leader of player `p` on the spot (a card effect, e.g. Viprax's execution). Câmara de
@@ -5407,7 +5397,7 @@ func leader_dot_markers(p: int, dot_id: String) -> int:
 	return int(players[p]["leader_dots"].get(dot_id, 0))
 
 
-## True when unit `c` has the Imunidade contra <domínio> of the domain of the card `source_card_id` (keyword "imunidade_" + domain id).
+## True when unit `c` has the Proteção contra <domínio> of the domain of the card `source_card_id` (keyword "imunidade_" + domain id).
 ## Only the opposing side's cards of that essence are blocked; the unit's own owner can still affect it.
 func is_immune_to_essence_of(c: Card, source_card_id: String) -> bool:
 	if source_card_id == "":

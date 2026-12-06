@@ -14,11 +14,10 @@
         "action": "add_dot",
         "dot": "veneno",
         "target": "enemy_unit",
-        "amount": 1,
-        "ignores_immunity": true
+        "amount": 1
       }
     ],
-    "text": "Rápida. 2 mana, uma vez por turno: dê 1 marcador de Veneno a uma criatura inimiga, ignorando imunidade."
+    "text": "Rápida. 2 mana, uma vez por turno: dê 1 marcador de Veneno a uma criatura inimiga."
   },
   "essences": [
     "natureza"

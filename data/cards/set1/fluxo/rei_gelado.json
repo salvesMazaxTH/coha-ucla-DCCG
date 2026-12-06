@@ -12,7 +12,9 @@
   "atk": 6,
   "hp": 9,
   "keywords": [
-    "voo"
+    "voo",
+    "repulsao:1",
+    "imune_congelamento"
   ],
   "art": "fluxo/rei_gelado.webp",
   "effects": [

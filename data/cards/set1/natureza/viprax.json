@@ -13,10 +13,10 @@
   "hp": 7,
   "keywords": [
     "toxico:2",
-    "toque_letal"
+    "toque_letal",
+    "imune_veneno"
   ],
   "toxico_hits_leader": true,
-  "toxico_ignores_immunity": true,
   "art": "natureza/viprax.webp",
   "effects": [
     {
@@ -48,6 +48,6 @@
       }
     ]
   },
-  "text": "O dano de combate desta criatura ao Líder também coloca Veneno nele. O Veneno desta criatura ignora imunidade.\nAo Atingir o Líder: coloca 1 marcador de Veneno a mais no Líder inimigo.\nAo Ativar (2) {rapido} (1x por turno): coloca 1 marcador de Veneno no Líder inimigo. Depois, se ele tiver 7 ou mais marcadores de Veneno, ele morre.",
+  "text": "O dano de combate desta criatura ao Líder também coloca Veneno nele.\nAo Atingir o Líder: coloca 1 marcador de Veneno a mais no Líder inimigo.\nAo Ativar (2) {rapido} (1x por turno): coloca 1 marcador de Veneno no Líder inimigo. Depois, se ele tiver 7 ou mais marcadores de Veneno, ele morre.",
   "flavor": "Ela morde uma vez. O resto é paciência."
 }

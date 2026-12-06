@@ -27,8 +27,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			unit.frozen = 0
 			game.emit_event({"type": "thaw", "uid": target_uid})
 		return
-	# Gelo units are innately immune, including when the freeze comes from an area effect.
-	if CardDB.has_element(unit.data(), "gelo") and not ignores_immunity:
+	if not ignores_immunity and game.unit_is_immune_to_dot(unit, "congelar"):
 		game.emit_event({"type": "dot_immune", "uid": target_uid, "dot": "congelar"})
 		return
 	unit.add_frozen(amount)

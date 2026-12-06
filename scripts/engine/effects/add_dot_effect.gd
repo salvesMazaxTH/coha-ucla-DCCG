@@ -4,7 +4,7 @@ extends Effect
 ## targeted Leader (negative uid; Leader markers hurt and wear off at the end of its controller's next turn like a unit's, see GameState.add_leader_dot_markers).
 ## `dot` identifies the marker type (queimadura, veneno; sangramento can reuse this action too).
 
-## Units of some elements are innately immune to some markers (GameState.DOT_IMMUNE_ELEMENTS); Leaders never are.
+## Only an explicit immunity keyword prevents the corresponding markers.
 ## "ignores_immunity": true makes this effect put the markers on anyway; the card text must say so.
 
 var dot := "queimadura"

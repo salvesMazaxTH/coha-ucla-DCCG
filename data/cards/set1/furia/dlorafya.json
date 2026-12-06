@@ -9,7 +9,7 @@
   "cost": 7,
   "atk": 7,
   "hp": 5,
-  "keywords": [],
+  "keywords": ["imune_queimadura"],
   "art": "furia/dlorafya.webp",
   "effects": [
     {"trigger":"on_enter","action":"damage","target":"all_units","amount":3,"ally_reduce":{"element":"fogo","amount":1}},

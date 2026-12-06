@@ -171,7 +171,7 @@ func apply_to(context: EffectContext, target_uid: int) -> void:
 		game.bus().emit(targeted)
 	if held_card != null and cancelled_by_any_shield(context, held_card, target.needs_choice()):
 		return
-	# Imunidade contra <essência>: a card of that essence from the enemy side has no effect on the unit it AIMS at
+	# Proteção contra <essência>: a card of that essence from the enemy side has no effect on the unit it AIMS at
 	# (nothing is spent). Untargeted and area effects still reach it, as with Salvaguarda.
 	if hit_unit != null and hit_unit.owner != context.controller and target.needs_choice() \
 			and game.is_immune_to_essence_of(hit_unit, context.source_id()):

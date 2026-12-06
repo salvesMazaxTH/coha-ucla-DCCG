@@ -5656,7 +5656,7 @@ func _test_sengoku_deck_cards() -> void:
 	var samantha := _put(samantha_game, 0, "samantha")
 	check(CardDB.elements_of(samantha.data()).is_empty(), "Samantha: não tem elemento")
 	samantha_game.add_dot_markers(samantha, "queimadura", 1)
-	check(int(samantha.dot_markers.get("queimadura", 0)) == 1, "Samantha: sem Fogo não é imune a Queimadura")
+	check(int(samantha.dot_markers.get("queimadura", 0)) == 1, "Samantha: sem imunidade explícita, recebe Queimadura")
 	# Almoço de Domingo: costs the Leader 1 Vida and lends +2 Ataque this turn to the Dragonoides only
 	var g := GameState.new("sengoku", "agua", 42)
 	g.mulligan(0, [])
@@ -6861,7 +6861,7 @@ func _test_freeze() -> void:
 	g._apply_effect(0, { "action": "freeze", "target": "enemy_unit" }, standing.uid)
 	g._apply_effect(0, { "action": "freeze", "target": "enemy_unit" }, glacial.uid)
 	check(g.is_frozen(tapped) and g.is_frozen(standing), "congelar marca a unidade")
-	check(not g.is_frozen(glacial), "imunidade inata: unidades de Gelo não podem ser congeladas")
+	check(g.is_frozen(glacial), "o elemento Gelo sozinho não impede Congelamento")
 	check(g.atk_of(tapped) == 3 and tapped.rapidez_total() == 0, "congelada: ATK segue o mesmo, Rapidez é suprimida (vira 0)")
 	check(not standing.exhausted, "congelar não exaure: a unidade em pé continua em pé")
 	_quiet(g)
@@ -6977,17 +6977,17 @@ func _test_overlay_keyword_immunities() -> void:
 	var equipment_overlay := CardOverlay.describe("manoplas_incandescentes", { }, -1, "", GameState.SNOWBALL_BASE_LEVEL)
 	var set2_overlay := CardOverlay.describe("randy_cassetete", { }, -1, "", GameState.SNOWBALL_BASE_LEVEL)
 	check(
-		freeze_overlay.contains("Congelar[/b]") and freeze_overlay.contains("Unidades de Gelo têm imunidade inata ao "),
-		"overlay: a menção a Congele explica Congelar e a imunidade de Gelo",
+		freeze_overlay.contains("Congelar[/b]") and not freeze_overlay.contains("Criaturas de Gelo são imunes"),
+		"overlay: a menção a Congele explica Congelar sem regra elemental oculta",
 	)
 	check(frozen_overlay.contains("Congelar[/b]"), "overlay: a menção a Congelada também explica Congelar")
 	check(
-		burn_overlay.contains("Queimadura[/b]") and burn_overlay.contains("Unidades de Fogo não recebem"),
-		"overlay: a menção a Queimadura explica sua imunidade inata",
+		burn_overlay.contains("Queimadura[/b]") and not burn_overlay.contains("Unidades de Fogo não recebem"),
+		"overlay: a menção a Queimadura não ensina imunidade inata",
 	)
 	check(
-		poison_overlay.contains("Veneno[/b]") and poison_overlay.contains("ou de Metal não recebem"),
-		"overlay: a menção a Veneno explica suas imunidades inatas",
+		poison_overlay.contains("Veneno[/b]") and not poison_overlay.contains("ou de Metal não recebem"),
+		"overlay: a menção a Veneno não ensina imunidade inata",
 	)
 	check(
 		equipment_overlay.contains("Regra inata:") and equipment_overlay.contains("Uma unidade só pode ter um Equipamento por vez")
@@ -8289,26 +8289,26 @@ func _next_turn(g: GameState) -> void:
 
 ## Hikari's Decoy: a 0/2 inert token that takes the blow in her place (when challenged) or the counter-blow
 ## (when she challenges, but only if she would have suffered it).
-## Innate immunity to markers by essence: Venenosa and Metálica ignore Veneno, Ígnea ignores
-## Queimadura (units and Leaders alike); effects that say "ignores_immunity" go through anyway.
+## Explicit immunity to markers; effects that say "ignores_immunity" go through anyway.
 func _test_dot_immunity() -> void:
 	_tcard("t_neutral_target", 1, 9, [])
 	var g := _new_game()
 	_quiet(g)
-	var poison_unit := _put(g, 1, "cobra_de_sofa") # Venenosa
-	var steel_unit := _put(g, 1, "fresadora_dona_cleide") # Metálica
-	var fire_unit := _put(g, 1, "irina_lancachamas") # Ígnea
+	var poison_unit := _put(g, 1, "tox_vipranna")
+	var steel_unit := _put(g, 1, "fresadora_dona_cleide")
+	steel_unit.keywords.append("imune_veneno") # explicit immunity fixture
+	var fire_unit := _put(g, 1, "dlorafya")
 	var plain_unit := _put(g, 1, "t_neutral_target")
 
 	g.add_dot_markers(poison_unit, "veneno", 2)
 	g.add_dot_markers(steel_unit, "veneno", 2)
-	check(poison_unit.dot_markers.get("veneno", 0) == 0, "Imunidade: unidade Venenosa não recebe Veneno")
-	check(steel_unit.dot_markers.get("veneno", 0) == 0, "Imunidade: unidade Metálica não recebe Veneno")
+	check(poison_unit.dot_markers.get("veneno", 0) == 0, "Imunidade: Tox Vipranna não recebe Veneno")
+	check(steel_unit.dot_markers.get("veneno", 0) == 0, "Imunidade: a palavra-chave protege a criatura de Metal")
 	g.add_dot_markers(poison_unit, "queimadura", 1)
 	check(poison_unit.dot_markers.get("queimadura", 0) == 1, "Imunidade: Venenosa continua vulnerável à Queimadura")
 
 	g.add_dot_markers(fire_unit, "queimadura", 2)
-	check(fire_unit.dot_markers.get("queimadura", 0) == 0, "Imunidade: unidade Ígnea não recebe Queimadura")
+	check(fire_unit.dot_markers.get("queimadura", 0) == 0, "Imunidade: D'Lorafya não recebe Queimadura")
 	g.add_dot_markers(fire_unit, "veneno", 1)
 	check(fire_unit.dot_markers.get("veneno", 0) == 1, "Imunidade: Ígnea continua vulnerável ao Veneno")
 	g.add_dot_markers(plain_unit, "veneno", 1)
@@ -8326,7 +8326,7 @@ func _test_dot_immunity() -> void:
 	g.add_dot_markers(poison_unit, "veneno", 2, true)
 	g.add_dot_markers(fire_unit, "queimadura", 2, true)
 	check(
-		poison_unit.dot_markers.get("veneno", 0) == 2 and fire_unit.dot_markers.get("queimadura", 0) == 2,
+		poison_unit.dot_markers.get("veneno", 0) == 2 and fire_unit.dot_markers.get("queimadura", 0) == 1,
 		"Imunidade: ignores_immunity passa por cima",
 	)
 	var bypass: Effect = EffectRegistry.parse_list(
@@ -8340,7 +8340,7 @@ func _test_dot_immunity() -> void:
 	blocked.apply(EffectContext.new(g, 0, ""), steel_unit.uid)
 	check(steel_unit.dot_markers.get("veneno", 0) == 1, "Imunidade: o mesmo efeito sem a marca é barrado")
 
-	# Leaders have no immunity: Venenosa and Metálica Leaders take Veneno, an Ígnea Leader takes Queimadura
+	# Leaders receive Veneno normally; Queimadura only targets creatures.
 	for leader_id in ["tox_vipranna", "morakhan"]:
 		g.players[1]["leader_id"] = leader_id
 		var poison_before: int = g.leader_dot_markers(1, "veneno")
@@ -8348,16 +8348,16 @@ func _test_dot_immunity() -> void:
 		check(g.leader_dot_markers(1, "veneno") == poison_before + 2, "Líder %s aceita Veneno (Líderes não têm imunidade)" % leader_id)
 	g.players[1]["leader_id"] = "ronan"
 	g.add_leader_dot_markers(1, "queimadura", 2)
-	check(g.leader_dot_markers(1, "queimadura") == 2, "Líder Ígneo aceita Queimadura")
+	check(g.leader_dot_markers(1, "queimadura") == 0, "Queimadura não se aplica a Líderes")
 
-	# Tóxico: Viprax's combat poison ignores it, a plain Tóxico unit does not
+	# Tóxico: Viprax and ordinary Tóxico both respect explicit immunity.
 	var g2 := _new_game()
 	_quiet(g2)
 	var viprax := _put(g2, 0, "viprax")
 	var plain_toxic := _put(g2, 0, "naja_cobradora")
-	var steel_victim := _put(g2, 1, "fresadora_dona_cleide")
+	var steel_victim := _put(g2, 1, "viprax")
 	g2.add_dot_markers(steel_victim, "veneno", 1, viprax.data().get("toxico_ignores_immunity", false))
-	check(steel_victim.dot_markers.get("veneno", 0) == 1, "Imunidade: Viprax marca o Tóxico para ignorar imunidade")
+	check(steel_victim.dot_markers.get("veneno", 0) == 0, "Imunidade: o Tóxico de Viprax respeita imunidade")
 	check(not plain_toxic.data().get("toxico_ignores_immunity", false), "Imunidade: Tóxico comum não ignora imunidade")
 
 	# Viprax's Ao Ativar adds a marker first, so 6 markers are already enough; 5 are not
@@ -8396,7 +8396,7 @@ func _test_dot_immunity() -> void:
 		"Execução: a da Viprax usa a animação padrão (sem execution_style)",
 	)
 
-	# the printed cards: D'Lorafya's Queimadura and Tox Vipranna's Veneno carry the flag
+	# D'Lorafya retains her burn bypass; Tox Vipranna no longer bypasses poison immunity.
 	var dlorafya_effects: Array = CardDB.card("dlorafya")["effects"]
 	check(
 		dlorafya_effects.any(
@@ -8406,12 +8406,12 @@ func _test_dot_immunity() -> void:
 		"Imunidade: D'Lorafya ignora imunidade",
 	)
 	check(
-		CardDB.card("tox_vipranna")["effects"][0].get("ignores_immunity", false),
-		"Imunidade: Tox Vipranna ignora imunidade ao entrar",
+		not CardDB.card("tox_vipranna")["effects"][0].get("ignores_immunity", false),
+		"Imunidade: Tox Vipranna respeita imunidade ao entrar",
 	)
 	check(
-		CardDB.leader("tox_vipranna")["ability"]["effects"][0].get("ignores_immunity", false),
-		"Imunidade: Beijo de Jardim ignora imunidade",
+		not CardDB.leader("tox_vipranna")["ability"]["effects"][0].get("ignores_immunity", false),
+		"Imunidade: Beijo de Jardim respeita imunidade",
 	)
 
 
@@ -13148,8 +13148,8 @@ func _test_nicolas_effect_choice() -> void:
 	_hit(g, nicolas, defender.uid)
 	g.choose_effect_option(0, 1)
 	check(
-		defender.damage == 7 and int(defender.dot_markers.get("queimadura", 0)) == 0,
-		"Nicolas: respeita imunidade inata de Fogo à Queimadura",
+		defender.damage == 7 and int(defender.dot_markers.get("queimadura", 0)) == 1,
+		"Nicolas: Fogo sozinho não impede Queimadura",
 	)
 
 	g = _new_game()
@@ -16287,7 +16287,7 @@ func _test_ai_dot_awareness() -> void:
 	var g2 := _new_game()
 	_quiet(g2)
 	g2.players[1]["leader_hp"] = 30
-	_put(g2, 1, "t_dot_poisonous")
+	_put(g2, 1, "t_dot_poisonous").keywords.append("imune_veneno")
 	check(
 		not SimpleAI._spell_is_worth_it(g2, 0, CardDB.card("t_dot_area")),
 		"IA: Veneno só em área não vale se o inimigo é imune a Veneno",
@@ -17827,7 +17827,7 @@ func _test_glacial_combo() -> void:
 			func(c: Card):
 				return c.exhausted,
 		),
-		"Rei Gelado: congela e exaure 5 unidades de Gelo apesar da imunidade inata",
+		"Rei Gelado: congela e exaure 5 criaturas de Gelo",
 	)
 	for enemy_count in [0, 3, 6, 8]:
 		var rei := _combo_game(8, enemy_count, 10, 0)
@@ -19439,7 +19439,7 @@ func _test_sagrada_engine() -> void:
 	g.deal_damage(nerithia.uid, 10, null)
 	check(nerithia.damage == 4, "Nerithia: dano alto usa ceil(10 / 2) - 1 (%d)" % nerithia.damage)
 
-	# Imunidade contra Obscura: combat damage and AIMED effects of enemy Obscura cards do nothing; area effects still hit
+	# Proteção contra Trevas: combat damage and AIMED effects of enemy Obscura cards do nothing; area effects still hit
 	_tcard("t_immune_obscura", 1, 10, [])
 	CardDB.data()["cards"]["t_immune_obscura"]["keywords"] = ["imunidade_trevas"]
 	_tcard("t_dark_attacker", 3, 6, [])
@@ -19460,7 +19460,7 @@ func _test_sagrada_engine() -> void:
 	_pass_windows(g)
 	check(
 		immune_unit_obscura.damage == 0,
-		"Imunidade contra Trevas: golpe de unidade de Trevas causa 0 (%d)" % immune_unit_obscura.damage,
+		"Proteção contra Trevas: golpe de unidade de Trevas causa 0 (%d)" % immune_unit_obscura.damage,
 	)
 	g = _new_game()
 	_quiet(g)
@@ -19471,7 +19471,7 @@ func _test_sagrada_engine() -> void:
 	_pass_windows(g)
 	check(
 		immune_unit_obscura.damage == 3,
-		"Imunidade contra Trevas: unidade de outro domínio causa dano normal (%d)" % immune_unit_obscura.damage,
+		"Proteção contra Trevas: unidade de outro domínio causa dano normal (%d)" % immune_unit_obscura.damage,
 	)
 	# spells: aimed ones are ignored, area ones still hit
 	g = _new_game()
@@ -19481,18 +19481,18 @@ func _test_sagrada_engine() -> void:
 	_cast_and_resolve(g, attacker_side, "t_dark_bolt", immune_unit_obscura.uid)
 	check(
 		immune_unit_obscura.damage == 0,
-		"Imunidade contra Trevas: feitiço de Trevas mirado é ignorado (%d)" % immune_unit_obscura.damage,
+		"Proteção contra Trevas: feitiço de Trevas mirado é ignorado (%d)" % immune_unit_obscura.damage,
 	)
 	_cast_and_resolve(g, attacker_side, "t_plain_bolt", immune_unit_obscura.uid)
 	check(
 		immune_unit_obscura.damage == 3,
-		"Imunidade contra Trevas: feitiço de outro domínio mirado funciona (%d)" % immune_unit_obscura.damage,
+		"Proteção contra Trevas: feitiço de outro domínio mirado funciona (%d)" % immune_unit_obscura.damage,
 	)
 	immune_unit_obscura.damage = 0
 	_cast_and_resolve(g, attacker_side, "t_dark_blast")
 	check(
 		immune_unit_obscura.damage == 3,
-		"Imunidade contra Trevas: efeito em área de Trevas ainda atinge (%d)" % immune_unit_obscura.damage,
+		"Proteção contra Trevas: efeito em área de Trevas ainda atinge (%d)" % immune_unit_obscura.damage,
 	)
 	# The immunity is generic: each essence has its own keyword "imunidade_<essência>" and only blocks that essence
 	CardDB.data()["cards"]["t_immune_furia"] = CardDB.data()["cards"]["t_immune_obscura"].duplicate(true)
@@ -19502,11 +19502,11 @@ func _test_sagrada_engine() -> void:
 	attacker_side = g.active
 	var immune_unit_furia := _put(g, g.opponent(attacker_side), "t_immune_furia")
 	_cast_and_resolve(g, attacker_side, "t_dark_bolt", immune_unit_furia.uid)
-	check(immune_unit_furia.damage == 3, "Imunidade contra Fúria não protege de feitiço de Trevas (%d)" % immune_unit_furia.damage)
+	check(immune_unit_furia.damage == 3, "Proteção contra Fúria não protege de feitiço de Trevas (%d)" % immune_unit_furia.damage)
 	CardDB.data()["cards"]["t_dark_bolt"]["essence"] = "furia"
 	immune_unit_furia.damage = 0
 	_cast_and_resolve(g, attacker_side, "t_dark_bolt", immune_unit_furia.uid)
-	check(immune_unit_furia.damage == 0, "Imunidade contra Fúria ignora feitiço de Fúria mirado (%d)" % immune_unit_furia.damage)
+	check(immune_unit_furia.damage == 0, "Proteção contra Fúria ignora feitiço de Fúria mirado (%d)" % immune_unit_furia.damage)
 
 	# return_to_hand: general bounce. Not a death (no Ao Morrer), tokens vanish, cost_increase is optional and accumulates
 	_tcard("t_bounce_unit", 1, 5, [{ "trigger": "on_death", "action": "damage", "target": "enemy_leader", "amount": 5 }])
@@ -21361,7 +21361,7 @@ func _test_hermes_pragueiro() -> void:
 
 	# the contagion ignores immunity: a Veneno-immune unit is the only possible target and still gets the markers
 	_tcard("t_herm_immune", 1, 6, [])
-	CardDB.data()["cards"]["t_herm_immune"]["element"] = "veneno"
+	CardDB.data()["cards"]["t_herm_immune"]["keywords"] = ["imune_veneno"]
 	var enemy_board: Array = g.players[1]["board"]
 	while not enemy_board.is_empty():
 		_kill(g, enemy_board[0])

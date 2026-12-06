@@ -350,31 +350,31 @@
       "text": "Não pode ser alvo de feitiços, habilidades ou efeitos do oponente (efeitos sem alvo, como os de área, ainda a afetam)."
     },
     "imunidade_furia": {
-      "name": "Imunidade contra Fúria",
+      "name": "Proteção contra Fúria",
       "text": "O dano de combate de criaturas de Fúria do oponente é sempre 0, e os feitiços, habilidades e efeitos de Fúria do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_fluxo": {
-      "name": "Imunidade contra Fluxo",
+      "name": "Proteção contra Fluxo",
       "text": "O dano de combate de criaturas de Fluxo do oponente é sempre 0, e os feitiços, habilidades e efeitos de Fluxo do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_natureza": {
-      "name": "Imunidade contra Natureza",
+      "name": "Proteção contra Natureza",
       "text": "O dano de combate de criaturas de Natureza do oponente é sempre 0, e os feitiços, habilidades e efeitos de Natureza do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_montanha": {
-      "name": "Imunidade contra Montanha",
+      "name": "Proteção contra Montanha",
       "text": "O dano de combate de criaturas de Montanha do oponente é sempre 0, e os feitiços, habilidades e efeitos de Montanha do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_tormenta": {
-      "name": "Imunidade contra Tormenta",
+      "name": "Proteção contra Tormenta",
       "text": "O dano de combate de criaturas de Tormenta do oponente é sempre 0, e os feitiços, habilidades e efeitos de Tormenta do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_trevas": {
-      "name": "Imunidade contra Trevas",
+      "name": "Proteção contra Trevas",
       "text": "O dano de combate de criaturas de Trevas do oponente é sempre 0, e os feitiços, habilidades e efeitos de Trevas do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_devocao": {
-      "name": "Imunidade contra Devoção",
+      "name": "Proteção contra Devoção",
       "text": "O dano de combate de criaturas de Devoção do oponente é sempre 0, e os feitiços, habilidades e efeitos de Devoção do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "pacifista": {
@@ -437,10 +437,22 @@
       "name": "Tóxico",
       "text": "Quando esta criatura causar dano de combate a uma criatura, coloca marcadores de Veneno nela: 1 se não houver número, ou X em \"Tóxico X\" (a tag mostra o valor). Se o dano for evitado (Escudo, Esquiva, Indestrutível), não coloca. Não afeta Líderes, a não ser que a carta diga o contrário."
     },
+    "imune_congelamento": {
+      "name": "Imunidade a Congelamento",
+      "text": "Esta criatura não recebe Congelamento, a menos que o efeito ignore imunidade."
+    },
+    "imune_veneno": {
+      "name": "Imunidade a Veneno",
+      "text": "Esta criatura não recebe Veneno, a menos que o efeito ignore imunidade."
+    },
+    "imune_queimadura": {
+      "name": "Imunidade a Queimadura",
+      "text": "Esta criatura não recebe Queimadura, a menos que o efeito ignore imunidade."
+    },
     "congelar": {
       "name": "Congelar",
       "aliases": ["Congela", "Congelam"],
-      "text": "Aplica um marcador de Congelamento. Com pelo menos um, a criatura não ataca nem bloqueia e perde a Rapidez, mas desvira normalmente. Perde um marcador no fim do turno do próprio controlador. Os marcadores acumulam. Criaturas de Gelo são imunes, salvo exceção da carta.",
+      "text": "Aplica um marcador de Congelamento. Com pelo menos um, a criatura não ataca nem bloqueia e perde a Rapidez, mas desvira normalmente. Perde um marcador no fim do turno do próprio controlador. Os marcadores acumulam.",
       "category": "action"
     },
     "queimadura": {
@@ -449,7 +461,7 @@
     },
     "veneno": {
       "name": "Veneno",
-      "text": "Marcadores de Veneno: no fim do turno do controlador, cada marcador causa 2 de dano a esta criatura. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Criaturas de Veneno ou de Metal não recebem Veneno, a menos que um efeito diga que ignora imunidade; Líderes não têm essa imunidade. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "Marcadores de Veneno: no fim do turno do controlador, cada marcador causa 2 de dano a esta criatura. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
     },
     "sangramento": {
       "name": "Sangramento",

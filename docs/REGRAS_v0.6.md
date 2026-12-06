@@ -81,9 +81,10 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 
 ## Efeitos de status
 
-- **Veneno e Sangramento (UCLA 2):** acumulam. No fim do turno do controlador, cada marcador elegível causa 2 de dano e é removido. Os marcadores recebidos durante o próprio turno do alvo aguardam o fim do próximo turno dele. Veneno retido por carta ainda causa dano, mas não é removido. Unidades de Veneno e Metal são naturalmente imunes a Veneno.
-- **Congelamento (UCLA 2):** acumula. Enquanto tiver um marcador, a unidade não ataca nem bloqueia, e sua Rapidez fica em zero. Desvira normalmente. Perde um marcador no fim do próprio turno; unidades de Gelo são imunes salvo exceção da carta.
+- **Veneno e Sangramento (UCLA 2):** acumulam. No fim do turno do controlador, cada marcador elegível causa 2 de dano e é removido. Os marcadores recebidos durante o próprio turno do alvo aguardam o fim do próximo turno dele. Veneno retido por carta ainda causa dano, mas não é removido.
+- **Congelamento (UCLA 2):** acumula. Enquanto tiver um marcador, a unidade não ataca nem bloqueia, e sua Rapidez fica em zero. Desvira normalmente. Perde um marcador no fim do próprio turno.
 - **Queimadura (UCLA 3):** sem acúmulo e só em unidades. No começo de cada turno, após Regeneração, as unidades queimadas dos dois lados sofrem metade da Vida restante, arredondada para baixo. A marca fica mesmo quando o dano chega a zero; purificação ou sair do campo a remove. Ignora Armadura e Escudos, mas não Indestrutível.
+- **Imunidades a status:** o elemento não concede imunidade. Só uma criatura que declare Imunidade a Congelamento, Veneno ou Queimadura tem essa proteção; efeitos que ignoram imunidade ainda a afetam.
 - **Repulsão N:** o inimigo paga N de mana extra para escolher esta unidade como alvo de feitiço ou habilidade. A Bateria segue a velocidade da ação. Área, efeitos aleatórios e escolhas que não sejam declarar alvos não pagam. O UCLA 1 não tem Tributo nem Deck de Fontes.
 - **Bônus permanentes de Ataque e Vida:** acompanham a mesma unidade se ela voltar do campo para a mão.
 - **Maestria:** quando um feitiço seu resolve, suas unidades com Maestria ganham +1 de Ataque neste turno. Se o feitiço for anulado ou perder todos os alvos, não conta.
@@ -137,7 +138,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 | Obsessão | Nunca bloqueia. |
 | Provocação | Enquanto desvirada e apta, intercepta ataques. A mais antiga tem preferência e impede Sobrepujança. |
 | Salvaguarda  | Não pode ser alvo de feitiços, habilidades ou efeitos **do oponente**. Efeitos sem alvo (área, aleatórios) ainda a afetam, e a unidade ainda pode atacar, bloquear e receber dano de combate normalmente. Os efeitos do próprio dono a miram normalmente.                                                                                    |
-| Imunidade contra <domínio> | Existe uma por domínio (Imunidade contra Trevas, Fúria...). O dano de combate de unidades daquele domínio do oponente é 0, e feitiços, habilidades e efeitos dele do oponente que **escolhem** a unidade como alvo são ignorados, sem gastar nada (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também. |
+| Proteção contra <domínio> | Existe uma por domínio (Proteção contra Trevas, Fúria...). O dano de combate de unidades daquele domínio do oponente é 0, e feitiços, habilidades e efeitos dele do oponente que **escolhem** a unidade como alvo são ignorados, sem gastar nada (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também. |
 | Pacifista | O dano de combate desta unidade é sempre zero. |
 | Inerte | Não ataca, não bloqueia e não pode ser exaurida por efeitos. |
 | Regeneração       | No início de cada turno (de qualquer jogador), todo o dano desta unidade é curado.                                                                                                                                                                                                               |
