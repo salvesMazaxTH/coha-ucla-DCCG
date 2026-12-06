@@ -31,6 +31,10 @@ func _run() -> void:
 		_check(look["full_art"] and look["art"].size.y > view._face_size.y * 0.89, view.card_id + " spans the face vertically")
 		var is_spell: bool = CardDB.card(view.card_id)["type"] == "spell"
 		_check((look["window_kind"] == "spell") == is_spell, view.card_id + " uses the proper art mask")
+		var art: Rect2 = look["art"]
+		var expected_trim := (view._face_size / CardView.BASE) * 3.0 if is_spell else Vector2.ONE * factor * 3.3
+		_check(art.position.is_equal_approx(expected_trim) and (view._face_size - art.end).is_equal_approx(expected_trim),
+			view.card_id + " matches UCLA 3 trim")
 		if is_spell:
 			_check(view._art_window == Frame.outline(Rect2(Vector2.ZERO, view._face_size), 3.0), "art uses the original spell silhouette")
 	var base := Frame.outline(Rect2(Vector2.ZERO, Vector2(120, 170)))

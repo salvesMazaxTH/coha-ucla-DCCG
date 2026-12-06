@@ -16,7 +16,7 @@ static func outline(rect: Rect2, inset := 0.0) -> PackedVector2Array:
 		points[i] = rect.position + points[i] * proportions
 	return points
 
-static func canvas.draw_frame(canvas: CanvasItem, trim: Color) -> void:
+static func draw_frame(canvas: CanvasItem, trim: Color) -> void:
 	var ink := Color("#100e18")
 	var steel := trim.lerp(Color("#b6c4d1"), 0.42)
 	var outer := outline(Rect2(Vector2.ZERO, BASE))
@@ -32,7 +32,7 @@ static func canvas.draw_frame(canvas: CanvasItem, trim: Color) -> void:
 		canvas.draw_line(Vector2(60 + side * 47, 5), Vector2(60 + side * 54, 12), Color(steel.lightened(0.35), 0.8), 0.8, true)
 		canvas.draw_line(Vector2(60 + side * 47, 165), Vector2(60 + side * 54, 156), Color(steel, 0.6), 0.8, true)
 
-static func canvas.draw_details(canvas: CanvasItem, trim: Color) -> void:
+static func draw_details(canvas: CanvasItem, trim: Color) -> void:
 	var metal := trim.lerp(Color("#b6c4d1"), 0.42)
 	for side in [-1.0, 1.0]:
 		var x: float = 60.0 + side * 57.0
@@ -40,7 +40,7 @@ static func canvas.draw_details(canvas: CanvasItem, trim: Color) -> void:
 		canvas.draw_line(Vector2(60 + side * 47, 5), Vector2(60 + side * 54, 12), Color(metal.lightened(0.35), 0.85), 0.9, true)
 		canvas.draw_line(Vector2(60 + side * 47, 165), Vector2(60 + side * 54, 156), Color(metal, 0.7), 0.9, true)
 
-static func canvas.draw_seal(canvas: CanvasItem, trim: Color) -> void:
+static func draw_seal(canvas: CanvasItem, trim: Color) -> void:
 	var center := Vector2(60, 143)
 	var light := trim.lerp(Color("#c2d8ef"), 0.68)
 	# A quiet circular diagram set into the shaded lower art, with a slit of light.

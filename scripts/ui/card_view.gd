@@ -44,7 +44,7 @@ const DURABILITY_COL := Color("#d9c7a0") ## the Durabilidade counter of artifact
 const KEYWORD_COL := Color("#ffe9a8") ## keyword names wherever they appear inside rules text
 const ACTION_KEYWORD_COL := Color("#8bd8f2") ## verbal mechanics (Moer, Dragar), distinct from state keywords
 const GOLD_TRIM := Color("#f3d27a")
-const COST_COL := UITheme.MOMENTUM
+const COST_COL := Color("#55aaff")
 const ATK_COL := Color("#c8402e")
 const HP_COL := Color("#2f9e58")
 const FROST := Color("#cfefff")
@@ -1497,7 +1497,10 @@ func _face_look(s: float, rad: float) -> Dictionary:
 	# Extended art is the default for every revealed type, including placeholders and tokens.
 	var full_art := not face_down
 	_spell_face = not face_down and cd.get("type", "") == "spell"
-	if full_art and cd.get("rarity", "") == "champion":
+	if _spell_face:
+		var primary := String(CardDB.essences_of(cd)[0])
+		trim = Color("#c9a2f8") if primary == "tormenta" else Color(STYLES.get(primary, STYLES["neutra"])["trim"])
+	elif full_art and cd.get("rarity", "") == "champion":
 		trim = _average_style_color(styles, "trim")
 	var art := Rect2()
 	var window_kind := ""
@@ -1508,7 +1511,7 @@ func _face_look(s: float, rad: float) -> Dictionary:
 			window_kind = "spell"
 			_art_window = SPELL_FRAME.outline(r, 3.0)
 		else:
-			var border := 5.0 if is_artifact or is_token else FULL_ART_BORDER
+			var border := FULL_ART_BORDER
 			art = r.grow(-border * s)
 			window_kind = "full"
 			_art_window = _rrect_pts(art, rad - border * s)
@@ -1684,14 +1687,10 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			for corner: Vector2 in [art.position, Vector2(art.end.x, art.position.y)]:
 				_diamond(corner, 3.2 * s, trim)
 
-	# lower panel: keywords (units), card type (artifacts) or the rules text (spells)
+	# As in UCLA 3, the spell seal owns the lower face. Rules remain in the inspect overlay,
+	# where even long text and live values stay readable.
 	if cd["type"] == "spell":
-		# no gems at the bottom corners of a spell, so its panel is wider and taller to fit the text
-		# (a long text can give a shorter "face_text" for this panel; the big view shows the full "text")
-		var tp := Rect2(Vector2(8, 125.5) * s, Vector2(BASE.x - 16, 35.5) * s)
 		var spell_sy := _face_size.y / BASE.y
-		tp = Rect2(Vector2(7.0 * s, 126.0 * spell_sy), Vector2(106.0 * s, 27.0 * spell_sy))
-		_wrapped_text(UITheme.font("bold"), fill_live_numbers(str(cd.get("face_text", cd.get("text", ""))), snowball_level, text_bonuses), tp, 10.5 * s, 6.0 * s, Color("#f1e8d4"))
 		_text(UITheme.font("heavy"), "FEITIÇO", Vector2(_face_size.x / 2.0, 159.0 * spell_sy), 7.5 * minf(s, spell_sy), Color("#c7d5df"))
 	else:
 		var panel := Rect2(Vector2(10, 126 if full_art else 127) * s, Vector2(BASE.x - 20, 34 if full_art else 33) * s)
@@ -3190,20 +3189,20 @@ func _gem(kind: String, c: Vector2, r: float, col: Color, t: String, tcol: Color
 	draw_gem(self, kind, c, r, col, t, tcol, s)
 
 ## Static so other UI (cost filter in the catalog) draws the exact same gem on its own canvas.
-static func draw_gem(canvas: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t: String, tcol: Color, s: float, outline_width := -1) -> void:
+static func draw_gem(canvas: CanvasItem, kind: String, c: Vector2, r: float, col: Color, t: String, tcol: Color, s: float, outline_width := -1, tinted_rim := false) -> void:
 	var pts := _shape(kind, c, r)
 	var shadow_pts := _grow(pts, c, 1.18)
 	for i in shadow_pts.size():
 		shadow_pts[i] += Vector2(0, 2 * s)
 	canvas.draw_colored_polygon(shadow_pts, Color(0, 0, 0, 0.55))
-	canvas.draw_colored_polygon(_grow(pts, c, 1.16), UITheme.GOLD_DARK.darkened(0.3))
-	canvas.draw_colored_polygon(_grow(pts, c, 1.1), UITheme.GOLD)
+	canvas.draw_colored_polygon(_grow(pts, c, 1.16), col.darkened(0.7) if tinted_rim else UITheme.GOLD_DARK.darkened(0.3))
+	canvas.draw_colored_polygon(_grow(pts, c, 1.1), col.lightened(0.08) if tinted_rim else UITheme.GOLD)
 	canvas.draw_colored_polygon(pts, col.darkened(0.35))
 	canvas.draw_colored_polygon(_grow(pts, c - Vector2(0, r * 0.1), 0.86), col)
 	canvas.draw_colored_polygon(_grow(pts, c - Vector2(0, r * 0.55), 0.5), Color(col.lightened(0.5), 0.45))
 	canvas.draw_circle(c + Vector2(-r * 0.32, -r * 0.42), r * 0.14, Color(1, 1, 1, 0.55))
 	var rim := _grow(pts, c, 1.1)
-	canvas.draw_polyline(rim + PackedVector2Array([rim[0]]), Color(UITheme.GOLD_LIGHT, 0.7), 0.9 * s, true)
+	canvas.draw_polyline(rim + PackedVector2Array([rim[0]]), Color(col.lightened(0.5) if tinted_rim else UITheme.GOLD_LIGHT, 0.7), 0.9 * s, true)
 	var f := UITheme.font("heavy")
 	var fs := r * 1.3
 	var w := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, int(fs)).x
