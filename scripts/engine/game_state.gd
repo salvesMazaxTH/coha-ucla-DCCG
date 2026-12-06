@@ -3433,7 +3433,7 @@ func choose_search(p: int, card_uid: int) -> Array:
 		if int(c["uid"]) == card_uid:
 			chosen = c
 			break
-	# a deck search is optional too (Bruno's Bola de Neve), and so is a Rebobinar: uid 0 takes no card
+	# uid 0 takes no card on an optional search or a search that found no match.
 	var declined: bool = (
 		card_uid == 0
 		and (
@@ -3443,8 +3443,9 @@ func choose_search(p: int, card_uid: int) -> Array:
 	)
 	if chosen.is_empty() and not declined:
 		return []
-	# a deck search (top-N or whole deck) is mandatory when something is eligible: skipping is only the way out of a whiff
-	if declined and (pending_search.has("to_bottom") or pending_search.has("whole_deck")) and not options.is_empty():
+	# Searches default to mandatory when there is a match, except when the card says "você pode".
+	if declined and (pending_search.has("to_bottom") or pending_search.has("whole_deck")) \
+			and not pending_search.get("deck_search_optional", false) and not options.is_empty():
 		return []
 	if pending_search.get("revive", false):
 		# a new copy of the chosen card enters the board; the card itself stays in the graveyard
@@ -4183,6 +4184,7 @@ func _begin_search(p: int, e: Dictionary, source_uid: int, fragment_receiver_uid
 		"source_uid": source_uid,
 		"cards": matches,
 		"deck_search": true,
+		"deck_search_optional": bool(e.get("optional", false)),
 		"discount": int(e.get("discount", 0)),
 		"turn_discount": int(e.get("turn_discount", 0)),
 		"turn_discount_min_cost": int(e.get("turn_discount_min_cost", 1)),
@@ -4205,7 +4207,7 @@ func _begin_search(p: int, e: Dictionary, source_uid: int, fragment_receiver_uid
 		pending_search["to_bottom"] = looked_uids
 		pending_search["looked"] = searched.size()
 	else:
-		# the whole deck is laid out in its order and the pick is mandatory; the deck is shuffled afterwards
+		# the whole deck is laid out in its order; the deck is shuffled afterwards
 		pending_search["whole_deck"] = true
 	search_return = phase
 	phase = "search"
@@ -4286,7 +4288,7 @@ func _open_hand_discard_pick(p: int, source_uid: int, discards_left: int, discar
 ## `cost_increase` (Cornélia Aldrovane, "enemy_hand_tax") swaps the outcome: the picked card stays in the hand but costs that much more
 ## for as long as it stays there (a negative per-copy discount, so it ends when the card is played or leaves the hand).
 ## `only_type` (Rex Farejador: "spell") is the opposite of `exclude_type`: only cards of that type can be picked.
-## `destination` "graveyard" (Seraphina Vesper) discards the picked card to its owner's graveyard instead of the deck bottom.
+## `destination` "graveyard" (Seraphina Volkov, Vesper) discards the picked card to its owner's graveyard instead of the deck bottom.
 func _begin_enemy_hand_bottom(
 	p: int,
 	discard_if_unit: int,

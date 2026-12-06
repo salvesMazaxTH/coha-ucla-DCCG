@@ -2,30 +2,51 @@
   "name": "Bruno",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "fluxo",
   "element": "gelo",
   "cost": 3,
-  "atk": 2,
-  "hp": 4,
+  "atk": 3,
+  "hp": 2,
   "keywords": [],
   "art": "fluxo/bruno.webp",
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "snowball_level",
-      "target": "none",
-      "amount": 1
-    },
-    {
-      "trigger": "on_enter",
       "action": "search_deck",
       "target": "none",
-      "card_ids": ["bola_de_neve", "grande_bola_de_neve"],
-      "type": "spell"
+      "type": "spell",
+      "element": "gelo",
+      "optional": true
+    },
+    {
+      "listen": "unit_frozen_batch",
+      "scope": "enemy",
+      "target": "none",
+      "action": "choose_effect",
+      "options": [
+        {
+          "title": "Causar 2 de dano",
+          "effects": [
+            {
+              "action": "damage",
+              "target": "event_source",
+              "amount": 2
+            }
+          ]
+        },
+        {
+          "title": "Não usar",
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
     }
   ],
-  "text": "Ao Entrar: o nível da Bola de Neve sobe em 1 neste turno (sem lançá-la); você procura uma Bola de Neve no seu deck e a coloca na mão; depois, embaralha o deck.",
+  "text": "Ao Entrar: você pode procurar um feitiço de Gelo no seu deck e colocá-lo na mão. Depois, você embaralha seu deck.\nCondicional: sempre que uma criatura inimiga receber um ou mais marcadores de Congelamento, você pode fazer esta criatura causar 2 de dano a ela.",
   "flavor": "Tinha uma bolinha. Agora tem um problema."
 }

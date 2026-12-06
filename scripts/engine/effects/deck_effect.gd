@@ -7,8 +7,8 @@ extends Effect
 ##   one eligible card and the looked-at cards not taken go, shuffled among themselves, to the bottom of the deck
 ##   instead of a shuffle. If none is eligible the player still sees the cards and the only way out is to
 ##   shuffle the deck, then `fallback_draw` still applies). Without "top" the whole deck is searched: the player sees the entire deck in its order (top first), must take an
-##   eligible card (declining is refused) and the deck is shuffled afterwards; a whiff shows the deck dimmed with the
-##   same "shuffle the deck" exit. Keep that for very narrow filters (a single named card, like Bruno's Bola de Neve);
+##   eligible card unless "optional": true, and the deck is shuffled afterwards; a whiff shows the deck dimmed with the
+##   same "shuffle the deck" exit. Keep that for very narrow filters (a single named card, like a specific card id);
 ##   a broad filter over the whole deck is too strong.
 ##   `attach_fragment` (Partir-se): the card taken never reaches the hand. It is banished and becomes a Fragmento on the unit
 ##   the player chose as target ("ally_fragment_bearer"); the card's own effects (like a search for another copy) never run.
@@ -34,7 +34,7 @@ extends Effect
 ## "enemy_hand_bottom" (Bob Veyr): the player may pick ONE card from the OPPONENT'S hand (only the player sees it) and it goes to the
 ##   bottom of the opponent's deck, or takes none. If the card is a unit, the player discards `discard_if_unit` (default 0)
 ##   cards from their own hand (as many as they have). Any other card costs nothing.
-##   `destination` (Seraphina Vesper, default "deck_bottom"): "graveyard" discards the picked card from the opponent's hand instead
+##   `destination` (Seraphina Volkov, Vesper, default "deck_bottom"): "graveyard" discards the picked card from the opponent's hand instead
 ##   (their graveyard, with a normal discard event); `discard_cost` is then her price for it.
 ##   `discard_cost` (Vesper, default 0): the player also discards that many cards from their own hand for ANY card sent.
 ##   `exclude_type` (Vesper, default "" = none): cards of that type are shown but cannot be picked (the player still sees the whole hand).

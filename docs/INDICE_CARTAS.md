@@ -2,7 +2,7 @@
 
 Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está em `data/cards/<set>/<domínio>/<id>.json`.
 
-## Set 1: Origem (407 cartas)
+## Set 1: Origem (408 cartas)
 
 ### Fúria (54)
 
@@ -63,7 +63,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `vulcaozinho_malcriado` | Vulcãozinho Malcriado | Épica | Unidade | 5 |
 | `vulnara` | Vulnara | Campeã | Unidade | 3 |
 
-### Fluxo (64)
+### Fluxo (65)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -105,6 +105,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `lady_anemia` | Lady Anemia | Incomum | Unidade | 2 |
 | `lanca_das_mares` | Lança das Marés | Incomum | Feitiço | 2 |
 | `leva_frascos_apressado` | Leva-Frascos Apressado | Incomum | Unidade | 2 |
+| `leviata` | Leviatã | Mítica | Unidade | 9 |
 | `maga_da_nevasca` | Maga da Nevasca | Lendária | Unidade | 6 |
 | `mare_curativa` | Maré Curativa | Incomum | Feitiço | 1 |
 | `mestra_do_gelo_frigido` | Mestra do Gelo Frígido | Épica | Unidade | 4 |
@@ -526,13 +527,13 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `cornelia_aldrovane` | Cornélia Aldrovane | Lendária | Unidade | 6 |
 | `cortejo_de_cinzas` | Cortejo de Cinzas | Épica | Feitiço | 1 |
 | `drake` | Drake | Campeã | Unidade | 4 |
-| `elias_oraculo` | Elias, Oráculo | Campeã | Unidade | 4 |
+| `elias_oraculo` | Elias Mordren, o Oráculo | Campeã | Unidade | 4 |
 | `lucian_mortasa` | Lucian Mortasa | Campeã | Unidade | 4 |
 | `lucian_mortasa_primordial` | Lucian Mortasa Primordial | Campeã | Unidade | 6 |
 | `magni` | Magni | Campeã | Unidade | 6 |
 | `mensageira_ilse_rott` | Mensageira Ilse Rott | Incomum | Unidade | 2 |
 | `recruta_cinzento` | Recruta Cinzento | Incomum | Unidade | 1 |
-| `seraphina_vesper` | Seraphina, Vesper | Campeã | Unidade | 4 |
+| `seraphina_vesper` | Seraphina Volkov, Vesper | Campeã | Unidade | 4 |
 | `soren` | Soren | Campeã | Unidade | 5 |
 | `sven` | Sven | Campeã | Unidade | 3 |
 | `vincent_morvane` | Vincent Morvane | Campeã | Unidade | 3 |

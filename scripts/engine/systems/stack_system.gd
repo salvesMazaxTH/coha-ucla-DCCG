@@ -104,6 +104,8 @@ func counter_extra(cd: Dictionary, sid: int) -> int:
 			return -1
 		if e.get("only_if_spell", false) and not item_is_spell(it):
 			return -1
+		if e.get("only_if_spell_or_ability", false) and not (item_is_spell(it) or item_is_ability(it)):
+			return -1
 		var c := stack_cost(it)
 		if c <= int(e.get("max_cost", 99)):
 			return 0

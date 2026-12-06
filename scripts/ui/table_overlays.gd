@@ -1156,6 +1156,7 @@ func render_search_reveal() -> void:
 	if host.g.pending_search.has("looked_cards") and host.g.pending_search.get("leftover", "bottom") == "bottom":
 		summon_hint += " As outras cartas reveladas vão para o fundo do deck."
 	var grave_optional: bool = host.g.pending_search.get("grave_optional", false) # "grave_to_hand" (Rebobinar): the pick may be skipped
+	var optional_deck_pick := bool(host.g.pending_search.get("deck_search_optional", false))
 	var whole_deck_hint := (
 		"Nenhuma carta do deck pode ser escolhida; o deck será embaralhado."
 		if host.g \
@@ -1164,6 +1165,8 @@ func render_search_reveal() -> void:
 				.is_empty()
 		else "Clique em uma carta que brilha para adicioná-la à sua mão; depois o deck é embaralhado."
 	)
+	if optional_deck_pick and not host.g.pending_search.get("cards", []).is_empty():
+		whole_deck_hint = "Escolha um feitiço ou não pegue nenhum. Depois, o deck é embaralhado."
 	if row_overflows and whole_deck:
 		whole_deck_hint += " Deslize para o lado para ver o deck todo."
 	var hand_tax_amount: int = int(host.g.pending_search.get("cost_increase", 0))
@@ -1244,7 +1247,7 @@ func render_search_reveal() -> void:
 		)
 	# a top-N look and a whole-deck search are mandatory when a card is eligible: their only button is the way out of a whiff
 	var mandatory_deck_look: bool = (
-		(host.g.pending_search.has("to_bottom") or whole_deck) and not host.g.pending_search.get("cards", []).is_empty()
+		(host.g.pending_search.has("to_bottom") or whole_deck) and not optional_deck_pick and not host.g.pending_search.get("cards", []).is_empty()
 	)
 	if (
 		(hand_summon or deck_search or summoning or grave_optional or hand_bottom or own_hand_bottom)
@@ -1261,7 +1264,7 @@ func render_search_reveal() -> void:
 				else (
 					"NÃO ESCOLHER NENHUMA"
 					if (hand_bottom or own_hand_bottom)
-					else "EMBARALHAR O DECK" if (host.g.pending_search.has("to_bottom") or whole_deck) and not grave_optional else "NÃO PEGAR NENHUMA"
+					else "EMBARALHAR O DECK" if (host.g.pending_search.has("to_bottom") or whole_deck) and not grave_optional and not optional_deck_pick else "NÃO PEGAR NENHUMA"
 				)
 			)
 		)

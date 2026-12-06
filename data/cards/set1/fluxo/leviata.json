@@ -1,0 +1,52 @@
+{
+  "name": "Leviatã",
+  "set": 1,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "leviatao"
+  ],
+  "essence": "fluxo",
+  "element": "agua",
+  "cost": 9,
+  "atk": 7,
+  "hp": 8,
+  "keywords": [
+    "salvaguarda"
+  ],
+  "art": "fluxo/leviata.webp",
+  "effects": [
+    {
+      "listen": "spell_cast",
+      "scope": "ally",
+      "zones": [
+        "board"
+      ],
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Comprar 1 carta",
+          "effects": [
+            {
+              "action": "draw",
+              "target": "own_leader",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "title": "Devolver uma criatura inimiga à mão do dono",
+          "effects": [
+            {
+              "action": "return_to_hand",
+              "target": "enemy_unit"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Condicional: sempre que você lançar um feitiço, você escolhe um: compra 1 carta ou devolve uma criatura inimiga à mão do dono.",
+  "flavor": "As frotas lhe dão nomes. O mar, apenas espaço."
+}

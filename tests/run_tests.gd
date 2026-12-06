@@ -12330,7 +12330,7 @@ func _test_tags_field_removed() -> void:
 		if CardDB.data()["leaders"][leader_id].has("tags"):
 			leaders_with_tags.append(leader_id)
 	check(leaders_with_tags.is_empty(), "tags: nenhum Líder tem o campo \"tags\" (%s)" % ", ".join(leaders_with_tags))
-	# a busca do Bruno (a única que lia o campo) segue achando as mesmas duas cartas de antes, agora pelo id
+	# a busca do Bruno agora filtra pelo tipo e elemento, sem tags antigas
 	var bruno_search: Dictionary = { }
 	for effect in CardDB.card("bruno")["effects"]:
 		if effect.get("action", "") == "search_deck":
@@ -12343,8 +12343,9 @@ func _test_tags_field_removed() -> void:
 			found_by_bruno.append(card_id)
 	found_by_bruno.sort()
 	check(
-		found_by_bruno == ["bola_de_neve", "grande_bola_de_neve"],
-		"tags: a busca do Bruno acha só a Bola de Neve e a Grande Bola de Neve (%s)" % ", ".join(found_by_bruno),
+		"bola_de_neve" in found_by_bruno and "grande_bola_de_neve" in found_by_bruno and "estilhaco_gelido" in found_by_bruno
+		and "frenesi_escarlate" not in found_by_bruno,
+		"tags: Bruno encontra feitiços de Gelo sem tags de Bola de Neve",
 	)
 
 
@@ -18615,14 +18616,13 @@ func _test_glacial() -> void:
 		"Estilhaço Gélido: 2 de dano, 4 se o alvo estiver Congelado (%d/%d)" % [shard_warm.hp_left(), shard_cold.hp_left()],
 	)
 
-	# Bruno (Fluxo, não agressivo): Ao Entrar sobe o nível da Bola de Neve em 1 neste turno e oferece uma Bola de Neve do deck
+	# Bruno procura feitiços de Gelo, mas não altera o nível da Bola de Neve.
 	g = _glacial_game()
 	a = g.active
 	o = g.opponent(a)
 	var snowball_before: int = int(g.players[a]["snowball"])
-	var base_before: int = int(g.players[a]["snowball_base"])
-	var bola_in_deck := Card.new(g._uid(), "bola_de_neve", a, "deck")
-	g.players[a]["deck"].append(bola_in_deck)
+	var ice_in_deck := Card.new(g._uid(), "estilhaco_gelido", a, "deck")
+	g.players[a]["deck"].append(ice_in_deck)
 	var bruno_uid := _give(g, a, "bruno")
 	g.players[a]["momentum"] = 30
 	g.play_card(a, bruno_uid)
@@ -18630,41 +18630,12 @@ func _test_glacial() -> void:
 		if g.stack.is_empty() or g.phase == "search":
 			break
 		g.pass_priority(g.priority)
-	check(
-		int(g.players[a]["snowball"]) == snowball_before + 1 and int(g.players[a]["snowball_base"]) == base_before,
-		"Bruno: Ao Entrar sobe o nível da Bola de Neve em 1 só neste turno (%d -> %d)"
-		% [snowball_before, int(g.players[a]["snowball"])],
-	)
-	check(g.phase == "search", "Bruno: Ao Entrar oferece uma Bola de Neve do deck (fase %s)" % g.phase)
-	var search_options: Array = g.pending_search["cards"]
-	check(
-		not search_options.is_empty()
-		and search_options.all(
-			func(option: Dictionary) -> bool:
-				return option["card_id"] == "bola_de_neve",
-		),
-		"Bruno: só Bola de Neve é oferecida na busca",
-	)
-	var bruno_hand_size_before_search: int = g.players[a]["hand"].size()
-	g.choose_search(a, int(search_options[0]["uid"]))
-	g.flush_events()
-	check(
-		g.players[a]["hand"].size() == bruno_hand_size_before_search + 1
-		and g.players[a]["hand"].any(
-			func(c: Card) -> bool:
-				return c.card_id == "bola_de_neve",
-		),
-		"Bruno: a Bola de Neve escolhida vai do deck para a mão",
-	)
-	var bruno := g.find_unit(bruno_uid)
-	check(
-		bruno != null and not CardDB.card("bruno")["keywords"].has("rompante"),
-		"Bruno: sem Rompante, não é mais uma unidade agressiva",
-	)
-	check(
-		CardDB.card("bruno")["atk"] == 2 and CardDB.card("bruno")["hp"] == 4 and CardDB.card("bruno")["cost"] == 3,
-		"Bruno é 2/4 de custo 3",
-	)
+	check(g.phase == "search" and int(g.players[a]["snowball"]) == snowball_before,
+		"Bruno: oferece um feitiço de Gelo sem mudar o nível da Bola de Neve")
+	g.choose_search(a, ice_in_deck.uid)
+	check(ice_in_deck in g.players[a]["hand"], "Bruno: o feitiço escolhido vai do deck à mão")
+	check(CardDB.card("bruno")["atk"] == 3 and CardDB.card("bruno")["hp"] == 2 and CardDB.card("bruno")["cost"] == 3,
+		"Bruno é 3/2 de custo 3")
 
 	# Ysvane: Ao Entrar buffs another random ally and takes a Bola de Neve back from the graveyard (banished after its next cast);
 	# each glacial magic shields a random ally; death heals the Leader
