@@ -1,7 +1,6 @@
 {
   "name": "Berengar Voss",
   "set": 1,
-  "hp": 35,
   "art": "montanha/berengar_voss_lider.webp",
   "incarnation": "berengar_voss",
   "ability": {

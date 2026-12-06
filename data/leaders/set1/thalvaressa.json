@@ -1,7 +1,6 @@
 {
   "name": "Thalvaressa",
   "set": 1,
-  "hp": 30,
   "art": "natureza/thalvaressa_lider.webp",
   "incarnation": "thalvaressa",
   "ability": {

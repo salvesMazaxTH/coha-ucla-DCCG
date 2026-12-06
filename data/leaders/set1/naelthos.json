@@ -1,7 +1,6 @@
 {
   "name": "Naelthos",
   "set": 1,
-  "hp": 30,
   "art": "fluxo/naelthos_lider.webp",
   "incarnation": "naelthos",
   "ability": {

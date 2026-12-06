@@ -1,7 +1,6 @@
 {
   "name": "Jeff The Death",
   "set": 1,
-  "hp": 25,
   "art": "trevas/jeff_lider.webp",
   "incarnation": "jeff",
   "ability": {

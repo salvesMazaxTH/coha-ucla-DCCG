@@ -1,7 +1,6 @@
 {
   "name": "Kazeminus",
   "set": 1,
-  "hp": 30,
   "art": "tormenta/kazeminus_lider.webp",
   "incarnation": "kazeminus",
   "ability": {

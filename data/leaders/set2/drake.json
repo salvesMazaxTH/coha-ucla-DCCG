@@ -1,7 +1,6 @@
 {
   "name": "Drake",
   "set": 2,
-  "hp": 30,
   "art": "trevas/drake_lider.webp",
   "incarnation": "drake",
   "ability": {

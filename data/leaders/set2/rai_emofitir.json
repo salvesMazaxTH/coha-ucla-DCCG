@@ -1,7 +1,6 @@
 {
   "name": "Rai'Emofitir",
   "set": 2,
-  "hp": 30,
   "art": "devocao/rai_emofitir_lider.webp",
   "incarnation": "rai_emofitir",
   "ability": {

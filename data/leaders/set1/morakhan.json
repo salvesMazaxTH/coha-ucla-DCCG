@@ -1,7 +1,6 @@
 {
   "name": "Morakhan",
   "set": 1,
-  "hp": 35,
   "art": "montanha/morakhan_lider.webp",
   "incarnation": "morakhan",
   "ability": {

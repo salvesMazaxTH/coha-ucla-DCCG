@@ -36,19 +36,19 @@ func _run() -> void:
 	var g := _game()
 	_flush(g)
 	_check(g.players[0].leader_id == "naira" and g.mana_orb_count(0) == 2 and not g.can_use_ability(0), "Starts at two and has no activation button")
-	var milestones := [4, 6, 7, 8, 10, 10]
+	var milestones := [3, 4, 6, 7, 8, 10, 10]
 	for n in milestones:
 		var hand: int = g.players[0].hand.size()
 		g._start_turn(0, false)
 		_flush(g)
 		_check(g.mana_orb_count(0) == n, "Maintenance yields " + str(n) + " orbs")
-		_check(g.players[0].hand.size() == hand + (1 if n == 10 and int(g.players[0]["own_turns_started"]) == 6 else 0), "Only the first time at ten draws")
+		_check(g.players[0].hand.size() == hand + (1 if n == 10 and int(g.players[0]["own_turns_started"]) == 7 else 0), "Only the first time at ten draws")
 	g = _game()
 	_flush(g)
 	g.gain_empty_mana_orbs(0, 1)
 	g._start_turn(0, false)
 	_flush(g)
-	_check(g.mana_orb_count(0) == 4 and g.empty_mana_orbs(0) == 0, "Early card ramp skips the threshold of three")
+	_check(g.mana_orb_count(0) == 4 and g.empty_mana_orbs(0) == 0, "An early card orb does not add an extra passive orb at four")
 	g = _game()
 	_flush(g)
 	var hand_before: int = g.players[0].hand.size()

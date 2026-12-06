@@ -1074,7 +1074,7 @@ func _deck_showcase(id: String, size: Vector2, choosing_ai_deck: bool) -> Contro
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(art)
 	p.add_child(_art_fade(bg, Vector2(4, 4 + art_h * 0.45), Vector2(size.x - 8, art_h * 0.55 + 1)))
-	var leader_line := "%s · %d de vida · %s" % [ld["name"], int(ld["hp"]), CardDB.leader_essence_names(ld)]
+	var leader_line := "%s · %d de vida · %s" % [ld["name"], CardDB.leader_starting_hp(ld), CardDB.leader_essence_names(ld)]
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
 	var footer := "%d cartas · Encarnação: %s" % [DeckDB.card_count(id), CardDB.card(incarnation_id)["name"]]
 	_showcase_text(p, size, who, String(d["name"]), leader_line, col, String(d.get("description", "")), footer, art_h - 30.0)

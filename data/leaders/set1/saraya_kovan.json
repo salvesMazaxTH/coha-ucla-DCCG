@@ -1,7 +1,6 @@
 {
   "name": "Saraya Kovan",
   "set": 1,
-  "hp": 30,
   "art": "neutra/saraya_kovan_lider.webp",
   "incarnation": "saraya_kovan",
   "ability": {

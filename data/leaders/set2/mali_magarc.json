@@ -1,7 +1,6 @@
 {
   "name": "Mali Magarc",
   "set": 2,
-  "hp": 30,
   "art": "neutra/mali_magarc_lider.webp",
   "incarnation": "mali_magarc",
   "ability": {

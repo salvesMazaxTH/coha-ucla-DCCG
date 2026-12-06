@@ -1528,7 +1528,7 @@ func _build_leader_header() -> Control:
 	title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	info.add_child(title)
 	var domains := _lbl(
-		"Domínio: %s · Vida %d" % [CardDB.leader_essence_names(ld), int(ld["hp"])],
+		"Domínio: %s · Vida %d" % [CardDB.leader_essence_names(ld), CardDB.leader_starting_hp(ld)],
 		16,
 		_leader_color(_leader).lightened(0.4),
 	)

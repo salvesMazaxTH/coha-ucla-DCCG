@@ -1,7 +1,6 @@
 {
   "name": "Nythera",
   "set": 1,
-  "hp": 30,
   "art": "fluxo/nythera_lider.webp",
   "incarnation": "nythera",
   "ability": {

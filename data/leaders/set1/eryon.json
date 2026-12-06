@@ -1,7 +1,6 @@
 {
   "name": "Eryon",
   "set": 1,
-  "hp": 30,
   "art": "neutra/eryon_lider.webp",
   "incarnation": "eryon",
   "ability": {

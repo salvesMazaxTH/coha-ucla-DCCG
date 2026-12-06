@@ -1,7 +1,6 @@
 {
   "name": "Layla",
   "set": 2,
-  "hp": 25,
   "art": "tormenta/layla_lider.webp",
   "incarnation": "layla_veyr",
   "ability": {

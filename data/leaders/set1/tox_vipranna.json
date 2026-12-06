@@ -1,7 +1,6 @@
 {
   "name": "Tox Vipranna",
   "set": 1,
-  "hp": 30,
   "art": "natureza/tox_vipranna_lider.webp",
   "incarnation": "tox_vipranna",
   "ability": {

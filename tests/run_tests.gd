@@ -5124,11 +5124,14 @@ func _board_has(g: GameState, p: int, card_id: String) -> bool:
 	return false
 
 
-## Tharox's Massa Inamolgável (+1 Armadura until his next turn): the AI only spends the Momentum when an
-## exhausted ally would die to an enemy challenge without it and survive with it.
+## A temporary Armor ability: the AI only spends mana if the bonus saves an ally.
 func _test_ai_armor_ability() -> void:
 	_tcard("t_armor_ally", 2, 3, [])
 	_tcard("t_armor_hit3", 3, 4, [])
+	var leader := CardDB.leader("tharox")
+	var real_ability: Dictionary = leader["ability"]
+	leader["ability"] = {"cost": 1, "once_per_turn": true, "speed": "instantaneo",
+		"effects": [{"action": "buff", "target": "ally_unit", "armor_temp": 1}]}
 	_tcard("t_armor_hit5", 5, 4, [])
 
 	# 1. no enemy unit on the table: the bonus would be wasted
@@ -5181,10 +5184,11 @@ func _test_ai_armor_ability() -> void:
 	check(
 		threatened.armor_of(threatened.find_unit(saved_ally.uid)) == 1
 		and threatened.armor_of(threatened.find_unit(safe_ally.uid)) == 0,
-		"IA/Tharox: a Armadura vai para a unidade ameaçada",
+		"IA: a Armadura vai para a unidade ameaçada",
 	)
 
 
+	leader["ability"] = real_ability
 ## A taxed Encarnação (already cast once) is a fallback after worthwhile hand plays, not an automatic first action.
 func _test_ai_incarnation_priority() -> void:
 	_tcard("t_ai_incarnation_alternative", 2, 2, [])

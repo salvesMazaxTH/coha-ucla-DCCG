@@ -187,6 +187,7 @@ func bus() -> TriggerBus:
 func _make_player(i: int, deck_id: String) -> Dictionary:
 	var d := DeckDB.get_deck(deck_id)
 	var ld := CardDB.leader(d["leader"])
+	var starting_hp := CardDB.leader_starting_hp(ld)
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
 	var deck: Array = []
 	var incarnation_reserved := false
@@ -201,8 +202,8 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"index": i,
 		"deck_id": deck_id,
 		"leader_id": d["leader"],
-		"leader_hp": int(ld["hp"]),
-		"leader_max": int(ld["hp"]),
+		"leader_hp": starting_hp,
+		"leader_max": starting_hp,
 		# once true, no effect changes this Leader's maximum Vida anymore (Mirela Vance)
 		"leader_max_locked": false,
 		"mana_sources": [true, true],

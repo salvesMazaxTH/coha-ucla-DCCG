@@ -1,7 +1,6 @@
 {
   "name": "Vael",
   "set": 1,
-  "hp": 25,
   "art": "neutra/vael_lider.webp",
   "incarnation": "vael",
   "ability": {

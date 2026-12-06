@@ -1,7 +1,6 @@
 {
   "name": "Alexa",
   "set": 2,
-  "hp": 35,
   "art": "fluxo/alexa_lider.webp",
   "incarnation": "alexa_neruvya_mar_mae",
   "ability": {

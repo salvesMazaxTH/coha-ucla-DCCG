@@ -1,7 +1,6 @@
 {
   "name": "Ronan",
   "set": 1,
-  "hp": 25,
   "art": "furia/ronan.webp",
   "incarnation": "ronan",
   "ability": {

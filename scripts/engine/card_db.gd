@@ -15,6 +15,7 @@ static var _set_number_of_leader: Dictionary = { } ## Leader id -> number of its
 const DECK_ACTIONS := ["summon_self"]
 const TYPES := ["unit", "spell", "artifact"]
 const SPEEDS := ["lento", "rapido", "instantaneo"]
+const DEFAULT_LEADER_HP := 25
 
 
 static func data() -> Dictionary:
@@ -308,7 +309,7 @@ static func _validate_card(id: String, cd: Dictionary) -> void:
 static func _validate_leader(lid: String, ld: Dictionary) -> void:
 	var err := func(msg: String):
 		_errors.append("líder %s: %s" % [lid, msg])
-	for field in ["name", "set", "hp", "incarnation", "ability"]:
+	for field in ["name", "set", "incarnation", "ability"]:
 		if not ld.has(field):
 			err.call("falta \"%s\"" % field)
 	if ld.has("set"):
@@ -344,6 +345,8 @@ static func _validate_leader(lid: String, ld: Dictionary) -> void:
 			)
 		if int(graveyard_cost.get("amount", 0)) < 1:
 			err.call("ability.graveyard_cost.amount precisa ser >= 1")
+	if ab.has("starting_hp") and (not ab.get("passive", false) or not _valid_starting_hp(ab["starting_hp"])):
+		err.call("ability.starting_hp exige uma passiva e um número inteiro positivo")
 	if ab.has("orb_milestone"):
 		var milestone: Variant = ab["orb_milestone"]
 		if not ab.get("passive", false) or not milestone is Dictionary:
@@ -548,6 +551,19 @@ static func card_for(id: String, inst: Dictionary = { }) -> Dictionary:
 
 static func leader(id: String) -> Dictionary:
 	return data()["leaders"][id]
+
+
+static func _valid_starting_hp(value: Variant) -> bool:
+	return (value is int or value is float) and value >= 1 and value == floorf(float(value))
+
+
+## Starting and maximum life before a match begins. Only an explicit Leader passive can override it.
+static func leader_starting_hp(leader_data: Dictionary) -> int:
+	var ability: Dictionary = leader_data.get("ability", {})
+	var custom_hp: Variant = ability.get("starting_hp")
+	if ability.get("passive", false) and _valid_starting_hp(custom_hp):
+		return int(custom_hp)
+	return DEFAULT_LEADER_HP
 
 
 ## True for a Leader's own champion card (cast from the Command Zone).

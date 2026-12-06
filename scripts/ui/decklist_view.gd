@@ -98,7 +98,7 @@ func _header() -> Control:
 	row.add_child(texts)
 	texts.add_child(_text("LISTA DO DECK", 15, Color(UITheme.GOLD, 0.9), "title_bold"))
 	texts.add_child(_text(String(deck["name"]), 40, UITheme.GOLD_LIGHT, "title_bold"))
-	texts.add_child(_text("%s · %d de vida · %s" % [leader["name"], int(leader["hp"]), CardDB.leader_essence_names(leader)],
+	texts.add_child(_text("%s · %d de vida · %s" % [leader["name"], CardDB.leader_starting_hp(leader), CardDB.leader_essence_names(leader)],
 			19, accent.lightened(0.35), "bold"))
 	texts.add_child(_text(_counts_line(), 18, UITheme.TEXT_DIM, "bold"))
 	texts.add_child(_text(_elites_line(), 18, UITheme.TEXT_DIM, "bold"))

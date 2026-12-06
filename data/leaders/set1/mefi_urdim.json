@@ -1,7 +1,6 @@
 {
   "name": "Mefi'Urdim",
   "set": 1,
-  "hp": 30,
   "art": "devocao/mefi_urdim_lider.webp",
   "incarnation": "mefi_urdim",
   "ability": {
