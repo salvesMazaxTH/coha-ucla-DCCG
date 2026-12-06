@@ -37,7 +37,7 @@ const STYLES := {
 	"mythic": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold frame; the ruby rarity gem is independent
 	"back": {"top": "#2e2658", "bot": "#100c22", "trim": "#c9a24e", "glow": "#9d86ff"},
 }
-const MAX_SHOWN_DOMAINS := 4 ## a card with more domains than this only shows the first ones in its frame and badge
+const MAX_SHOWN_DOMAINS := 4 ## a card with more domains than this only shows the first ones in its frame
 const SIGIL_COLOR := Color("#f4efe6") ## domain sigils are one flat off-white shape (like the Magic colour symbols), never tinted or shaded
 const TRIGGER_COL :=Color("#ff9a4a") ## trigger tags: same weight as keywords, orange to read as another category
 const DURABILITY_COL := Color("#d9c7a0") ## the Durabilidade counter of artifacts: worn brass, a different category from triggers and keywords
@@ -349,7 +349,7 @@ func setup(id: String, instance: Dictionary = {}, size_scale := 1.0) -> CardView
 		_stealth()
 	return self
 
-## Configures this view to draw the same single-domain seal used in a card's top-right badge.
+## Configures this view to draw the standalone domain seal for deck chips and compact summaries.
 func setup_domain_badge(domain_id: String, badge_size: float) -> CardView:
 	domain_badge_only = domain_id
 	size = Vector2.ONE * badge_size
@@ -1673,7 +1673,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			var tribe_color := Color("#d3f5ff") if not String(cd.get("tribe_display", "")).strip_edges().is_empty() else Color("#e9dcc0")
 			_text(tribe_font, tribe_label, Vector2(_face_size.x / 2, _face_size.y * (98.0 / BASE.y) + tribe_size * 0.36), tribe_size, tribe_color)
 
-	if full_art: # champions keep the official style: centred name over the art, cost and domain badges in the corners
+	if full_art: # champions keep the official style: centred name over the art, cost badge in the corner
 		_draw_full_art_name(cd["name"], s, trim)
 	else:
 		_draw_top_name_plate(cd["name"], look)
@@ -1711,7 +1711,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			_text_segments(bf, ln, Vector2(_face_size.x / 2, ly), tag_font_size, room)
 			ly += tag_line_height
 
-	# essence seal on the bottom edge, crest on the top edge
+	# rarity or token seal on the bottom edge, crest on the top edge
 	if is_token:
 		_token_seal(Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, trim) # fichas have no rarity
 	elif cd["rarity"] != "champion": # (the champion gem is animated: _draw adds it live)
@@ -1730,10 +1730,8 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		var badge_scale := minf(s, _face_size.y / BASE.y)
 		_gem("orb", Vector2(14, 14) * (_face_size / BASE), 13 * badge_scale, COST_COL, str(cost), cost_col, badge_scale)
 		_speed_badge(Vector2(_face_size.x - 9.0 * s, 15.0 * badge_scale), String(cd.get("speed", "lento")), 0.72 * badge_scale, true)
-		_essence_badge(Vector2(15, 37) * (_face_size / BASE), 9.0 * badge_scale, cd, badge_scale)
 	elif full_art:
 		_gem("orb", Vector2(BASE.x - 14, 14) * s, 13 * s, COST_COL, str(cost), cost_col, s)
-		_essence_badge(Vector2(14, 14) * s, 10.5 * s, cd, s)
 	else:
 		_gem("orb", Vector2(art.end.x - 9 * s, art.position.y - TOP_PLATE_HEIGHT * s / 2), 11 * s, COST_COL, str(cost), cost_col, s)
 	if cd["type"] == "unit":
@@ -2448,7 +2446,7 @@ func _draw_dot_badges(art: Rect2, s: float, pulse: float) -> void:
 const SIDE_BADGE_SHRINK := 0.9 ## keyword medallion size when a card shows 3 or more
 const SIDE_BADGE_SPACING := 23.0 ## distance between medallions of the column, at full size
 const SIDE_BADGE_FIRST_Y := 22.0 ## first medallion's center below the art window top, like the status column on the right
-const SIDE_BADGE_FIRST_Y_FULL_ART := 40.0 ## same, on a full-art card (clears the domain seal)
+const SIDE_BADGE_FIRST_Y_FULL_ART := 40.0 ## lower on full-art cards to keep the top corner clear
 const SIDE_BADGE_OVERHANG := 0.4 ## how much of the medallion's radius sits inside the frame; the rest pokes out of the left edge
 
 ## Round medallions in a column hanging off the left edge of the card, outside the art: the mirror
@@ -3123,7 +3121,7 @@ func _sigil(kind: String, c: Vector2, r: float) -> PackedVector2Array:
 		pts.append(c + Vector2(p[0], p[1]) * r)
 	return pts
 
-## Essence badge in the top-right corner, mirroring the cost orb: metal bezel,
+## Standalone domain seal: metal bezel,
 ## body in the domain colour (two domains: split on a diagonal; three or more: one
 ## pie slice each) and the domain sigil. It names the domains even on cards that
 ## have a portrait, and on legendaries, whose gold frame shows none.
@@ -3522,7 +3520,7 @@ func _wrapped_text(font: Font, t: String, box: Rect2, max_fs: float, min_fs: flo
 		line_start += ln.length() + 1
 		y += lh
 
-## Spell speed seal on the top edge of the art, between the cost orb and the essence badge:
+## Spell speed seal on the top edge of the art:
 ## steel hourglass (lento), gold bolt (rápido) or cyan double bolt (instantâneo).
 const SPEED_PILL_HEIGHT := 15.0 ## seal height at card scale 1 (was 12.4: the label read too small on phones)
 
