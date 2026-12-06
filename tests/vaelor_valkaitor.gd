@@ -55,7 +55,7 @@ func _check_elite_cap() -> void:
 	builder.free()
 	for i in 6:
 		var id := "vaelor_common_%02d" % i
-		catalog[id] = {"name": id, "rarity": "common", "essence": "furia", "type": "unit", "cost": 2, "atk": 2, "hp": 2}
+		catalog[id] = {"name": id, "rarity": "uncommon", "essence": "furia", "type": "unit", "cost": 2, "atk": 2, "hp": 2}
 		at_cap[id] = 2
 	var almost := at_cap.duplicate()
 	almost["vaelor_common_00"] = 1

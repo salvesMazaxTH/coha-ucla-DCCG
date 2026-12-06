@@ -2,7 +2,7 @@
   "name": "Stoneward",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "token": true,
   "tribe": [
     "golem"

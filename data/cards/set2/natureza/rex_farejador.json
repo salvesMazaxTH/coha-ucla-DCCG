@@ -2,7 +2,7 @@
   "name": "Rex Farejador",
   "set": 2,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["fera", "cao", "nuliterrano"],
   "essence": "natureza",
   "cost": 2,

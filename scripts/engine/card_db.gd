@@ -94,6 +94,8 @@ static func _load() -> void:
 				var cd := _read_json(dir_path + "/" + file_name)
 				if cd.is_empty():
 					continue
+				if cd.has("rarity"):
+					cd["rarity"] = canonical_rarity(String(cd["rarity"]))
 				_apply_valued_keywords(cd)
 				_data["cards"][id] = cd
 				_set_number_of[id] = set_number
@@ -442,10 +444,10 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 					or int(count) < 1 or float(count) != int(count)
 				):
 					err.call("summon_random.count precisa ser um inteiro >= 1")
-			var valid_rarities := ["common", "epic", "champion", "mythic"]
+			var valid_rarities := ["uncommon", "epic", "champion", "mythic"]
 			if (
 				e.has("rarity")
-				and (not e["rarity"] is String or not valid_rarities.has(String(e["rarity"])))
+				and (not e["rarity"] is String or not valid_rarities.has(canonical_rarity(String(e["rarity"]))))
 			):
 				err.call("summon_random.rarity desconhecida")
 			if e.has("rarity_any"):
@@ -454,7 +456,7 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 					err.call("summon_random.rarity_any precisa ser uma lista")
 				else:
 					for rarity in rarities:
-						if not rarity is String or not valid_rarities.has(String(rarity)):
+						if not rarity is String or not valid_rarities.has(canonical_rarity(String(rarity))):
 							err.call("summon_random.rarity_any contém uma raridade desconhecida")
 							break
 			for field in ["min_cost", "max_cost"]:
@@ -537,6 +539,19 @@ static func _check_listen(err: Callable, e: Dictionary) -> void:
 				err.call("zona desconhecida \"%s\"" % zone)
 	if not e.get("when", { }) is Dictionary:
 		err.call("when precisa ser um objeto")
+
+
+## Old card data and filters can still be read under the current rarity ID.
+static func canonical_rarity(rarity: String) -> String:
+	return "uncommon" if rarity == "common" else rarity
+
+
+static func rarity_in(rarity: String, allowed: Array) -> bool:
+	var key := canonical_rarity(rarity)
+	for value in allowed:
+		if canonical_rarity(String(value)) == key:
+			return true
+	return false
 
 
 static func card(id: String) -> Dictionary:

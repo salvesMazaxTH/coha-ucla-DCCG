@@ -2,7 +2,7 @@
   "name": "Arena Tectônica",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "montanha",
   "element": "pedra",
   "art": "montanha/arena_tectonica.webp",

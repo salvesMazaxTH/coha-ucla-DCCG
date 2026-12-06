@@ -25,7 +25,7 @@ func _game() -> GameState:
 
 func _unit(g: GameState, id: String, p: int, power: int, health: int, tags: Array) -> Card:
 	CardDB.data()["cards"][id] = {"name": id, "type": "unit", "atk": power, "hp": health,
-		"keywords": tags, "effects": [], "cost": 1, "rarity": "common", "essence": "neutra"}
+		"keywords": tags, "effects": [], "cost": 1, "rarity": "uncommon", "essence": "neutra"}
 	var c := Card.new(g._uid(), id, p, "board")
 	c.enter_board(false)
 	c.sick = false

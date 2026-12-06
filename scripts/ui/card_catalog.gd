@@ -92,7 +92,7 @@ func matches(card_id: String) -> bool:
 		var card_values := values_for(cd, facet_id, card_id)
 		var found := false
 		for choice in choices:
-			if card_values.has(choice):
+			if card_values.has(CardDB.canonical_rarity(String(choice)) if facet_id == "rarity" else choice):
 				found = true
 				break
 		if not found:
@@ -115,7 +115,8 @@ static func values_for(cd: Dictionary, facet_id: String, card_id := "") -> Array
 			if CardDB.is_unit_artifact(cd):
 				card_types.append("artifact") # a unit-artifact shows up under both Criatura and Artefato
 			return card_types
-		"rarity", "speed": return [String(cd.get(facet_id, ""))] if cd.has(facet_id) else []
+		"rarity": return [CardDB.canonical_rarity(String(cd["rarity"]))] if cd.has("rarity") else []
+		"speed": return [String(cd["speed"])] if cd.has("speed") else []
 		"tribe": return cd.get("tribe", []).duplicate()
 		"keyword": return _keywords_of(cd)
 		"subtype": return cd.get("subtypes", []).duplicate()
@@ -434,7 +435,7 @@ func _cost_button(cost: int) -> CostOrb:
 
 ## Draws a card's rarity gem (animated for champions) inside a button.
 class RarityGem extends Control:
-	var rarity := "common"
+	var rarity := "uncommon"
 	var radius := 9.0
 	var _time := 0.0
 

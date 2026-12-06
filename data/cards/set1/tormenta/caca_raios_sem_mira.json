@@ -2,7 +2,7 @@
   "name": "Caça-Raios Sem Mira",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["goblin"],
   "essence": "tormenta",
   "element": "raio",

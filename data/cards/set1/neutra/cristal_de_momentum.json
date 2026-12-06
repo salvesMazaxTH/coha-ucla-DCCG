@@ -2,7 +2,7 @@
   "name": "Cristal de mana",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "neutra",
   "cost": 0,
   "speed": "lento",

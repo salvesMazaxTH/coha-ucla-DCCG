@@ -2,7 +2,7 @@
   "name": "Fagulhame",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "furia",
   "element": "fogo",
   "cast_fx": "fagulha",

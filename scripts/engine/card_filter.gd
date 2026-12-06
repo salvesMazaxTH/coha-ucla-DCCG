@@ -6,7 +6,7 @@ extends RefCounted
 ##   essence, element        the card has this essence / element
 ##   max_cost, min_cost       printed cost limits (inclusive)
 ##   type, types_any          the card type, or one of several types (a unit-artifact passes as "unit" and as "artifact")
-##   rarity                   "common" | "epic" | "champion" | "mythic"
+##   rarity                   "uncommon" | "epic" | "champion" | "mythic"
 ##   rarity_any               one of several rarities
 ##   tribe                  the card has this tribe
 ##   tribe_any              the card has at least one of these tribe
@@ -30,14 +30,14 @@ static func matches(card_id: String, filter: Dictionary) -> bool:
 		return false
 	if filter.has("types_any") and not _has_any_type(card_data, filter["types_any"]):
 		return false
-	if filter.has("rarity") and card_data.get("rarity", "") != filter["rarity"]:
+	if filter.has("rarity") and CardDB.canonical_rarity(String(card_data.get("rarity", ""))) != CardDB.canonical_rarity(String(filter["rarity"])):
 		return false
 	if filter.has("rarity_any"):
 		var rarities: Variant = filter["rarity_any"]
 		if not rarities is Array:
 			push_error("CardFilter.rarity_any precisa ser uma lista")
 			return false
-		if not rarities.has(card_data.get("rarity", "")):
+		if not CardDB.rarity_in(String(card_data.get("rarity", "")), rarities):
 			return false
 	if filter.has("card_ids") and not filter["card_ids"].has(card_id):
 		return false

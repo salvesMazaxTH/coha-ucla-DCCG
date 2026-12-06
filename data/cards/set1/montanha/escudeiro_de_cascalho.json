@@ -2,7 +2,7 @@
   "name": "Escudeiro de Cascalho",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["kobold"],
   "essence": "montanha",
   "element": "pedra",

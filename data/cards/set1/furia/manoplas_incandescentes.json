@@ -3,7 +3,7 @@
   "set": 1,
   "type": "artifact",
   "subtypes": ["equipment"],
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "furia",
   "element": "fogo",
   "cost": 2,

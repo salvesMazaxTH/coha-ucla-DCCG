@@ -2,7 +2,7 @@
   "name": "Cartorária Irene Siqueira",
   "set": 2,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "montanha",
   "cost": 3,
   "atk": 2,
@@ -24,10 +24,10 @@
       "action": "summon_random",
       "target": "none",
       "domain": "leader",
-      "rarity": "common"
+      "rarity": "uncommon"
     }
   ],
-  "text": "Ao Entrar: invoca uma criatura comum do domínio do seu Líder, ou épica se a soma da Armadura das suas criaturas for 4 ou mais.",
+  "text": "Ao Entrar: invoca uma criatura Incomum do domínio do seu Líder, ou Épica se a soma da Armadura das suas criaturas for 4 ou mais.",
   "flavor": "Registrou o imóvel em nome de quem aparecesse primeiro.",
   "unreleased": true
 }

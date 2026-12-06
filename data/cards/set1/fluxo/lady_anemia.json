@@ -2,7 +2,7 @@
   "name": "Lady Anemia",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["vampiro"],
   "essence": ["fluxo", "trevas"],
   "cost": 2,

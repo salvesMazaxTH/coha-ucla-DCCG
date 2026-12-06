@@ -2,7 +2,7 @@
   "name": "Pico de Corrente",
   "set": 2,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "tormenta",
   "element": "raio",
   "cost": 1,

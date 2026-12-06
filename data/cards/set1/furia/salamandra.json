@@ -2,7 +2,7 @@
   "name": "Salamandra",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["fera", "elemental"],
   "essence": "furia",
   "element": "fogo",

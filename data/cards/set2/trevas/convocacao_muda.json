@@ -2,7 +2,7 @@
   "name": "Convocação Muda",
   "set": 2,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": ["trevas"],
   "cost": 1,
   "speed": "instantaneo",

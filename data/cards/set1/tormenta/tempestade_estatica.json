@@ -2,7 +2,7 @@
   "name": "Tempestade Estática",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "tormenta",
   "element": "raio",
   "cost": 5,

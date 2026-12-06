@@ -2,7 +2,7 @@
   "name": "Cancelamento do Plano de Saúde",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "trevas",
   "cost": 2,
   "art": "trevas/cancelamento_do_plano_de_saude.webp",

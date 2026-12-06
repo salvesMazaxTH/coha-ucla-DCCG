@@ -2,7 +2,7 @@
   "name": "Elefante Não Esquece",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "neutra",
   "cost": 3,
   "speed": "lento",

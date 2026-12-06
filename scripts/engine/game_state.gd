@@ -2056,7 +2056,7 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 				return false
 		if effect.get("action", "") == "add_fragment" and unit != null and unit.fragments >= MAX_FRAGMENTS_PER_UNIT:
 			return false
-		if unit != null and (effect.get("not_rarity", []) as Array).has(CardDB.card(unit.card_id).get("rarity", "")):
+		if unit != null and CardDB.rarity_in(String(CardDB.card(unit.card_id).get("rarity", "")), effect.get("not_rarity", [])):
 			return false
 		var unit_filter: Dictionary = effect.get("unit_filter", { })
 		if unit != null and not unit_filter.is_empty() and not CardFilter.matches(unit.card_id, unit_filter):
@@ -4495,7 +4495,7 @@ func _begin_hand_summon(p: int, rarity: String, source_uid: int) -> void:
 	var options: Array = []
 	for c: Card in players[p]["hand"]:
 		var card_data := CardDB.card(c.card_id)
-		if card_data["type"] == "unit" and (rarity == "" or card_data.get("rarity", "") == rarity):
+		if card_data["type"] == "unit" and (rarity == "" or CardDB.canonical_rarity(String(card_data.get("rarity", ""))) == CardDB.canonical_rarity(rarity)):
 			options.append({ "uid": c.uid, "card_id": c.card_id })
 	if options.is_empty() or not has_free_slot(p):
 		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })

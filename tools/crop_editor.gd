@@ -5,11 +5,11 @@ extends SceneTree
 ## Needs a GPU (do not pass --headless).
 ##
 ##   Godot --path . -s tools/crop_editor.gd -- myrra yuki          (these cards)
-##   Godot --path . -s tools/crop_editor.gd -- --rarity=common,epic --type=unit
+##   Godot --path . -s tools/crop_editor.gd -- --rarity=uncommon,epic --type=unit
 ##   Godot --path . -s tools/crop_editor.gd -- --all --missing      (only cards without an art_crop yet)
 ##
 ## Options: --all             every card that has art
-##          --rarity=a,b      only these rarities (common, epic, mythic, champion)
+##          --rarity=a,b      only these rarities (uncommon, epic, mythic, champion)
 ##          --type=unit       only this card type
 ##          --missing         skip cards that already have an art_crop
 ##
@@ -72,7 +72,7 @@ func _init() -> void:
 	_read_arguments()
 	_collect_card_ids()
 	if card_ids.is_empty():
-		print("Usage: -- <card_id> [more ids] | --all | --rarity=common,epic | --type=unit   [--missing]")
+		print("Usage: -- <card_id> [more ids] | --all | --rarity=uncommon,epic | --type=unit   [--missing]")
 		quit(1)
 		return
 	_open_window.call_deferred()
@@ -85,7 +85,7 @@ func _read_arguments() -> void:
 			only_missing = true
 		elif argument.begins_with("--rarity="):
 			for rarity in argument.trim_prefix("--rarity=").split(","):
-				wanted_rarities.append(rarity)
+				wanted_rarities.append(CardDB.canonical_rarity(rarity))
 		elif argument.begins_with("--type="):
 			wanted_type = argument.trim_prefix("--type=")
 		elif CardDB.data()["cards"].has(argument):

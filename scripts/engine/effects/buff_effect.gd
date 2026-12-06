@@ -146,7 +146,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		return
 	if not only_tribe.is_empty() and not _has_any_tribe(unit, only_tribe):
 		return
-	if not only_rarity.is_empty() and not only_rarity.has(CardDB.card(unit.card_id).get("rarity", "")):
+	if not only_rarity.is_empty() and not CardDB.rarity_in(String(CardDB.card(unit.card_id).get("rarity", "")), only_rarity):
 		return
 	if cleanse:
 		game.cleanse_unit_markers(unit)

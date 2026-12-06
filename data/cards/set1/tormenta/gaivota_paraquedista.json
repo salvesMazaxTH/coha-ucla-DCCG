@@ -2,7 +2,7 @@
   "name": "Gaivota Paraquedista",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["fera", "ave"],
   "essence": "tormenta",
   "element": "vento",

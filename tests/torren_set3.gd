@@ -44,7 +44,7 @@ func _run() -> void:
 	var p := g.active
 	var q := g.opponent(p)
 	CardDB.data()["cards"]["torren_test_foe"] = {"name": "Torren test striker", "type": "unit",
-		"atk": 5, "hp": 6, "keywords": ["reflexao"], "effects": [], "cost": 1, "rarity": "common", "essence": "neutra"}
+		"atk": 5, "hp": 6, "keywords": ["reflexao"], "effects": [], "cost": 1, "rarity": "uncommon", "essence": "neutra"}
 	var foe := _unit(g, "torren_test_foe", p)
 	var torren := _unit(g, "torren", q)
 	var hit: Effect = EffectRegistry.parse({"action": "damage", "target": "enemy_unit", "amount": 9})

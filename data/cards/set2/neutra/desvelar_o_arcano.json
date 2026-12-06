@@ -2,7 +2,7 @@
   "name": "Desvelar o Arcano",
   "set": 2,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "neutra",
   "art": "neutra/desvelar_o_arcano.webp",
   "cost": 2,

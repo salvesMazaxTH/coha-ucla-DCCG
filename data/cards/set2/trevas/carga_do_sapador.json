@@ -2,7 +2,7 @@
   "name": "Carga do Sapador",
   "set": 2,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": ["trevas"],
   "cost": 1,
   "speed": "rapido",

@@ -2,7 +2,7 @@
   "name": "Cadete Ganha-Medalha",
   "set": 2,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["humano", "maginaciano"],
   "essence": "tormenta",
   "element": "raio",

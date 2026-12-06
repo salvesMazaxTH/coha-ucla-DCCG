@@ -2,7 +2,7 @@
   "name": "Filhote de Lagartixa",
   "set": 2,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "token": true,
   "tribe": ["fera"],
   "essence": "natureza",

@@ -2,7 +2,7 @@
   "name": "Zeladorbot 3000",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["robo"],
   "essence": "montanha",
   "element": "metal",

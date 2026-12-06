@@ -492,7 +492,7 @@ func _test_deck_builder_rules() -> void:
 		if token_id == "" and card.get("token", false):
 			token_id = card_id
 		if (
-			plain_id == "" and card.get("rarity", "") == "common" and not card.get("token", false)
+			plain_id == "" and card.get("rarity", "") == "uncommon" and not card.get("token", false)
 			and not card.get("undraftable", false) and not card.get("transform_only", false) and not CardDB.is_leader_card(card_id)
 		):
 			plain_id = card_id
@@ -1658,7 +1658,7 @@ func _test_summon_random() -> void:
 	_tunit("t_sr_legendary_5", "mythic", 5, "furia")
 	_tunit("t_sr_epic_3", "epic", 3, "neutra")
 	_tunit("t_sr_epic_8", "epic", 8, "neutra")
-	_tunit("t_sr_common_5", "common", 5, "neutra")
+	_tunit("t_sr_common_5", "uncommon", 5, "neutra")
 	_tunit("t_sr_champion_5", "champion", 5, "neutra")
 	_tunit("t_sr_token", "epic", 4, "neutra", { "token": true })
 	_tunit("t_sr_transform", "mythic", 5, "neutra", { "transform_only": true })
@@ -1796,7 +1796,7 @@ func _test_summon_random() -> void:
 	)
 
 	# per_graveyard: one unit for every `per` graveyard cards that pass the filter (rounded down)
-	_tunit("t_sr_beast", "common", 1, "natureza", { "tribe": ["fera"] })
+	_tunit("t_sr_beast", "uncommon", 1, "natureza", { "tribe": ["fera"] })
 	_tsummon_random("t_sr_source_per_tribe", { "per_graveyard": { "tribe": "fera", "per": 2 }, "card_ids": ["t_sr_epic_4"] })
 	var per_tribe_game := _new_game()
 	for _i in 5:
@@ -1853,7 +1853,7 @@ func _test_summon_random() -> void:
 	check(scenario_hand.size() == 1, "summon_random_playtest: deixa a carta de teste na mão")
 	if scenario_hand.size() == 1:
 		var playtest_card: Card = scenario_hand[0]
-		var playable: bool = CardDB.card(playtest_card.card_id).get("rarity", "") == "common" and scenario_game.can_play(
+		var playable: bool = CardDB.card(playtest_card.card_id).get("rarity", "") == "uncommon" and scenario_game.can_play(
 				0,
 				playtest_card.uid,
 			)
@@ -3621,7 +3621,7 @@ func _test_artifact_subtypes() -> void:
 		"name": "t_plain_artifact",
 		"type": "artifact",
 		"subtypes": [],
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"effects": [],
@@ -3682,7 +3682,7 @@ func _test_room_banish() -> void:
 		"name": "t_room_artifact",
 		"type": "artifact",
 		"subtypes": [],
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"effects": [],
@@ -9967,7 +9967,7 @@ func _tspell(id: String, speed: String, effects: Array) -> void:
 	CardDB.data()["cards"][id] = {
 		"name": id,
 		"type": "spell",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 0,
 		"speed": speed,
@@ -11219,7 +11219,7 @@ func _test_cartoraria() -> void:
 		for unit in g.players[p]["board"]:
 			if unit != null and unit.uid != wall.uid and unit.uid != cartoraria.uid:
 				summoned.append(unit.data()["rarity"])
-		var expected := "epic" if armor_sum >= 4 else "common"
+		var expected := "epic" if armor_sum >= 4 else "uncommon"
 		check(summoned == [expected], "Cartorária: Armadura %d invoca exatamente uma unidade %s (%s)" % [armor_sum, expected, str(summoned)])
 
 
@@ -13347,7 +13347,7 @@ func _tcard(id: String, atk: int, hp: int, effects: Array) -> void:
 	CardDB.data()["cards"][id] = {
 		"name": id,
 		"type": "unit",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"atk": atk,
@@ -15995,8 +15995,8 @@ func _test_ai_no_waste() -> void:
 
 
 func _test_ai_crystal_follow_up() -> void:
-	_tunit("t_ai_crystal_follow_up", "common", 1, "neutra")
-	_tunit("t_ai_crystal_too_expensive", "common", 2, "neutra")
+	_tunit("t_ai_crystal_follow_up", "uncommon", 1, "neutra")
+	_tunit("t_ai_crystal_too_expensive", "uncommon", 2, "neutra")
 	var no_follow_up := _new_game()
 	_quiet(no_follow_up)
 	no_follow_up.active = 0
@@ -16532,7 +16532,7 @@ func _test_ai_lethal_planner() -> void:
 	CardDB.data()["cards"]["t_ai_guard"] = {
 		"name": "t_ai_guard",
 		"type": "unit",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"atk": 1,
@@ -18945,7 +18945,7 @@ func _test_sagrada_engine() -> void:
 		"name": "t_bulwark",
 		"type": "artifact",
 		"subtypes": ["local"],
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 0,
 		"art": "",
@@ -19182,7 +19182,7 @@ func _test_sagrada_engine() -> void:
 	CardDB.data()["cards"]["t_glacial_spell"] = {
 		"name": "t_glacial_spell",
 		"type": "spell",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "fluxo",
 		"cost": 0,
 		"speed": "lento",
@@ -19207,7 +19207,7 @@ func _test_sagrada_engine() -> void:
 	CardDB.data()["cards"]["t_undraftable"] = {
 		"name": "t_undraftable",
 		"type": "artifact",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 0,
 		"art": "",
@@ -20785,7 +20785,7 @@ func _test_play_restrictions() -> void:
 	# catalog validation
 	var essences: Dictionary = CardDB.data()["essences"]
 	check(PlayRestriction.error_of(only_fire, essences) == "", "validação: regra válida passa")
-	check(PlayRestriction.error_of({ "mode": "xx", "match": { "rarity": ["common"] } }, essences) != "", "validação: mode inválido")
+	check(PlayRestriction.error_of({ "mode": "xx", "match": { "rarity": ["uncommon"] } }, essences) != "", "validação: mode inválido")
 	check(PlayRestriction.error_of({ "match": { } }, essences) != "", "validação: match vazio")
 	check(PlayRestriction.error_of({ "match": { "essence": ["nao_existe"] } }, essences) != "", "validação: essência inexistente")
 	check(PlayRestriction.error_of({ "match": { "rarity": ["raro_demais"] } }, essences) != "", "validação: raridade inexistente")
@@ -20796,7 +20796,7 @@ func _test_play_restrictions() -> void:
 	)
 	check(PlayRestriction.error_of({ "match": { "mana": [1] } }, essences) != "", "validação: filtro desconhecido")
 	check(
-		PlayRestriction.error_of({ "match": { "rarity": ["common"] }, "turns": 0 }, essences) != "",
+		PlayRestriction.error_of({ "match": { "rarity": ["uncommon"] }, "turns": 0 }, essences) != "",
 		"validação: turns precisa ser >= 1",
 	)
 
@@ -20966,7 +20966,7 @@ func _test_silence_and_david() -> void:
 	CardDB.data()["cards"]["t_loud"] = {
 		"name": "t_loud",
 		"type": "unit",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"atk": 3,
@@ -21101,7 +21101,7 @@ func _test_tech_cards() -> void:
 	CardDB.data()["cards"]["t_flyer"] = {
 		"name": "t_flyer",
 		"type": "unit",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"atk": 1,
@@ -21115,7 +21115,7 @@ func _test_tech_cards() -> void:
 	CardDB.data()["cards"]["t_wall"] = {
 		"name": "t_wall",
 		"type": "unit",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"atk": 1,
@@ -21192,7 +21192,7 @@ func _test_tech_cards() -> void:
 	CardDB.data()["cards"]["t_relic"] = {
 		"name": "t_relic",
 		"type": "artifact",
-		"rarity": "common",
+		"rarity": "uncommon",
 		"essence": "neutra",
 		"cost": 1,
 		"effects": [],

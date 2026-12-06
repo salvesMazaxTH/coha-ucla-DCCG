@@ -2,7 +2,7 @@
   "name": "Sentença do Badalo",
   "set": 1,
   "type": "spell",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "devocao",
   "element": "luz",
   "art": "devocao/sentenca_do_badalo.webp",

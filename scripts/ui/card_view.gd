@@ -268,7 +268,7 @@ var fatigue := 0## > 0: not a real card but the Fadiga pseudo-card, showing this
 ## so a non-unit permanent reads differently from a unit at a glance. Only the big frame corners are cut.
 var _chamfer_frame := false
 const FRAME_CORNER_MIN := 5.0 ## corner radius (in base px) from which _chamfer_frame applies; small panels stay rounded
-const RARITY_LABELS := {"common": "Incomum", "epic": "Épica", "mythic": "Mítica", "champion": "Campeã"}
+const RARITY_LABELS := {"uncommon": "Incomum", "epic": "Épica", "mythic": "Mítica", "champion": "Campeã"}
 const SAFEGUARD_SHADER := preload("res://scripts/ui/shaders/safeguard_veil.gdshader")
 var _safeguard_veil: ColorRect
 var _champion_gem_layer: ChampionGemLayer
@@ -3182,7 +3182,8 @@ static func _fill_clipped(canvas: CanvasItem, poly: PackedVector2Array, clip: Pa
 		canvas.draw_colored_polygon(piece, col)
 
 static func rarity_name(rarity: String) -> String:
-	return String(RARITY_LABELS.get(rarity, rarity))
+	var id := CardDB.canonical_rarity(rarity)
+	return String(RARITY_LABELS.get(id, id))
 
 ## Same jewel on the card, the catalog filter and the deck summary.
 static func draw_rarity_gem(canvas: CanvasItem, c: Vector2, r: float, rarity: String, trim: Color, time := 0.0) -> void:

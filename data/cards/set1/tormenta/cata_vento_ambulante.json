@@ -2,7 +2,7 @@
   "name": "Cata-Vento Ambulante",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["elemental"],
   "essence": "tormenta",
   "element": "vento",

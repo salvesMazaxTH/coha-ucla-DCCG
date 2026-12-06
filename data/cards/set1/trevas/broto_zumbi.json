@@ -2,7 +2,7 @@
   "name": "Broto Zumbi",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "token": true,
   "tribe": ["morto_vivo", "planta"],
   "essence": ["trevas", "natureza"],

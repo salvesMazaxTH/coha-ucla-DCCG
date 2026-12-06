@@ -2,7 +2,7 @@
   "name": "Gaivota da Tempestade",
   "set": 1,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "tribe": ["fera", "ave"],
   "essence": "fluxo",
   "element": "agua",

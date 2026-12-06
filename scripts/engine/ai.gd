@@ -813,7 +813,7 @@ static func _temporary_buff_applies_to_unit(effect: Dictionary, unit: Card) -> b
 		if not shares_tribe:
 			return false
 	var only_rarity: Array = effect.get("only_rarity", [])
-	return only_rarity.is_empty() or only_rarity.has(card_data.get("rarity", ""))
+	return only_rarity.is_empty() or CardDB.rarity_in(String(card_data.get("rarity", "")), only_rarity)
 
 
 ## A unit with summoning sickness can attack with a temporary buff only if it grants Rompante.

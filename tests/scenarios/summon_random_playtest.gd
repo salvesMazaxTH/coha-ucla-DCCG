@@ -57,7 +57,7 @@ static func _random_common_unit(g: GameState) -> String:
 	var candidates: Array[String] = []
 	for card_id in CardDB.data()["cards"]:
 		var card_data := CardDB.card(String(card_id))
-		if card_data.get("type", "") != "unit" or card_data.get("rarity", "") != "common":
+		if card_data.get("type", "") != "unit" or card_data.get("rarity", "") != "uncommon":
 			continue
 		if bool(card_data.get("token", false)) or bool(card_data.get("transform_only", false)) \
 				or bool(card_data.get("undraftable", false)) or card_data.has("activated") \

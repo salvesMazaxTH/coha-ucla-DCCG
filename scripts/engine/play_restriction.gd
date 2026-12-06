@@ -5,7 +5,7 @@ extends RefCounted
 
 const MODES := ["only", "forbid"]
 const MATCH_FIELDS := ["essence", "rarity", "card_type", "subtype", "cost"]
-const RARITIES := ["common", "epic", "champion", "mythic"]
+const RARITIES := ["uncommon", "epic", "champion", "mythic"]
 const CARD_TYPES := ["unit", "spell", "artifact"]
 const SUBTYPES := ["equipment", "local"]
 const COST_OPERATORS := ["==", "!=", "<", "<=", ">", ">="]
@@ -25,7 +25,7 @@ static func _matches(match_fields: Dictionary, cd: Dictionary) -> bool:
 			has_wanted_essence = has_wanted_essence or CardDB.has_essence(cd, String(essence_id))
 		if not has_wanted_essence:
 			return false
-	if match_fields.has("rarity") and String(cd.get("rarity", "")) not in match_fields["rarity"]:
+	if match_fields.has("rarity") and not CardDB.rarity_in(String(cd.get("rarity", "")), match_fields["rarity"]):
 		return false
 	if match_fields.has("card_type"):
 		var has_wanted_type := false
@@ -95,7 +95,7 @@ static func error_of(rule: Variant, known_essences: Dictionary) -> String:
 		for entry in match_fields[field]:
 			if field == "essence" and not known_essences.has(entry):
 				return "restriction.match.essence desconhecida \"%s\"" % entry
-			if field == "rarity" and entry not in RARITIES:
+			if field == "rarity" and CardDB.canonical_rarity(String(entry)) not in RARITIES:
 				return "restriction.match.rarity desconhecida \"%s\"" % entry
 			if field == "card_type" and entry not in CARD_TYPES:
 				return "restriction.match.card_type desconhecido \"%s\"" % entry

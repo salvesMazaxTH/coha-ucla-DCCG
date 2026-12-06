@@ -2,7 +2,7 @@
   "name": "Cão K9",
   "set": 2,
   "type": "unit",
-  "rarity": "common",
+  "rarity": "uncommon",
   "token": true,
   "tribe": ["fera", "cao", "nuliterrano"],
   "essence": "natureza",
