@@ -4,15 +4,13 @@ extends RefCounted
 ## state and returns an Array of event Dictionaries the UI can animate.
 ## Invalid actions return [] and leave state untouched.
 
-const START_HAND := 5
-const MULLIGAN_MAX := 3
+const START_HAND := 4
 const HAND_LIMIT := 7
+const STARTING_MANA_ORBS := 2
+const MAX_MANA_ORBS := 10
 const BOARD_LIMIT := 8
 const MOMENTUM_CAP := 12
 const MOMENTUM_ABSOLUTE_CAP := 20 ## no effect, combo or future card takes a Reservoir cap past this (except in development mode / test scenarios)
-const RESERVOIR_STORES_PER_TURN := 0 ## hand cards a player may deposit in the Reservoir each turn, before an effect grants more (Eletroad)
-const RESERVOIR_AUTO_CARDS := 1 ## bottom deck cards that enter the Reservoir at the start of each own turn
-const RESERVOIR_AUTO_CARDS_AFTER_RETURN := 2 ## the same, on the turn after the player gave one back (does not stack)
 ## debug / dev-tools gain ceiling only
 const MOMENTUM_OVERFLOW_CAP := 12
 const UNSPENT_MOMENTUM_THRESHOLD := 2 ## a turn that starts with this much unspent Momentum or more counts for "unspent_turns" and "unspent_momentum_threshold"
@@ -20,7 +18,7 @@ const LETHAL_WARD_NEGATED_HITS := 4 # Câmara de Êxtase: how many hits it negat
 const BATTERY_CAP := 2 ## refills at the start of each player's turn; pays only Rápido and Instantâneo plays
 const COMMANDER_TAX_STEP := 1 ## the Encarnação's tax grows by this much per previous cast: +1, then +2, +3, +4... (totals 1, 3, 6, 10)
 const WEAK_UNIT_MAX_HP := 3 ## "weak_enemy_unit" targets: enemy units with this much current Vida or less (Isarelis)
-const INTIMIDATE_ATK := 2 ## Intimidacao: defenders with this ATK or less cannot retaliate nor taunt against it
+const INTIMIDATE_ATK_TOTAL := 4 ## Intimidação: total de Ataque mínimo do grupo que bloqueia.
 const SECOND_PLAYER_CRYSTAL_ID := "cristal_de_momentum"
 const SNOWBALL_GRANDE_AT := 7 ## Bola de Neve level at which every Bola de Neve card of the player evolves into a Grande Bola de Neve
 ## Bola de Neve level a player starts at; each player's own base can grow permanently (Devaneio Gelado), see
@@ -34,13 +32,13 @@ const ChoiceOptions = preload("res://scripts/engine/choice_options.gd")
 ## Periodic marker rules. New marker types reuse add_dot/resolve_dot; only their damage policy differs.
 ## "flat": 1 damage per marker. "poison": 2 damage per marker. Either way every marker wears off at its tick
 ## (unless held). Only Veneno itself is affected by its hold/lethal cards (see veneno_is_held).
-const DOT_RULES := { "queimadura": "flat", "veneno": "poison", "sangramento": "poison" }
+const DOT_RULES := { "veneno": "poison", "sangramento": "poison" }
 
 ## Innate immunity of UNITS to a marker kind, given by element: a unit with any of these
 ## elements can never receive that kind of marker. Leaders have no immunity. A card effect skips it by saying so explicitly
 ## ("ignores_immunity" in the effect, "toxico_ignores_immunity" on the card for its Tóxico).
 ## Sangramento has no immune element yet.
-const DOT_IMMUNE_ELEMENTS := { "veneno": ["veneno", "metal"], "queimadura": ["fogo"], "sangramento": [] }
+const DOT_IMMUNE_ELEMENTS := { "veneno": ["veneno", "metal"], "sangramento": [] }
 
 ## Each marker of a "poison" kind (Veneno, Sangramento) deals 2 damage, then the whole pile is removed.
 const VENENO_DAMAGE_PER_MARKER := 2
@@ -55,8 +53,13 @@ var veneno_held_from := 0 ## the first turn whose end tick the Greve Geral dos A
 var veneno_held_until := 0 ## from held_from to this turn, no Veneno marker is consumed anywhere (Greve Geral dos Antídotos)
 var veneno_lethal_from := 0 ## the first turn whose end tick Neráxia's window reaches
 var veneno_lethal_until := 0 ## from lethal_from to this turn, a unit's Veneno tick deals damage equal to its current Vida (Neráxia)
-var first := 0 ## who takes turn 1 (skips that draw, mulligans first; the other gets the early Momentum bonus)
+var first := 0 ## who takes turn 1 (skips that draw; decides first only on a shared screen)
 var phase := "mulligan"
+var step := "main1"
+var pending_end_turn := false
+var pending_combat := false
+var turn_draw_pending := false
+var end_step_triggers_done := false
 var winner := -1 ## -1 none, 0/1 player, 2 draw
 ## Units with Provocação that just entered and wait for their controller to choose whether they
 ## enter tapped (phase "enter_tapped"), oldest first. Holds uids.
@@ -109,6 +112,8 @@ var _summon_pending := false # a summon's search delays its response window
 ## Per seat: skip priority windows where that player has no legal play (a player can turn
 ## this off to be asked every time). Also skips a block prompt with no possible blocker.
 var auto_pass: Array = [true, true]
+const STOP_STEPS := ["upkeep", "draw", "main1", "combat", "main2", "end"]
+var stops: Array = [{}, {}]
 ## Per seat: "PASSAR TUDO". Until the end of the opponent's turn, every response window that player
 ## would be asked about is passed for them, even when they do have a legal play. Cleared when a turn begins.
 var skip_rest_of_turn: Array = [false, false]
@@ -137,6 +142,8 @@ var _next_uid := 1
 var _events: Array = []
 ## Triggers that happened but have not resolved yet (PendingTrigger), oldest first.
 var _pending: Array = []
+var _trigger_items: Dictionary = {}
+var _trigger_hold := 0
 var _bus: TriggerBus ## built on first use (RemoteState never runs GameState._init)
 var _stack_system: StackSystem ## built on first use, like _bus
 var _combat_system: CombatSystem ## built on first use, like _bus
@@ -203,22 +210,17 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"leader_max": int(ld["hp"]),
 		# once true, no effect changes this Leader's maximum Vida anymore (Mirela Vance)
 		"leader_max_locked": false,
-		"momentum": 0,
-		"max_momentum": 0,
-		"turn_start_momentum": 0,
+		"mana_sources": [true, true],
+		"temporary_mana": 0,
+		# Read-only compatibility totals for existing abilities, AI and event logs.
+		"momentum": STARTING_MANA_ORBS,
+		"max_momentum": STARTING_MANA_ORBS,
+		"turn_start_momentum": STARTING_MANA_ORBS,
 		"momentum_float": 0,
 		"momentum_cap_extras": 0,
 		"momentum_cap_extras_over_constante": 0,
 		"battery": BATTERY_CAP,
 		"reservoir": [],
-		"reservoir_stored_turn": -1,
-		"reservoir_stored_count": 0, # hand cards deposited in the turn of reservoir_stored_turn
-		"reservoir_granted_turn": -1,
-		"reservoir_granted_count": 0, # extra deposits granted in the turn of reservoir_granted_turn
-		"reservoir_returnable": [], # uids of this turn's automatic Reservoir cards that can still be given back
-		"reservoir_returnable_turn": -1,
-		"reservoir_bonus_next_turn": false, # gave a card back: the next turn brings RESERVOIR_AUTO_CARDS_AFTER_RETURN
-		"reservoir_opening_uid": 0, # the free starting Reservoir card, giveable back on the player's first turn
 		"unspent_turns": 0,
 		"next_momentum": 0,
 		"play_restrictions": [],
@@ -379,7 +381,7 @@ func preview_copy() -> GameState:
 
 ## False while triggers still wait to resolve or a choice is open, and in a network game (its mirror is no GameState).
 func can_preview_copy() -> bool:
-	return _pending.is_empty() and pending_effect_choice.is_empty() and get_script() == GameState
+	return _pending.is_empty() and _trigger_items.is_empty() and pending_effect_choice.is_empty() and get_script() == GameState
 
 
 static func _preview_copy_value(value: Variant, copied_cards: Dictionary) -> Variant:
@@ -566,6 +568,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		players[c.owner]["incarnation"]["in_zone"] = true
 	if from_zone == "board" and to_zone != "board":
 		c.fragments = 0 # a unit that leaves the board loses its Fragmentos (a death hands them on first)
+		c.clear_counters()
 	if to_zone != "graveyard":
 		c.pending_self_revive_turn = 0 # a delayed return only makes sense while waiting in the graveyard
 	if (
@@ -579,6 +582,8 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		to_zone = ""
 		c.incarnation = false # this copy is gone; the Santuário makes a fresh one on the next cast
 		_incarnation_leaves(c.owner)
+	if to_zone != "banished":
+		c.prepared_turn = -1
 	c.zone = to_zone
 	if to_zone != "hand":
 		c.discount = 0
@@ -1338,16 +1343,15 @@ func is_frozen(c: Card) -> bool:
 	return c.is_frozen()
 
 
-## The unit is ready to attack: not tapped, not Congelada, not summoning sick (unless Ímpeto or
-## Rompante). A unit with 0 ATK may attack too: it deals no damage, but the attack animation plays
+## The unit is ready to attack: not tapped, not Congelada, not summoning sick (unless Rompante). A unit with 0 ATK may attack too: it deals no damage, but the attack animation plays
 ## and the defender still strikes back (Morakhan can use it to hurt himself).
 func can_attack(c: Card) -> bool:
-	# a tapped unit may attack again only while it still has attacks left (Ataque Duplo)
-	var has_attack_left := not c.exhausted or (c.attacks_made > 0 and c.attacks_made < attacks_allowed(c))
+	# one declaration per combat: a tapped unit has already acted
 	return (
-		has_attack_left and not is_attack_banned(c.owner) and not has_kw(c, "inerte")
+		not c.exhausted and not is_attack_banned(c.owner)
+		and (not has_kw(c, "inerte") or inert_combat_override_active(c))
 		and not c.is_frozen() and not c.is_stunned()
-		and (not c.sick or has_kw(c, "impeto") or has_kw(c, "rompante"))
+		and (not c.sick or has_kw(c, "rompante"))
 	)
 
 
@@ -1479,6 +1483,8 @@ func _since_last_turn(p: int, kind: String) -> int:
 ## Never below 0, or below the effect's "min_cost".
 func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 	# per-copy discounts; stacks with cost_reduction, same "min_cost" floor
+	if card != null and card.zone == "banished" and card.prepared_turn >= 0:
+		return 0
 	var c := int(cd["cost"]) - (card.discount + card.turn_discount if card != null else 0)
 	if card != null:
 		c += card.cost_mod # permanent per-copy change (modify_cost), kept in every zone
@@ -1638,281 +1644,137 @@ func _applicable_discount_equipment(p: int, cd: Dictionary) -> Array:
 	return amulets
 
 
-## Untapped cards in the Reservoir each provide one additional Momentum for the next payment.
-func reservoir_ready(p: int) -> int:
-	var ready := 0
-	for card: Card in players[p]["reservoir"]:
-		if not card.exhausted:
-			ready += 1
-	return mini(ready, momentum_cap(p))
+## The Reservoir is retired. The old serialized zone stays empty for consumers of earlier snapshots.
+func reservoir_ready(_p: int) -> int:
+	return 0
 
-
-## Momentum is the ready Reservoir cards plus the floating part (Momentum given by effects, which expires at turn end).
 func _sync_reservoir_momentum(p: int) -> void:
-	players[p]["momentum"] = reservoir_ready(p) + int(players[p]["momentum_float"])
-	players[p]["max_momentum"] = mini(players[p]["reservoir"].size(), momentum_cap(p))
+	_sync_mana(p)
 
+func _sync_mana(p: int) -> void:
+	var pl: Dictionary = players[p]
+	var sources: Array = pl["mana_sources"]
+	var temporary := int(pl["temporary_mana"])
+	pl["max_momentum"] = sources.size()
+	pl["momentum_float"] = temporary
+	pl["momentum"] = sources.count(true) + temporary
 
-## How many hand cards p may deposit in the Reservoir this turn: RESERVOIR_STORES_PER_TURN plus what
-## "grant_reservoir_store" effects granted in this same turn (Eletroad).
-func reservoir_store_limit(p: int) -> int:
-	if int(players[p]["reservoir_granted_turn"]) != turn:
-		return RESERVOIR_STORES_PER_TURN
-	return RESERVOIR_STORES_PER_TURN + int(players[p]["reservoir_granted_count"])
+func mana_orb_count(p: int) -> int:
+	return players[p]["mana_sources"].size()
 
+func empty_mana_orbs(p: int) -> int:
+	return players[p]["mana_sources"].count(false)
 
-## Lets p deposit `amount` more hand cards in the Reservoir until the end of this turn.
-func grant_reservoir_stores(p: int, amount: int) -> void:
-	var already_granted := int(players[p]["reservoir_granted_count"]) if int(players[p]["reservoir_granted_turn"]) == turn else 0
-	players[p]["reservoir_granted_count"] = already_granted + amount
-	players[p]["reservoir_granted_turn"] = turn
+## Ramp adds empty permanent orbs, never usable in the same turn without a refill effect.
+func gain_empty_mana_orbs(p: int, amount: int) -> int:
+	var sources: Array = players[p]["mana_sources"]
+	var gained := clampi(amount, 0, MAX_MANA_ORBS - sources.size())
+	for i in gained:
+		sources.append(false)
+	if gained > 0:
+		_sync_mana(p)
+		emit_event({"type": "momentum", "player": p})
+	return gained
 
-
-## Hand cards p already deposited in the Reservoir this turn.
-func reservoir_stores_used(p: int) -> int:
-	if int(players[p]["reservoir_stored_turn"]) != turn:
-		return 0
-	return maxi(1, int(players[p]["reservoir_stored_count"]))
-
-
-## True when p can permanently deposit one hand card during their Main Phase.
-func can_store_in_reservoir(p: int, hand_uid: int) -> bool:
-	if not _main_phase_idle(p) or reservoir_stores_used(p) >= reservoir_store_limit(p):
-		return false
-	if players[p]["reservoir"].size() >= momentum_cap(p):
-		return false
-	var card := _hand_card(p, hand_uid)
-	return card != null
-
-
-## Permanently deposits one hand card. This action does not use the stack or Momentum.
-func store_in_reservoir(p: int, hand_uid: int) -> Array:
-	if not can_store_in_reservoir(p, hand_uid):
-		return []
-	var card := _hand_card(p, hand_uid)
-	players[p]["hand"].erase(card)
-	players[p]["reservoir"].append(card)
-	_move(card, "reservoir")
-	card.exhausted = false
-	card.reservoir_revealed_turn = turn
-	players[p]["reservoir_stored_count"] = reservoir_stores_used(p) + 1
-	players[p]["reservoir_stored_turn"] = turn
-	_sync_reservoir_momentum(p)
-	refresh_scaling()
-	emit_event({"type": "reservoir_add", "player": p, "uid": card.uid, "card_id": card.card_id, "from": "hand"})
-	return flush_events()
-
-
-## Moves the top `amount` cards of p's deck into the Reservoir; those cards are permanently lost.
-func move_top_deck_to_reservoir(p: int, amount := 1, source_uid := 0, enters_exhausted := false) -> int:
-	var moved := 0
-	for _index in maxi(amount, 0):
-		if players[p]["deck"].is_empty():
+func refill_mana_orbs(p: int, amount: int) -> int:
+	var sources: Array = players[p]["mana_sources"]
+	var filled := 0
+	for i in sources.size():
+		if filled >= amount:
 			break
-		_deck_card_to_reservoir(p, players[p]["deck"].pop_back(), source_uid, enters_exhausted)
-		moved += 1
-	if moved > 0:
-		_sync_reservoir_momentum(p)
+		if not bool(sources[i]):
+			sources[i] = true
+			filled += 1
+	if filled > 0:
+		_sync_mana(p)
+		players[p]["momentum_gain_turn"] = turn
 		refresh_scaling()
-	return moved
+		emit_event({"type": "momentum", "player": p})
+	return filled
 
+## Retired Reservoir API. Old tooling can still query it, but no move is legal.
+func reservoir_store_limit(_p: int) -> int:
+	return 0
 
-## Moves the BOTTOM card of p's deck into the Reservoir (the deck's front); it is permanently lost too.
-func move_bottom_deck_to_reservoir(p: int, source_uid := 0) -> bool:
-	if players[p]["deck"].is_empty():
-		return false
-	_deck_card_to_reservoir(p, players[p]["deck"].pop_front(), source_uid)
-	_sync_reservoir_momentum(p)
-	refresh_scaling()
-	return true
+func grant_reservoir_stores(_p: int, _amount: int) -> void:
+	pass
 
+func reservoir_stores_used(_p: int) -> int:
+	return 0
 
-## The card was already taken out of the deck: it enters p's Reservoir ready to spend, or tapped if asked.
-func _deck_card_to_reservoir(p: int, card: Card, source_uid: int, enters_exhausted := false) -> void:
-	players[p]["reservoir"].append(card)
-	_move(card, "reservoir")
-	card.exhausted = enters_exhausted
-	card.reservoir_revealed_turn = turn
-	emit_event({
-		"type": "reservoir_add", "player": p, "uid": card.uid, "card_id": card.card_id,
-		"from": "deck", "source_uid": source_uid,
-	})
+func can_store_in_reservoir(_p: int, _hand_uid: int) -> bool:
+	return false
 
+func store_in_reservoir(_p: int, _hand_uid: int) -> Array:
+	return []
 
-## Start of p's own turn: the lowest face-down deck card enters the Reservoir (two after a turn where p gave
-## one back), as long as the Reservoir is below the cap. Until p spends Momentum that is not from the Bateria,
-## each of those cards can be given back to the deck (see return_reservoir_card).
-func _add_turn_reservoir_cards(p: int) -> void:
-	var pl: Dictionary = players[p]
-	var amount := RESERVOIR_AUTO_CARDS_AFTER_RETURN if bool(pl["reservoir_bonus_next_turn"]) else RESERVOIR_AUTO_CARDS
-	pl["reservoir_bonus_next_turn"] = false
-	pl["reservoir_returnable"] = []
-	pl["reservoir_returnable_turn"] = turn
-	# the free starting card can be given back on the player's first turn, like the card of the turn
-	if int(pl["reservoir_opening_uid"]) != 0:
-		pl["reservoir_returnable"].append(int(pl["reservoir_opening_uid"]))
-		pl["reservoir_opening_uid"] = 0
-	# Use the live effective cap (including Constantes such as Agiota das Nuvens), not MOMENTUM_CAP.
-	var open_slots := maxi(0, momentum_cap(p) - pl["reservoir"].size())
-	var cards_to_add := mini(amount, open_slots)
-	for _index in cards_to_add:
-		var deck_index := _lowest_face_down_deck_index(p)
-		if deck_index < 0:
-			break
-		var card: Card = pl["deck"].pop_at(deck_index)
-		_deck_card_to_reservoir(p, card, 0)
-		_sync_reservoir_momentum(p)
-		refresh_scaling()
-		pl["reservoir_returnable"].append(card.uid)
+func move_top_deck_to_reservoir(_p: int, _amount := 1, _source_uid := 0, _enters_exhausted := false) -> int:
+	return 0
 
+func move_bottom_deck_to_reservoir(_p: int, _source_uid := 0) -> bool:
+	return false
 
-## Index of the card nearest the deck bottom that is not face-up (given back), or -1 when there is none.
-func _lowest_face_down_deck_index(p: int) -> int:
-	var deck: Array = players[p]["deck"]
-	for index in deck.size():
-		if not deck[index].face_up_in_deck:
-			return index
-	return -1
+func reservoir_returnable_uids(_p: int) -> Array:
+	return []
 
+func can_return_reservoir_card(_p: int, _uid: int) -> bool:
+	return false
 
-## The uids of this turn's automatic Reservoir cards that p can still give back.
-func reservoir_returnable_uids(p: int) -> Array:
-	var pl: Dictionary = players[p]
-	if p != active or int(pl["reservoir_returnable_turn"]) != turn:
-		return []
-	var uids: Array = []
-	for uid in pl["reservoir_returnable"]:
-		var card := _reservoir_card(p, int(uid))
-		if card != null and not card.exhausted:
-			uids.append(int(uid))
-	return uids
+func return_reservoir_card(_p: int, _uid: int) -> Array:
+	return []
 
-
-func can_return_reservoir_card(p: int, uid: int) -> bool:
-	return _main_phase_idle(p) and reservoir_returnable_uids(p).has(uid)
-
-
-## Gives one of this turn's automatic Reservoir cards back: it goes face-up to the deck bottom (the Reservoir
-## skips it from now on, the deck is not shuffled) and the next turn brings two cards instead of one.
-func return_reservoir_card(p: int, uid: int) -> Array:
-	if not can_return_reservoir_card(p, uid):
-		return []
-	var pl: Dictionary = players[p]
-	var card := _reservoir_card(p, uid)
-	pl["reservoir"].erase(card)
-	pl["reservoir_returnable"].erase(uid)
-	card.zone = "deck" # set by hand: _move never takes a card out of the Reservoir
-	card.exhausted = false
-	pl["deck"].push_front(card)
-	card.face_up_in_deck = true
-	pl["reservoir_bonus_next_turn"] = true
-	_sync_reservoir_momentum(p)
-	refresh_scaling()
-	emit_event({"type": "reservoir_return", "player": p, "uid": uid, "card_id": card.card_id})
-	return flush_events()
-
-
-func _reservoir_card(p: int, uid: int) -> Card:
-	for card: Card in players[p]["reservoir"]:
-		if card.uid == uid:
-			return card
+func _reservoir_card(_p: int, _uid: int) -> Card:
 	return null
 
-
-## Spending Momentum that is not from the Bateria closes the chance to give this turn's cards back.
-func _close_reservoir_return(p: int) -> void:
-	players[p]["reservoir_returnable"] = []
-
-
-## Untaps up to `amount` tapped cards of p's Reservoir (oldest first) and returns how many were untapped.
-## Each one is worth 1 Momentum again, so it can never go past the cards the Reservoir holds.
 func untap_reservoir_cards(p: int, amount := 1) -> int:
-	var untapped := 0
-	for card: Card in players[p]["reservoir"]:
-		if untapped >= amount:
-			break
-		if card.exhausted:
-			card.exhausted = false
-			untapped += 1
-			emit_event({"type": "reservoir_untap", "player": p, "uid": card.uid})
-	if untapped > 0:
-		_sync_reservoir_momentum(p)
-		refresh_scaling()
-	return untapped
+	return refill_mana_orbs(p, amount)
 
-
-## Momentum p can spend on a play: the Bateria do seu Reservatório only counts for Rápido and Instantâneo plays (`fast`).
-## Momentum above the player's cap (a temporary overflow) only pays neutral cards and leader abilities:
-## pass the card's data as `cd` so any other essence sees at most momentum_cap(p).
 func budget(p: int, fast: bool, cd := { }) -> int:
 	return int(players[p]["momentum"]) + (int(players[p]["battery"]) if fast else 0)
 
 
-## Gives player p Momentum right now. It is floating Momentum: it does not depend on the number of cards in the
-## Reservoir and expires at the end of the turn. It may go past the player's cap, up to MOMENTUM_ABSOLUTE_CAP (the part
-## above the cap is not banked at end of turn). With `refresh` it only wins back spent Momentum: it stops at what
-## the turn started with (turn_start_momentum). It never lowers Momentum the player already has above the ceiling.
+## Effect gains are temporary; refills only restore spent permanent orbs.
 func gain_momentum(p: int, gain: int, refresh := false) -> void:
 	var pl: Dictionary = players[p]
-	if not refresh and int(pl["momentum_lock_turn"]) == turn:
-		return # locked until the end of this turn: only a refresh can still win Momentum back
-	var current := int(pl["momentum"])
-	var ceiling := maxi(MOMENTUM_ABSOLUTE_CAP, momentum_cap(p))
 	if refresh:
-		ceiling = mini(ceiling, int(pl["turn_start_momentum"]))
-	var gained := maxi(current, mini(ceiling, current + gain)) - current
-	pl["momentum"] = current + gained
-	pl["momentum_float"] = int(pl["momentum_float"]) + gained
-	if gained > 0:
-		pl["momentum_gain_turn"] = turn # a refresh counts too
-	refresh_scaling() # a surge (11+ Momentum) may have just turned on
-	emit_event({ "type": "momentum", "player": p })
+		refill_mana_orbs(p, mini(gain, maxi(0, int(pl["turn_start_momentum"]) - budget(p, false))))
+		return
+	if gain <= 0 or int(pl["momentum_lock_turn"]) == turn:
+		return
+	pl["temporary_mana"] = int(pl["temporary_mana"]) + gain
+	_sync_mana(p)
+	pl["momentum_gain_turn"] = turn
+	refresh_scaling()
+	emit_event({"type": "momentum", "player": p})
 
-
-## Public entry for the systems (a Bloqueio pays like an Instantâneo).
 func pay_momentum(p: int, amount: int, fast: bool) -> void:
 	_pay(p, amount, fast)
 
-## Pays `amount` of Momentum. Fast plays drain the Bateria first; the rest comes out of the floating part,
-## then out of the ready Reservoir cards (each one is tapped).
+## Fast spells and abilities use Battery first. Other payments start with permanent orbs.
 func _pay(p: int, amount: int, fast: bool) -> void:
 	var pl: Dictionary = players[p]
+	var remaining := maxi(0, amount)
 	if fast:
-		var from_battery := mini(amount, int(pl["battery"]))
-		pl["battery"] -= from_battery
-		amount -= from_battery
-	var from_momentum := mini(amount, int(pl["momentum"]))
-	pl["momentum"] -= from_momentum
-	if from_momentum > 0:
-		_close_reservoir_return(p)
-	var from_floating := mini(from_momentum, int(pl["momentum_float"]))
-	pl["momentum_float"] -= from_floating
-	var cards_to_tap := from_momentum - from_floating
-	for card: Card in pl["reservoir"]:
-		if cards_to_tap <= 0:
+		var battery_spent := mini(remaining, int(pl["battery"]))
+		pl["battery"] -= battery_spent
+		remaining -= battery_spent
+	var sources: Array = pl["mana_sources"]
+	for i in sources.size():
+		if remaining <= 0:
 			break
-		if card.exhausted:
-			continue
-		card.exhausted = true
-		cards_to_tap -= 1
-		emit_event({"type": "reservoir_tap", "player": p, "uid": card.uid})
-	refresh_scaling() # a surge (11+ Momentum) may have just turned off
+		if bool(sources[i]):
+			sources[i] = false
+			remaining -= 1
+	pl["temporary_mana"] = maxi(0, int(pl["temporary_mana"]) - remaining)
+	_sync_mana(p)
+	refresh_scaling()
 
-
-## Spends all the Momentum player p still has (the Bateria is untouched) and returns how much that was.
+## Spends all mana orbs. The separate Battery is never included.
 func drain_momentum(p: int) -> int:
-	var drained := int(players[p]["momentum"])
-	if drained <= 0:
-		return 0
-	players[p]["momentum"] = 0
-	players[p]["momentum_float"] = 0
-	_close_reservoir_return(p)
-	for card: Card in players[p]["reservoir"]:
-		if not card.exhausted:
-			card.exhausted = true
-			emit_event({"type": "reservoir_tap", "player": p, "uid": card.uid})
-	refresh_scaling() # a surge (11+ Momentum) may have just turned off
-	emit_event({ "type": "momentum", "player": p })
+	var drained := budget(p, false)
+	_pay(p, drained, false)
+	if drained > 0:
+		emit_event({"type": "momentum", "player": p})
 	return drained
 
 
@@ -2138,22 +2000,15 @@ func choose_effect_option(p: int, index: int, target: int = 0) -> Array:
 	_spell_resolving = spell_resolving
 	_effect_choice_continuations.push_front({ "parent_context": parent_context, "child_context": context })
 	_run_effects(context, effects, true)
-	while phase != "effect_choice" and not _effect_choice_continuations.is_empty():
-		var continuation: Dictionary = _effect_choice_continuations.pop_front()
-		if continuation.has("parent_context"):
-			continuation["parent_context"].absorb_choice_results(continuation["child_context"])
-		else:
-			_run_effects(continuation["context"], continuation["effects"], not continuation.get("fresh", false))
+	_continue_effect_choices()
 	_spell_resolving = false
-	if phase == "effect_choice":
+	if phase in ["effect_choice", "search"]:
 		return flush_events()
 	stack_system().resume_choice_resolution()
 	check_state()
-	if phase == "effect_choice":
+	if phase in ["effect_choice", "search"]:
 		return flush_events()
 	stack_system().after_search()
-	if phase == "combat":
-		combat_system().finish_pending_attack()
 	stack_system().settle()
 	return flush_events()
 
@@ -2251,7 +2106,7 @@ func card_targets(p: int, cd: Dictionary, inst: Card = null) -> Array:
 	var spec := card_spec(cd)
 	var out := valid_targets(p, spec, 0, false, cd.get("effects", []))
 	if spec != "enemy_stack":
-		return out
+		return affordable_aims(p, out, cost_of(p, cd, inst), _battery_pays_card(cd))
 	var ok: Array = []
 	for sid in out:
 		var x := counter_extra(cd, sid)
@@ -2278,11 +2133,25 @@ func can_cast_speed(p: int, speed: String) -> bool:
 		return false
 	if not stack.is_empty():
 		return speed == "instantaneo"
+	if phase == "combat" and window in ["attacks", "blockers", "block_order", "damage_assignment"]:
+		return false # these are turn-based decisions, not priority windows
+	if speed == "instantaneo":
+		return true
+	if phase == "combat" and window in ["attackers_response", "blockers_response", "damage_response"]:
+		return speed == "rapido"
 	if phase == "main":
-		return p == active or (summon_window and speed != "lento")
-	if window == "attacks":
-		return speed == "instantaneo"
-	return window == "pre_combat" and speed != "lento"
+		if summon_window:
+			return speed != "lento"
+		if step in ["upkeep", "draw"]:
+			return false
+		if speed == "rapido" and p != active:
+			return true
+		return p == active and step in ["main1", "main2"]
+	if window == "pre_combat":
+		return speed == "rapido" # both players may use Rápido before attacks
+	if speed == "rapido" and p != active:
+		return true
+	return false
 
 
 ## Units, the Encarnação and ending the turn: own Main Phase, empty stack.
@@ -2292,26 +2161,20 @@ func _sorcery_time(p: int) -> bool:
 
 ## Own Main Phase, empty stack, nothing pending.
 func _main_phase_idle(p: int) -> bool:
-	return phase == "main" and p == active and priority == p and stack.is_empty() and not summon_window
+	return phase == "main" and step in ["main1", "main2"] and p == active and priority == p and stack.is_empty() and not summon_window
 
 
 ## True when p still has a legal attack this turn (so "IR PARA O COMBATE" is worth offering).
 func can_go_to_combat(p: int) -> bool:
-	if not _sorcery_time(p) or players[p]["attacked"]:
-		return false
-	for unit: Card in players[p]["board"]:
-		if can_attack(unit):
-			return true
-	return false
+	return _sorcery_time(p) and step == "main1" and not players[p]["attacked"]
 
 
 ## Ends the first Main Phase and opens the pre-combat window (attacker first, then defender).
 func go_to_combat(p: int) -> Array:
 	if not can_go_to_combat(p):
 		return []
-	combat_system().start_combat(p)
-	stack_system().settle()
-	return flush_events()
+	pending_combat = true
+	return pass_priority(p)
 
 
 ## One attack during the "attacks" window: `attacker_uid` taps and hits `target_uid`
@@ -2324,6 +2187,8 @@ func attack_unit(p: int, attacker_uid: int, target_uid: int) -> Array:
 func end_combat(p: int) -> Array:
 	if not combat_system().in_attacks_window(p):
 		return []
+	if not forced_attackers(p).is_empty():
+		return [] # a unit that must attack can't skip the attack
 	combat_system().end_combat()
 	stack_system().settle()
 	return flush_events()
@@ -2334,9 +2199,10 @@ func end_combat(p: int) -> Array:
 func skip_combat(p: int) -> Array:
 	if combat_system().in_attacks_window(p):
 		return end_combat(p)
-	if not _main_phase_idle(p) or players[p]["attacked"]:
+	if not _main_phase_idle(p) or step != "main1" or players[p]["attacked"]:
 		return []
 	players[p]["attacked"] = true
+	_advance_turn_step("main2")
 	emit_event({ "type": "combat_skipped", "player": p })
 	return flush_events()
 
@@ -2364,6 +2230,8 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 	if inst == null:
 		return false
 	var cd := CardDB.card(inst.card_id)
+	if inst.zone == "banished" and not _sorcery_time(p):
+		return false # prepared cards are always cast at sorcery timing
 	if is_play_restricted(p, cd) or not play_condition_met(p, cd):
 		return false
 	if is_subito_play(p, cd):
@@ -2494,7 +2362,7 @@ func can_use_ability(p: int, allow_unreachable := false) -> bool:
 			return false # no card in hand could use the offer, so paying for it would be a waste
 	var spec := target_spec(ab["effects"])
 	return (
-		spec == "" or not valid_targets(p, spec, 0, false, ab["effects"]).is_empty()
+		spec == "" or not affordable_aims(p, valid_targets(p, spec, 0, false, ab["effects"]), int(ab["cost"]), battery_pays(ab)).is_empty()
 		or (allow_unreachable and targets_blocked_by_reach(p, spec))
 	)
 
@@ -2590,7 +2458,7 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 		return false # nothing to discard or sacrifice
 	var spec := target_spec(ab["effects"])
 	return (
-		spec == "" or not valid_targets(p, spec, uid, false, ab["effects"]).is_empty()
+		spec == "" or not affordable_aims(p, valid_targets(p, spec, uid, false, ab["effects"]), int(ab["cost"]), battery_pays(ab)).is_empty()
 		or (allow_unreachable and targets_blocked_by_reach(p, spec, uid))
 	)
 
@@ -2717,7 +2585,7 @@ func can_equip_from_field(p: int, uid: int, allow_unreachable := false) -> bool:
 	return (
 		spec != ""
 		and (
-			not valid_targets(p, spec, uid, false, effects).is_empty()
+			not affordable_aims(p, valid_targets(p, spec, uid, false, effects), int(action["cost"]), battery_pays(action)).is_empty()
 			or (allow_unreachable and targets_blocked_by_reach(p, spec, uid))
 		)
 	)
@@ -2733,7 +2601,12 @@ func equip_from_field(p: int, uid: int, target: int) -> Array:
 	var spec := target_spec(effects)
 	if spec == "" or not valid_targets(p, spec, uid, false, effects).has(target):
 		return []
-	_pay(p, int(action["cost"]), battery_pays(action))
+	var tax := repulsao_tax(p, [target]) if spec != "" else 0
+	if int(action["cost"]) + tax > budget(p, battery_pays(action)):
+		return []
+	_pay(p, int(action["cost"]) + tax, battery_pays(action))
+	if tax > 0:
+		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	stack_system().push(p, "artifact_equip", uid, artifact.card_id, target, speed_of(action))
 	stack_system().settle()
 	return flush_events()
@@ -2792,6 +2665,9 @@ func _castable_card(p: int, uid: int) -> Card:
 	for c: Card in players[p]["graveyard"]:
 		if c.uid == uid and is_requiem(c):
 			return c
+	for c: Card in players[p]["banished"]:
+		if c.uid == uid and is_prepared_ready(p, c):
+			return c
 	return null
 
 
@@ -2814,35 +2690,47 @@ func _banish_requiem(c: Card) -> void:
 # ---------------------------------------------------------------- actions
 
 
-## Put back up to MULLIGAN_MAX cards and redraw that many.
+## Both seats may independently make one opening decision. decider() still gives shared-screen
+## and AI scheduling a stable order; it does not gate a player's mulligan.
+func can_decide_opening_hand(p: int) -> bool:
+	return phase == "mulligan" and p >= 0 and p < players.size() and not players[p]["mulligan_done"]
+
+
+func choose_opening_hand(p: int, redraw: bool) -> Array:
+	if not can_decide_opening_hand(p):
+		return []
+	var uids: Array = []
+	if redraw:
+		for c: Card in players[p]["hand"]:
+			uids.append(c.uid)
+	return mulligan(p, uids)
+
+
+## Keep, or return the whole hand, shuffle and draw the same number with no penalty.
+## The empty/all-UIDs wire form also rejects any stale, duplicate or partial selection.
 func mulligan(p: int, hand_uids: Array) -> Array:
-	if phase != "mulligan" or p != decider() or hand_uids.size() > MULLIGAN_MAX:
+	if not can_decide_opening_hand(p):
 		return []
 	var pl: Dictionary = players[p]
-	var back: Array = []
-	for uid in hand_uids:
-		var c := _hand_card(p, uid)
-		if c == null:
+	var redraw := not hand_uids.is_empty()
+	var hand: Array = pl["hand"]
+	if redraw:
+		if hand_uids.size() != hand.size():
 			return []
-		back.append(c)
-	for c: Card in back:
-		pl["hand"].erase(c)
-		pl["deck"].append(c)
-		_move(c, "deck")
-	_shuffle(pl["deck"])
-	_draw(p, back.size())
+		for c: Card in hand:
+			if not hand_uids.has(c.uid):
+				return []
 	pl["mulligan_done"] = true
-	emit_event({ "type": "mulligan", "player": p, "count": back.size() })
+	emit_event({"type": "mulligan", "player": p, "count": hand.size() if redraw else 0})
+	if redraw:
+		var back := hand.duplicate()
+		hand.clear()
+		for c: Card in back:
+			pl["deck"].append(c)
+			_move(c, "deck")
+		_shuffle(pl["deck"])
+		_draw(p, back.size(), true)
 	if players[0]["mulligan_done"] and players[1]["mulligan_done"]:
-		# free starting Momentum: each player's bottom deck card goes to their Reservoir, and can be given
-		# back on that player's first turn
-		for starter in [first, opponent(first)]:
-			var starting_card: Card = players[starter]["deck"].front() if not players[starter]["deck"].is_empty() else null
-			if move_bottom_deck_to_reservoir(starter):
-				players[starter]["reservoir_opening_uid"] = starting_card.uid
-		var second := opponent(first)
-		var crystal := Card.new(_uid(), SECOND_PLAYER_CRYSTAL_ID, second, "hand")
-		players[second]["hand"].append(crystal)
 		_start_turn(first, false)
 	return flush_events()
 
@@ -2850,10 +2738,16 @@ func mulligan(p: int, hand_uids: Array) -> Array:
 ## slot: where a unit enters the board (0 = leftmost, -1 = rightmost); ignored for spells.
 ## banish_uid: with a full field, the permanent of p's own field banished to make room (part of the cost).
 func play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
+	_trigger_hold += 1
+	return _end_action_hold(_play_card(p, hand_uid, target, target2, slot, banish_uid))
+
+
+func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
 	if not can_play(p, hand_uid):
 		return []
 	var inst := _castable_card(p, hand_uid)
 	var from_graveyard := inst.zone == "graveyard" # Réquiem
+	var from_prepared := inst.zone == "banished"
 	var cd := CardDB.card(inst.card_id)
 	var as_subito := is_subito_play(p, cd)
 	var must_banish := takes_field_slot(cd, as_subito) and not has_free_slot(p)
@@ -2874,7 +2768,19 @@ func play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: i
 	var pl: Dictionary = players[p]
 	var discount_amulets := _applicable_discount_equipment(p, cd) # read before paying: the discount is for the first spell only
 	var paid_cost := cost_of(p, cd, inst) + (counter_extra(cd, target) if spec == "enemy_stack" else 0)
+	var aimed := [target] if not sacrifice and cd["type"] != "unit" and spec != "" else []
+	if spec2 != "" and not cd.has("extra_cost"):
+		aimed.append(target2)
+	var tax := repulsao_tax(p, aimed)
+	if paid_cost + tax > budget(p, _battery_pays_card(cd), cd):
+		return []
+	paid_cost += tax
+	var temp_before := int(pl["temporary_mana"])
 	_pay(p, paid_cost, _battery_pays_card(cd))
+	if tax > 0:
+		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
+	if inst.card_id == "eletroad":
+		inst.set_meta("eletroad_paid_temporary", temp_before - int(pl["temporary_mana"]))
 	if inst.zone == "hand" and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { } # the one-card offer is spent
 	if not discount_amulets.is_empty():
@@ -2882,7 +2788,7 @@ func play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: i
 		# each amulet whose discount was used loses its Durability cost (its own "durability_cost" in the spell_discount rule)
 		for amulet: Card in discount_amulets:
 			lose_durability(amulet, int(amulet.data()["spell_discount"].get("durability_cost", 0)))
-	pl["graveyard" if from_graveyard else "hand"].erase(inst)
+	pl["banished" if from_prepared else ("graveyard" if from_graveyard else "hand")].erase(inst)
 	_note_card_played_for_rusco(p, cd)
 	_move(inst, "")
 	var play_event := { "type": "play", "player": p, "uid": hand_uid, "card_id": inst.card_id, "cost": paid_cost }
@@ -2892,6 +2798,8 @@ func play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: i
 		play_event["target2"] = target2
 	if from_graveyard:
 		play_event["requiem"] = true
+	if from_prepared:
+		play_event["prepared"] = true
 	emit_event(play_event)
 	if cd.has("extra_cost"):
 		_pay_extra_cost(cd["extra_cost"], target2)
@@ -2915,9 +2823,9 @@ func play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: i
 			stack_system().settle()
 			return flush_events()
 	if cd["type"] == "unit":
-		_summon(p, inst, false, 0, { }, true, slot, true)
-		check_state()
-		stack_system().open_summon_window(p)
+		_stack_cards[hand_uid] = inst
+		_move(inst, "stack")
+		stack_system().push(p, "creature", hand_uid, inst.card_id, 0, "lento", 0, from_graveyard, {"slot": slot, "paid_cost": paid_cost})
 	else:
 		_stack_cards[hand_uid] = inst
 		_move(inst, "stack")
@@ -2952,7 +2860,7 @@ func _pay_extra_cost(extra_cost: Dictionary, payer_uid: int) -> void:
 ## `banish_uid` (0 = none) is the permanent banished from a full field to make room, paid right away.
 func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0) -> Array:
 	var paid_cost := subito_cost(p, cd, inst)
-	_pay(p, paid_cost, true) # Súbito is Rápido
+	_pay(p, paid_cost, true) # Súbito is a Rápida ability on the stack
 	if not cd.get("subito_fixed", false) and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { }
 	players[p]["hand"].erase(inst)
@@ -2963,8 +2871,7 @@ func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0
 		slot = _banish_for_room(p, banish_uid, slot)
 	_stack_cards[inst.uid] = inst
 	_move(inst, "stack")
-	stack_system().push(p, "subito", inst.uid, inst.card_id, 0, "rapido")
-	stack[-1]["slot"] = slot
+	stack_system().push(p, "subito", inst.uid, inst.card_id, 0, "rapido", 0, false, {"slot": slot, "paid_cost": paid_cost})
 	stack_system().settle()
 	return flush_events()
 
@@ -2978,6 +2885,11 @@ func _note_card_played_for_rusco(p: int, card_data: Dictionary) -> void:
 
 ## banish_uid: with a full field, the permanent of p's own field banished to make room.
 func cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
+	_trigger_hold += 1
+	return _end_action_hold(_cast_incarnation(p, _target, slot, banish_uid))
+
+
+func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
 	if not can_cast_incarnation(p):
 		return []
 	var must_banish := not has_free_slot(p)
@@ -2994,9 +2906,10 @@ func cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int 
 	emit_event({ "type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "incarnation": true, "cost": paid_cost })
 	if must_banish:
 		slot = _banish_for_room(p, banish_uid, slot)
-	_summon(p, c, true, 0, { }, true, slot, true)
-	check_state()
-	stack_system().open_summon_window(p)
+	c.incarnation = true
+	_stack_cards[c.uid] = c
+	_move(c, "stack")
+	stack_system().push(p, "creature", c.uid, c.card_id, 0, "lento", 0, false, {"slot": slot, "commander": true, "paid_cost": paid_cost})
 	stack_system().settle()
 	return flush_events()
 
@@ -3004,6 +2917,11 @@ func cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int 
 ## `payer` is only for an ability that has BOTH an extra cost and a target of its own (Cornélia Aldrovane: sacrifice an ally,
 ## banish an enemy): `target` is then the enemy and `payer` the ally. Without a target spec of its own, `target` is the payer (Drex).
 func activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
+	_trigger_hold += 1
+	return _end_action_hold(_activate(p, uid, target, payer))
+
+
+func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	if not can_activate(p, uid):
 		return []
 	var c := _activatable_card(uid)
@@ -3019,7 +2937,12 @@ func activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 			return []
 		if spec == "":
 			target = 0
-	_pay(p, int(ab["cost"]), battery_pays(ab))
+	var tax := repulsao_tax(p, [target]) if spec != "" else 0
+	if int(ab["cost"]) + tax > budget(p, battery_pays(ab)):
+		return []
+	_pay(p, int(ab["cost"]) + tax, battery_pays(ab))
+	if tax > 0:
+		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	var armor_paid := 0
 	if payer_uid != 0:
 		armor_paid = _pay_activation_cost(p, payer_uid, ab)
@@ -3033,7 +2956,13 @@ func activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	# but the ability already on the stack still resolves
 	var wore_out := spend_durability(c, int(ab.get("durability_cost", 0)))
 	var paid_fields := { "armor_paid": armor_paid } if armor_paid > 0 else { }
-	stack_system().push(p, "unit_ability", uid, c.card_id, target, speed_of(ab), 0, false, paid_fields)
+	if is_mana_ability(ab, spec):
+		var mana_context := EffectContext.new(self, p, "")
+		mana_context.self_uid = uid
+		_run_effects(mana_context, ab["effects"])
+		check_state()
+	else:
+		stack_system().push(p, "unit_ability", uid, c.card_id, target, speed_of(ab), 0, false, paid_fields)
 	if wore_out:
 		break_artifact(c)
 	stack_system().settle()
@@ -3086,13 +3015,23 @@ func block(p: int, blocker_uid: int) -> Array:
 
 
 func use_ability(p: int, target: int = 0) -> Array:
+	_trigger_hold += 1
+	return _end_action_hold(_use_ability(p, target))
+
+
+func _use_ability(p: int, target: int = 0) -> Array:
 	if not can_use_ability(p):
 		return []
 	var ab: Dictionary = CardDB.leader(players[p]["leader_id"])["ability"]
 	var spec := target_spec(ab["effects"])
 	if spec != "" and not valid_targets(p, spec, 0, false, ab["effects"]).has(target):
 		return []
-	_pay(p, int(ab["cost"]), battery_pays(ab))
+	var tax := repulsao_tax(p, [target]) if spec != "" else 0
+	if int(ab["cost"]) + tax > budget(p, battery_pays(ab)):
+		return []
+	_pay(p, int(ab["cost"]) + tax, battery_pays(ab))
+	if tax > 0:
+		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	var life_cost := ability_life_cost(p, ab)
 	if life_cost > 0:
 		players[p]["leader_hp"] -= life_cost
@@ -3278,8 +3217,16 @@ func return_incarnation_to_sanctuary(c: Card) -> bool:
 func pass_priority(p: int) -> Array:
 	if phase not in ["main", "combat"] or p != priority:
 		return []
-	if stack.is_empty() and phase == "main" and not summon_window:
-		return [] # nothing to pass: end the turn instead
+	# Empty upkeep/draw priority belongs only to the active player. The opponent
+	# receives priority there only while answering an item on the stack.
+	if phase == "main" and stack.is_empty() and not summon_window \
+			and step in ["upkeep", "draw"] and p != active:
+		return []
+	# In an empty Main Phase, the active player must explicitly choose to leave
+	# Main 1 for combat or Main 2 for the end step; a stale PASS cannot hand priority away.
+	if phase == "main" and stack.is_empty() and not summon_window and p == active \
+			and step in ["main1", "main2"] and not pending_end_turn and not pending_combat:
+		return []
 	emit_event({ "type": "pass", "player": p })
 	stack_system().pass_once()
 	stack_system().settle()
@@ -3300,28 +3247,31 @@ func concede(p: int) -> Array:
 func end_turn(p: int) -> Array:
 	if not _sorcery_time(p):
 		return []
-	if players[p]["hand"].size() > HAND_LIMIT:
-		phase = "discard"
-		emit_event({ "type": "discard_required", "player": p, "count": players[p]["hand"].size() - HAND_LIMIT })
-		return flush_events()
-	_finish_turn()
-	stack_system().settle() # units that entered by an effect at the turn change get their Ao Entrar now
-	return flush_events()
+	pending_combat = false
+	pending_end_turn = true
+	return pass_priority(p)
 
 
 func discard(p: int, hand_uids: Array) -> Array:
-	var need: int = players[p]["hand"].size() - HAND_LIMIT
-	if phase != "discard" or p != active or hand_uids.size() != need:
+	if phase != "discard" or p != active:
 		return []
+	var need: int = players[p]["hand"].size() - HAND_LIMIT
+	if hand_uids.size() != need:
+		return []
+	# Validate the entire selection before moving any card, including repeated IDs.
+	var seen := {}
+	var chosen: Array[Card] = []
 	for uid in hand_uids:
-		if _hand_card(p, uid) == null:
+		var card := _hand_card(p, uid)
+		if card == null or seen.has(card.uid):
 			return []
-	for uid in hand_uids:
-		var c := _hand_card(p, uid)
-		players[p]["hand"].erase(c)
-		players[p]["graveyard"].append(c)
-		_move(c, "graveyard")
-		emit_event({ "type": "discard", "player": p, "uid": uid, "card_id": c.card_id })
+		seen[card.uid] = true
+		chosen.append(card)
+	for card in chosen:
+		players[p]["hand"].erase(card)
+		players[p]["graveyard"].append(card)
+		_move(card, "graveyard")
+		emit_event({ "type": "discard", "player": p, "uid": card.uid, "card_id": card.card_id })
 	phase = "main"
 	_finish_turn()
 	stack_system().settle()
@@ -3341,12 +3291,16 @@ func choose_enter_target(p: int, target: int) -> Array:
 	var entering_effects: Array = CardDB.card(pending_enter["card_id"]).get("effects", [])
 	if target != 0 and not valid_targets(p, asked_spec, uid, false, entering_effects).has(target):
 		return []
+	var picked := [int(pending_enter.get("first", 0)), target]
+	if repulsao_tax(p, picked) > budget(p, false):
+		return []
 	var same_target_ok: bool = CardDB.card(pending_enter["card_id"]).get("same_target_ok", false)
 	if asking_second and target != 0 and target == int(pending_enter["first"]) and not same_target_ok:
 		return []
 	if not asking_second and target != 0 and pending_enter.get("spec2", "") != "":
 		# the second pick comes next, unless nothing is left to pick
 		var second_options := valid_targets(p, pending_enter["spec2"], uid, false, entering_effects)
+		second_options = second_options.filter(func(second): return repulsao_tax(p, [target, second]) <= budget(p, false))
 		if not same_target_ok:
 			second_options.erase(target)
 		if not second_options.is_empty():
@@ -3355,6 +3309,10 @@ func choose_enter_target(p: int, target: int) -> Array:
 			return flush_events()
 	var first_target: int = int(pending_enter["first"]) if asking_second else target
 	var second_target: int = target if asking_second else 0
+	var tax := repulsao_tax(p, [first_target, second_target])
+	if tax > 0:
+		_pay(p, tax, false)
+		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	var respond: bool = pending_enter.get("respond", false)
 	pending_enter.clear()
 	phase = _enter_target_return
@@ -3418,8 +3376,6 @@ func choose_search(p: int, card_uid: int) -> Array:
 		return [] # a scry is answered by resolve_scry
 	if pending_search.get("summon_from", false):
 		return _finish_summon_from(p, card_uid)
-	if pending_search.get("reservoir_pick", false):
-		return _finish_reservoir_pick(p, card_uid)
 	if card_uid == 0 and pending_search.get("hand_summon", false):
 		# Dona Gertrudes: the pick is optional, so choosing no card puts nothing on the board
 		pending_search.clear()
@@ -3813,9 +3769,12 @@ func _summon(
 ) -> void:
 	var uid := c.uid
 	var card_id := c.card_id
+	var came_from_stack := c.zone == "stack"
 	c.owner = p
 	c.enter_board(incarnation or c.incarnation, over) # an Encarnação played back from the hand is still the Encarnação
 	var cd := c.data()
+	if card_id == "eletroad" and not respond and not came_from_stack:
+		c.remove_meta("eletroad_paid_temporary")
 	_move(c, "board")
 	var board: Array = players[p]["board"]
 	if slot < 0 or slot >= board.size():
@@ -3831,9 +3790,6 @@ func _summon(
 	# board, so a passive buff can include the newly summoned token among its legal targets.
 	if cd.get("token", false):
 		_fire_leader_passive(p, "on_ally_token_summon", uid)
-	# Provocação: on any entry its controller chooses whether it enters tapped (asked once things settle)
-	if has_kw(c, "provocacao") and not has_kw(c, "inerte"):
-		pending_tap.append(uid)
 	if suppress_enter:
 		return # suppress_enter: the unit is on the field but its own Ao Entrar does not run (an identical copy, summon_copy)
 	if not respond and _has_enter_effects(cd.get("effects", [])):
@@ -3869,7 +3825,7 @@ func _begin_enter(p: int, c: Card, target: int, ask: bool, respond: bool) -> voi
 	var uid := c.uid
 	var cd := c.data()
 	var spec := enter_spec(cd)
-	var enter_options: Array = valid_targets(p, spec, uid, false, cd.get("effects", [])) if spec != "" else []
+	var enter_options: Array = affordable_aims(p, valid_targets(p, spec, uid, false, cd.get("effects", [])), 0, false) if spec != "" else []
 	if _enter_pick_is_moot(p, cd.get("effects", [])):
 		enter_options = [] # nothing would come of the pick, so it is not even asked
 	# the unit itself as the only possible target is no real choice: it is picked without asking
@@ -3955,7 +3911,19 @@ func _announce_spell_cast(p: int, spell: Card, cd: Dictionary) -> void:
 ## Tells the listening cards that p's spell has just finished resolving (it was not countered and did not fizzle).
 ## Unlike spell_cast, which fires when the spell goes on the stack, the spell's effects already happened by now.
 func _announce_spell_resolved(p: int, spell: Card, cd: Dictionary) -> void:
+	_apply_maestria(p)
 	_emit_spell_event("spell_resolved", p, spell, cd)
+
+
+## Maestria grows only units already on its caster's board. It is a keyword, not a Condicional.
+func _apply_maestria(p: int) -> void:
+	const ATK_GAIN := 1
+	for unit: Card in (players[p]["board"] as Array).duplicate():
+		if not has_kw(unit, "maestria"):
+			continue
+		unit.temp_atk += ATK_GAIN
+		unit.record_stat_change(unit.card_id, "end_turn", {"atk": ATK_GAIN})
+		emit_event({"type": "buff", "uid": unit.uid, "atk": ATK_GAIN, "hp": 0, "keywords": [], "keyword": "maestria"})
 
 
 func _emit_spell_event(event_type: String, p: int, spell: Card, cd: Dictionary) -> void:
@@ -4095,8 +4063,8 @@ func _fire_deck_effects(p: int, trigger: String) -> void:
 			if not _deck_effect_condition_holds(p, e, trigger):
 				continue
 			var fee := int(e.get("cost", 0))
-			if e.get("action", "") == "summon_self" and players[p]["deck"].has(c) and has_free_slot(p) and budget(p, true) >= fee:
-				_pay(p, fee, true) # a trigger, not a play with a speed: the Bateria still pays
+			if e.get("action", "") == "summon_self" and players[p]["deck"].has(c) and has_free_slot(p) and budget(p, false) >= fee:
+				_pay(p, fee, false)
 				players[p]["deck"].erase(c)
 				emit_event({ "type": "enter_from_deck", "player": p, "uid": c.uid, "card_id": c.card_id })
 				_summon(p, c, false, 0)
@@ -4122,7 +4090,7 @@ func deck_summon_watches(p: int) -> Array:
 			var state := "waiting"
 			var missing := ""
 			if p == active and phase != "over" and _deck_effect_condition_holds(p, e, "on_turn_end"):
-				if budget(p, true) < fee:
+				if budget(p, false) < fee:
 					state = "blocked"
 					missing = "momentum"
 				elif not has_free_slot(p):
@@ -4896,41 +4864,11 @@ func resolve_scry(p: int, away_uids: Array, top_uids: Array) -> Array:
 	return flush_events()
 
 
-## "look_top_to_reservoir" (Agiota das Nuvens): the owner privately sees the top card of the deck, then must choose
-## between putting that card or the (unseen) bottom card into the Reservoir. There is no way to decline: the
-## activation cost was already paid. choose_search gets the top card's uid for the top, or RESERVOIR_PICK_BOTTOM.
+## Retired selection endpoint. New cards never open a Reservoir choice.
 const RESERVOIR_PICK_BOTTOM := -1
 
-func _begin_reservoir_look(p: int, source_uid: int) -> void:
-	if phase == "search":
-		return
-	var deck: Array = players[p]["deck"]
-	if deck.is_empty():
-		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
-		return
-	var top_card: Card = deck.back()
-	var top: Array = [{ "uid": top_card.uid, "card_id": top_card.card_id }]
-	pending_search = { "player": p, "source_uid": source_uid, "cards": top, "look": true, "reservoir_pick": true }
-	search_return = phase
-	phase = "search"
-	emit_event({ "type": "look_top", "player": p, "source_uid": source_uid, "cards": top })
-
-
-func _finish_reservoir_pick(p: int, card_uid: int) -> Array:
-	var source_uid: int = int(pending_search.get("source_uid", 0))
-	var top_uid: int = int(pending_search["cards"][0]["uid"])
-	if card_uid != top_uid and card_uid != RESERVOIR_PICK_BOTTOM:
-		return []
-	pending_search.clear()
-	phase = search_return
-	if card_uid == RESERVOIR_PICK_BOTTOM:
-		move_bottom_deck_to_reservoir(p, source_uid)
-	else:
-		move_top_deck_to_reservoir(p, 1, source_uid)
-	check_state()
-	stack_system().after_search()
-	stack_system().settle()
-	return flush_events()
+func _begin_reservoir_look(_p: int, _source_uid: int) -> void:
+	pass
 
 
 ## "look_bottom" (Dragar): `shown` cards drawn at random from the bottom `window` cards of the deck are looked at
@@ -5313,7 +5251,7 @@ func _hop_fragments(p: int, count: int, from_uid: int) -> void:
 		emit_event({ "type": "fragments_lost", "uid": from_uid, "player": p, "amount": lost })
 
 
-## How far player p is from the ritual of a spell with "fragment_payoff": copies already resolved ("given"), Fragmentos
+## How far player p is from the ritual of a spell with "fragment_payoff": Fragmentos granted so far ("given"), Fragmentos
 ## on their side now ("markers") and what the card asks for. Empty when the card has no ritual. The overlay shows it live.
 func fragment_progress(p: int, cd: Dictionary, card_id: String) -> Dictionary:
 	var payoff: Dictionary = cd.get("fragment_payoff", { })
@@ -5331,7 +5269,7 @@ func fragment_progress(p: int, cd: Dictionary, card_id: String) -> Dictionary:
 
 
 ## End of p's turn: a spell card with a "fragment_payoff" ({"markers": 4, "given": 10, "summon": card_id}) summons its
-## unit once p's side holds enough Fragmentos and the spell has handed out all of its copies. The Fragmentos are consumed
+## unit once p's side holds enough Fragmentos and enough were granted by the spell or the Leader's ability. The Fragmentos are consumed
 ## and their bearers destroyed.
 func _resolve_fragment_payoffs(p: int) -> void:
 	var given: Dictionary = players[p]["fragments_given"]
@@ -5369,10 +5307,15 @@ func _destroy_consumed_bearer(unit: Card) -> void:
 	emit_event({ "type": "destroy", "uid": unit.uid, "card_id": unit.card_id })
 
 
-## Puts `amount` accumulating markers of the `dot_id` kind on the unit (they resolve at its controller's turn start).
+## Records a persistent Queimadura or accumulating markers for a unit.
 func add_dot_markers(unit: Card, dot_id: String, amount: int, ignores_immunity := false) -> void:
 	if not ignores_immunity and unit_is_immune_to_dot(unit, dot_id):
 		emit_event({ "type": "dot_immune", "uid": unit.uid, "dot": dot_id })
+		return
+	if dot_id == "queimadura":
+		if amount > 0 and int(unit.dot_markers.get(dot_id, 0)) <= 0:
+			unit.dot_markers[dot_id] = 1
+			emit_event({"type": "dot", "uid": unit.uid, "dot": dot_id, "amount": 1, "total": 1})
 		return
 	unit.dot_markers[dot_id] = int(unit.dot_markers.get(dot_id, 0)) + amount
 	if players[active]["board"].has(unit):
@@ -5384,6 +5327,8 @@ func add_dot_markers(unit: Card, dot_id: String, amount: int, ignores_immunity :
 ## of its controller's turn (see _resolve_leader_dot), unless a card holds the Veneno in place.
 ## Any number of markers is harmless to the engine; killing a Leader by markers is a card effect.
 func add_leader_dot_markers(p: int, dot_id: String, amount: int) -> void:
+	if p < 0 or p >= players.size() or dot_id == "queimadura":
+		return # UCLA 3 Queimadura only affects units.
 	var leader_dots: Dictionary = players[p]["leader_dots"]
 	leader_dots[dot_id] = int(leader_dots.get(dot_id, 0)) + amount
 	if p == active:
@@ -5412,6 +5357,10 @@ func cleanse_leader_markers(p: int) -> void:
 
 ## True when one of the unit's elements makes it immune to markers of `dot_id`.
 func unit_is_immune_to_dot(unit: Card, dot_id: String) -> bool:
+	if dot_id == "queimadura":
+		var definition := unit.data()
+		var immunities: Variant = definition.get("status_immunities", definition.get("immune_statuses", []))
+		return immunities is Array and immunities.any(func(id): return String(id).to_lower() in ["burn", "burning", "queimadura"])
 	var unit_elements := CardDB.elements_of(unit.data())
 	for immune_element in DOT_IMMUNE_ELEMENTS.get(dot_id, []):
 		if unit_elements.has(immune_element):
@@ -5648,23 +5597,14 @@ func debug_draw_specific_card(p: int, card_id: String) -> Array:
 func debug_add_momentum(p: int, amount: int) -> Array:
 	if not _debug_player_valid(p) or amount < 1 or amount > MOMENTUM_OVERFLOW_CAP:
 		return []
-	var pl: Dictionary = players[p]
-	var current := int(pl["momentum"])
-	pl["momentum"] = mini(MOMENTUM_OVERFLOW_CAP, current + amount)
-	pl["momentum_float"] = int(pl["momentum_float"]) + int(pl["momentum"]) - current
-	if int(pl["momentum"]) > current:
-		pl["momentum_gain_turn"] = turn
-	refresh_scaling()
-	emit_event({ "type": "momentum", "player": p })
+	gain_momentum(p, amount)
 	return _debug_finish()
 
 
 func debug_refill_momentum(p: int) -> Array:
 	if not _debug_player_valid(p):
 		return []
-	players[p]["momentum"] = maxi(int(players[p]["momentum"]), int(players[p]["max_momentum"]))
-	refresh_scaling()
-	emit_event({ "type": "momentum", "player": p })
+	refill_mana_orbs(p, MAX_MANA_ORBS)
 	return _debug_finish()
 
 
@@ -5738,12 +5678,16 @@ func check_state() -> void:
 	var resolved := 0
 	while true:
 		_move_dead_units()
-		if _pending.is_empty():
+		if _pending.is_empty() and _trigger_items.is_empty():
 			_send_stranded_incarnations_home()
 		if _pending.is_empty() or phase in ["search", "enter_target", "enter_tapped", "effect_choice"]:
 			break
 		if _chain_stopped() or resolved >= MAX_TRIGGERS_PER_ACTION:
 			_pending.clear() # a Leader is down or a trigger loop ran away: nothing new resolves
+			break
+		if phase in ["main", "combat"] and get_script() == GameState:
+			if _trigger_hold == 0:
+				flush_pending_to_stack()
 			break
 		resolved += 1
 		_take_next_pending().resolve(self)
@@ -5821,7 +5765,7 @@ func _move_dead_units() -> void:
 					var death_context := EffectContext.new(self, p, "on_death")
 					death_context.self_uid = dead_uid
 					death_context.dying_card = c
-					if not _chain_stopped():
+					if not _chain_stopped() and _has_trigger_effect(effects, "on_death"):
 						queue_trigger(PendingTrigger.new(c, effects, death_context, "on_death"))
 						if death_doubled[p]:
 							queue_trigger(PendingTrigger.new(c, effects, death_context, "on_death"))
@@ -5999,26 +5943,11 @@ func _passive_conditions_all_fail(effects: Array, context: EffectContext) -> boo
 
 
 func _finish_turn() -> void:
-	bus().emit(GameEvent.new("turn_ended", active))
 	damage_redirects.clear()
 	combat_reflect_owners.clear()
-	for c in players[active]["board"].duplicate():
-		fire_trigger(c, "on_turn_end")
-	_fire_deck_effects(active, "on_turn_end")
-	_resolve_fragment_payoffs(active)
-	_fire_any_turn_trigger(active, "on_any_turn_end")
-	_resolve_dot_markers(active)
-	check_state()
 	if phase == "over":
 		return
 	reset_snowball_level(active)
-	# the part above the cap does not bank
-	if int(players[active]["momentum"]) > momentum_cap(active):
-		var overflow_removed := int(players[active]["momentum"]) - momentum_cap(active)
-		players[active]["momentum"] = momentum_cap(active)
-		players[active]["momentum_float"] = maxi(0, int(players[active]["momentum_float"]) - overflow_removed)
-		refresh_scaling()
-		emit_event({ "type": "momentum", "player": active })
 	# a Bateria bigger than the normal one (Agiota) shrinks back when the unit that gave it is gone
 	for battery_owner in players.size():
 		if int(players[battery_owner]["battery"]) > battery_cap(battery_owner):
@@ -6075,18 +6004,9 @@ func _finish_turn() -> void:
 			if relic.supreme_shield_expires == "end_turn":
 				relic.supreme_shield = false
 				relic.supreme_shield_expires = ""
-	# Congelada ends at the END of the turn after the one it was applied in, so that turn really felt it
-	for q in players:
-		for c: Card in q["board"]:
-			if c.frozen > 0 and turn >= c.frozen:
-				c.frozen = 0
-				emit_event({ "type": "thaw", "uid": c.uid })
-			# same deadline rule; on recovering, the unit untaps at once (unless still Congelada or Inerte)
-			if c.stunned > 0 and turn >= c.stunned:
-				c.stunned = 0
-				if not c.is_frozen() and not has_kw(c, "inerte"):
-					c.exhausted = false
-				emit_event({ "type": "stun_end", "uid": c.uid })
+	# Freeze and stun are UCLA 2 markers: each wears off on its controller's end step.
+	for c: Card in players[active]["board"]:
+		_decay_unit_markers(c)
 	# Rei Gelado: the frozen empty slots thaw at the END of their owner's turn, so that turn really felt them
 	var ending: Dictionary = players[active]
 	if int(ending["frozen_slots"]) > 0 and turn >= int(ending["frozen_slots_until"]):
@@ -6100,13 +6020,12 @@ func _finish_turn() -> void:
 		if phase == "over":
 			return
 	emit_event({ "type": "end_turn", "player": active })
-	for floating_owner in 2:
-		var expired_float := int(players[floating_owner]["momentum_float"])
-		if expired_float > 0:
-			players[floating_owner]["momentum"] = maxi(0, int(players[floating_owner]["momentum"]) - expired_float)
-			players[floating_owner]["momentum_float"] = 0
-			refresh_scaling()
-			emit_event({ "type": "momentum", "player": floating_owner })
+	for owner in range(2):
+		if int(players[owner]["temporary_mana"]) > 0:
+			players[owner]["temporary_mana"] = 0
+			_sync_mana(owner)
+			emit_event({"type": "momentum", "player": owner})
+	refresh_scaling()
 	if players[active]["extra_turn_pending"]:
 		# an extra turn: the same player plays again instead of handing the turn over
 		players[active]["extra_turn_pending"] = false
@@ -6164,6 +6083,13 @@ func _store_unspent_momentum(p: int, unspent: int) -> void:
 func _start_turn(p: int, draw: bool) -> void:
 	active = p
 	priority = p
+	step = "upkeep"
+	window = ""
+	turn_draw_pending = draw
+	end_step_triggers_done = false
+	pending_end_turn = false
+	pending_combat = false
+	stack_passed = false
 	summon_window = false
 	_summon_pending = false
 	skip_rest_of_turn = [false, false]
@@ -6176,22 +6102,21 @@ func _start_turn(p: int, draw: bool) -> void:
 	pl["healing_this_round"] = 0
 	pl["damage_last_round"] = int(pl["damage_this_round"])
 	pl["damage_this_round"] = 0
-	# Plain Momentum left from the last turn is remembered for legacy card conditions, then expires.
-	# read before the untap below, so it also counts the cards left untapped through the opponent's turn
-	pl["unspent"] = int(pl["momentum"])
-	pl["saved_momentum"] = int(pl["momentum"]) + int(pl["battery"]) # what was left in the Bateria counts as saved too
-	if int(pl["unspent"]) >= UNSPENT_MOMENTUM_THRESHOLD:
+	# Starting pools are already present during mulligan. Each later own turn adds one.
+	var first_own_turn := int(pl["own_turns_started"]) == 1
+	var sources: Array = pl["mana_sources"]
+	var unspent := sources.count(true) if not first_own_turn else 0
+	pl["unspent"] = unspent
+	pl["saved_momentum"] = unspent
+	if unspent >= UNSPENT_MOMENTUM_THRESHOLD:
 		pl["unspent_turns"] += 1
-	pl["battery"] = battery_cap(p) # the Bateria refills independently of unspent Momentum
-	_store_unspent_momentum(p, int(pl["unspent"]))
-	var opening_card := _reservoir_card(p, int(pl["reservoir_opening_uid"]))
-	if opening_card != null and opening_card.exhausted:
-		pl["reservoir_opening_uid"] = 0 # already spent before this turn: it can no longer be given back
-	for card: Card in pl["reservoir"]:
-		if card.exhausted:
-			card.exhausted = false
-			emit_event({"type": "reservoir_untap", "player": p, "uid": card.uid})
-	_sync_reservoir_momentum(p)
+	_store_unspent_momentum(p, unspent)
+	sources.fill(true)
+	if not first_own_turn and sources.size() < MAX_MANA_ORBS:
+		sources.append(true)
+	pl["temporary_mana"] = 0
+	pl["battery"] = battery_cap(p)
+	_sync_mana(p)
 	refresh_scaling()
 	for i in 2:
 		var q: Dictionary = players[i]
@@ -6210,7 +6135,6 @@ func _start_turn(p: int, draw: bool) -> void:
 		gain_momentum(p, promised)
 	elif promised < 0:
 		_pay(p, -promised, false)
-	_add_turn_reservoir_cards(p)
 	# what this turn began with, after the second-player bonus and any promise or debt: a "refresh" gain
 	# (gain_momentum with "refresh": true) can win back spent Momentum only up to this
 	pl["turn_start_momentum"] = int(pl["momentum"])
@@ -6223,8 +6147,7 @@ func _start_turn(p: int, draw: bool) -> void:
 			c.damage = maxi(0, c.damage - c.temp_hp_until_next_turn)
 			c.temp_hp_until_next_turn = 0
 		# a Congelada or Atordoada unit stays tapped through this whole turn
-		if not c.is_frozen() and not c.is_stunned():
-			c.exhausted = false
+		c.exhausted = false
 		c.sick = false
 		c.temp_armor = 0
 		c.temp_atk_until_next_turn = 0
@@ -6242,7 +6165,12 @@ func _start_turn(p: int, draw: bool) -> void:
 		c.rapidez_until_next_turn = 0
 		c.attacks_made = 0
 	emit_event({ "type": "start_turn", "player": p, "turn": turn })
+	emit_event({"type": "turn_step", "step": "upkeep", "player": p})
+	var upkeep_began := GameEvent.new("step_began", active)
+	upkeep_began.data["step"] = "upkeep"
+	bus().emit(upkeep_began)
 	_regenerate_all_units()
+	_tick_burning()
 	_resolve_board_fragments(p)
 	_resolve_condemned()
 	bus().emit(GameEvent.new("turn_started", p))
@@ -6255,9 +6183,15 @@ func _start_turn(p: int, draw: bool) -> void:
 			c.armor_spent_since_turn_start = false
 			fire_trigger(c, "on_turn_start")
 	_fire_any_turn_trigger(p, "on_any_turn_start")
-	if draw:
-		_draw(p, 1, true)
+	for c in players[opponent(p)]["board"].duplicate():
+		if find_unit(c.uid) != null:
+			fire_trigger(c, "on_opp_upkeep")
+	for relic in pl["relics"].duplicate():
+		fire_trigger(relic, "on_upkeep")
+	for relic in players[opponent(p)]["relics"].duplicate():
+		fire_trigger(relic, "on_opp_upkeep")
 	check_state()
+	stack_system().settle()
 
 
 ## "No Início/Fim de Qualquer Turno": unlike on_turn_start/on_turn_end (only the owner's own turn), these
@@ -6292,9 +6226,11 @@ func _regenerate_all_units() -> void:
 func _resolve_dot_markers(p: int) -> void:
 	for unit: Card in players[p]["board"].duplicate():
 		for dot_id in unit.dot_markers.keys().duplicate():
-			resolve_dot(unit, String(dot_id), false, true)
+			if dot_id != "queimadura":
+				resolve_dot(unit, String(dot_id), false, true)
 	for dot_id in players[p]["leader_dots"].keys().duplicate():
-		_resolve_leader_dot(p, String(dot_id), false, true)
+		if dot_id != "queimadura":
+			_resolve_leader_dot(p, String(dot_id), false, true)
 	# what is left, including what the ticks themselves added, is ripe for the next end of turn
 	for unit: Card in players[p]["board"]:
 		unit.unripe_dot_markers = { }
@@ -6475,7 +6411,7 @@ func resolve_dot(unit: Card, dot_id: String, keep_markers := false, only_ripe :=
 	if markers <= 0:
 		return
 	var damage := dot_damage(dot_id, unit, markers)
-	var held := keep_markers or veneno_is_held(dot_id, unit.uid)
+	var held := keep_markers or dot_id == "queimadura" or veneno_is_held(dot_id, unit.uid)
 	var consumed := 0 if held else markers
 	emit_event(
 		{
@@ -6505,6 +6441,8 @@ func resolve_dot(unit: Card, dot_id: String, keep_markers := false, only_ripe :=
 func dot_damage(dot_id: String, unit: Card, markers: int, tick_turn := -1) -> int:
 	if unit == null or markers <= 0:
 		return 0
+	if dot_id == "queimadura":
+		return floori(maxi(0, hp_left(unit)) * 0.5)
 	if DOT_RULES.get(dot_id, "flat") != "poison":
 		return markers
 	var normal_damage := markers * VENENO_DAMAGE_PER_MARKER
@@ -6517,13 +6455,13 @@ func dot_damage(dot_id: String, unit: Card, markers: int, tick_turn := -1) -> in
 
 ## Same calculation for a Leader's markers (a Leader is not a Card, so dot_damage cannot take it).
 func leader_dot_damage(dot_id: String, markers: int) -> int:
-	if markers <= 0:
+	if markers <= 0 or dot_id == "queimadura":
 		return 0
 	return markers * VENENO_DAMAGE_PER_MARKER if DOT_RULES.get(dot_id, "flat") == "poison" else markers
 
 
 ## All the damage the markers a unit holds right now will deal at the end of its controller's turn,
-## every kind of marker added up (Veneno and Sangramento 2 per marker, Queimadura 1).
+## for Veneno/Sangramento (2 per marker), plus the next start-of-turn Queimadura if present.
 func pending_dot_damage(unit: Card) -> int:
 	var tick_turn := turn if players[active]["board"].has(unit) else turn + 1
 	var total := 0
@@ -6564,3 +6502,421 @@ func _run_effect_dicts(player: int, effects: Array, trigger: String, chosen: int
 	context.self_uid = self_uid
 	context.source_card_id = source_card_id
 	_run_effects(context, effects)
+
+
+func forced_attackers(_p: int) -> Array[int]:
+	return []
+
+
+func must_attack(_c: Card) -> bool:
+	return false
+
+
+func inert_combat_override_active(c: Card) -> bool:
+	if c == null:
+		return false
+	for effect: Dictionary in card_of(c).get("effects", []):
+		if effect.get("trigger", "") != "constante" or effect.get("action", "") != "inert_combat_override":
+			continue
+		if inert_combat_override_ally_count(c, effect) > 0:
+			return true
+	return false
+
+
+func inert_combat_override_ally_count(c: Card, effect: Dictionary) -> int:
+	if c == null or c.owner < 0 or c.owner >= players.size():
+		return 0
+	var minimum_atk := int(effect.get("ally_atk_at_least", 5))
+	var count := 0
+	for ally: Card in players[c.owner]["board"]:
+		if ally == c or hp_left(ally) <= 0:
+			continue
+		if atk_of(ally) >= minimum_atk:
+			count += 1
+	return count
+
+
+func fire_combat_start_triggers(attacker: int) -> void:
+	_fire_any_turn_trigger(attacker, "on_combat_start")
+
+
+func toggle_attacker(p: int, attacker_uid: int) -> Array:
+	if not combat_system().toggle_attacker(p, attacker_uid):
+		return []
+	emit_event({ "type": "attacker_selection", "player": p, "attackers": combat_system().selected_attackers.duplicate() })
+	return flush_events()
+
+
+func select_all_attackers(p: int) -> Array:
+	if not combat_system().select_all_attackers(p):
+		return []
+	emit_event({ "type": "attacker_selection", "player": p, "attackers": combat_system().selected_attackers.duplicate() })
+	return flush_events()
+
+
+func declare_attackers(p: int) -> Array:
+	if not combat_system().declare_attackers(p):
+		return []
+	stack_system().settle()
+	return flush_events()
+
+
+func declare_all_attackers(p: int) -> Array:
+	if not combat_system().declare_all_attackers(p):
+		return []
+	stack_system().settle()
+	return flush_events()
+
+
+func assign_blocker(p: int, attacker_uid: int, blocker_uid: int) -> Array:
+	if not combat_system().assign_blocker(p, attacker_uid, blocker_uid):
+		return []
+	return flush_events()
+
+
+func unassign_blocker(p: int, blocker_uid: int, attacker_uid := 0) -> Array:
+	if not combat_system().unassign_blocker(p, blocker_uid, attacker_uid):
+		return []
+	return flush_events()
+
+
+func confirm_blockers(p: int) -> Array:
+	if not combat_system().confirm_blockers(p):
+		return []
+	stack_system().settle()
+	return flush_events()
+
+
+func swap_blocker_order(p: int, attacker_uid: int, first_index: int) -> Array:
+	if not combat_system().swap_blocker_order(p, attacker_uid, first_index):
+		return []
+	return flush_events()
+
+
+func confirm_blocker_order(p: int) -> Array:
+	if not combat_system().confirm_blocker_order(p):
+		return []
+	stack_system().settle()
+	return flush_events()
+
+
+func adjust_damage_assignment(p: int, attacker_uid: int, blocker_uid: int, delta: int) -> Array:
+	if not combat_system().adjust_damage_assignment(p, attacker_uid, blocker_uid, delta):
+		return []
+	return flush_events()
+
+
+func reset_damage_assignment(p: int) -> Array:
+	if not combat_system().reset_damage_assignment(p):
+		return []
+	return flush_events()
+
+
+func confirm_damage_assignments(p: int) -> Array:
+	if not combat_system().confirm_damage_assignments(p):
+		return []
+	stack_system().settle()
+	return flush_events()
+
+
+func _complete_end_turn_request() -> void:
+	pending_end_turn = false
+	pending_combat = false
+	_begin_end_step()
+
+
+func _complete_end_step() -> void:
+	if phase == "over":
+		return
+	step = "cleanup"
+	window = ""
+	emit_event({ "type": "turn_step", "step": "cleanup", "player": active })
+	if players[active]["hand"].size() > HAND_LIMIT:
+		phase = "discard"
+		emit_event({ "type": "discard_required", "player": active, "count": players[active]["hand"].size() - HAND_LIMIT })
+	else:
+		_finish_turn()
+
+
+func stop_step() -> String:
+	if phase == "combat":
+		return "combat"
+	if phase == "main" and step in STOP_STEPS:
+		return step
+	return ""
+
+
+func stop_on(p: int, own: bool, step_key: String) -> bool:
+	if own and step_key in ["main1", "main2"]:
+		return true # your own main phases always stop: only you can say "combat" or "end the turn"
+	var side: Dictionary = (stops[p] as Dictionary).get("own" if own else "opp", {})
+	return bool(side.get(step_key, true))
+
+
+func stops_here(p: int) -> bool:
+	var step_key := stop_step()
+	return step_key == "" or stop_on(p, p == active, step_key)
+
+
+func set_stop(p: int, own: bool, step_key: String, on: bool) -> Array:
+	if step_key not in STOP_STEPS:
+		return []
+	var side_key := "own" if own else "opp"
+	var player_stops: Dictionary = stops[p]
+	var side: Dictionary = player_stops.get(side_key, {})
+	side[step_key] = on
+	player_stops[side_key] = side
+	if not on:
+		stack_system().settle()
+	return flush_events()
+
+
+func load_stops(p: int, saved: Dictionary) -> void:
+	var clean := {}
+	for side_key in ["own", "opp"]:
+		var side := {}
+		var saved_side = saved.get(side_key, {})
+		if saved_side is Dictionary:
+			for step_key in STOP_STEPS:
+				if (saved_side as Dictionary).has(step_key):
+					side[step_key] = bool(saved_side[step_key])
+		clean[side_key] = side
+	stops[p] = clean
+
+
+func _advance_turn_step(next_step: String) -> void:
+	step = next_step
+	window = ""
+	priority = active
+	stack_passed = false
+	emit_event({ "type": "turn_step", "step": next_step, "player": active })
+	var began := GameEvent.new("step_began", active)
+	var phase_step := "main" if next_step in ["main1", "main2"] else next_step
+	began.data["step"] = phase_step
+	bus().emit(began)
+
+
+func _enter_draw_step() -> void:
+	_advance_turn_step("draw")
+	if turn_draw_pending:
+		_draw(active, 1, true)
+	turn_draw_pending = false
+	check_state()
+
+
+func _end_action_hold(events: Array) -> Array:
+	_trigger_hold = maxi(0, _trigger_hold - 1)
+	if _trigger_hold == 0 and not _pending.is_empty() and phase in ["main", "combat"]:
+		check_state()
+		stack_system().settle()
+		events.append_array(flush_events())
+	return events
+
+
+func flush_pending_to_stack() -> void:
+	if _pending.is_empty():
+		return
+	if stack.size() >= MAX_TRIGGERS_PER_ACTION * 2:
+		_pending.clear() # a trigger loop ran away: it stops here
+		return
+	var waiting: Array = _pending
+	_pending = []
+	var ordered: Array = []
+	for want_active in [true, false]:
+		for pt in waiting:
+			if (pt.controller() == active) == want_active:
+				ordered.append(pt)
+	for pt: PendingTrigger in ordered:
+		var source: Card = pt.source
+		var item := {
+			"sid": _uid(), "player": pt.controller(), "kind": "trigger",
+			"uid": source.uid if source != null else 0, "card_id": source.card_id if source != null else "",
+			"target": 0, "target2": 0, "speed": "rapido", "trigger_as": pt.announce_as,
+		}
+		_trigger_items[int(item["sid"])] = pt
+		stack.append(item)
+		emit_event({ "type": "stack_push", "item": item.duplicate() })
+	summon_window = false
+	_summon_pending = false
+	stack_passed = false
+	priority = active
+
+
+func take_trigger_item(sid: int) -> PendingTrigger:
+	var pt: PendingTrigger = _trigger_items.get(sid)
+	_trigger_items.erase(sid)
+	return pt
+
+
+func _continue_effect_choices() -> void:
+	while phase not in ["effect_choice", "search"] and not _effect_choice_continuations.is_empty():
+		var continuation: Dictionary = _effect_choice_continuations.pop_front()
+		if continuation.has("parent_context"):
+			continuation["parent_context"].absorb_choice_results(continuation["child_context"])
+		else:
+			_run_effects(continuation["context"], continuation["effects"], not continuation.get("fresh", false))
+
+
+func resume_effect_choice_after_search() -> void:
+	if phase in ["search", "effect_choice"] or _effect_choice_continuations.is_empty():
+		return
+	_spell_resolving = _effect_choice_spell_resolving
+	_continue_effect_choices()
+	_spell_resolving = false
+	if phase in ["effect_choice", "search"]:
+		return
+	stack_system().resume_choice_resolution()
+	check_state()
+
+
+func _has_trigger_effect(effects: Array, trigger: String) -> bool:
+	for effect in effects:
+		var effect_trigger: String = effect.trigger if effect is Effect else String(effect.get("trigger", ""))
+		if effect_trigger == trigger:
+			return true
+	return false
+
+## An activated, untargeted ability that only produces immediate mana resolves without the stack.
+func is_mana_ability(ab: Dictionary, spec: String) -> bool:
+	if spec != "" or ab.has("extra_cost") or ab["effects"].is_empty():
+		return false
+	for effect: Dictionary in ab["effects"]:
+		if String(effect.get("action", "")) not in ["gain_momentum", "refill_mana_orbs", "gain_battery"] or bool(effect.get("next_turn", false)):
+			return false
+	return true
+
+
+## No separate Source deck: the UCLA 2 automatic step advances into draw with orbs unchanged.
+func _enter_channel_step() -> void:
+	_enter_draw_step()
+
+
+func _begin_end_step() -> void:
+	step = "end"
+	window = ""
+	priority = active
+	if not end_step_triggers_done:
+		end_step_triggers_done = true
+		var began := GameEvent.new("step_began", active)
+		began.data["step"] = "end"
+		bus().emit(began)
+		bus().emit(GameEvent.new("turn_ended", active))
+		for c in players[active]["board"].duplicate():
+			fire_trigger(c, "on_turn_end")
+		_fire_deck_effects(active, "on_turn_end") # internal hook of deck_effects, not a trigger a card can print
+		_resolve_fragment_payoffs(active)
+		_fire_any_turn_trigger(active, "on_any_turn_end")
+		_resolve_dot_markers(active)
+		check_state()
+	if phase != "over":
+		emit_event({ "type": "turn_step", "step": "end", "player": active })
+
+
+func _decay_unit_markers(c: Card) -> void:
+	if not c.has_markers():
+		return
+	var lost: Dictionary = c.decay_markers()
+	if lost["frozen"] > 0:
+		if c.frozen == 0:
+			emit_event({ "type": "thaw", "uid": c.uid })
+		else:
+			emit_event({ "type": "marker_lost", "uid": c.uid, "kind": "congelamento", "left": c.frozen })
+	if lost["stunned"] > 0:
+		if c.stunned == 0:
+			emit_event({ "type": "stun_end", "uid": c.uid })
+		else:
+			emit_event({ "type": "marker_lost", "uid": c.uid, "kind": "atordoamento", "left": c.stunned })
+
+## Snapshot both boards before applying start-of-turn Queimadura, as in UCLA 3.
+## It is a binary status that persists through ticks, not an end-step marker.
+func _tick_burning() -> void:
+	var ticks: Array[Dictionary] = []
+	for seat in [active, opponent(active)]:
+		for unit: Card in players[seat]["board"]:
+			if int(unit.dot_markers.get("queimadura", 0)) <= 0 or has_kw(unit, "indestrutivel"):
+				continue
+			var damage := dot_damage("queimadura", unit, 1)
+			if damage > 0:
+				ticks.append({"uid": unit.uid, "damage": damage})
+	for tick in ticks:
+		var uid := int(tick["uid"])
+		emit_event({"type": "dot", "uid": uid, "dot": "queimadura", "amount": 1,
+			"damage": tick["damage"], "total": 1, "cleared": true, "held": true})
+		_deal_dot_damage(uid, int(tick["damage"]), "queimadura")
+
+## Repulsão uses UCLA 1 mana only; there is no Deck de Fontes or Tributo.
+func repulsao_of(unit: Card) -> int:
+	if unit == null or not has_kw(unit, "repulsao"):
+		return 0
+	var printed := maxi(1, int(unit.data().get("repulsao_level", 1))) if unit.keywords.has("repulsao") else 0
+	return maxi(1, printed + unit.aura_keywords.count("repulsao") + unit.surge_keywords.count("repulsao"))
+
+
+## Only enemy units, and each uid contributes its tax at most once.
+func repulsao_tax(p: int, target_uids: Array) -> int:
+	var seen := {}
+	var tax := 0
+	for value in target_uids:
+		var uid := int(value)
+		if seen.has(uid):
+			continue
+		seen[uid] = true
+		var unit := find_unit(uid)
+		if unit != null and unit.owner != p:
+			tax += repulsao_of(unit)
+	return tax
+
+
+func affordable_aims(p: int, targets: Array, base: int, battery: bool) -> Array:
+	var available := budget(p, battery) - base
+	return targets.filter(func(uid): return repulsao_tax(p, [uid]) <= available)
+
+
+func castable_card(p: int, uid: int) -> Card:
+	return _castable_card(p, uid)
+
+
+func is_prepared_ready(p: int, c: Card) -> bool:
+	return c != null and c.zone == "banished" and c.owner == p and c.prepared_turn >= 0 and c.prepared_turn < turn
+
+
+func prepared_cards(p: int) -> Array:
+	var out: Array = []
+	for c: Card in players[p]["banished"]:
+		if c.prepared_turn >= 0 and c.owner == p:
+			out.append(c)
+	return out
+
+
+func playable_prepared_cards(p: int) -> Array:
+	var out: Array = []
+	for c: Card in prepared_cards(p):
+		if is_prepared_ready(p, c) and can_play(p, c.uid):
+			out.append(c)
+	out.reverse()
+	return out
+
+
+func can_prepare(p: int, hand_uid: int) -> bool:
+	var c := _hand_card(p, hand_uid)
+	if c == null or not _sorcery_time(p):
+		return false
+	var cd := CardDB.card(c.card_id)
+	if not (cd.get("keywords", []) as Array).has("preparar"):
+		return false
+	return int(cd.get("preparar_cost", 0)) <= budget(p, false)
+
+
+func prepare_card(p: int, hand_uid: int) -> Array:
+	if not can_prepare(p, hand_uid):
+		return []
+	var inst := _hand_card(p, hand_uid)
+	var cd := CardDB.card(inst.card_id)
+	var cost := int(cd.get("preparar_cost", 0))
+	_pay(p, cost, false)
+	players[p]["hand"].erase(inst)
+	players[p]["banished"].append(inst)
+	_move(inst, "banished")
+	inst.prepared_turn = turn
+	emit_event({ "type": "prepare", "player": p, "uid": inst.uid, "card_id": inst.card_id, "cost": cost })
+	return flush_events()

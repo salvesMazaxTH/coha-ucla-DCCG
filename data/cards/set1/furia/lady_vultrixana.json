@@ -29,10 +29,9 @@
     },
     {
       "trigger": "on_enter",
-      "action": "gain_momentum",
+      "action": "refill_mana_orbs",
       "target": "none",
-      "amount": 1,
-      "refresh": true
+      "amount": 1
     },
     {
       "listen": "spell_cast",
@@ -55,6 +54,6 @@
       "amount": 1
     }
   ],
-  "text": "Ao Entrar: você recupera até 1 de Momentum gasto neste turno. Além disso, você pode escolher uma criatura inimiga; ela sofre 2 de dano.\nCondicional: uma vez por turno, ao lançar seu primeiro feitiço de Fogo ou de Raio no seu turno, causa 1 de dano a um inimigo aleatório, incluindo o Líder.",
+  "text": "Ao Entrar: você recarrega 1 orbe de mana. Além disso, você pode escolher uma criatura inimiga; ela sofre 2 de dano.\nCondicional: uma vez por turno, ao lançar seu primeiro feitiço de Fogo ou de Raio no seu turno, causa 1 de dano a um inimigo aleatório, incluindo o Líder.",
   "flavor": ""
 }

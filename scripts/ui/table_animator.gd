@@ -367,11 +367,11 @@ func animate(events: Array, old: Dictionary) -> float:
 		# Sound: most events play theirs right here, at the moment their animation starts. The ones
 		# below time their own: hits and heals land at `t` (after the lunge), deaths and banishes play
 		# with the dissolve at the end, and a played card makes its sound when it lands.
-		# both players mulligan at the start; the card-fan sound plays once, for the player who goes first
+		# The card fan accompanies an actual redraw, not a decision to keep.
 		if not et in ["play", "damage", "shield_break", "heal", "death", "banish", "leader_hit_negated"] \
 				and not (et == "summon" and placed_uids.has(e["uid"])) \
 				and not (et == "enter_from_deck" and views.get(e["uid"]) is CardView) \
-				and not (et == "mulligan" and int(e["player"]) != g.first):
+				and not (et == "mulligan" and int(e.get("count", 0)) == 0):
 			Sfx.play_event(e, cursor, in_combat)
 		match et:
 			"trigger":
@@ -407,6 +407,8 @@ func animate(events: Array, old: Dictionary) -> float:
 					cursor = fx_library.shout_fx(actors[e["uid"]], String(e["text"]), cursor, String(e.get("style", "")))
 			"buff":
 				if actors.has(e["uid"]):
+					if e.get("keyword", "") == "maestria":
+						fx_library.keyword_pulse_fx(actors[e["uid"]], cursor)
 					var parts: Array = []
 					if int(e["atk"]) != 0 or int(e["hp"]) != 0:
 						parts.append("%+d/%+d" % [e["atk"], e["hp"]])
@@ -566,7 +568,9 @@ func animate(events: Array, old: Dictionary) -> float:
 						"Marcador",
 					)
 					var dot_label := "%s %d" % [dot_name, int(e.get("amount", 0))]
-					if not e.get("cleared", false):
+					if e.get("dot", "") == "queimadura":
+						dot_label = "Queimadura · %d de dano" % int(e.get("damage", 0)) if e.get("cleared", false) else "Queimadura"
+					elif not e.get("cleared", false):
 						dot_label = "%s +%d" % [dot_name, int(e.get("amount", 0))]
 					var lbl: String = {
 						"magic_shield_break": "Anulado!",

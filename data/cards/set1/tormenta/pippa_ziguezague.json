@@ -18,11 +18,11 @@
   "effects": [
     {
       "trigger": "on_hit_leader",
-      "action": "untap_reservoir",
+      "action": "refill_mana_orbs",
       "target": "none",
       "amount": 1
     }
   ],
-  "text": "Ao Atingir o Líder: você desvira 1 carta do seu Reservatório.",
+  "text": "Ao Atingir o Líder: você recarrega 1 orbe de mana.",
   "flavor": "Ninguém bloqueia o que não viu chegar."
 }

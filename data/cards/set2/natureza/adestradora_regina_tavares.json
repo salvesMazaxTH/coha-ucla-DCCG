@@ -8,11 +8,11 @@
   "cost": 4,
   "atk": 3,
   "hp": 4,
-  "keywords": ["eterea"],
+  "keywords": [],
   "art": "natureza/adestradora_regina_tavares.webp",
   "effects": [
-    { "trigger": "constante", "action": "keyword_aura", "keywords": ["impeto", "vigilancia"], "unit_filter": { "tribe_any": ["fera"] } }
+    { "trigger": "constante", "action": "keyword_aura", "keywords": ["rompante", "vigilancia"], "unit_filter": { "tribe_any": ["fera"] } }
   ],
-  "text": "Constante: as Feras aliadas têm Ímpeto e Vigilância.",
+  "text": "Constante: as Feras aliadas têm Rompante e Vigilância.",
   "flavor": ""
 }

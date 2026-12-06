@@ -17,7 +17,7 @@
         "amount_from": "best_ally_half_armor"
       }
     ],
-    "text": "Instantânea. 2 Momentum, uma vez por turno: causa a um inimigo, à sua escolha (pode ser o Líder), dano igual à metade da Armadura da criatura aliada com mais Armadura, arredondado para cima."
+    "text": "Instantânea. 2 mana, uma vez por turno: causa a um inimigo, à sua escolha (pode ser o Líder), dano igual à metade da Armadura da criatura aliada com mais Armadura, arredondado para cima."
   },
   "essences": [
     "montanha"

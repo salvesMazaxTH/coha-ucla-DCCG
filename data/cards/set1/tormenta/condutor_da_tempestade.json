@@ -15,11 +15,11 @@
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "raise_max_momentum",
+      "action": "gain_empty_mana_orbs",
       "target": "none",
       "amount": 1
     }
   ],
-  "text": "Ao Entrar: o limite do seu Reservatório aumenta em 1 permanentemente.",
+  "text": "Ao Entrar: você ganha 1 orbe de mana vazio.",
   "flavor": ""
 }

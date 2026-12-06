@@ -30,11 +30,11 @@
           "atk": 1,
           "hp": 1,
           "per": "sacrificed_atk",
-          "keywords": ["impeto"]
+          "keywords": ["rompante"]
         }
       ]
     }
   ],
-  "text": "Ao Entrar: você pode sacrificar outra criatura aliada; se o fizer, seu Líder sofre 2 de dano e esta criatura ganha Ímpeto e +X/+X permanente, onde X é o Ataque da criatura sacrificada.",
+  "text": "Ao Entrar: você pode sacrificar outra criatura aliada; se o fizer, seu Líder sofre 2 de dano e esta criatura ganha Rompante e +X/+X permanente, onde X é o Ataque da criatura sacrificada.",
   "flavor": ""
 }

@@ -10,7 +10,7 @@
   "atk": 3,
   "hp": 3,
   "keywords": [
-    "impeto"
+    "rompante"
   ],
   "art": "tormenta/cadete_ganha_medalha.webp",
   "effects": [
@@ -22,6 +22,6 @@
       "temp": true
     }
   ],
-  "text": "Ao Desafiar: esta criatura ganha +1 de Ataque neste turno.",
+  "text": "Ao Ser Bloqueada: esta criatura ganha +1 de Ataque neste turno.",
   "flavor": "Em Maginácia, mérito se mede em medalhas. Ele já decidiu quantas vai pendurar."
 }

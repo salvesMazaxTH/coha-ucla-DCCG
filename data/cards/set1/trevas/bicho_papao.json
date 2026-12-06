@@ -19,6 +19,6 @@
       "max_target_cost": 2
     }
   ],
-  "text": "Ao Desafiar: destrói a unidade desafiada se ela for de custo (2) ou menos.",
+  "text": "Ao Ser Bloqueada: destrói a bloqueadora se ela for de custo (2) ou menos.",
   "flavor": ""
 }

@@ -9,7 +9,7 @@
   "atk": 2,
   "hp": 1,
   "keywords": [
-    "impeto"
+    "rompante"
   ],
   "art": "furia/guerreiro_igneo.webp",
   "effects": [{"trigger":"on_attack","action":"buff","target":"self","atk":1,"temp":true}],

@@ -17,15 +17,8 @@
       "action": "damage",
       "target": "enemy_leader",
       "amount": 4
-    },
-    {
-      "trigger": "on_death",
-      "action": "add_dot",
-      "dot": "queimadura",
-      "target": "enemy_leader",
-      "amount": 1
     }
   ],
-  "text": "Ao Morrer: causa 4 de dano ao Líder inimigo e ele recebe 1 marcador de Queimadura.",
+  "text": "Ao Morrer: causa 4 de dano ao Líder inimigo.",
   "flavor": "Ele não luta. Só não se dá ao trabalho de cair."
 }

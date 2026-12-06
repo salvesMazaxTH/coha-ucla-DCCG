@@ -3,6 +3,7 @@ extends RefCounted
 ## Maps each "action" of cards.json to its Effect class.
 ## A new action: write its class in this folder and add one line here.
 
+const ManaOrbEffectScript = preload("res://scripts/engine/effects/mana_orb_effect.gd")
 const AddDotEffectScript = preload("res://scripts/engine/effects/add_dot_effect.gd")
 const DeathWardEffectScript = preload("res://scripts/engine/effects/death_ward_effect.gd")
 const AutoAttackEffectScript = preload("res://scripts/engine/effects/auto_attack_effect.gd")
@@ -99,6 +100,9 @@ static var ACTIONS: Dictionary = {
 	"sacrifice": SacrificeEffect,
 	"fuse": FuseEffect,
 	"gain_momentum": GainMomentumEffect,
+	"gain_empty_mana_orbs": ManaOrbEffectScript,
+	"refill_mana_orbs": ManaOrbEffectScript,
+	"gain_eletroad_mana": ManaOrbEffectScript,
 	"raise_max_momentum": RaiseMaxMomentumEffect,
 	"top_deck_to_reservoir": TopDeckToReservoirEffectScript,
 	"untap_reservoir": UntapReservoirEffectScript,
@@ -109,6 +113,7 @@ static var ACTIONS: Dictionary = {
 	"restrict_play": RestrictPlayEffect,
 	"restrict_attacks": RestrictAttacksEffect,
 	"buff": BuffEffect,
+	"put_counters": preload("res://scripts/engine/effects/put_counters_effect.gd"),
 	"counter": CounterEffect,
 	"damage_leader_by_stack_cost": StackCostDamageEffect,
 	"modify_cost": ModifyCostEffect,

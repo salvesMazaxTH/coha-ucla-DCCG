@@ -12,8 +12,12 @@ extends SceneTree
 ##   {t:"resume", code, token}               -> {t:"start", ...} again (reconnect)
 ##   {t:"act", a:<action>, ...args}          -> broadcast {t:"events"} or {t:"reject"} to the sender
 ## create/join/resume also carry version (the app's application/config/version); a different one gets error{msg}.
-## actions: mulligan{uids} play{uid,target} incarnation{target} ability{target} attack{attacker,target}
-##          end_combat enter_tapped{tapped} effect_choice{index,target} end_turn pass discard{uids} search{uid}
+## actions: mulligan{uids} (none to keep, all to redraw); play{uid,target} prepare{uid} incarnation{target} ability{target}
+##          toggle_attacker{uid} select_all_attackers declare_attackers declare_all_attackers
+##          assign_blocker{attacker,blocker} unassign_blocker{attacker,blocker} confirm_blockers
+##          swap_blocker_order{attacker,index} confirm_blocker_order adjust_damage{attacker,blocker,delta}
+##          reset_damage confirm_damage end_combat enter_tapped{tapped} effect_choice{index,target}
+##          end_turn pass pass_all{on} auto{on} stop{own,step,on} discard{uids} search{uid}
 ## server -> client: room, start{seat,decks,deck_data,snap}, events{events,snap}, reject{a},
 ## opponent{connected}, error{msg}. deck_data holds the contents of the "room:" decks.
 
@@ -261,8 +265,9 @@ func _handle_room(r: Dictionary, seat: int, m: Dictionary) -> void:
 	if m.get("t", "") != "act" or r["g"] == null:
 		return
 	var g: GameState = r["g"]
-	if m.get("a", "") == "auto": # a setting, not a move: allowed off-turn, never rejected
-		var ev := g.set_auto_pass(seat, bool(m.get("on", true)))
+	if m.get("a", "") in ["auto", "stop"]: # a setting, not a move: allowed off-turn, never rejected
+		var ev := g.set_auto_pass(seat, bool(m.get("on", true))) if m.get("a", "") == "auto" \
+				else g.set_stop(seat, bool(m.get("own", true)), str(m.get("step", "")), bool(m.get("on", true)))
 		_count_plays(r, ev)
 		_record_if_over(r)
 		for s in 2:
@@ -351,17 +356,18 @@ func _ints(a) -> Array:
 	return out
 
 func _apply(g: GameState, p: int, m: Dictionary) -> Array:
+	if m.get("a", "") == "mulligan":
+		var uids: Variant = m.get("uids", [])
+		return g.mulligan(p, _ints(uids)) if uids is Array else []
 	if g.phase == "over" or g.decider() != p:
 		return []
 	match m.get("a", ""):
-		"mulligan": return g.mulligan(p, _ints(m.get("uids")))
 		"play":
 			return g.play_card(
 				p, int(m.get("uid", 0)), int(m.get("target", 0)), int(m.get("target2", 0)),
 				int(m.get("slot", -1)), int(m.get("banish", 0)),
 			)
-		"store_in_reservoir": return g.store_in_reservoir(p, int(m.get("uid", 0)))
-		"return_reservoir_card": return g.return_reservoir_card(p, int(m.get("uid", 0)))
+		"prepare": return g.prepare_card(p, int(m.get("uid", 0)))
 		"incarnation": return g.cast_incarnation(p, int(m.get("target", 0)), int(m.get("slot", -1)), int(m.get("banish", 0)))
 		"ability": return g.use_ability(p, int(m.get("target", 0)))
 		"activate": return g.activate(p, int(m.get("uid", 0)), int(m.get("target", 0)), int(m.get("payer", 0)))
@@ -370,8 +376,18 @@ func _apply(g: GameState, p: int, m: Dictionary) -> Array:
 		"transform": return g.transform(p, int(m.get("uid", 0)))
 		"go_to_combat": return g.go_to_combat(p)
 		"skip_combat": return g.skip_combat(p)
-		"attack": return g.attack_unit(p, int(m.get("attacker", 0)), int(m.get("target", 0)))
-		"block": return g.block(p, int(m.get("uid", 0)))
+		"toggle_attacker": return g.toggle_attacker(p, int(m.get("uid", 0)))
+		"select_all_attackers": return g.select_all_attackers(p)
+		"declare_attackers": return g.declare_attackers(p)
+		"declare_all_attackers": return g.declare_all_attackers(p)
+		"assign_blocker": return g.assign_blocker(p, int(m.get("attacker", 0)), int(m.get("blocker", 0)))
+		"unassign_blocker": return g.unassign_blocker(p, int(m.get("blocker", 0)), int(m.get("attacker", 0)))
+		"confirm_blockers": return g.confirm_blockers(p)
+		"swap_blocker_order": return g.swap_blocker_order(p, int(m.get("attacker", 0)), int(m.get("index", 0)))
+		"confirm_blocker_order": return g.confirm_blocker_order(p)
+		"adjust_damage": return g.adjust_damage_assignment(p, int(m.get("attacker", 0)), int(m.get("blocker", 0)), int(m.get("delta", 0)))
+		"reset_damage": return g.reset_damage_assignment(p)
+		"confirm_damage": return g.confirm_damage_assignments(p)
 		"end_combat": return g.end_combat(p)
 		"enter_tapped": return g.choose_enter_tapped(p, bool(m.get("tapped", false)))
 		"end_turn": return g.end_turn(p)

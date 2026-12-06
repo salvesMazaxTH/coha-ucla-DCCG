@@ -1,0 +1,328 @@
+extends SceneTree
+## Focused port contract: actual UCLA2 declaration, blocker accounting, priority and damage.
+
+var failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _check(ok: bool, detail: String) -> void:
+	print(("PASS " if ok else "FAIL ") + detail)
+	if not ok:
+		failures += 1
+
+
+func _game() -> GameState:
+	var g := GameState.new("fogo", "agua", 42)
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	g.phase = "main"
+	g.step = "main1"
+	g.window = ""
+	g.stack.clear()
+	g.summon_window = false
+	# Choose a Leader without automatic triggers so these windows start empty.
+	for player in g.players:
+		player["leader_id"] = "mali_magarc"
+	return g
+
+
+func _unit(g: GameState, id: String, p: int, power: int, health: int, tags: Array) -> Card:
+	CardDB.data()["cards"][id] = {"name": id, "type": "unit", "atk": power, "hp": health,
+		"keywords": tags, "effects": [], "cost": 1, "rarity": "common", "essence": "neutra"}
+	var c := Card.new(g._uid(), id, p, "board")
+	c.enter_board(false)
+	c.sick = false
+	g.players[p].board.append(c)
+	return c
+
+
+func _declare(g: GameState, attack: Array[Card]) -> bool:
+	var active := g.active
+	var second := g.opponent(active)
+	var c := g.combat_system()
+	c.start_combat(active)
+	var s := g.stack_system()
+	_check(g.window == "pre_combat" and g.priority == active, "início de combate dá iniciativa ao ativo")
+	s.pass_once()
+	_check(g.window == "pre_combat" and g.priority == second, "primeiro passe de pré-combate troca prioridade")
+	s.pass_once()
+	_check(g.window == "attacks" and g.priority == active, "dois passes chegam à declaração")
+	for attacker in attack:
+		if not c.toggle_attacker(active, attacker.uid):
+			return false
+	if not c.declare_attackers(active):
+		return false
+	_check(c.declared_attackers.size() == attack.size() and g.priority == active and g.window == "attackers_response",
+		"declaração simultânea e janela de resposta")
+	s.pass_once()
+	_check(g.window == "attackers_response" and g.priority == second, "resposta após declarar passa ao defensor")
+	s.pass_once()
+	return g.window == "blockers" and g.priority == second
+
+
+func _intimidation_and_damage() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var active := _unit(g, "port_intimidation", p, 7, 6, ["intimidacao", "sobrepujanca"])
+	var blocker_a := _unit(g, "port_block_a", q, 2, 2, [])
+	var blocker_b := _unit(g, "port_block_b", q, 2, 3, [])
+	var c := g.combat_system()
+	_check(_declare(g, [active]), "declaração abre bloqueio para o dono certo")
+	var mana := g.budget(q, true)
+	_check(c.assign_blocker(q, active.uid, blocker_a.uid) and not c.confirm_blockers(q),
+		"Intimidação rejeita só 2 de Ataque somado, mesmo sendo possível selecionar")
+	_check(c.assign_blocker(q, active.uid, blocker_b.uid) and c.confirm_blockers(q),
+		"Intimidação permite dois bloqueadores que somam 4")
+	_check(not blocker_a.exhausted and not blocker_b.exhausted and mana == g.budget(q, true),
+		"bloqueio não vira unidade nem consome mana")
+	_check(c.swap_blocker_order(p, active.uid, 0) and c.blocker_order_for(active.uid) == [blocker_b.uid, blocker_a.uid],
+		"atacante controla a ordem dos bloqueadores")
+	_check(c.confirm_blocker_order(p), "ordem é confirmada")
+	var s := g.stack_system()
+	_check(g.window == "blockers_response" and g.priority == p, "abre resposta após declarar bloqueadores")
+	s.pass_once()
+	_check(g.window == "blockers_response" and g.priority == q, "defensor recebe prioridade após bloqueio")
+	s.pass_once()
+	_check(g.window == "damage_assignment" and c.damage_assignments_are_legal(), "abre distribuição confirmável")
+	_check(c.adjust_damage_assignment(p, active.uid, blocker_b.uid, -1) and not c.damage_assignments_are_legal(),
+		"não deixa atingir o próximo antes de atribuir letal ao primeiro")
+	_check(c.reset_damage_assignment(p), "restaura distribuição padrão")
+	var life := int(g.players[q].leader_hp)
+	_check(c.confirm_damage_assignments(p), "confirma o dano")
+	_check(int(g.players[q].leader_hp) == life - 2 and active.damage == 4 and g.window == "damage_response",
+		"Sobrepujança fere líder; Intimidação não impede o revide dos bloqueadores válidos")
+	s.pass_once()
+	_check(g.window == "damage_response" and g.priority == q, "ainda há resposta após o dano")
+	s.pass_once()
+	_check(g.window == "end_combat" and g.priority == p, "dois passes após dano iniciam fim do combate")
+	s.pass_once()
+	s.pass_once()
+	_check(g.phase == "main" and g.step == "main2" and g.priority == p and c.declared_attackers.is_empty(),
+		"dois passes no fim abrem a segunda fase principal")
+
+
+func _provocation_and_reach() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var air := _unit(g, "port_air", p, 3, 5, ["voo", "intimidacao"])
+	var land := _unit(g, "port_land", p, 3, 5, ["obsessao"])
+	var taunt := _unit(g, "port_taunt", q, 2, 5, ["provocacao"])
+	var other_taunt := _unit(g, "port_taunt_next", q, 2, 5, ["provocacao"])
+	var ordinary := _unit(g, "port_ordinary", q, 2, 5, [])
+	var obsessive_defender := _unit(g, "port_obsessive_defender", q, 9, 5, ["obsessao"])
+	var guardian := _unit(g, "port_guardian", q, 2, 5, ["guardiao", "longo_alcance"])
+	var c := g.combat_system()
+	_check(_declare(g, [air, land]), "atacantes múltiplos abrem o mesmo bloqueio")
+	_check(c.block_assignments.get(air.uid) == [taunt.uid] and c.block_assignments.get(land.uid) == [taunt.uid],
+		"Provocação mais antiga intercepta ambos, inclusive Voo")
+	_check(c.oldest_ready_provocation(q) != other_taunt, "Provocação mais nova espera")
+	_check(c.intimidation_shortfall(air, [taunt]) == 0, "Provocação automática ignora o limiar de Intimidação")
+	_check(not c.unassign_blocker(q, taunt.uid, air.uid), "bloqueio obrigatório não pode ser desfeito")
+	_check(not c.assign_blocker(q, air.uid, ordinary.uid), "bloqueador terrestre comum não alcança Voo")
+	_check(not c.assign_blocker(q, land.uid, obsessive_defender.uid), "Obsessão impede bloquear mesmo desvirada e com Ataque alto")
+	_check(c.assign_blocker(q, air.uid, guardian.uid) and c.assign_blocker(q, land.uid, guardian.uid),
+		"Guardião com Longo Alcance bloqueia dois atacantes, inclusive um com Obsessão")
+
+
+func _obsession_only_attacks() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var obsessive := _unit(g, "port_obsessive_attack", p, 3, 4, ["obsessao"])
+	var defender := _unit(g, "port_untapped_defender", q, 4, 4, [])
+	var c := g.combat_system()
+	_check(c.attack_targets(obsessive) == [GameState.LEADER_UID[q]], "Obsessão declara ataque ao Líder, não a unidades")
+	_check(_declare(g, [obsessive]), "Obsessão ataca normalmente")
+	_check(c.block_candidates_for(obsessive.uid, q).has(defender.uid),
+		"Obsessão não impede que o adversário escolha bloqueá-la")
+	var lp := int(g.players[q].leader_hp)
+	c.confirm_blockers(q)
+	c.confirm_blocker_order(p)
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	_check(c.damage_dealt and int(g.players[q].leader_hp) == lp - 3, "Obsessão sem bloqueio acerta o Líder")
+
+
+func _existing_unit(g: GameState, id: String, p: int) -> Card:
+	var c := Card.new(g._uid(), id, p, "board")
+	c.enter_board(false)
+	c.sick = false
+	g.players[p].board.append(c)
+	return c
+
+
+func _resolve_items(g: GameState) -> void:
+	for i in range(24):
+		if g.stack.is_empty():
+			break
+		g.stack_system().pass_once()
+
+
+func _legacy_pair_triggers() -> void:
+	for defending in [true, false]:
+		var g := _game()
+		var p := g.active
+		var q := g.opponent(p)
+		var hikari := _existing_unit(g, "hikari", q if defending else p)
+		var enemy := _unit(g, "port_hikari_enemy", p if defending else q, 2, 6, [])
+		var attacker := enemy if defending else hikari
+		var blocker := hikari if defending else enemy
+		var c := g.combat_system()
+		_check(_declare(g, [attacker]), "Hikari fixture ready to block")
+		_check(c.assign_blocker(q, attacker.uid, blocker.uid) and c.confirm_blockers(q), "Hikari combat uses an actual block pair")
+		_resolve_items(g)
+		var holder: Dictionary = g.players[hikari.owner]
+		_check(holder.board.any(func(unit): return unit.card_id == "hikari_dummy"), "Hikari created a decoy for the real combat pair")
+		_check(c.confirm_blocker_order(p), "Hikari enters blocker response after her trigger")
+		g.stack_system().pass_once()
+		g.stack_system().pass_once()
+		_check(c.damage_dealt and hikari.damage == 0, "Hikari's decoy intercepts the intended blow")
+		_check(holder.graveyard.any(func(unit): return unit.card_id == "hikari_dummy")
+			or not holder.board.any(func(unit): return unit.card_id == "hikari_dummy"), "the decoy absorbed lethal damage")
+
+
+func _baron_extra() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var baron := _existing_unit(g, "barao_estrondoso", p)
+	g.gain_momentum(p, 9)
+	g.players[q].leader_hp = 200
+	var c := g.combat_system()
+	c.start_combat(p)
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	c.toggle_attacker(p, baron.uid)
+	c.declare_attackers(p)
+	_resolve_items(g)
+	_check(c.auto_attack_queue == [baron.uid], "Barão has exactly one authored extra attack, after its trigger resolves")
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	c.confirm_blockers(q)
+	c.confirm_blocker_order(p)
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	_check(c.damage_dealt and int(g.players[q].leader_hp) == 156, "Barão resolves extra and ordinary strike before post-damage priority")
+	_resolve_items(g)
+	_check(g.budget(p, false) == 0 and int(g.players[p].battery) > 0, "Barão spends orbs after the two hits, not Battery")
+
+
+func _resolve_basic_combat(g: GameState) -> void:
+	var c := g.combat_system()
+	c.confirm_blockers(g.opponent(g.active))
+	c.confirm_blocker_order(g.active)
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+
+
+func _strike_timing() -> void:
+	for speed in [1, 0]:
+		var g := _game()
+		var p := g.active
+		var q := g.opponent(p)
+		var quick := _unit(g, "port_quick", p, 4, 4, [])
+		quick.rapidez = speed
+		var slow := _unit(g, "port_slow", q, 4, 4, [])
+		var c := g.combat_system()
+		_check(_declare(g, [quick]), "declaração para testar ordem de Rapidez")
+		c.assign_blocker(q, quick.uid, slow.uid)
+		_resolve_basic_combat(g)
+		_check(g.find_unit(slow.uid) == null and (g.find_unit(quick.uid) != null) == (speed > 0),
+			"Rapidez maior evita revide letal; Rapidez igual troca golpes simultâneos")
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var double := _unit(g, "port_double", p, 2, 8, ["ataque_duplo"])
+	var blocker := _unit(g, "port_normal", q, 2, 8, [])
+	var c := g.combat_system()
+	_check(_declare(g, [double]), "declaração para testar Ataque Duplo")
+	c.assign_blocker(q, double.uid, blocker.uid)
+	_resolve_basic_combat(g)
+	_check(double.damage == 4 and blocker.damage == 4, "Ataque Duplo faz uma segunda troca completa")
+
+
+func _provocation_relay() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var a := _unit(g, "port_relay_attack_a", p, 2, 5, [])
+	var b := _unit(g, "port_relay_attack_b", p, 2, 5, [])
+	var c := _unit(g, "port_relay_attack_c", p, 2, 5, [])
+	var first := _unit(g, "port_relay_taunt_a", q, 1, 1, ["provocacao"])
+	var second := _unit(g, "port_relay_taunt_b", q, 1, 1, ["provocacao"])
+	_check(_declare(g, [a, b, c]), "declaração para testar interceptação sequencial")
+	var hp := int(g.players[q].leader_hp)
+	_resolve_basic_combat(g)
+	_check(g.find_unit(first.uid) == null and g.find_unit(second.uid) == null
+		and a.damage == 1 and b.damage == 1 and c.damage == 0 and int(g.players[q].leader_hp) == hp - 2,
+		"Provocação passa à próxima viva após cada golpe letal, sem revide do interceptor abatido")
+
+
+func _provocation_response_replacements() -> void:
+	for removal in ["tapped", "frozen", "stunned", "dead"]:
+		var g := _game()
+		var p := g.active
+		var q := g.opponent(p)
+		var attacker := _unit(g, "port_response_atk", p, 5, 8, [])
+		var old := _unit(g, "port_response_old", q, 2, 6, ["provocacao"])
+		var replacement := _unit(g, "port_response_new", q, 3, 7, ["provocacao"])
+		var c := g.combat_system()
+		_check(_declare(g, [attacker]) and c.block_assignments.get(attacker.uid) == [old.uid],
+			"Provocação: o interceptor mais antigo começa atribuído")
+		c.confirm_blockers(q)
+		c.confirm_blocker_order(p)
+		match removal:
+			"tapped":
+				old.exhausted = true
+			"frozen":
+				old.frozen = 1
+			"stunned":
+				old.stunned = 1
+			"dead":
+				old.damage = old.hp_total()
+				g.check_state()
+		g.stack_system().pass_once()
+		g.stack_system().pass_once()
+		var ordered := c.blocker_order_for(attacker.uid)
+		_check(not ordered.is_empty() and ordered[0] == replacement.uid, "Provocação: próximo interceptor vem na frente após %s" % removal)
+		if g.window == "damage_assignment":
+			c.confirm_damage_assignments(p)
+		_check(c.damage_dealt and replacement.damage == 5 and attacker.damage == 3,
+			"Provocação: apenas o novo interceptor participa da troca após %s" % removal)
+
+
+func _provocation_additional_blockers() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var attacker := _unit(g, "port_overflow_attack", p, 8, 10, ["sobrepujanca"])
+	var taunt := _unit(g, "port_overflow_taunt", q, 1, 3, ["provocacao"])
+	var extra := _unit(g, "port_overflow_extra", q, 2, 3, [])
+	var c := g.combat_system()
+	_check(_declare(g, [attacker]), "Provocação: abre bloqueio para adicionar outro bloqueador")
+	_check(c.assign_blocker(q, attacker.uid, extra.uid) and not c.attack_tramples(attacker),
+		"Provocação: permite bloqueador extra mas desliga Sobrepujança")
+	var hp := int(g.players[q].leader_hp)
+	_resolve_basic_combat(g)
+	_check(c.damage_assignments.get(attacker.uid) == {taunt.uid: 3, extra.uid: 5},
+		"Provocação: atribui o excesso ao último bloqueador, sem transbordar")
+	c.confirm_damage_assignments(p)
+	_check(int(g.players[q].leader_hp) == hp and attacker.damage == 3 and g.find_unit(extra.uid) == null,
+		"Provocação: ambos revidam e o Líder não toma dano")
+
+
+func _run() -> void:
+	_intimidation_and_damage()
+	_provocation_and_reach()
+	_obsession_only_attacks()
+	_legacy_pair_triggers()
+	_baron_extra()
+	_strike_timing()
+	_provocation_relay()
+	_provocation_response_replacements()
+	_provocation_additional_blockers()
+	quit(1 if failures else 0)

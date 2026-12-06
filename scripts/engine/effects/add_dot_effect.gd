@@ -27,6 +27,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if markers <= 0:
 		return
 	if target_uid < 0:
+		if dot == "queimadura":
+			return
 		if leader_gets_half:
 			markers = maxi(1, markers / 2)
 		context.game.add_leader_dot_markers(GameState.LEADER_UID.find(target_uid), dot, markers)
@@ -35,3 +37,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if unit == null:
 		return
 	context.game.add_dot_markers(unit, dot, markers, ignores_immunity)
+
+## Random applications do not waste rolls on a unit already burning, since the effect cannot stack.
+func is_already_applied_to(unit: Card) -> bool:
+	return dot == "queimadura" and int(unit.dot_markers.get(dot, 0)) > 0

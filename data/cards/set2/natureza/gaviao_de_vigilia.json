@@ -13,6 +13,6 @@
   "effects": [
     { "trigger": "on_challenge", "action": "strip_magic_shield", "target": "opposed_unit" }
   ],
-  "text": "Ao Desafiar: a unidade desafiada perde o Escudo Mágico.",
+  "text": "Ao Ser Bloqueada: a bloqueadora perde o Escudo Mágico.",
   "flavor": ""
 }

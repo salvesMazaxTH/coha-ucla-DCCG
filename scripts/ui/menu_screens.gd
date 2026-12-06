@@ -49,7 +49,7 @@ const HUB_SECTIONS := [
 		"title": "MEUS DECKS",
 		"hint": (
 			"Você ainda não tem nenhum deck pronto. Monte um em MEUS DECKS, no menu inicial: "
-			+ "59 cartas, a Encarnação do Líder e as regras do deck cumpridas."
+			+ "%d cartas mais a Encarnação do Líder, respeitando as regras do deck." % DeckDB.DECK_SIZE
 		),
 	},
 ]

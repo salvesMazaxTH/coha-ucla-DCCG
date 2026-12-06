@@ -30,6 +30,6 @@
     "once_per_zone": true,
     "effects": [{ "action": "banish", "target": "all_enemy_units", "unit_state_any": ["exhausted", "weaker_than_source"] }]
   },
-  "text": "7/7 · Rapidez 1 · Sobrepujança. Custa (3) a menos por turno seu que começou com 2 ou mais de Momentum sobrando; o custo mínimo é (6).\nAo Ativar (5) {rapido} (exaure esta criatura): bane as criaturas inimigas exauridas e também as que tenham Ataque + Vida menor que o desta criatura. Só ativa uma vez enquanto estiver em campo.",
+  "text": "7/7 · Rapidez 1 · Sobrepujança. Custa (3) a menos por turno seu que começou após sobrarem pelo menos 2 pontos de mana no seu turno anterior; o custo mínimo é (6).\nAo Ativar (5) {rapido} (exaure esta criatura): bane as criaturas inimigas exauridas e também as que tenham Ataque + Vida menor que o desta criatura. Só ativa uma vez enquanto estiver em campo.",
   "flavor": ""
 }

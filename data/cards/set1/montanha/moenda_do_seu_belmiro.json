@@ -9,8 +9,8 @@
   "durability": 6,
   "art": "montanha/moenda_do_seu_belmiro.webp",
   "effects": [
-    { "listen": "unit_readied", "scope": "ally", "zones": ["relics"], "durability_cost": 1, "durability_every_uses": 2, "action": "mill", "who": "enemy", "target": "none", "amount": 2 }
+    { "listen": "unit_readied", "scope": "ally", "zones": ["relics"], "durability_cost": 1, "durability_every_uses": 2, "action": "mill", "who": "enemy", "target": "none", "amount": 1 }
   ],
-  "text": "Condicional: sempre que uma criatura aliada é desvirada por um efeito, mói 2 cartas do deck do oponente. A cada 2 vezes que isso acontece, a Moenda perde 1 de Durabilidade.",
+  "text": "Condicional: sempre que uma criatura aliada é desvirada por um efeito, mói 1 carta do deck do oponente. A cada 2 vezes que isso acontece, a Moenda perde 1 de Durabilidade.",
   "flavor": "Seu Belmiro jura que a moenda só gira quando alguém acorda."
 }

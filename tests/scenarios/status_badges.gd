@@ -15,16 +15,16 @@ static func setup(g: GameState) -> void:
 	g.mulligan(0, [])
 	g.mulligan(1, [])
 	var two_statuses := _put(g, 0, "elefante_incomodante")
-	two_statuses.dot_markers = {"queimadura": 3, "veneno": 5}
+	two_statuses.dot_markers = {"queimadura": 1, "veneno": 5}
 	var three_statuses := _put(g, 0, "elefante_incomodante")
-	three_statuses.dot_markers = {"queimadura": 2, "veneno": 12, "sangramento": 4}
+	three_statuses.dot_markers = {"queimadura": 1, "veneno": 12, "sangramento": 4}
 	var four_statuses := _put(g, 0, "elefante_incomodante")
-	four_statuses.dot_markers = {"queimadura": 7, "veneno": 3, "sangramento": 1, "congelar": 2}
+	four_statuses.dot_markers = {"queimadura": 1, "veneno": 3, "sangramento": 1, "congelar": 2}
 	var three_plus_stun := _put(g, 0, "elefante_incomodante")
-	three_plus_stun.dot_markers = {"queimadura": 4, "veneno": 6, "sangramento": 9}
+	three_plus_stun.dot_markers = {"queimadura": 1, "veneno": 6, "sangramento": 9}
 	three_plus_stun.stunned = 99
-	g.players[0]["leader_dots"] = {"queimadura": 5, "veneno": 8, "sangramento": 2}
-	g.players[1]["leader_dots"] = {"queimadura": 5, "veneno": 8, "sangramento": 2, "congelar": 3}
+	g.players[0]["leader_dots"] = {"veneno": 8, "sangramento": 2}
+	g.players[1]["leader_dots"] = {"veneno": 8, "sangramento": 2, "congelar": 3}
 	g.check_state()
 	g.flush_events()
 

@@ -27,7 +27,7 @@ Há exatamente um deck pronto por Líder, todos na seção "ESSENCIAIS: DECKS DO
   "description": "Frase curta de estilo de jogo, mostrada no hub.",
   "order": 1,
   "leader": "ronan",
-  "cards": { "ronan": 1, "kai": 3 }
+  "cards": { "ronan": 1, "kai": 1 }
 }
 ```
 
@@ -35,7 +35,7 @@ Há exatamente um deck pronto por Líder, todos na seção "ESSENCIAIS: DECKS DO
 - `order`: posição no grid (menor primeiro; desempate pelo ID).
 - `leader`: ID do Líder (nome do arquivo em `../leaders/set<número>/<id>.json`).
 - `ai_profile`: como a IA pilota o deck: `aggro`, `midrange` ou `control` (`scripts/engine/ai_profile.gd`). Sem o campo, `midrange`.
-- `cards`: `id da carta -> cópias`. Precisa somar **44** cartas **mais 1 Encarnação** do Líder (45 no arquivo), com no máximo **3** cópias, só domínios permitidos pelo Líder.
+- `cards`: `id da carta -> cópias`. Precisa somar **29** cartas **mais 1 Encarnação** do Líder (30 no arquivo), com no máximo **2** cópias por carta, ou **1** para Campeãs e Únicas. São até **16 Campeãs** no total, Encarnação incluída. Cada carta precisa ser Neutra ou compartilhar pelo menos um domínio com o Líder.
 
 ## Carregamento
 

@@ -1,19 +1,22 @@
 class_name StunEffect
 extends Effect
-## "stun": Atordoamento. The unit is tapped at once and stays Atordoada until the END of the next turn (whoever's
-## turn that is), the same timing as Congelada; it does not untap while stunned, but untaps the moment it recovers.
-## While stunned it can't attack, has no Rapidez and its Provocação forces nothing, but its ATK stays whole (it
-## strikes back normally) and, being tapped, it can be challenged. Stunning it again renews the deadline; it never stacks.
+## "stun": places marcadores de atordoamento on the target. They STACK ("amount": N, default 1). A unit with 1 or more
+## of them is Atordoada: it can't attack or block, has no Rapidez, but its ATK stays whole (it
+## strikes back normally). The stun does NOT tap the unit. It is the exact twin of the marcadores de congelamento
+## (only flavor and UI differ): it untaps normally and loses ONE marker at the END of its owner's turn
+## (see Card.decay_markers and GameState._decay_unit_markers).
+
+var amount := 1
+
+func _read_parameters(data: Dictionary) -> void:
+	amount = maxi(1, int(data.get("amount", 1)))
 
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
 	var unit := game.find_unit(target_uid)
 	if unit == null:
 		return
-	# `stunned` holds the turn at whose END the unit recovers
-	unit.stunned = maxi(unit.stunned, game.turn + 1)
-	if not unit.has_kw("inerte"):
-		unit.exhausted = true
-	game.emit_event({"type": "stun", "uid": target_uid})
+	unit.add_stunned(amount)
+	game.emit_event({"type": "stun", "uid": target_uid, "amount": amount, "total": unit.stunned})
 	# cards listening to "unit_stunned" react to it (Layla Veyr); 'player' is the stunned unit's owner
 	game.bus().emit(GameEvent.new("unit_stunned", unit.owner, unit))

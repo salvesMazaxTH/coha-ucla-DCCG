@@ -85,13 +85,13 @@ func _ready() -> void:
 	specific_button.pressed.connect(_draw_selected_card)
 	content.add_child(specific_button)
 
-	content.add_child(_section_title("Momentum"))
+	content.add_child(_section_title("Orbes de mana"))
 	var momentum_row := HBoxContainer.new()
 	content.add_child(momentum_row)
 	momentum_amount = _spin_box(1, GameState.MOMENTUM_OVERFLOW_CAP, 1)
 	momentum_row.add_child(momentum_amount)
 	var add_momentum_button := Button.new()
-	add_momentum_button.text = "Adicionar Momentum"
+	add_momentum_button.text = "Adicionar orbes temporários"
 	add_momentum_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	add_momentum_button.pressed.connect(func() -> void:
 		_request("add_momentum", {"amount": int(momentum_amount.value)}))
@@ -99,7 +99,7 @@ func _ready() -> void:
 	var resource_row := HBoxContainer.new()
 	content.add_child(resource_row)
 	var refill_momentum_button := Button.new()
-	refill_momentum_button.text = "Reencher Momentum"
+	refill_momentum_button.text = "Reencher os orbes"
 	refill_momentum_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	refill_momentum_button.pressed.connect(func() -> void: _request("refill_momentum"))
 	resource_row.add_child(refill_momentum_button)

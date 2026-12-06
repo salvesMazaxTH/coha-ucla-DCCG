@@ -19,12 +19,12 @@
     },
     {
       "trigger": "on_enter",
-      "action": "untap_reservoir",
+      "action": "refill_mana_orbs",
       "target": "none",
       "per": "returned_allies",
       "amount": 1
     }
   ],
-  "text": "Ao Entrar: você pode devolver outra criatura aliada à sua mão; se devolver, desvira 1 carta do seu Reservatório.",
+  "text": "Ao Entrar: você pode devolver outra criatura aliada à sua mão; se devolver, recarrega 1 orbe de mana.",
   "flavor": ""
 }

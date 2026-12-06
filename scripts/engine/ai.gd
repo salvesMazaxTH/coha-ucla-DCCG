@@ -29,7 +29,7 @@ const INCARNATION_RANK_FIRST := 99 ## rank of an Encarnação cast before every 
 static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 	match g.phase:
 		"mulligan":
-			return g.mulligan(p, _mulligan_returns(g, p))
+			return g.choose_opening_hand(p, _redraw_opening_hand(g, p))
 		"enter_tapped":
 			var waiting_unit := g.find_unit(int(g.pending_tap[0]))
 			return g.choose_enter_tapped(p, _wants_enter_tapped(g, p, waiting_unit))
@@ -57,24 +57,32 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				uids_to_discard.append(hand[i].uid)
 			return g.discard(p, uids_to_discard)
 		"combat":
-			if g.window == "attacks" and p == g.active and g.stack.is_empty():
-				# the attacks: one attack per step, ending the combat when nothing is worth it
+			var combat := g.combat_system()
+			if combat.in_attacks_window(p):
+				# the attacks: one declaration, ending the combat when nothing is worth it
 				var attack_events := _try_attack(g, p)
 				return attack_events if not attack_events.is_empty() else g.end_combat(p)
-			var block_events := _try_block(g, p)
-			if not block_events.is_empty():
-				return block_events
+			if combat.in_blockers_window(p):
+				# the blocks: one declaration too (every block, then the confirmation)
+				var block_events := _try_block(g, p)
+				if not block_events.is_empty():
+					return block_events
+			if combat.in_block_order_window(p):
+				var order_events := g.confirm_blocker_order(p)
+				if not order_events.is_empty():
+					return order_events
+			if combat.in_damage_assignment_window(p):
+				var damage_events := g.confirm_damage_assignments(p)
+				if not damage_events.is_empty():
+					return damage_events
 			# the pre-combat window (or an answer on the stack): play a Rápido/Instantâneo if there
 			# is a worthwhile one, otherwise pass
 			var events := _try_play(g, p, held_card_ids)
 			return events if not events.is_empty() else g.pass_priority(p)
 		"main":
-			if not g.stack.is_empty() or p != g.active:
+			if not g.stack.is_empty() or p != g.active or g.step not in ["main1", "main2"]:
 				var response := _try_play(g, p, held_card_ids)
 				return response if not response.is_empty() else g.pass_priority(p)
-			for uid in g.reservoir_returnable_uids(p):
-				if g.can_return_reservoir_card(p, uid) and _should_return_reservoir_card(g, p, uid):
-					return g.return_reservoir_card(p, uid)
 			var discount_events := _play_with_discount_power(g, p, held_card_ids)
 			if not discount_events.is_empty():
 				return discount_events
@@ -87,7 +95,7 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 	return []
 
 
-## Leader power that discounts one card (Sengoku, Peso dos Séculos). It has to come before the Reservoir and before the
+## Leader power that discounts one card (Sengoku, Peso dos Séculos). It has to come before the
 ## cheap plays, which would spend the Momentum the discount is meant to stretch.
 ## 1. an offer is active: the dearest matching unit of the hand is played with it;
 ## 2. otherwise the power is used when it unlocks a unit that is not playable at full price and that costs more
@@ -138,22 +146,6 @@ static func _discount_unlocks_dearer_unit(g: GameState, p: int, discount: GrantP
 		best_unlocked_cost = maxi(best_unlocked_cost, _base_cost(card))
 	g.players[p]["play_discount"] = previous_offer
 	return best_unlocked_cost > best_playable_cost
-
-
-## Gives back a champion or legendary that came to the Reservoir this turn when the Momentum is not needed:
-## everything in hand still fits the budget without it.
-static func _should_return_reservoir_card(g: GameState, p: int, uid: int) -> bool:
-	var card: Card = null
-	for reservoir_card: Card in g.players[p]["reservoir"]:
-		if reservoir_card.uid == uid:
-			card = reservoir_card
-	if card == null or not ["champion", "legendary"].has(String(CardDB.card(card.card_id).get("rarity", ""))):
-		return false
-	var budget_without_card := g.budget(p, false) - 1
-	for hand_card: Card in g.players[p]["hand"]:
-		if g.cost_of(p, CardDB.card(hand_card.card_id), hand_card) > budget_without_card:
-			return false
-	return true
 
 
 static func _choose_effect_option(g: GameState, p: int) -> Array:
@@ -214,29 +206,17 @@ static func _base_cost(card: Card) -> int:
 	return int(CardDB.card(card.card_id)["cost"])
 
 
-## Cards of the opening hand to put back. Goes from the most to the least expensive card: every card of cost 5+
-## goes back, and the hand keeps at most one card of cost 4 and two of cost 3, so it can still play something in the first turns.
-static func _mulligan_returns(g: GameState, p: int) -> Array:
-	var cards_to_return: Array = []
-	var kept_cost_four := 0
-	var kept_cost_three := 0
-	for card: Card in _hand_most_expensive_first(g, p):
-		if cards_to_return.size() >= GameState.MULLIGAN_MAX:
-			break
+## The AI uses the same one-shot keep/redraw decision as a human.
+static func _redraw_opening_hand(g: GameState, p: int) -> bool:
+	var early := 0
+	var late := 0
+	for card: Card in g.players[p]["hand"]:
 		var cost := _base_cost(card)
+		if cost <= 3:
+			early += 1
 		if cost >= 5:
-			cards_to_return.append(card.uid)
-		elif cost == 4:
-			if kept_cost_four >= 1:
-				cards_to_return.append(card.uid)
-			else:
-				kept_cost_four += 1
-		elif cost == 3:
-			if kept_cost_three >= 2:
-				cards_to_return.append(card.uid)
-			else:
-				kept_cost_three += 1
-	return cards_to_return
+			late += 1
+	return early == 0 or (early == 1 and late >= 2)
 
 
 ## Copy of the hand sorted from the most to the least expensive card.
@@ -270,12 +250,6 @@ static func _resolve_scry(g: GameState, p: int) -> Array:
 static func _choose_search(g: GameState) -> int:
 	var best_uid := 0
 	var best_score := -999
-	if g.pending_search.get("reservoir_pick", false):
-		# Agiota: the choice is mandatory; the seen top card is kept unless it is a cheap one (the unseen bottom card is a gamble)
-		var top_card := CardDB.card(g.pending_search["cards"][0]["card_id"])
-		if int(top_card.get("cost", 0)) >= 3:
-			return GameState.RESERVOIR_PICK_BOTTOM
-		return int(g.pending_search["cards"][0]["uid"])
 	# a discard and a forced sacrifice (Censo de Baixas) both give up the least valuable option
 	if g.pending_search.get("sacrifice_pick", false):
 		var board_uids: Array = []
@@ -441,9 +415,8 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			return first_incarnation_events
 	var incarnation_rank := _incarnation_rank_against_hand(g, p)
 	var incarnation_was_tried := false
-	var momentum_kept_for_block := _momentum_kept_for_block(g, p)
 	# hand first; Réquiem spells in the graveyard are the fallback (they cost 2 more)
-	var candidates: Array = _hand_most_expensive_first(g, p) + g.requiem_cards(p)
+	var candidates: Array = g.playable_prepared_cards(p) + _hand_most_expensive_first(g, p) + g.requiem_cards(p)
 	for card: Card in candidates:
 		if not incarnation_was_tried and incarnation_rank >= _base_cost(card):
 			incarnation_was_tried = true
@@ -453,8 +426,6 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		if held_card_ids.has(card.card_id):
 			continue
 		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID and not _crystal_unlocks_follow_up(g, p, card, held_card_ids):
-			continue
-		if _play_spends_block_reserve(g, p, card, momentum_kept_for_block):
 			continue
 		var card_events := _try_play_card(g, p, card)
 		if not card_events.is_empty():
@@ -470,7 +441,6 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		var activated_effects: Array = unit.data().get("activated", { }).get("effects", [])
 		if (
 			g.can_activate(p, unit.uid) and g.target_spec(activated_effects) == "" and g.can_attack(unit)
-			and not g.attack_targets(unit).is_empty()
 			and _revive_is_worth_it(g, p, activated_effects) and _filtered_banish_is_worth_it(g, p, unit, activated_effects)
 			and not _dot_only_effects_are_wasted(g, p, activated_effects)
 		):
@@ -669,7 +639,8 @@ static func _pick_armor_save(g: GameState, p: int, bonus: int) -> int:
 		var killed_today := false
 		var killed_with_bonus := false
 		for enemy_unit: Card in g.players[g.opponent(p)]["board"]:
-			if not g.can_challenge(enemy_unit, ally):
+			if not g.can_attack(enemy_unit) or not g.combat_system().unit_can_block(ally) \
+					or not g.combat_system().can_reach(ally, enemy_unit):
 				continue
 			var attack := g.strike_power_of(enemy_unit)
 			if g.damage_after_armor(ally, attack) >= g.hp_left(ally):
@@ -845,32 +816,26 @@ static func _temporary_buff_applies_to_unit(effect: Dictionary, unit: Card) -> b
 	return only_rarity.is_empty() or only_rarity.has(card_data.get("rarity", ""))
 
 
-## A unit with summoning sickness can use a temporary buff only if it grants Ímpeto and opens a legal
-## challenge against an enemy unit. Ímpeto never lets it hit the Leader on the turn it enters.
+## A unit with summoning sickness can attack with a temporary buff only if it grants Rompante.
 static func _temporary_buff_allows_sick_unit_trade(g: GameState, unit: Card, effect: Dictionary) -> bool:
 	if not unit.sick:
 		return true
 	var keywords: Array = effect.get("keywords", [])
-	if not keywords.has("impeto"):
+	if not keywords.has("rompante") and not keywords.has("impeto"):
 		return false
 	var granted: Array = []
 	for keyword in keywords:
 		if not unit.keywords.has(keyword):
 			granted.append(keyword)
 	unit.keywords.append_array(granted)
-	var can_trade := false
-	for target_uid in g.attack_targets(unit):
-		var target := g.find_unit(int(target_uid))
-		if target != null and target.owner != unit.owner:
-			can_trade = true
-			break
+	var can_trade := g.can_attack(unit)
 	for keyword in granted:
 		unit.keywords.erase(keyword)
 	return can_trade
 
 
 ## Allies that would really use a this-turn buff: it must be our own turn and the unit must have something
-## to hit once it has the keywords the buff grants (Ímpeto lets a fresh unit challenge, never go face).
+## to attack once it has the keywords the buff grants.
 static func _temporary_buff_beneficiaries(g: GameState, p: int, effect: Dictionary) -> Array:
 	var beneficiaries: Array = []
 	if g.active != p:
@@ -883,7 +848,7 @@ static func _temporary_buff_beneficiaries(g: GameState, p: int, effect: Dictiona
 			if not unit.keywords.has(keyword):
 				granted.append(keyword)
 		unit.keywords.append_array(granted)
-		var has_target := not g.attack_targets(unit).is_empty()
+		var has_target := g.can_attack(unit)
 		for keyword in granted:
 			unit.keywords.erase(keyword)
 		if has_target and _temporary_buff_allows_sick_unit_trade(g, unit, effect):
@@ -1066,12 +1031,9 @@ static func _answer_preview_prompts(preview: GameState) -> void:
 			return
 
 
-## One of our Provocação units is exhausted and able to force the enemy attackers to challenge it.
+## Provocação intercepts only while the defender is ready.
 static func _a_guard_stands(g: GameState, p: int) -> bool:
-	for unit: Card in g.players[p]["board"]:
-		if (unit.exhausted and g.has_kw(unit, "provocacao") and not unit.is_frozen() and not unit.is_stunned()):
-			return true
-	return false
+	return g.combat_system().oldest_ready_provocation(p) != null
 
 
 ## Pressure = our Leader is low, or the enemy board outnumbers ours by 2+.
@@ -1473,220 +1435,230 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 	return best_uid
 
 
-## One attack (or [] when none is worth it). The face is open unless a Provocação closes it, so the AI chooses between
-## hitting the Leader and trading. The first clause that applies wins (the numbers come from AIProfile):
-##   1. LETHAL: some attacker (or the whole ready board) finishes the enemy Leader -> face.
-##   2. RUSH: the enemy Leader is within rush_turns swings of dying (burn in hand counted) and we are not about to die
-##      first -> the strongest face attacker hits, exposed or not. No trades.
-##   3. FREE KILL: a challenge that kills without a slow punishment.
-##   4. SAFE FACE: a face hit that is acceptable (see _face_hit_is_acceptable); it beats an ordinary trade.
-##   5. GOOD TRADE: gains at least trade_min_gain. Even trades, chip damage and Roubo de Vida heals are skipped.
-##   6. FORCED: a Provocação closes the face; the attacker challenges it when the hit is not a pure loss (score 1+), else waits.
+## The attack declaration (or [] when nothing is worth attacking with). Blocks are free for the defender, so every
+## attacker is judged against the WORST block the defender can make (_worst_exchange). The first clause that applies wins:
+##   1. LETHAL: the ready units deal lethal damage even against the best blocks -> everyone attacks.
+##   2. DANGER: the enemy board could kill us back while our attackers are tapped -> only units that win every
+##      exchange they can be put in attack.
+##   3. RUSH: the enemy player is within rush_turns swings of dying (burn in hand counted) -> unblockable units
+##      attack even when the face hit is not "acceptable".
+##   4. Otherwise a unit attacks when no block beats it (worst exchange 0 or better), or when nobody can block it and
+##      the face hit is acceptable (see _face_hit_is_acceptable).
 static func _try_attack(g: GameState, p: int) -> Array:
 	var enemy := g.opponent(p)
-	var enemy_leader_uid: int = GameState.LEADER_UID[enemy]
 	var enemy_hp: int = g.players[enemy]["leader_hp"]
 	var ready: Array = []
 	for unit: Card in g.players[p]["board"]:
 		# a 0 ATK unit may attack, but it would only be hit back for nothing: the AI never does it
-		if g.strike_power_of(unit) > 0 and not g.attack_targets(unit).is_empty():
+		if g.can_attack(unit) and g.strike_power_of(unit) > 0:
 			ready.append(unit)
-	if ready.is_empty():
+	var chosen: Array[int] = []
+	for forced_uid: int in g.forced_attackers(p):
+		chosen.append(forced_uid)
+	if ready.is_empty() and chosen.is_empty():
 		return []
 	var burn_reach := maxi(_burn_reach(g, p, g.budget(p, false)), _burn_reach(g, p, _next_turn_plain_budget(g, p)))
 	var all_in := _lethal_push(g, p, ready)
-	var face_power := _face_strike_total(g, p)
-	# we only rush when the enemy cannot kill us first (otherwise the board has to stay home to trade)
+	var face_power := _guaranteed_face_damage(g, p, ready)
+	# our attackers stay tapped during the enemy turn: when the enemy board could kill us, the board has to stay home
 	var in_danger: bool = _board_strike_total(g, enemy) >= g.players[p]["leader_hp"]
 	var profile := AIProfile.of_player(g, p)
-	var rush: bool = not in_danger and enemy_hp - burn_reach <= face_power * int(profile["rush_turns"])
-	var best_challenge_score := 0
-	var best_challenge: Array = [] # [attacker uid, target uid]
-	var forced_challenge_score := 0
-	var forced_challenge: Array = [] # a challenge that is the attacker's only option (Provocação in the way)
-	var strongest_face_attacker: Card = null # for clauses 1 and 2
-	var safe_face_attacker: Card = null # for clause 4
+	var rush: bool = (not in_danger and face_power > 0 and enemy_hp - burn_reach <= face_power * int(profile["rush_turns"]))
 	for attacker: Card in ready:
-		var targets := g.attack_targets(attacker)
-		var can_hit_face := targets.has(enemy_leader_uid)
-		if can_hit_face and g.strike_power_of(attacker) >= enemy_hp:
-			return g.attack_unit(p, attacker.uid, enemy_leader_uid) # clause 1: this hit wins the game
-		# a Provocação closes the face: it must challenge (a fresh Ímpeto unit just can't reach the face yet)
-		# (Prudência closes the face by itself, not because of a Provocação: its challenge is a choice)
-		var forced := ((not attacker.sick or g.combat_system().is_rompante_rush(attacker)) and not can_hit_face) \
-				and not g.has_kw(attacker, "prudencia")
-		for target_uid in targets:
-			if target_uid < 0:
-				continue
-			var score := _challenge_score(g, attacker, g.find_unit(target_uid))
-			if score > best_challenge_score:
-				best_challenge_score = score
-				best_challenge = [attacker.uid, target_uid]
-			if forced and maxi(score, 1) > forced_challenge_score:
-				forced_challenge_score = maxi(score, 1)
-				forced_challenge = [attacker.uid, target_uid]
-		if can_hit_face:
-			if (strongest_face_attacker == null or g.strike_power_of(attacker) > g.strike_power_of(strongest_face_attacker)):
-				strongest_face_attacker = attacker
-			if _face_hit_is_acceptable(g, p, attacker, burn_reach):
-				if (safe_face_attacker == null or g.strike_power_of(attacker) > g.strike_power_of(safe_face_attacker)):
-					safe_face_attacker = attacker
-	if (all_in or rush) and strongest_face_attacker != null:
-		return g.attack_unit(p, strongest_face_attacker.uid, enemy_leader_uid) # clauses 1 and 2
-	if best_challenge_score > FREE_KILL_BONUS:
-		return g.attack_unit(p, best_challenge[0], best_challenge[1]) # clause 3
-	if safe_face_attacker != null:
-		return g.attack_unit(p, safe_face_attacker.uid, enemy_leader_uid) # clause 4
-	if best_challenge_score >= int(profile["trade_min_gain"]):
-		return g.attack_unit(p, best_challenge[0], best_challenge[1]) # clause 5
-	if not forced_challenge.is_empty():
-		return g.attack_unit(p, forced_challenge[0], forced_challenge[1]) # clause 6
-	return []
+		if chosen.has(attacker.uid):
+			continue
+		var worst := _worst_exchange(g, attacker)
+		var worth: bool
+		if all_in:
+			worth = true
+		elif in_danger:
+			worth = worst != NO_BLOCK and worst > 0
+		elif worst == NO_BLOCK:
+			worth = rush or _face_hit_is_acceptable(g, p, attacker, burn_reach)
+		else:
+			worth = worst >= 0
+		if worth:
+			chosen.append(attacker.uid)
+	if chosen.is_empty():
+		return []
+	if g.forced_attackers(p).is_empty():
+		chosen.sort_custom(func(first_uid: int, second_uid: int):
+			return g.strike_power_of(g.find_unit(first_uid)) > g.strike_power_of(g.find_unit(second_uid))
+		)
+	var combat := g.combat_system()
+	for chosen_uid in chosen:
+		if not combat.selected_attackers.has(chosen_uid):
+			g.toggle_attacker(p, chosen_uid)
+	return g.declare_attackers(p)
 
 
-## Is the face hit worth it for `attacker`, even if an enemy unit can punish it afterwards? Walks these
-## cases in order:
-##   - an empty enemy board, or nobody who could challenge-and-kill it once it is tapped: yes;
-##   - the hit leaves the Leader inside our burn reach (the burn in hand finishes it): yes, even an engine;
-##   - an engine (a unit worth keeping alive) otherwise: no;
-##   - the enemy Leader is low (10 or less) or our board is 2+ units larger: yes (pressure);
-##   - otherwise only when the damage is worth more than the unit it may cost: face_point_value per point
-##     of damage (more late in the game or with the enemy low, plus a bonus for Roubo de Vida) against
-##     the unit's value.
+## Is a face hit by `attacker` that nobody can block worth it? Only an engine (a unit worth keeping) can say no:
+## it stays home unless the hit leaves the player inside our burn reach or the enemy board has nothing to strike with.
 static func _face_hit_is_acceptable(g: GameState, p: int, attacker: Card, burn_reach: int) -> bool:
 	var enemy := g.opponent(p)
-	var enemy_hp: int = g.players[enemy]["leader_hp"]
-	var enemy_board: Array = g.players[enemy]["board"]
-	var strike := g.strike_power_of(attacker)
-	var engine := _is_engine(attacker)
-	if enemy_board.is_empty() or not _punishable(g, attacker, 0, engine):
+	if not _is_engine(attacker):
 		return true
-	if enemy_hp - strike <= burn_reach:
+	if int(g.players[enemy]["leader_hp"]) - g.strike_power_of(attacker) <= burn_reach:
 		return true
-	if engine:
-		return false
-	if enemy_hp <= 10 or g.players[p]["board"].size() > enemy_board.size() + 1:
-		return true
-	var profile := AIProfile.of_player(g, p)
-	var point_value := int(profile["face_point_value"])
-	if enemy_hp <= NEAR_END_HP or g.turn >= LATE_GAME_TURN:
-		point_value = int(profile["face_point_value_late"])
-	var worth := strike * point_value
-	if g.has_kw(attacker, "roubo_de_vida"):
-		worth += strike # the hit also heals our Leader
-	return worth >= _unit_value(g, attacker)
+	return _board_strike_total(g, enemy) <= 0
 
 
-## How good it is for `attacker` to challenge `target` (0 or less = not worth it). Strikes follow
-## Rapidez: a faster attacker that kills its target takes nothing back. Challenging also taps the
-## attacker, so a survivor that the enemy can then kill on their turn counts as a delayed trade.
-static func _challenge_score(g: GameState, attacker: Card, target: Card) -> int:
-	var damage_to_target := (0
-		if target.shield
-		else g.damage_after_armor(target, g.strike_power_of(attacker)))
-	var kills_target := damage_to_target >= g.hp_left(target)
-	var strikes_first := attacker.rapidez_total() > target.rapidez_total()
+## Returned by _worst_exchange when no enemy unit can block the attacker.
+const NO_BLOCK := 1000
+
+
+## The worst result `attacker` can get from a block: the lowest _exchange_score over the enemy units that are
+## untapped, able to block and able to reach it (NO_BLOCK when there are none).
+static func _worst_exchange(g: GameState, attacker: Card) -> int:
+	var combat := g.combat_system()
+	var provoke := combat.oldest_ready_provocation(g.opponent(attacker.owner))
+	if provoke != null:
+		return _exchange_score(g, attacker, provoke)
+	var worst := NO_BLOCK
+	var available: Array[Card] = []
+	for blocker: Card in g.players[g.opponent(attacker.owner)]["board"]:
+		if blocker.exhausted or not combat.unit_can_block(blocker) or not combat.can_reach(blocker, attacker):
+			continue
+		available.append(blocker)
+	# Intimidação: nobody can block it unless the available blockers add up to enough ATK together
+	if combat.intimidation_shortfall(attacker, available) > 0:
+		return NO_BLOCK
+	for blocker: Card in available:
+		# a lone blocker too weak for Intimidação cannot block; only a group of them could (judged as a neutral exchange)
+		if combat.intimidation_shortfall(attacker, [blocker]) > 0:
+			worst = mini(worst, 0)
+			continue
+		worst = mini(worst, _exchange_score(g, attacker, blocker))
+	return worst
+
+
+## What `attacker` gains (positive) or loses (negative) when `blocker` blocks it. Strikes follow Rapidez: a faster
+## attacker that kills the blocker takes nothing back.
+static func _exchange_score(g: GameState, attacker: Card, blocker: Card) -> int:
+	var damage_to_blocker := (0
+		if blocker.shield or blocker.supreme_shield
+		else g.damage_after_armor(blocker, g.strike_power_of(attacker)))
+	var kills_blocker := damage_to_blocker >= g.hp_left(blocker)
+	var strikes_first := attacker.rapidez_total() > blocker.rapidez_total()
 	var damage_back := (
 		0
-		if attacker.shield or (kills_target and strikes_first)
-		else g.damage_after_armor(attacker, g.strike_power_of(target))
+		if attacker.shield or attacker.supreme_shield or (kills_blocker and strikes_first)
+		else g.damage_after_armor(attacker, g.strike_power_of(blocker))
 	)
 	var attacker_dies := damage_back >= g.hp_left(attacker)
-	var target_value := _unit_value(g, target)
+	var blocker_value := _unit_value(g, blocker)
 	var attacker_value := _unit_value(g, attacker)
-	# a Roubo de Vida target heals its Leader with the blow it strikes back (it never lands if we kill it first)
-	var enemy_heal := mini(damage_back, g.hp_left(attacker)) if g.has_kw(target, "roubo_de_vida") else 0
-	if kills_target and not attacker_dies:
-		if _punishable(g, attacker, damage_back, _is_engine(attacker), target):
-			return target_value - attacker_value + 1 - enemy_heal # it will be challenged back and die: a slow trade
-		return target_value + FREE_KILL_BONUS - enemy_heal
-	if kills_target and attacker_dies:
-		return target_value - attacker_value + 1 - enemy_heal # a trade: only worth it against something more valuable
-	if not attacker_dies and damage_to_target > 0 and not _is_engine(attacker) and enemy_heal == 0:
-		return 1 # chip damage that stays marked; only used when nothing better exists
-	return 0
+	# a Roubo de Vida blocker heals its player with the blow it strikes back (it never lands if we kill it first)
+	var enemy_heal := mini(damage_back, g.hp_left(attacker)) if g.has_kw(blocker, "roubo_de_vida") else 0
+	if kills_blocker and not attacker_dies:
+		return blocker_value + FREE_KILL_BONUS - enemy_heal
+	if kills_blocker and attacker_dies:
+		return blocker_value - attacker_value + 1 - enemy_heal # a trade: only worth it against something more valuable
+	if attacker_dies:
+		return -attacker_value - enemy_heal
+	return -enemy_heal
 
 
-## Bloqueio only on a favorable trade: the blocker survives and kills or saves a unit that would die,
-## or it trades into a dearer attacker, or the hit would be lethal to the Leader. A free block wins ties.
+## The whole block declaration, then the confirmation (the defender's only action in the blockers window).
+## Attackers are looked at from the strongest down. A block is made when the blocker survives and kills or
+## just takes the hit for free, when it trades into a dearer attacker, or when the damage would be lethal.
+## A ready defender with Provocação intercepts the attack automatically before this decision window.
 static func _try_block(g: GameState, p: int) -> Array:
 	var combat := g.combat_system()
-	if not combat.can_block_now(p):
+	if not combat.in_blockers_window(p):
 		return []
-	var attacker := g.find_unit(int(combat.pending_attack["attacker"]))
-	if attacker == null:
-		return []
-	var struck_uid := int(combat.pending_attack["target"])
-	var struck := g.find_unit(struck_uid)
-	var attacker_damage := g.atk_of(attacker)
-	var hit_is_lethal := struck == null and attacker_damage >= int(g.players[p]["leader_hp"])
-	var struck_would_die := struck != null and attacker_damage >= g.hp_left(struck)
-	var best_uid := 0
-	var best_score := 0
-	for blocker_uid in combat.block_candidates(p):
-		var blocker := g.find_unit(int(blocker_uid))
-		var blocker_dies := attacker_damage >= g.hp_left(blocker)
-		var blocker_kills := g.atk_of(blocker) >= g.hp_left(attacker)
-		var score := 0
-		if hit_is_lethal:
-			score = 100 - _unit_value(g, blocker)
-		elif not blocker_dies and blocker_kills:
-			score = 60
-		elif not blocker_dies and struck_would_die:
-			score = 40
-		elif blocker_dies and blocker_kills and _unit_value(g, blocker) < _unit_value(g, attacker):
-			score = 20 + _unit_value(g, attacker) - _unit_value(g, blocker)
-		if score > 0 and combat.block_is_free(blocker):
-			score += 5
-		if score > best_score:
-			best_score = score
-			best_uid = int(blocker_uid)
-	if best_uid == 0:
-		return []
-	return g.block(p, best_uid)
-
-
-## A play up to this cost is given up to keep a Bloqueio paid; a dearer one is worth more than the block.
-const MOST_A_PLAY_GIVEN_UP_FOR_BLOCK_COSTS := 2
-
-
-## Momentum the AI keeps on its own turn so it can still pay a Bloqueio on the enemy turn: 1 (the cost
-## ladder starts over on the enemy turn) when a unit that stays ready would block well, 0 otherwise.
-static func _momentum_kept_for_block(g: GameState, p: int) -> int:
-	if g.active != p:
-		return 0
-	var combat := g.combat_system()
-	var enemy := g.opponent(p)
-	var enemy_threatens_lethal: bool = _board_strike_total(g, enemy) >= int(g.players[p]["leader_hp"])
-	var has_paid_good_block := false
-	for blocker: Card in g.players[p]["board"]:
-		if blocker.exhausted or not combat.unit_can_block(blocker):
+	var events: Array = []
+	var attackers: Array = []
+	for attacker_uid in combat.declared_attackers:
+		var attacker := g.find_unit(int(attacker_uid))
+		if attacker != null:
+			attackers.append(attacker)
+	attackers.sort_custom(func(a: Card, b: Card): return g.strike_power_of(a) > g.strike_power_of(b))
+	var life: int = g.players[p]["leader_hp"]
+	var unblocked_total := 0
+	for attacker: Card in attackers:
+		if (combat.block_assignments.get(attacker.uid, []) as Array).is_empty():
+			unblocked_total += g.strike_power_of(attacker)
+	for attacker: Card in attackers:
+		if not (combat.block_assignments.get(attacker.uid, []) as Array).is_empty():
 			continue
-		for attacker: Card in g.players[enemy]["board"]:
-			if g.atk_of(attacker) <= 0 or not combat.can_reach(blocker, attacker):
+		var lethal_pressure := unblocked_total >= life
+		var best_uid := 0
+		var best_score := 0
+		var candidates := combat.block_candidates_for(attacker.uid, p)
+		for blocker_uid in candidates:
+			var blocker := g.find_unit(int(blocker_uid))
+			# Intimidação: a lone blocker that is too weak would only get the block refused
+			if combat.intimidation_shortfall(attacker, [blocker]) > 0:
 				continue
-			var blocker_survives := g.atk_of(attacker) < g.hp_left(blocker)
-			var blocker_kills := g.atk_of(blocker) >= g.hp_left(attacker)
-			if enemy_threatens_lethal or (blocker_survives and blocker_kills):
-				if combat.has_readiness(blocker):
-					return 0 # a ready Prontidão unit blocks for free
-				has_paid_good_block = true
-	return 1 if has_paid_good_block else 0
+			var score := _block_score(g, attacker, blocker, lethal_pressure)
+			if score > best_score:
+				best_score = score
+				best_uid = int(blocker_uid)
+		if best_uid == 0:
+			# nobody strong enough alone: when the hit is lethal, a group may still add up to the Intimidação total
+			if lethal_pressure and g.has_kw(attacker, "intimidacao"):
+				unblocked_total -= _block_intimidator_as_group(g, p, attacker, candidates, events)
+			continue
+		var assigned := g.assign_blocker(p, attacker.uid, best_uid)
+		if assigned.is_empty():
+			continue
+		events.append_array(assigned)
+		var best_blocker := g.find_unit(best_uid)
+		var strike := g.strike_power_of(attacker)
+		var overflow := maxi(0, strike - g.hp_left(best_blocker)) if combat.attack_tramples(attacker) else 0
+		unblocked_total -= strike - overflow
+	# never confirm a block that is too weak for an intimidating attacker: take those blockers back
+	for short_uid in combat.short_blocked_attackers():
+		for blocker_uid in (combat.block_assignments.get(short_uid, []) as Array).duplicate():
+			events.append_array(g.unassign_blocker(p, int(blocker_uid), short_uid))
+	events.append_array(g.confirm_blockers(p))
+	return events
 
 
-## True when a cheap card would leave less Momentum (Bateria included) than the block needs.
-static func _play_spends_block_reserve(g: GameState, p: int, card: Card, momentum_kept_for_block: int) -> bool:
-	if momentum_kept_for_block <= 0:
-		return false
-	var card_data := CardDB.card(card.card_id)
-	var cost := (
-		g.subito_cost(p, card_data, card)
-		if g.is_subito_play(p, card_data)
-		else g.cost_of(p, card_data, card)
+## A lethal attack with Intimidação that no single blocker can take: the strongest candidates block it together
+## until their ATK adds up. Nothing is assigned when they cannot reach the total. Returns the damage stopped.
+static func _block_intimidator_as_group(g: GameState, p: int, attacker: Card, candidates: Array, events: Array) -> int:
+	var combat := g.combat_system()
+	var pool: Array[Card] = []
+	for blocker_uid in candidates:
+		var unit := g.find_unit(int(blocker_uid))
+		if unit != null:
+			pool.append(unit)
+	if combat.intimidation_shortfall(attacker, pool) > 0:
+		return 0
+	pool.sort_custom(func(a: Card, b: Card): return g.atk_of(a) > g.atk_of(b))
+	var group: Array[Card] = []
+	for unit: Card in pool:
+		group.append(unit)
+		if combat.intimidation_shortfall(attacker, group) == 0:
+			break
+	var hp_total := 0
+	for unit: Card in group:
+		events.append_array(g.assign_blocker(p, attacker.uid, unit.uid))
+		hp_total += g.hp_left(unit)
+	var strike := g.strike_power_of(attacker)
+	var overflow := maxi(0, strike - hp_total) if combat.attack_tramples(attacker) else 0
+	return strike - overflow
+
+
+## How good it is for `blocker` to block `attacker` (0 or less = not worth it).
+static func _block_score(g: GameState, attacker: Card, blocker: Card, lethal_pressure: bool) -> int:
+	var attacker_damage := g.strike_power_of(attacker)
+	var blocker_dies := not (blocker.shield or blocker.supreme_shield) and g.damage_after_armor(blocker, attacker_damage) >= g.hp_left(blocker)
+	var blocker_kills := (
+		not (attacker.shield or attacker.supreme_shield)
+		and g.damage_after_armor(attacker, g.strike_power_of(blocker)) >= g.hp_left(attacker)
 	)
-	if cost > MOST_A_PLAY_GIVEN_UP_FOR_BLOCK_COSTS:
-		return false
-	return g.budget(p, true) - cost < momentum_kept_for_block
+	if lethal_pressure:
+		return 100 - _unit_value(g, blocker)
+	if not blocker_dies and blocker_kills:
+		return 60
+	if not blocker_dies and attacker_damage > 0:
+		return 30 # the hit is soaked up for free
+	if blocker_dies and blocker_kills and _unit_value(g, blocker) < _unit_value(g, attacker):
+		return 20 + _unit_value(g, attacker) - _unit_value(g, blocker)
+	return 0
 
 
 ## How much a unit is worth keeping (or killing): its stats on the board, what was paid for it,
@@ -1758,45 +1730,47 @@ static func _is_engine(unit: Card) -> bool:
 	return false
 
 
-## True when, once tapped (and after taking `extra_damage`), this unit could be challenged and
-## killed on the enemy's turn by an enemy unit that survives the exchange. With `any_killer`,
-## even an enemy that dies doing it counts (an engine should not be traded off at all).
-## `slain_unit` is an enemy this very attack kills: it can't punish anyone afterwards.
-static func _punishable(g: GameState, unit: Card, extra_damage := 0, any_killer := false, slain_unit: Card = null) -> bool:
-	var was_exhausted := unit.exhausted
-	unit.exhausted = true # pretend it already attacked, to ask who could challenge it
-	unit.damage += extra_damage # the damage it would carry after this attack
-	var punished := false
-	for enemy_unit: Card in g.players[g.opponent(unit.owner)]["board"]:
-		if enemy_unit == slain_unit or not g.can_challenge(enemy_unit, unit):
-			continue
-		var kills := (not unit.shield and g.damage_after_armor(unit, g.strike_power_of(enemy_unit)) >= g.hp_left(unit))
-		var survives := (enemy_unit.shield or g.damage_after_armor(enemy_unit, g.strike_power_of(unit)) < g.hp_left(enemy_unit))
-		if kills and (survives or any_killer):
-			punished = true
-	unit.damage -= extra_damage
-	unit.exhausted = was_exhausted
-	return punished
-
-
-## True when the ready units that can reach the enemy Leader deal enough to kill it.
+## True when the ready units would deal the enemy player a lethal amount even against the best blocks the
+## defender can make (see _guaranteed_face_damage).
 static func _lethal_push(g: GameState, p: int, ready: Array) -> bool:
-	var enemy_leader_uid: int = GameState.LEADER_UID[g.opponent(p)]
-	var face_damage := 0
-	for attacker: Card in ready:
-		if g.attack_targets(attacker).has(enemy_leader_uid):
-			face_damage += g.strike_power_of(attacker)
-	return face_damage >= g.players[g.opponent(p)]["leader_hp"]
+	return _guaranteed_face_damage(g, p, ready) >= g.players[g.opponent(p)]["leader_hp"]
 
 
-## Face damage the ready units can deal this turn (those that can reach the enemy Leader).
-static func _face_strike_total(g: GameState, p: int) -> int:
-	var enemy_leader_uid: int = GameState.LEADER_UID[g.opponent(p)]
+## Damage `attackers` are sure to put on the enemy player: the defender's untapped units block the strongest
+## ones first (each unit blocks as many attackers as it may), and an attacker nobody can reach always lands.
+## Sobrepujança overflow is not counted (the estimate stays on the safe side).
+static func _guaranteed_face_damage(g: GameState, p: int, attackers: Array) -> int:
+	var combat := g.combat_system()
+	if combat.oldest_ready_provocation(g.opponent(p)) != null:
+		return 0 # Provocação intercepts every attacker; ignore potential overflow.
+	var blockers: Array = []
+	var capacity := 0
+	for blocker: Card in g.players[g.opponent(p)]["board"]:
+		if not blocker.exhausted and combat.unit_can_block(blocker):
+			blockers.append(blocker)
+			capacity += combat.max_blocks(blocker)
 	var total := 0
-	for unit: Card in g.players[p]["board"]:
-		if g.attack_targets(unit).has(enemy_leader_uid):
-			total += g.strike_power_of(unit)
+	var blockable: Array = []
+	for attacker: Card in attackers:
+		var reachable := false
+		for blocker: Card in blockers:
+			if combat.can_reach(blocker, attacker):
+				reachable = true
+				break
+		if reachable:
+			blockable.append(g.strike_power_of(attacker))
+		else:
+			total += g.strike_power_of(attacker)
+	blockable.sort()
+	blockable.reverse()
+	for index in range(capacity, blockable.size()):
+		total += int(blockable[index])
 	return total
+
+
+## Face damage the ready units can deal this turn (those that can reach the enemy player).
+static func _face_strike_total(g: GameState, p: int) -> int:
+	return _guaranteed_face_damage(g, p, _face_capable_attackers(g, p))
 
 
 ## Everything a player's board would hit for in one swing (used as "how fast can they kill a Leader").
@@ -1807,16 +1781,10 @@ static func _board_strike_total(g: GameState, player: int) -> int:
 	return total
 
 
-## Momentum from the Reservoir next turn; the Bateria is counted separately.
+## Permanent orbs after the next own upkeep; the Battery is counted separately.
 static func _next_turn_plain_budget(g: GameState, p: int) -> int:
-	var can_store: bool = not g.players[p]["hand"].is_empty()
-	var has_crystal := false
-	for card: Card in g.players[p]["hand"]:
-		has_crystal = has_crystal or card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID
-	return mini(
-		g.momentum_cap(p),
-		g.players[p]["reservoir"].size() + int(can_store) + int(has_crystal),
-	)
+	var natural_growth := 1 if int(g.players[p]["own_turns_started"]) > 0 else 0
+	return mini(GameState.MAX_MANA_ORBS, g.mana_orb_count(p) + natural_growth)
 
 
 ## True for a spell that can send damage to the enemy Leader (Bola de Fogo "any", Choque "enemy_leader").
@@ -1920,22 +1888,14 @@ static func _cast_face_burn(g: GameState, p: int, held_card_ids: Array) -> Array
 
 ## True when a tapped enemy Provocação would force a fresh Rompante unit to challenge it instead of hitting the face.
 static func _enemy_guard_closes_face(g: GameState, p: int) -> bool:
-	for enemy_unit: Card in g.players[g.opponent(p)]["board"]:
-		if (
-			(enemy_unit.exhausted and g.has_kw(enemy_unit, "provocacao") and not g.has_kw(enemy_unit, "eterea")) \
-					and not enemy_unit.is_frozen()
-			and not enemy_unit.is_stunned()
-		):
-			return true
-	return false
+	return _a_guard_stands(g, g.opponent(p))
 
 
 ## Our units that can hit the enemy Leader this turn (what a temporary +ATK buff would actually pump).
 static func _face_capable_attackers(g: GameState, p: int) -> Array:
-	var enemy_leader_uid: int = GameState.LEADER_UID[g.opponent(p)]
 	var attackers: Array = []
 	for unit: Card in g.players[p]["board"]:
-		if g.attack_targets(unit).has(enemy_leader_uid):
+		if g.can_attack(unit):
 			attackers.append(unit)
 	return attackers
 
@@ -2238,16 +2198,9 @@ static func _lethal_enter_target(g: GameState, p: int, card_data: Dictionary, as
 	return 0
 
 
-## A Provocação entering: tapped makes it guard (enemy attackers must challenge it). Worth it
-## when it survives the strongest enemy hit, or when our Leader is low and needs the protection.
-static func _wants_enter_tapped(g: GameState, p: int, unit: Card) -> bool:
-	if unit == null:
-		return false
-	var strongest_enemy_atk := 0
-	for enemy_unit: Card in g.players[g.opponent(p)]["board"]:
-		strongest_enemy_atk = maxi(strongest_enemy_atk, g.strike_power_of(enemy_unit))
-	var survives := unit.shield or g.damage_after_armor(unit, strongest_enemy_atk) < g.hp_left(unit)
-	return survives or g.players[p]["leader_hp"] <= 10
+## Keep Provocação ready so it can intercept.
+static func _wants_enter_tapped(_g: GameState, _p: int, _unit: Card) -> bool:
+	return false
 
 
 ## The artifact pick: free-standing artifacts are not units, so they have no stats to score; the priciest one wins.

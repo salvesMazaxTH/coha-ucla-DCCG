@@ -9,9 +9,10 @@ var _choice_resolution: Dictionary = {}
 func _init(game_state: GameState) -> void:
 	game = game_state
 
-## Equipping, an Ao Entrar, a Bloqueio and abilities flagged "uncounterable" can be responded to but never countered.
+## Equipping, an Ao Entrar, every triggered ability, abilities flagged "uncounterable" and creatures (a creature
+## or the Líder being played, also by Súbito) can be responded to but never countered.
 func is_uncounterable(it: Dictionary) -> bool:
-	if it["kind"] == "enter_trigger" or it["kind"] == "block":
+	if it["kind"] in ["enter_trigger", "trigger", "creature", "subito"]:
 		return true
 	if it["kind"] == "ability":
 		return CardDB.leader(game.players[it["player"]]["leader_id"])["ability"].get("uncounterable", false)
@@ -23,12 +24,12 @@ func stack_item(sid: int) -> Dictionary:
 			return it
 	return {}
 
-## Momentum cost of a spell/ability on the stack.
+## mana cost of a spell/ability on the stack.
 func stack_cost(item: Dictionary) -> int:
-	if item["kind"] == "enter_trigger":
-		return 0 # the unit's cost was paid when it was played
-	if item["kind"] == "block":
-		return int(item["cost"])
+	if item["kind"] in ["enter_trigger", "trigger"]:
+		return 0 # the creature's cost was paid when it was played; a triggered ability costs nothing
+	if item.has("paid_cost"):
+		return int(item["paid_cost"]) # Súbito / Encarnação may differ from printed cost
 	if item["kind"] == "ability":
 		return int(CardDB.leader(game.players[item["player"]]["leader_id"])["ability"]["cost"])
 	if item["kind"] == "unit_ability":
@@ -37,7 +38,7 @@ func stack_cost(item: Dictionary) -> int:
 		return int(CardDB.card(item["card_id"])["equip_from_field"]["cost"])
 	return int(CardDB.card(item["card_id"]).get("cost", 0)) + (GameState.REQUIEM_EXTRA_COST if item.get("requiem", false) else 0)
 
-## True when the stack item's chosen target(s) include a unit or the Leader of the player who
+## True when the stack item's chosen target(s) include a unit or the player of the player who
 ## would counter it (the opponent of whoever cast it). Area effects choose no target, so they never count.
 func targets_countering_side(item: Dictionary) -> bool:
 	var defender: int = game.opponent(item["player"])
@@ -67,7 +68,7 @@ func item_destroys_units(item: Dictionary) -> bool:
 			return true
 	return false
 
-## True when the stack item is an ability (a Leader's, a unit's Ao Ativar or an artifact's), not a spell
+## True when the stack item is an ability (a player's, a unit's Ao Ativar or an artifact's), not a spell
 ## ("only_if_ability" counters, Contracorrente).
 func item_is_ability(item: Dictionary) -> bool:
 	return item["kind"] in ["ability", "unit_ability", "artifact_equip"]
@@ -84,14 +85,14 @@ func item_is_area_effect(item: Dictionary) -> bool:
 			return true
 	return false
 
-## Extra Momentum a counter (action "counter") must pay to hit stack item `sid`:
+## Extra mana a counter (action "counter" or "counter_unless_pay") must pay to hit stack item `sid`:
 ## 0 up to max_cost, kicker_cost up to kicker_max_cost, -1 when out of reach.
 func counter_extra(cd: Dictionary, sid: int) -> int:
 	var it := stack_item(sid)
 	if it.is_empty():
 		return -1
 	for e in cd["effects"]:
-		if e.get("action", "") != "counter":
+		if e.get("action", "") not in ["counter", "counter_unless_pay"]:
 			continue
 		if e.get("only_if_targets_ally", false) and not targets_countering_side(it):
 			return -1
@@ -120,12 +121,15 @@ func push(p: int, kind: String, uid: int, card_id: String, target: int, speed: S
 	game.summon_window = false
 	game._summon_pending = false
 	game.stack_passed = false # every new item restarts the round of passes
-	game.priority = game.opponent(p)
+	# Magic gives priority back to the player who cast or activated the item.
+	game.priority = p
 	game.emit_event({"type": "stack_push", "item": item.duplicate()})
+	# triggers that fired while this was being cast or paid for (a sacrifice, "when you cast") go ABOVE it
+	game.flush_pending_to_stack()
 
 ## A Bola de Neve cast by a unit (Wanessa Tempesfrost's Ao Atacar): a card item with no real card behind
 ## it. "virtual" = it never goes to a hand or graveyard; "forced_target" = it keeps its target even when
-## a Bola from the hand couldn't aim there (the enemy Leader, an exhausted unit); "source_uid" = the unit
+## a Bola from the hand couldn't aim there (the enemy player, an exhausted unit); "source_uid" = the unit
 ## that cast it (where the UI draws the ghost from).
 func push_unit_snowball(p: int, source_uid: int, card_id: String, target: int) -> void:
 	var cast_uid := game._uid()
@@ -140,8 +144,8 @@ func effects_of(item: Dictionary) -> Array:
 		return CardDB.card(item["card_id"])["activated"]["effects"]
 	if item["kind"] == "artifact_equip":
 		return CardDB.card(item["card_id"])["equip_from_field"]["effects"]
-	if item["kind"] == "subito" or item["kind"] == "block":
-		return [] # a Súbito summon / a Bloqueio has no effect of its own (see resolve_stack)
+	if item["kind"] in ["subito", "creature", "trigger"]:
+		return [] # a summon has no effect of its own (its Ao Entrar goes on the stack later); a trigger runs its PendingTrigger
 	if game.preview_blank_uid != 0 and item["kind"] == "card" and int(item["uid"]) == game.preview_blank_uid:
 		return [] # AI preview: this cast is the "nothing happens" version (see GameState.preview_copy)
 	return CardDB.card(item["card_id"])["effects"]
@@ -154,11 +158,10 @@ func resolve_stack() -> void:
 		var item: Dictionary = game.stack.pop_back()
 		for pending_item in game.stack:
 			lower_stack_sids[int(pending_item["sid"])] = true
-		var p: int = item["player"]
-		if item["kind"] == "block":
-			_resolve_block(item)
-			_finish_resolution_priority(lower_stack_sids)
+		if item["kind"] == "trigger":
+			_resolve_trigger_item(item, lower_stack_sids)
 			return
+		var p: int = item["player"]
 		var effects := effects_of(item)
 		# For equipment: the unit's stats before the buff, to work out what the equipment gave it
 		var stats_before_equip := {}
@@ -202,12 +205,18 @@ func resolve_stack() -> void:
 		_complete_resolved_item(item, spec, gone, stats_before_equip)
 	_finish_resolution_priority(lower_stack_sids)
 
-## A Bloqueio resolves: the blocker takes the blow instead. If the blocker or the attack is gone, it fizzles.
-func _resolve_block(item: Dictionary) -> void:
-	var redirected: bool = game.combat_system().redirect_attack_to_blocker(int(item["uid"]), int(item["attacker"]))
-	var event_type := "resolve" if redirected else "fizzle"
-	game.emit_event({"type": event_type, "sid": item["sid"], "player": item["player"], "card_id": item["card_id"], "kind": "block", "uid": int(item["uid"]), "target": item.get("target", 0), "target2": 0})
-	game.check_state()
+## A triggered ability (Ao Morrer, "quando você conjura", Ao Atacar...) resolves from the stack: its PendingTrigger
+## announces itself and runs its effects. A trigger whose source or targets are gone is simply skipped by the effects.
+func _resolve_trigger_item(item: Dictionary, lower_stack_sids: Dictionary) -> void:
+	game.emit_event({"type": "resolve", "sid": item["sid"], "player": item["player"], "card_id": item["card_id"], "kind": "trigger", "uid": int(item.get("uid", 0)), "target": 0, "target2": 0})
+	var trigger := game.take_trigger_item(int(item["sid"]))
+	if trigger != null and not game._chain_stopped():
+		trigger.resolve(game)
+	if game.phase == "effect_choice":
+		_choice_resolution = {"item": item, "spec": "", "gone": false, "stats": {}, "lower": lower_stack_sids}
+		return
+	_complete_resolved_item(item, "", false, {})
+	_finish_resolution_priority(lower_stack_sids)
 
 func resume_choice_resolution() -> void:
 	if _choice_resolution.is_empty():
@@ -241,7 +250,7 @@ func _complete_resolved_item(item: Dictionary, spec: String, gone: bool, stats_b
 		var resolved_data := CardDB.card(item["card_id"])
 		if not gone and resolved_data.get("type", "") == "spell":
 			game._announce_spell_resolved(p, played, resolved_data)
-	elif item["kind"] == "subito":
+	elif item["kind"] in ["subito", "creature"]:
 		_resolve_subito(item)
 	_queue_spell_echo(item, gone)
 	game.check_state()
@@ -273,20 +282,22 @@ func _finish_resolution_priority(lower_stack_sids: Dictionary) -> void:
 		if not new_item_was_pushed:
 			game.priority = game.active
 	elif game.phase in ["main", "combat"]:
-		if game.entering_queue.is_empty(): # units that just entered resolve their Ao Entrar before the attack goes on
-			game.combat_system().finish_pending_attack() # the attack that cast it deals damage now (or the defender may react again)
 		if game.phase in ["main", "combat"] and game.stack.is_empty():
 			game.summon_window = false
-			if not game.combat_system().is_reacting(game.priority):
-				game.priority = window_owner()
+			game.priority = window_owner()
 
-## A Súbito summon resolves: the unit enters at the chosen slot (its Ao Entrar fires as usual).
-## If the board filled up while it waited on the stack, the card goes to the graveyard instead.
+## A creature spell (a played creature, a Súbito, the Líder) resolves: it enters at the chosen slot (its Ao Entrar
+## goes on the stack as usual). If the board filled up while it waited, the card goes to the graveyard instead;
+## the Encarnação goes back to the Santuário (its Tributo-like tax for the cast stays paid).
 func _resolve_subito(item: Dictionary) -> void:
 	var p: int = item["player"]
 	var unit := take_stack_card(item)
+	var is_commander: bool = item.get("commander", false)
 	if game.has_free_slot(p):
-		game._summon(p, unit, false, 0, {}, false, int(item.get("slot", -1)))
+		game._summon(p, unit, is_commander, 0, {}, false, int(item.get("slot", -1)))
+	elif is_commander:
+		unit.incarnation = true
+		game._move(unit, "sanctuary")
 	else:
 		game.players[p]["graveyard"].append(unit)
 		game._move(unit, "graveyard")
@@ -451,18 +462,24 @@ func counter(p: int, sid: int) -> void:
 	game.stack.erase(it)
 	if it.get("virtual", false):
 		pass # a countered unit-cast Bola just disappears
-	elif it["kind"] in ["card", "subito"]:
+	elif it["kind"] in ["card", "subito", "creature"]:
 		var countered := take_stack_card(it)
-		if it.get("requiem", false) or countered.banish_after_cast:
+		if it.get("commander", false):
+			countered.incarnation = true
+			game._move(countered, "sanctuary")
+		elif it.get("requiem", false) or countered.banish_after_cast:
 			game._banish_requiem(countered)
 		else:
 			game.players[it["player"]]["graveyard"].append(countered)
 			game._move(countered, "graveyard")
 	game.emit_event({"type": "countered", "sid": sid, "player": it["player"], "by": p, "card_id": it["card_id"], "kind": it["kind"], "target": it.get("target", 0), "target2": it.get("target2", 0)})
 
-## Who holds priority when a window opens or the stack empties: always the active player
-## (in the pre-combat window the attacker acts first, then the defender).
+## Who holds priority when a window opens or the stack empties: the active player
+## (in the pre-combat window the attacker acts first, then the defender), except while the
+## defender is choosing blockers.
 func window_owner() -> int:
+	if game.phase == "combat" and game.window == "blockers":
+		return game.opponent(game.active)
 	return game.active
 
 func open_window(w: String) -> void:
@@ -472,7 +489,7 @@ func open_window(w: String) -> void:
 
 func pass_once() -> void:
 	if not game.stack.is_empty():
-		if game.self_response_enabled and not game.stack_passed:
+		if not game.stack_passed:
 			# first pass of the round: the other player may respond (or stack more) before it resolves
 			game.stack_passed = true
 			game.priority = game.opponent(game.priority)
@@ -480,28 +497,83 @@ func pass_once() -> void:
 			resolve_stack() # both passed in a row: resolve the top item, then reopen priority if needed
 		return
 	if game.summon_window:
+		# This game window opens for the opponent after an immediate summon; one pass
+		# closes it and returns priority to the active player, like Magic's summon window.
 		game.summon_window = false
+		game.stack_passed = false
 		game.priority = game.active
 		return
-	if game.combat_system().is_reacting(game.priority):
-		game.combat_system().pass_reaction() # the defender lets the declared attack land
+	if game.phase == "main" and game.step in ["upkeep", "draw"]:
+		# These turn-based steps do not offer empty priority to the opponent. If an
+		# action put something on the stack, the stack branch above still gives both
+		# players their normal response passes before returning here.
+		if game.priority != game.active:
+			return
+		if game.step == "upkeep":
+			game._enter_channel_step() # automatic: goes straight on to the draw step
+		else:
+			game._advance_turn_step("main1")
+		return
+	if game.phase == "main":
+		if game.priority == game.active:
+			game.priority = game.opponent(game.active)
+			return
+		match game.step:
+			"upkeep":
+				game._enter_channel_step()
+			"draw":
+				game._advance_turn_step("main1")
+			"main1":
+				if game.pending_end_turn:
+					game._complete_end_turn_request()
+				elif game.pending_combat:
+					game.pending_combat = false
+					game.combat_system().start_combat(game.active)
+				else:
+					game.priority = game.active
+			"main2":
+				game._complete_end_turn_request()
+			"end":
+				game._complete_end_step()
+		return
+	if game.window == "pre_combat":
+		if game.priority == game.active:
+			game.priority = game.opponent(game.active)
+		else:
+			game.combat_system().start_attacks()
 		return
 	match game.window:
-		"pre_combat":
-			if game.priority == game.active:
-				game.priority = game.opponent(game.active) # attacker passed: the defender may still act
-			else:
-				game.combat_system().start_attacks() # both passed in a row with an empty stack
 		"attacks":
 			game.combat_system().end_combat() # passing during the attacks = ENCERRAR COMBATE
+		"attackers_response":
+			if game.priority == game.active:
+				game.priority = game.opponent(game.active)
+			else:
+				game.combat_system().start_blockers() # both passed in a row: the defender chooses blockers
+		"blockers_response":
+			if game.priority == game.active:
+				game.priority = game.opponent(game.active)
+			else:
+				game.combat_system().start_damage_assignment() # deals the damage at once when nothing is left to choose
+		"damage_response":
+			if game.priority == game.active:
+				game.priority = game.opponent(game.active)
+			else:
+				game.combat_system().end_combat()
+		"end_combat":
+			if game.priority == game.active:
+				game.priority = game.opponent(game.active)
+			else:
+				game.combat_system().finish_combat()
 
-## After a unit enters from hand/Santuário in the main phase, the opponent may respond.
+## After a unit enters from hand/Santuário in Main, the opponent receives the response window.
 func open_summon_window(p: int) -> void:
 	if game.phase in ["search", "enter_target", "enter_tapped", "effect_choice"] and p == game.active:
 		game._summon_pending = true
 		return
 	if game.phase == "main" and game.stack.is_empty() and p == game.active:
 		game.summon_window = true
+		game.stack_passed = false
 		game.priority = game.opponent(p)
 
 ## A summon whose on_play searched (or whose Ao Entrar awaited a target) opens its
@@ -513,14 +585,13 @@ func after_search() -> void:
 		var next_choice: Dictionary = game.queued_choices.pop_front()
 		if game.choice_is_due(next_choice["effect"]):
 			next_choice["effect"].open_choice(next_choice["context"])
+	game.resume_effect_choice_after_search()
 	if game._summon_pending and game.phase == "main":
 		game._summon_pending = false
 		open_summon_window(game.active)
 
 ## Can p do anything right now besides passing?
 func has_play(p: int) -> bool:
-	if game.combat_system().can_block_now(p):
-		return true
 	for c in game.players[p]["hand"]:
 		if game.can_play(p, c.uid):
 			return true
@@ -530,7 +601,7 @@ func has_play(p: int) -> bool:
 	for c in game.players[p]["graveyard"]:
 		if game.is_requiem(c) and game.can_play(p, c.uid):
 			return true
-	return game.can_use_ability(p)
+	return not game.playable_prepared_cards(p).is_empty() or game.can_use_ability(p)
 
 ## Most passes of priority the lethal-threat check makes while waiting for the stack to resolve.
 const LETHAL_CHECK_PASS_LIMIT := 20
@@ -564,21 +635,25 @@ func settle() -> void:
 		guard += 1
 		if game.phase not in ["main", "combat"]:
 			return
+		game.flush_pending_to_stack() # triggers still waiting go on the stack before anyone is asked to act
 		if not game.pending_tap.is_empty() and game.ask_enter_tapped():
 			return # a Provocação just entered: its controller chooses tapped or not first
 		if game.start_queued_enter():
 			continue # a unit that entered by an effect: its Ao Entrar asks a target or goes on the stack
 		if game.stack.is_empty():
 			game.stack_passed = false
-			game.combat_system().finish_pending_attack()
-			if game.phase not in ["main", "combat"]:
-				return
-		if game.stack.is_empty() and game.phase == "main" and not game.summon_window:
+		if game.stack.is_empty() and game.phase == "main" and not game.summon_window \
+				and game.priority == game.active and game.step in ["main1", "main2"] \
+				and not game.pending_combat and not game.pending_end_turn:
 			game.priority = game.active
 			return
-		if game.phase == "combat" and game.window == "attacks" and game.stack.is_empty() and not game.combat_system().is_reacting(game.priority):
-			return # the attacker declares attacks (or ends combat) by hand; never auto-pass here
+		if game.phase == "combat" and game.window in ["attacks", "blockers", "block_order", "damage_assignment"] and game.stack.is_empty():
+			return # declarations and damage assignments are chosen directly, never auto-passed
 		var holder: int = game.priority
+		# a step whose stop the holder turned off is passed with the stack empty, legal play or not
+		if game.stack.is_empty() and not game.summon_window and not game.stops_here(holder):
+			pass_once()
+			continue
 		# "PASSAR TUDO" only covers answering the opponent's moves, never the player's own turn,
 		# and it still stops to ask when the opponent's move on the stack would kill the holder's Leader
 		var passing_everything: bool = game.skip_rest_of_turn[holder] and holder != game.active and not stack_would_kill_leader(holder)

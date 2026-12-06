@@ -1,0 +1,26 @@
+{
+  "name": "Ysolde Estocada",
+  "set": 1,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": [
+    "furia",
+    "tormenta"
+  ],
+  "tribe": [
+    "demihumano"
+  ],
+  "cost": 2,
+  "atk": 1,
+  "hp": 1,
+  "keywords": [
+    "rompante",
+    "repulsao:1",
+    "preparar:2",
+    "maestria"
+  ],
+  "art": "furia/ysolde_estocada.png",
+  "effects": [],
+  "text": "Rompante. Maestria. Repulsão 1.\nPreparar 2.",
+  "flavor": ""
+}

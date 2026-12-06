@@ -12,7 +12,7 @@
   "cost": 8,
   "atk": 5,
   "hp": 10,
-  "keywords": ["prudencia"],
+  "keywords": [],
   "art": "devocao/mefi_urdim.webp",
   "effects": [
     {

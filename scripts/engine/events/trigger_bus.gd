@@ -42,6 +42,8 @@ func _fire_own_effects(event: GameEvent) -> void:
 	var times_fired := _count_staged_trigger(card, all_effects, event.trigger)
 	for i in all_effects.size():
 		var e: Dictionary = all_effects[i]
+		if e.get("trigger", "") != event.trigger:
+			continue
 		if e.get("trigger", "") == event.trigger and e.has("nth") and int(e["nth"]) != times_fired:
 			continue # a staged effect (Vørn Ω): this is not the occurrence it belongs to
 		if e.get("trigger", "") == event.trigger and e.get("not_token", false) and event.data.get("dying_is_token", false):
@@ -73,11 +75,18 @@ func _fire_own_effects(event: GameEvent) -> void:
 		if e.get("trigger", "") == event.trigger and e.has("max_per_turn") and not _spend_capped_use(card, i, int(e["max_per_turn"])):
 			continue # a capped effect that already fired its N times this turn (Tesoureira Troco-Certo)
 		effects.append(e)
+	if effects.is_empty():
+		return
 	var context := EffectContext.new(game, card.owner, event.trigger)
 	context.self_uid = card.uid
 	context.other_uid = event.other_uid
 	context.event = event
 	game.queue_trigger(PendingTrigger.new(card, effects, context, event.trigger))
+	var wear := 0
+	for e: Dictionary in effects:
+		wear += int(e.get("durability_cost", 0))
+	if wear > 0:
+		game.lose_durability(card, wear)
 
 ## Own-trigger effects with "max_per_turn": N fire at most N times a turn. Takes one use of effect `index` and
 ## says whether there was one left.
@@ -186,7 +195,9 @@ func _offer(card: Card, effect: Effect, event: GameEvent) -> void:
 	if effect.every_n_events > 1 and not _is_nth_event(card, effect):
 		return # an "every_n_events" effect: this event only moved its count forward
 	var pending := PendingTrigger.new(card, [effect], context, effect.trigger)
-	if effect.immediate:
+	if effect.action == "modify_cost" or card.zone in ["hand", "deck"]:
+		game._run_effects(context, [effect]) # hidden bookkeeping must not reveal cards on the stack
+	elif effect.immediate:
 		pending.resolve(game)
 	else:
 		game.queue_trigger(pending)

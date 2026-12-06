@@ -28,7 +28,7 @@
         },
         {
           "title": "Punho em Chamas",
-          "detail": "Causa 3 de dano à criatura desafiada, que recebe 1 marcador de Queimadura.",
+          "detail": "Causa 3 de dano à bloqueadora, que recebe Queimadura.",
           "requires_opposed": true,
           "effects": [
             {"action": "damage", "target": "opposed_unit", "amount": 3},
@@ -38,6 +38,6 @@
       ]
     }
   ],
-  "text": "Ao Desafiar: você escolhe um — causa 4 de dano a outra criatura inimiga à sua escolha; ou causa 3 de dano à criatura desafiada, que recebe 1 marcador de Queimadura.",
+  "text": "Ao Ser Bloqueada: você escolhe um — causa 4 de dano a outra criatura inimiga à sua escolha; ou causa 3 de dano à bloqueadora, que recebe Queimadura.",
   "flavor": ""
 }

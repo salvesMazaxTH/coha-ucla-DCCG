@@ -64,8 +64,10 @@ var surge_keywords: Array = [] ## keywords given while the owner has 11+ Momentu
 var aura_keywords: Array = [] ## keywords an ally's "keyword_aura" Constante gives this unit right now; recomputed by refresh_scaling
 var surge_critico := 0 ## Crítico level given by the same surge (the higher of it and the unit's own wins)
 var surge_active := false ## the surge was on at the last refresh: Escudo is granted only when it turns on, not on every refresh
-var frozen := 0 ## Congelada: the turn at whose END it thaws; 0 = not frozen
-var stunned := 0 ## Atordoada: the turn at whose END it recovers; 0 = not stunned
+var prepared_turn := -1 ## When this public banished card was prepared; -1 if not prepared.
+var counters := 0 ## Marcadores +1/+1; entram em atk/hp, mas não são bônus que sobrevivem à volta para a mão.
+var frozen := 0 ## marcadores de Congelamento (perde 1 no fim do próprio turno)
+var stunned := 0 ## marcadores de Atordoamento (perde 1 no fim do próprio turno)
 var condemned_turn := 0 ## Condenada: the turn at whose START it dies; 0 = not condemned
 var pending_self_revive_turn := 0 ## the turn at whose end this graveyard unit returns; 0 = none
 var pending_self_revive_atk := 0
@@ -242,6 +244,7 @@ func enter_board(is_incarnation: bool, overrides: Dictionary = {}) -> void:
 	condemned_turn = 0
 	dot_markers = {}
 	unripe_dot_markers = {}
+	counters = 0
 	fragments = 0
 	tide_mark = false
 	armor_spent_since_turn_start = false
@@ -302,8 +305,8 @@ func capture_permanent_buffs() -> void:
 	var cd := data()
 	var printed_keywords: Array = cd.get("keywords", [])
 	var upgrades := {
-		"atk": maxi(0, atk - int(cd.get("atk", 0)) - lasting_growth_atk), # the lasting growth is kept apart, not as a buff
-		"hp": maxi(0, hp - int(cd.get("hp", 0)) - lasting_growth_hp),
+		"atk": maxi(0, atk - counters - int(cd.get("atk", 0)) - lasting_growth_atk), # the lasting growth is kept apart, not as a buff
+		"hp": maxi(0, hp - counters - int(cd.get("hp", 0)) - lasting_growth_hp),
 		"armor": maxi(0, armor - int(cd.get("armor", 0))),
 		"critico": maxi(0, critico - int(cd.get("critico", 0))),
 		"rapidez": maxi(0, rapidez - int(cd.get("rapidez", 0))),
@@ -323,7 +326,7 @@ func capture_permanent_buffs() -> void:
 		upgrades["supreme_shield"] = true
 	var permanent_sources: Array = []
 	for source_entry: Dictionary in stat_sources:
-		if String(source_entry.get("until", "")) == "":
+		if String(source_entry.get("until", "")) == "" and not source_entry.has("counters"):
 			permanent_sources.append(source_entry.duplicate())
 	if not permanent_sources.is_empty():
 		upgrades["sources"] = permanent_sources
@@ -511,6 +514,29 @@ func is_frozen() -> bool:
 func is_stunned() -> bool:
 	return stunned > 0
 
+func add_frozen(amount: int = 1) -> void:
+	frozen += amount
+
+
+func add_stunned(amount: int = 1) -> void:
+	stunned += amount
+
+
+func has_markers() -> bool:
+	return frozen > 0 or stunned > 0
+
+
+func decay_markers() -> Dictionary:
+	var lost := {"frozen": 0, "stunned": 0}
+	if frozen > 0:
+		frozen -= 1
+		lost["frozen"] = 1
+	if stunned > 0:
+		stunned -= 1
+		lost["stunned"] = 1
+	return lost
+
+
 func is_condemned() -> bool:
 	return condemned_turn > 0
 
@@ -542,6 +568,8 @@ func to_dict() -> Dictionary:
 		d["exhausted"] = exhausted
 		d["reservoir_revealed_turn"] = reservoir_revealed_turn
 		return d
+	if zone == "banished" and prepared_turn >= 0:
+		d["prepared_turn"] = prepared_turn
 	if zone == "hand" and discount != 0: # negative = a tax (Cornélia, Rex Farejador); dropping it hid the higher cost from the client
 		d["discount"] = discount
 	if zone == "hand" and turn_discount != 0:
@@ -636,6 +664,8 @@ func to_dict() -> Dictionary:
 		d["stunned"] = stunned
 	if condemned_turn > 0:
 		d["condemned_turn"] = condemned_turn
+	if counters != 0:
+		d["counters"] = counters
 	if not dot_markers.is_empty():
 		d["dot_markers"] = dot_markers.duplicate()
 	if not unripe_dot_markers.is_empty():
@@ -709,6 +739,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.supreme_shield = bool(d.get("supreme_shield", false))
 	c.supreme_shield_expires = String(d.get("supreme_shield_expires", ""))
 	c.over = d.get("over", {})
+	c.prepared_turn = int(d.get("prepared_turn", -1))
 	if in_zone == "reservoir":
 		c.exhausted = bool(d.get("exhausted", false))
 		c.reservoir_revealed_turn = int(d.get("reservoir_revealed_turn", -1))
@@ -756,6 +787,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.frozen = int(d.get("frozen", 0))
 	c.stunned = int(d.get("stunned", 0))
 	c.condemned_turn = int(d.get("condemned_turn", 0))
+	c.counters = int(d.get("counters", 0))
 	c.dot_markers = d.get("dot_markers", {}).duplicate()
 	c.unripe_dot_markers = d.get("unripe_dot_markers", {}).duplicate()
 	c.fragments = int(d.get("fragments", 0))
@@ -791,3 +823,21 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.leader_damage_guard_turn = int(d.get("leader_damage_guard_turn", -1))
 	c.stat_sources = d.get("stat_sources", []).duplicate(true)
 	return c
+
+
+func clear_counters() -> void:
+	if counters == 0:
+		return
+	counters = 0
+	stat_sources = stat_sources.filter(func(source_entry: Dictionary) -> bool: return not source_entry.has("counters"))
+
+
+func add_counters(amount: int, source := "") -> void:
+	counters += amount
+	atk += amount
+	hp += amount
+	if source != "":
+		var before := stat_sources.size()
+		record_stat_change(source, "", {"atk": amount, "hp": amount})
+		if stat_sources.size() > before:
+			stat_sources[stat_sources.size() - 1]["counters"] = true

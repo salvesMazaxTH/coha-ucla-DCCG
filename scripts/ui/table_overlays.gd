@@ -1,7 +1,6 @@
 class_name TableOverlays
 extends RefCounted
 ## The windows drawn over the table: card overlay, pause and concede menus, graveyard viewer, search reveal
-## and the turn-start Reservoir choice.
 ## Main (`host`) owns the table and the match state they read.
 const HubGlyphIconScript = preload("res://scripts/ui/hub_glyph_icon.gd")
 ## Hash of the pending search the player folded away to look at the table (-1 = none). Comparing the
@@ -25,16 +24,6 @@ const SWIPE_START_DISTANCE := 14.0
 
 var host
 
-## Turn-start Reservoir window: shown once per turn, until the player turns it off for the match.
-var reservoir_choice_match: GameState
-var reservoir_choice_turn := -1
-var reservoir_choice_disabled := false
-var reservoir_choice_pending: Array = [] ## uids still waiting for ARMAZENAR or DEVOLVER
-const RESERVOIR_CHOICE_MAX_WAITS := 15 ## 0.1 s each
-var reservoir_choice_waits := 0
-var reservoir_choice_retry_pending := false
-
-
 func _init(host_node) -> void:
 	host = host_node
 
@@ -49,7 +38,7 @@ func scale_suffix(p: int, cd: Dictionary, card_id := "") -> String:
 	if not fragment_progress.is_empty():
 		return "
 
-[b]Cópias usadas: %d/%d · Fragmentos em campo: %d/%d[/b]" % [
+[b]Fragmentos concedidos: %d/%d · Fragmentos em campo: %d/%d[/b]" % [
 			fragment_progress["given"], fragment_progress["given_needed"],
 			fragment_progress["markers"], fragment_progress["markers_needed"]]
 	var progress: Dictionary = host.g.window_progress(p, cd)
@@ -249,6 +238,21 @@ func show_overlay(v: CardView) -> void:
 		requiem_btn.position = Vector2(rt_x, 820.0 + host.BOT)
 		requiem_btn.custom_minimum_size = Vector2(520, 96)
 		host.overlay.add_child(requiem_btn)
+	if host.g != null and host.viewer_can_act() and host.g.can_prepare(host.viewer, v.uid):
+		var prepare_uid := v.uid
+		var prepare_btn: Button = host.make_button(
+			"Preparar (%d)" % int(cd.get("preparar_cost", 0)),
+			func():
+				close_overlay()
+				host.run_or_queue_input(func():
+					if host.g != null and host.viewer_can_act() and host.g.can_prepare(host.viewer, prepare_uid):
+						host.handle_action_result(host.g.prepare_card(host.viewer, prepare_uid))),
+			true,
+		)
+		prepare_btn.add_theme_color_override("font_color", CardView.ACTION_KEYWORD_COL)
+		prepare_btn.position = Vector2(rt_x, 820.0 + host.BOT)
+		prepare_btn.custom_minimum_size = Vector2(520, 96)
+		host.overlay.add_child(prepare_btn)
 	if cd.has("transform") and host.g != null and host.viewer_can_act() and host.g.can_transform(host.viewer, v.uid):
 		var tb: Button = host.make_button(
 			"Transformar (%d)" % int(cd["transform"]["cost"]),
@@ -466,6 +470,14 @@ func open_pause_menu() -> void:
 		open_pause_menu.call_deferred()
 	var volume_control: Control = host.make_volume_slider(Vector2(460, 52))
 	box.add_child(volume_control)
+	var stops_menu_button: Button = host.make_button(
+		"Paradas",
+		func():
+			close_concede()
+			open_stops_menu.call_deferred(),
+	)
+	stops_menu_button.custom_minimum_size = Vector2(460, 48)
+	box.add_child(stops_menu_button)
 	var sound_toggle: Button = host.make_toggle_button(
 		"SOM",
 		Sfx.is_enabled(),
@@ -533,97 +545,6 @@ func _confirm_concede() -> void:
 	if host.g == null or host.g.phase == "over":
 		return
 	host.handle_action_result(host.g.concede(host.viewer))
-
-# ---------------------------------------------------------------- Reservoir choice
-
-## Opens the turn-start window with the card(s) the deck just sent to the Reservoir.
-func maybe_show_reservoir_choice() -> void:
-	if host.g == null or host.g.phase == "over" or host.concede_view or not host.viewer_can_act():
-		return
-	if reservoir_choice_match != host.g:
-		reservoir_choice_match = host.g
-		reservoir_choice_turn = -1
-		reservoir_choice_disabled = false
-	var uids: Array = host.g.reservoir_returnable_uids(host.viewer)
-	if uids.is_empty() or reservoir_choice_disabled or reservoir_choice_turn == host.g.turn:
-		return
-	# the window waits for the turn-start animations, so its cost does not pile onto theirs
-	if CardPhotoStudio.something_is_animating() and reservoir_choice_waits < RESERVOIR_CHOICE_MAX_WAITS:
-		if not reservoir_choice_retry_pending:
-			reservoir_choice_retry_pending = true
-			reservoir_choice_waits += 1
-			host.get_tree().create_timer(0.1).timeout.connect(_retry_reservoir_choice)
-		return
-	reservoir_choice_waits = 0
-	reservoir_choice_turn = host.g.turn
-	reservoir_choice_pending = uids.duplicate()
-	_open_reservoir_choice()
-
-
-func _retry_reservoir_choice() -> void:
-	reservoir_choice_retry_pending = false
-	maybe_show_reservoir_choice()
-
-
-func _open_reservoir_choice() -> void:
-	var cards: Array = []
-	for card: Card in host.g.players[host.viewer]["reservoir"]:
-		if reservoir_choice_pending.has(card.uid) and host.g.can_return_reservoir_card(host.viewer, card.uid):
-			cards.append(card)
-	if cards.is_empty():
-		return
-	var build_start_ms := Time.get_ticks_msec()
-	var box := _open_modal_box("NOVA CARTA NO RESERVATÓRIO" if cards.size() == 1 else "NOVAS CARTAS NO RESERVATÓRIO")
-	var explanation: Label = host.make_label(
-		"Devolvendo, a carta volta desvirada ao fundo do deck (o Reservatório pula ela) e o próximo turno traz 2 cartas.",
-		19, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body",
-	)
-	explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	explanation.custom_minimum_size = Vector2(460, 0)
-	box.add_child(explanation)
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 24)
-	box.add_child(row)
-	for card: Card in cards:
-		row.add_child(_reservoir_choice_column(card))
-	var hide_toggle: Button = host.make_toggle_button(
-		"NÃO MOSTRAR MAIS",
-		reservoir_choice_disabled,
-		func():
-			reservoir_choice_disabled = not reservoir_choice_disabled
-			close_concede()
-			_open_reservoir_choice.call_deferred(),
-	)
-	hide_toggle.custom_minimum_size = Vector2(460, 48)
-	hide_toggle.tooltip_text = "Nesta partida. O botão DEVOLVER continua na carta do Reservatório."
-	box.add_child(hide_toggle)
-	_center_modal(box)
-	HitchLog.note("janela do Reservatório %d ms" % (Time.get_ticks_msec() - build_start_ms))
-
-
-func _reservoir_choice_column(card: Card) -> VBoxContainer:
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 8)
-	var view := CardView.new().setup(card.card_id, {}, 0.8)
-	view.custom_minimum_size = view.size
-	column.add_child(view)
-	var store_button: Button = host.make_button("ARMAZENAR", _decide_reservoir_card.bind(card.uid, false), true)
-	store_button.custom_minimum_size = Vector2(0, 50)
-	column.add_child(store_button)
-	var return_button: Button = host.make_button("DEVOLVER", _decide_reservoir_card.bind(card.uid, true))
-	return_button.custom_minimum_size = Vector2(0, 46)
-	column.add_child(return_button)
-	return column
-
-
-func _decide_reservoir_card(uid: int, give_back: bool) -> void:
-	reservoir_choice_pending.erase(uid)
-	close_concede()
-	if give_back and host.g.can_return_reservoir_card(host.viewer, uid):
-		host.handle_action_result(host.g.return_reservoir_card(host.viewer, uid))
-	if not reservoir_choice_pending.is_empty():
-		_open_reservoir_choice.call_deferred()
 
 # ---------------------------------------------------------------- graveyard viewer
 
@@ -1043,7 +964,6 @@ func render_search_reveal() -> void:
 	var secret_search: bool = deck_search and not host.viewer_can_act()
 	var summoning: bool = host.g.pending_search.get("summon_from", false) # "summon_from": a free summon from the deck, hand or graveyard
 	var sacrifice_pick: bool = host.g.pending_search.get("sacrifice_pick", false) # Censo de Baixas: a public pick among units on the board
-	var reservoir_pick: bool = host.g.pending_search.get("reservoir_pick", false) # Agiota: the top card or the unseen bottom card goes to the Reservoir
 	var scry: bool = host.g.pending_search.get("scry", false) # Vislumbrar / Garimpar: keep or send away, then order the rest
 	var scry_to_graveyard: bool = host.g.pending_search.get("send_to", "bottom") == "graveyard"
 	var scry_interactive: bool = scry and host.viewer_can_act()
@@ -1112,11 +1032,6 @@ func render_search_reveal() -> void:
 			sub = "Você pode escolher uma destas cartas do fundo do deck; ela vai para a sua mão"
 		else:
 			sub = "%s está olhando cartas do fundo do deck" % host.player_name(owner)
-	elif reservoir_pick:
-		if host.viewer_can_act():
-			sub = "Você olhou a carta do topo do deck"
-		else:
-			sub = "%s está olhando a carta do topo do deck" % host.player_name(owner)
 	elif scry and host.viewer_can_act():
 		sub = "Você olhou as %d cartas do topo do deck" % host.g.pending_search["cards"].size()
 	elif look:
@@ -1292,8 +1207,6 @@ func render_search_reveal() -> void:
 		hint = "Clique em uma carta para descartá-la (ela vai para o cemitério)."
 	elif grave:
 		hint = "Clique em uma carta para adicioná-la à sua mão; as outras ficam no cemitério."
-	elif reservoir_pick:
-		hint = "Escolha qual carta vai para o Reservatório: esta, do topo, ou a do fundo do deck (que você não viu)."
 	elif scry:
 		var scry_place := "o cemitério" if scry_to_graveyard else "o fundo do deck"
 		hint = "Toque nas cartas que vão para %s; as outras voltam ao topo, na ordem das setas (a da esquerda fica por cima)." % scry_place
@@ -1370,24 +1283,6 @@ func render_search_reveal() -> void:
 		confirm_button.custom_minimum_size = Vector2(360, 52)
 		confirm_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(confirm_button)
-	if reservoir_pick and host.viewer_can_act():
-		var top_uid: int = int(host.g.pending_search["cards"][0]["uid"])
-		var top_button: Button = host.make_button(
-			"ESTA, DO TOPO",
-			func():
-				host.on_search_choice(top_uid),
-		)
-		top_button.custom_minimum_size = Vector2(360, 52)
-		top_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		box.add_child(top_button)
-		var bottom_button: Button = host.make_button(
-			"A DO FUNDO DO DECK",
-			func():
-				host.on_search_choice(GameState.RESERVOIR_PICK_BOTTOM),
-		)
-		bottom_button.custom_minimum_size = Vector2(360, 52)
-		bottom_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		box.add_child(bottom_button)
 	if host.g.pending_search.has("then_activate") and host.viewer_can_act():
 		# this discard pays an Ao Ativar: backing out spends nothing
 		var cancel_activation_button: Button = host.make_button(
@@ -1517,3 +1412,61 @@ func _render_search_minimized(title: String, opponents_choice := false) -> void:
 func _place_at_top_center(control: Control) -> void:
 	control.reset_size()
 	control.position = Vector2((host.size.x - control.size.x) / 2.0, 8.0)
+
+
+func open_stops_menu() -> void:
+	if host.g == null or host.g.phase == "over" or host.concede_view:
+		return
+	var box := _open_modal_box("PARADAS")
+	var reopen := func():
+		close_concede()
+		open_stops_menu.call_deferred()
+	box.add_child(host.make_label(
+		"O jogo para nas fases ligadas. As desligadas passam sozinhas,\nmesmo que você tenha algo jogável. O que tiver que acontecer nelas acontece.",
+		16,
+		UITheme.TEXT_DIM,
+		HORIZONTAL_ALIGNMENT_CENTER,
+	))
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 8)
+	box.add_child(grid)
+	grid.add_child(Control.new())
+	for heading in ["SEU TURNO", "OPONENTE"]:
+		var heading_label: Label = host.make_label(heading, 16, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "bold")
+		heading_label.custom_minimum_size = Vector2(120, 0)
+		grid.add_child(heading_label)
+	var names := {
+		"upkeep": "Manutenção",
+		"draw": "Compra",
+		"main1": "Fase Principal 1",
+		"combat": "Combate",
+		"main2": "Fase Principal 2",
+		"end": "Fim do Turno",
+	}
+	for step_key: String in GameState.STOP_STEPS:
+		var name_label: Label = host.make_label(names[step_key], 18, UITheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "bold")
+		name_label.custom_minimum_size = Vector2(190, 44)
+		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		grid.add_child(name_label)
+		for own in [true, false]:
+			var is_on: bool = host.g.stop_on(host.viewer, own, step_key)
+			var toggle: Button = host.make_toggle_button(
+				"",
+				is_on,
+				func():
+					host.set_stop_setting(own, step_key, not is_on)
+					reopen.call(),
+			)
+			toggle.custom_minimum_size = Vector2(120, 44)
+			if own and step_key in ["main1", "main2"]:
+				toggle.disabled = true # your own main phases always stop
+				toggle.tooltip_text = "Nas suas fases principais o jogo sempre para: é você quem escolhe combate ou fim do turno."
+			grid.add_child(toggle)
+	var done: Button = host.make_button("PRONTO", close_concede, true)
+	done.custom_minimum_size = Vector2(460, 54)
+	box.add_child(done)
+	_center_modal(box)
+
+

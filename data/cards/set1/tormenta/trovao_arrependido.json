@@ -9,7 +9,7 @@
   "cost": 6,
   "atk": 5,
   "hp": 4,
-  "keywords": ["impeto"],
+  "keywords": ["rompante"],
   "art": "tormenta/trovao_arrependido.webp",
   "effects": [
     {
@@ -20,11 +20,11 @@
     },
     {
       "trigger": "on_death",
-      "action": "untap_reservoir",
+      "action": "refill_mana_orbs",
       "target": "none",
       "amount": 2
     }
   ],
-  "text": "Ao Morrer: causa 5 de dano ao Líder inimigo e você desvira 2 cartas do seu Reservatório.",
+  "text": "Ao Morrer: causa 5 de dano ao Líder inimigo e você recarrega até 2 orbes de mana.",
   "flavor": ""
 }

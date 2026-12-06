@@ -6,19 +6,10 @@ extends RefCounted
 ## run time under an id with a prefix; every function below that takes a deck id accepts them too.
 
 ## Cards that are drawn: the deck list without the Encarnação, which waits in the Sanctuary instead.
-const DECK_SIZE := 59
-const MAX_COPIES := 4
-## Legendary cards have a lower copy limit; exceptional cards can override it.
-const MAX_LEGENDARY_COPIES := 3
-## Champions together (counting copies) in one deck.
-const MAX_ELITE_CARDS := 24
-## Deck domains. A deck uses at most MAX_DOMAINS domains: the Leader's own plus any others (a neutral
-## Leader counts Neutro as its domain, so it adds at most 2 real ones). A card of several domains that has
-## one of the Leader's counts only as the Leader's. Neutral cards never add a domain.
-## Main domain: at least MAIN_DOMAIN_MIN cards of the deck (60 with the Encarnação) are of the Leader's
-## domain. A neutral Leader may make any one domain its main one, Neutro included.
-const MAX_DOMAINS := 3
-const MAIN_DOMAIN_MIN := (DECK_SIZE + 1) / 2 + 1
+const DECK_SIZE := 29
+const MAX_COPIES := 2
+## Champions are singletons and count toward this cap, including the Encarnação.
+const MAX_ELITE_CARDS := 16
 const PREBUILT_DIR := "res://data/decks/prebuilt"
 const SECTION_LEADERS := "essencia"
 ## The player's own decks (built in MEUS DECKS) share the hub with the prebuilt ones.
@@ -234,13 +225,15 @@ static func check_incoming(raw: Variant) -> Dictionary:
 		errors.append_array(validate_cards(leader_id, cards, incarnation_id))
 	return {"deck": deck, "errors": errors}
 
-## Total number of cards in the deck list: DECK_SIZE plus the Encarnação (the Leader is not counted).
+## Cards in the draw deck; the Encarnação and Leader are outside it.
 static func card_count(id: String) -> int:
+	var deck := get_deck(id)
+	var incarnation_id := resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))
+	var cards: Dictionary = deck["cards"]
 	var total := 0
-	var cards: Dictionary = get_deck(id)["cards"]
 	for cid in cards:
 		total += int(cards[cid])
-	return total
+	return total - mini(1, int(cards.get(incarnation_id, 0)))
 
 ## Unique domains represented by a deck, the most numerous first (copies of the deck carrying each
 ## domain; a dual card counts for both). Ties follow CardDB.DOMAIN_ORDER. The Leader's domains always
@@ -305,87 +298,32 @@ static func resolved_incarnation_id(leader_id: String, selected_id := "") -> Str
 		return selected_id
 	return String(CardDB.leader(leader_id).get("incarnation", ""))
 
-## Most copies of one card a deck may hold, including explicit exceptions.
+## Card-specific restrictions may lower the limit, but never raise the format cap.
 static func copy_limit(card_id: String) -> int:
 	var c := CardDB.card(card_id)
-	var default_limit := MAX_LEGENDARY_COPIES if c.get("rarity", "") == "legendary" else MAX_COPIES
-	return int(c.get("max_copies", default_limit))
+	var limit := 1 if c.get("rarity", "") == "champion" else MAX_COPIES
+	return mini(limit, int(c.get("max_copies", limit)))
 
-## A card that brings a domain the Leader lacks: it is not neutral and none of its domains is the Leader's.
+## A non-neutral card that shares none of the Leader's domains.
 static func is_outside_leader_domain(leader_id: String, card_id: String) -> bool:
 	var card_domains := CardDB.essences_of(CardDB.card(card_id))
 	return not card_domains.has("neutra") and not is_in_leader_domain(leader_id, card_id)
 
-## Every way of choosing `size` items from `items`, each way as an array in the original order.
-static func _combinations(items: Array, size: int) -> Array:
-	if size == 0:
-		return [[]]
-	var result: Array = []
-	for index in range(items.size() - size + 1):
-		for rest in _combinations(items.slice(index + 1), size - 1):
-			result.append([items[index]] + rest)
-	return result
-
-## Whether every card group (a {"domains", "copies"} dictionary) has at least one domain in `deck_domains`.
-static func _all_groups_fit(deck_domains: Array, groups: Array) -> bool:
-	return groups.all(func(group): return group["domains"].any(func(domain): return deck_domains.has(domain)))
-
-## Which domains the deck uses and whether that is allowed. Returns:
-##   domains       the deck's domains (the Leader's plus the ones other cards bring; empty when invalid)
-##   mode          "ok" or "invalid"
-##   error         why it is invalid ("" when it is not)
-##   main_domains  the main domain (the Leader's domains; for a neutral Leader, its best domain)
-##   main_copies   cards of the main domain, the Encarnação included
-## The Encarnação is a card of the list like any other. The deck is invalid as soon as the cards outside
-## the main domain no longer leave room for MAIN_DOMAIN_MIN of it, so a complete deck that is not
-## invalid always reaches the minimum.
+## A deck accepts neutral cards freely. Every other card must share a domain with its Leader.
 static func domain_check(leader_id: String, cards: Dictionary) -> Dictionary:
-	var leader_domains: Array = CardDB.leader(leader_id)["essences"].filter(func(domain): return domain != "neutra")
-	var neutral_leader := leader_domains.is_empty()
-	var groups: Array = []
-	var total_copies := 0
-	var main_copies := 0
-	var copies_by_domain: Dictionary = {}
+	var incompatible: Array[String] = []
+	var count := 0
 	for card_id in cards:
 		var copies := int(cards[card_id])
-		if copies <= 0:
-			continue
-		total_copies += copies
-		var card_domains := CardDB.essences_of(CardDB.card(card_id))
-		for domain in card_domains:
-			copies_by_domain[domain] = int(copies_by_domain.get(domain, 0)) + copies
-		if card_domains.any(func(domain): return leader_domains.has(domain)):
-			main_copies += copies
-		elif not card_domains.has("neutra"):
-			groups.append({"domains": card_domains, "copies": copies})
-	var main_domains: Array = leader_domains
-	if neutral_leader:
-		var best_domain := "neutra"
-		for domain in CardDB.DOMAIN_ORDER:
-			if int(copies_by_domain.get(domain, 0)) > int(copies_by_domain.get(best_domain, 0)):
-				best_domain = domain
-		main_domains = [best_domain]
-		main_copies = int(copies_by_domain.get(best_domain, 0))
-	var result := {"domains": [], "mode": "invalid", "error": "", "domains_fit": false, "main_domains": main_domains, "main_copies": main_copies}
-	# a neutral Leader's own domain (Neutro) takes one of the MAX_DOMAINS places
-	var other_domains_allowed := MAX_DOMAINS - maxi(1, leader_domains.size())
-	var other_domains: Array = CardDB.DOMAIN_ORDER.filter(func(domain): return domain != "neutra" and not leader_domains.has(domain))
-	var domains_found := false
-	for size in range(0, other_domains_allowed + 1):
-		for candidate in _combinations(other_domains, size):
-			if not domains_found and _all_groups_fit(candidate, groups):
-				result["domains"] = leader_domains + candidate
-				domains_found = true
-	if not domains_found:
-		result["error"] = "o deck usa domínios demais (máximo %d, contando o do Líder)" % MAX_DOMAINS
-		return result
-	result["domains_fit"] = true
-	var room_outside_main := DECK_SIZE + 1 - MAIN_DOMAIN_MIN
-	if total_copies - main_copies > room_outside_main:
-		result["error"] = "o domínio principal precisa de %d cartas, e as outras já passam de %d" % [MAIN_DOMAIN_MIN, room_outside_main]
-		return result
-	result["mode"] = "ok"
-	return result
+		if copies > 0 and is_outside_leader_domain(leader_id, String(card_id)):
+			incompatible.append(String(CardDB.card(String(card_id)).get("name", card_id)))
+			count += copies
+	var error := ""
+	if not incompatible.is_empty():
+		error = "%s não compartilha domínio com o Líder" % incompatible[0]
+		if incompatible.size() > 1:
+			error += " (+%d outras cartas)" % (incompatible.size() - 1)
+	return {"mode": "ok" if count == 0 else "invalid", "error": error, "incompatible_copies": count}
 
 ## Strictly the Leader's own domain: at least one domain of the card is one the Leader has. Unlike a
 ## non-guest, a neutral card does not pass (unless the Leader itself is neutral), because neutral fits any deck.
@@ -406,10 +344,8 @@ static func is_deckable(card_id: String, leader_id := "") -> bool:
 ##   total              cards that are drawn (one selected Encarnação copy is not counted)
 ##   elite              Champions, counting copies
 ##   domain_mode        "ok" or "invalid" (see domain_check)
-##   deck_domains       the domains the deck uses (empty when it has too many domains)
-##   domains_fit        false only when the deck needs more than MAX_DOMAINS domains
 ##   domain_error       why the domains are not allowed ("" when they are)
-##   main_domains       the main domain and main_copies, its cards (see domain_check)
+##   incompatible_copies  copies that do not share a domain and are not neutral
 ##   incarnation        copies of the Leader's Encarnação in the list
 static func stats(leader_id: String, cards: Dictionary, selected_incarnation_id := "") -> Dictionary:
 	var incarnation_id := resolved_incarnation_id(leader_id, selected_incarnation_id)
@@ -428,11 +364,8 @@ static func stats(leader_id: String, cards: Dictionary, selected_incarnation_id 
 		"total": total,
 		"elite": elite_cards,
 		"domain_mode": domain_result["mode"],
-		"deck_domains": domain_result["domains"],
-		"domains_fit": domain_result["domains_fit"],
 		"domain_error": domain_result["error"],
-		"main_domains": domain_result["main_domains"],
-		"main_copies": domain_result["main_copies"],
+		"incompatible_copies": domain_result["incompatible_copies"],
 		"incarnation": int(cards.get(incarnation_id, 0)),
 	}
 

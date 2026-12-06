@@ -1163,7 +1163,9 @@ func trigger_fx(v: Control, trigger: String, t: float) -> void:
 		var cv: CardView = v
 		var tw := cv.create_tween()
 		tw.tween_interval(t)
-		tw.tween_callback(func(): cv.z_index = maxi(cv.z_index, 15))
+		tw.tween_callback(func():
+			cv.proc_color = CardView.TRIGGER_COL
+			cv.z_index = maxi(cv.z_index, 15))
 		tw.tween_property(cv, "proc", 1.0, 0.1).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(cv, "proc", 0.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 		tw.tween_callback(func(): cv.z_index = 0 if cv.z_index == 15 else cv.z_index)
@@ -1198,6 +1200,30 @@ func trigger_fx(v: Control, trigger: String, t: float) -> void:
 	lt.parallel().tween_property(tag, "position:y", pos.y - 10.0, 0.9).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	lt.tween_property(tag, "modulate:a", 0.0, 0.25)
 	lt.tween_callback(tag.queue_free)
+
+## Below this fx_scale (big chains of triggers on a weak device) the keyword pulse is skipped altogether.
+const KEYWORD_PULSE_MIN_SCALE := 0.25
+
+## A keyword that fires on its own (Maestria) pulses the card's rim light in the keyword gold, so the
+## +1/+0 floating over the card reads as coming from it. Deliberately the cheapest effect of the table:
+## no node, particle, shader or tag is created, only one tween on the card's own `proc` value (the same
+## live layer a trigger uses, without its ring, light sweep and polygon work), and it is skipped in big
+## chains, where only the floating number stays.
+func keyword_pulse_fx(v: Control, t: float) -> void:
+	if not v is CardView or fx_scale < KEYWORD_PULSE_MIN_SCALE:
+		return
+	note_at(t, "pulso de palavra-chave")
+	var cv: CardView = v
+	var tw := cv.create_tween()
+	tw.tween_interval(t)
+	tw.tween_callback(func():
+		cv.proc_color = CardView.KEYWORD_COL
+		cv.z_index = maxi(cv.z_index, 15))
+	tw.tween_property(cv, "proc", 0.8, 0.08).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(cv, "proc", 0.0, 0.32).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		cv.proc_color = CardView.TRIGGER_COL
+		cv.z_index = 0 if cv.z_index == 15 else cv.z_index)
 
 ## Bolt of light from a trigger's source to what its effect hits, so the effect visibly comes
 ## from that card. Follows both ends if they move. Returns the travel time.

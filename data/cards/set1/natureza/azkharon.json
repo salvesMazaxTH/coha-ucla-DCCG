@@ -39,6 +39,6 @@
       "amount": 1
     }
   ],
-  "text": "Ao Entrar: dá 1 marcador de Veneno a todas as criaturas inimigas.\nAo Ser Desafiada: dá 1 marcador de Veneno ao atacante.",
+  "text": "Ao Entrar: dá 1 marcador de Veneno a todas as criaturas inimigas.\nAo Bloquear: dá 1 marcador de Veneno ao atacante.",
   "flavor": "O estandarte do Longo Inverno não cai. Quem encosta nele, apodrece."
 }

@@ -12,7 +12,7 @@
   "atk": 5,
   "hp": 5,
   "keywords": [
-    "impeto"
+    "rompante"
   ],
   "art": "furia/clay_lord_of_the_shadowflame.webp",
   "effects": [
@@ -23,6 +23,6 @@
       "amount": 2
     }
   ],
-  "text": "Ao Desafiar: causa 2 de dano à unidade desafiada.",
+  "text": "Ao Ser Bloqueada: causa 2 de dano à bloqueadora.",
   "flavor": "A chama sempre cobra o que lhe é devido."
 }

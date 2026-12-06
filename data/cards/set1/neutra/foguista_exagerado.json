@@ -15,10 +15,10 @@
       "action": "momentum_surge",
       "min_momentum": 11,
       "atk": 6,
-      "keywords": ["impeto"]
+      "keywords": ["rompante"]
     }
   ],
-  "text": "Constante: enquanto você tiver 11 ou mais de Momentum, esta criatura ganha +6 de Ataque e Ímpeto.",
+  "text": "Constante: enquanto você tiver 11 ou mais de mana, esta criatura ganha +6 de Ataque e Rompante.",
   "flavor": [
     "Mais carvão. Mais. Mais um pouquinho. Isso."
   ]

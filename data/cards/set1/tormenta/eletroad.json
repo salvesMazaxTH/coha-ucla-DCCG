@@ -16,12 +16,23 @@
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "grant_reservoir_store",
+      "action": "choose_effect",
       "target": "none",
-      "limit": 1,
-      "if": { "compare": { "stat": "leader_hp", "who": "self", "op": "<=", "vs": "enemy" } }
+      "if": { "compare": { "stat": "mana_orbs", "who": "self", "op": ">", "vs": "enemy" } },
+      "options": [
+        {
+          "title": "Ganhar orbes temporários",
+          "detail": "Ganhe 1 orbe temporário por orbe vazio, mais 1. Só pode jogar criaturas neste turno.",
+          "effects": [{"action": "gain_eletroad_mana", "target": "none", "amount": 1}]
+        },
+        {
+          "title": "Não ganhar orbes",
+          "detail": "Continue o turno sem essa restrição.",
+          "effects": [{"action": "shout", "target": "none"}]
+        }
+      ]
     }
   ],
-  "text": "Ao Entrar: se o seu Líder não tem mais Vida que o Líder inimigo, você pode armazenar 1 carta da sua mão no seu Reservatório neste turno.",
+  "text": "Ao Entrar: se tiver mais orbes de mana que o oponente, pode ganhar 1 orbe de mana temporário por orbe vazio, mais 1 (contando os orbes gastos para jogar esta criatura). Se fizer isso, só pode jogar criaturas neste turno.",
   "flavor": ""
 }

@@ -18,7 +18,7 @@
       "amount_if_stunned": 4
     }
   ],
-  "text": "Ao Desafiar: causa 2 de dano à unidade desafiada, ou 4 se ela estiver Atordoada.",
+  "text": "Ao Ser Bloqueada: causa 2 de dano à bloqueadora, ou 4 se ela estiver Atordoada.",
   "flavor": "Na vanguarda, marcha sob o rosto do Arcanjo. Quem tropeça diante dela não levanta.",
   "keywords": [
     "rapidez:1"

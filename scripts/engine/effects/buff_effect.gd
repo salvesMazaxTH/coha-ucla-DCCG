@@ -33,7 +33,7 @@ extends Effect
 ## "only_rarity": [...]: the buff only lands on targets of one of these rarities; any other target is left untouched
 ## (Otávio gives Ataque Duplo only to a Lendária).
 ## "copy_atk": "highest_ally": the unit takes the Ataque of the OTHER allied unit with the highest Ataque (nothing happens when it
-## already has as much). With "temp": true it lasts until the end of the turn (Nerithia, Ao Desafiar). Ignores atk/hp.
+## already has as much). With "temp": true it lasts until the end of the turn (Nerithia, Ao Ser Bloqueada). Ignores atk/hp.
 ## "copy_atk_min_gain": N (with copy_atk) is a pity: the copy always gives at least +N Ataque, even when no ally has more
 ## (Nerithia: at least +2 when she challenges).
 ## "atk_multiply": N multiplies the unit's current Ataque (base + permanent gains) by N on top of the plain "atk" gain (Vørn Ω doubles with 2).

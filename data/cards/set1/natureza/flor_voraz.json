@@ -10,7 +10,7 @@
   "cost": 0,
   "atk": 0,
   "hp": 1,
-  "keywords": ["vulneravel", "inerte"],
+  "keywords": ["inerte"],
   "art": "natureza/flor_voraz.webp",
   "hit_fx": "espinho",
   "effects": [

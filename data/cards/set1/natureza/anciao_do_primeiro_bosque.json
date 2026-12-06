@@ -9,7 +9,7 @@
   "cost": 9,
   "atk": 7,
   "hp": 11,
-  "keywords": ["provocacao", "sobrepujanca", "salvaguarda", "prudencia"],
+  "keywords": ["provocacao", "sobrepujanca", "salvaguarda"],
   "art": "natureza/anciao_do_primeiro_bosque.webp",
   "effects": [
     {

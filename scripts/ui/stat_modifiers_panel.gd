@@ -16,10 +16,10 @@ const STAT_COLORS := {"atk": Color("#e0644f"), "hp": Color("#48c27a"), "armor": 
 		"critico": Color("#f0a640"), "rapidez": Color("#7fd3f0")}
 
 ## How long a change lasts, in the order the rows are listed (the longest-lasting first).
-const DURATION_ORDER := ["equipment", "", "constant", "next_turn", "end_turn"]
-const DURATION_LABELS := {"equipment": "Equipamento", "": "Permanente", "constant": "Constante",
+const DURATION_ORDER := ["equipment", "", "counters", "constant", "next_turn", "end_turn"]
+const DURATION_LABELS := {"equipment": "Equipamento", "": "Permanente", "counters": "Marcadores", "constant": "Constante",
 		"next_turn": "Até seu turno", "end_turn": "Fim do turno"}
-const DURATION_COLORS := {"equipment": Color("#c9d3dd"), "": Color("#e8c25a"), "constant": Color("#c79bff"),
+const DURATION_COLORS := {"equipment": Color("#c9d3dd"), "": Color("#e8c25a"), "counters": Color("#7be08a"), "constant": Color("#c79bff"),
 		"next_turn": Color("#7fc8ff"), "end_turn": Color("#ffb066")}
 
 const BUFF_COLOR := Color("#a8ffa0")
@@ -67,7 +67,7 @@ static func collect_changes(card_id: String, instance: Dictionary) -> Array:
 	for worn in instance.get("equipment", []):
 		_add_record(changes_list, recorded, String(worn["card_id"]), "equipment", worn.get("grant", {}))
 	for record in instance.get("stat_sources", []):
-		_add_record(changes_list, recorded, String(record.get("source", "")), String(record.get("until", "")), record)
+		_add_record(changes_list, recorded, String(record.get("source", "")), "counters" if record.get("counters", false) else String(record.get("until", "")), record)
 	for record in instance.get("constant_sources", []):
 		_add_record(changes_list, recorded, String(record.get("source", "")), "constant", record)
 	if instance.has("damage"): # on the board the lasting growth is inside atk / hp
@@ -77,10 +77,12 @@ static func collect_changes(card_id: String, instance: Dictionary) -> Array:
 	# what the unit's numbers really are, per duration, to find what the records leave unexplained
 	var printed := CardDB.card_for(card_id, instance)
 	var equipment_total: Dictionary = recorded["equipment"]
+	var counters := int(instance.get("counters", 0))
 	var actual := {
+		"counters": {"atk": counters, "hp": counters},
 		"": {
-			"atk": int(instance.get("atk", 0)) - int(printed.get("atk", 0)) - int(equipment_total.get("atk", 0)),
-			"hp": int(instance.get("hp", 0)) - int(printed.get("hp", 0)) - int(equipment_total.get("hp", 0)),
+			"atk": int(instance.get("atk", 0)) - int(printed.get("atk", 0)) - int(equipment_total.get("atk", 0)) - counters,
+			"hp": int(instance.get("hp", 0)) - int(printed.get("hp", 0)) - int(equipment_total.get("hp", 0)) - counters,
 			"armor": int(instance.get("armor", 0)) - int(printed.get("armor", 0)) - int(equipment_total.get("armor", 0)),
 			"critico": int(instance.get("critico", 0)) - int(printed.get("critico", 0)) - int(equipment_total.get("critico", 0)),
 			"rapidez": int(instance.get("rapidez", 0)) - int(printed.get("rapidez", 0)) - int(equipment_total.get("rapidez", 0)),

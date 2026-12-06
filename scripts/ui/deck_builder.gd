@@ -7,7 +7,7 @@ const BannedRibbonScript = preload("res://scripts/ui/banned_ribbon.gd")
 ## signed in, this device otherwise), and edits one in a three-column screen built from the card gallery:
 ## filters | card catalog | the deck being built, with the engine's own rules (DeckDB) shown live.
 ##
-## The copy limit of a card is a hard stop. Every other rule (59 cards, Champion cards, the deck domains, the
+## The copy limit of a card is a hard stop. Every other rule (deck size, Champion cards, the deck domains, the
 ## Encarnação) is only a warning, so a deck can be reshuffled through illegal states and saved as a
 ## draft; the list marks it LEGAL / INCOMPLETO / ILEGAL.
 
@@ -932,8 +932,8 @@ func _build_catalog() -> Control:
 	_legal_toggle.text = "Só legais"
 	_legal_toggle.add_theme_font_size_override("font_size", 18)
 	_legal_toggle.button_pressed = true
-	_legal_toggle.tooltip_text = ("Mostra só as cartas que ainda podem entrar no deck sem quebrar a regra dos "
-		+ "dois domínios nem o limite de Champions. As cartas que já estão no deck continuam aparecendo.")
+	_legal_toggle.tooltip_text = ("Mostra Neutras e cartas que compartilham um domínio com o Líder, "
+		+ "respeitando o limite de Campeãs. Cartas que já estão no deck continuam aparecendo.")
 	_legal_toggle.toggled.connect(func(_on: bool): _restart_pages())
 	top.add_child(_legal_toggle)
 	_prev_button = _btn("‹", func(): _change_page(-1), false, 24)
@@ -983,9 +983,6 @@ func _visible_ids() -> Array[String]:
 func _legally_addable(pool: Array) -> Array:
 	var totals := DeckDB.stats(_leader, _cards, _incarnation_id)
 	var elite_is_full: bool = totals["elite"] >= DeckDB.MAX_ELITE_CARDS
-	var domains_are_valid: bool = totals["domain_mode"] != "invalid"
-	# the answer depends only on the card's domains, so it is worked out once per set of domains
-	var answer_by_domains: Dictionary = {}
 	var result: Array = []
 	for card_id in pool:
 		if int(_cards.get(card_id, 0)) > 0:
@@ -993,16 +990,8 @@ func _legally_addable(pool: Array) -> Array:
 			continue
 		if elite_is_full and CardDB.card(card_id).get("rarity", "") == "champion":
 			continue
-		if domains_are_valid:
-			var card_domains := CardDB.essences_of(CardDB.card(card_id))
-			var key := ",".join(card_domains)
-			if not answer_by_domains.has(key):
-				var deck_after := _cards.duplicate()
-				deck_after[card_id] = 1
-				answer_by_domains[key] = DeckDB.domain_check(_leader, deck_after)["mode"] != "invalid"
-			if not answer_by_domains[key]:
-				continue
-		result.append(card_id)
+		if not DeckDB.is_outside_leader_domain(_leader, card_id):
+			result.append(card_id)
 	return result
 
 ## Re-draws the catalog only when the deck change made some card appear or disappear from it.
@@ -1113,7 +1102,7 @@ func _refresh_tile(card_id: String) -> void:
 	counter.text = "%d/%d" % [copies, limit]
 	counter.add_theme_color_override("font_color", UITheme.GOLD_LIGHT if copies >= limit else UITheme.TEXT)
 	(tile["minus"] as Button).disabled = copies <= (1 if card_id == _incarnation_id else 0)
-	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id
+	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id or DeckDB.is_outside_leader_domain(_leader, card_id)
 
 func _build_deck_panel() -> Control:
 	var panel := PanelContainer.new()
@@ -1563,11 +1552,8 @@ func _build_meters() -> Control:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
 	for definition in [["total", "Cartas", "Cartas que você compra: exatamente %d (sem a Encarnação)." % DeckDB.DECK_SIZE],
-			["elite", "Campeãs", "Máximo de %d cartas Campeãs juntas." % DeckDB.MAX_ELITE_CARDS],
-			["domains", "Domínios", ("Até %d domínios, contando o do Líder (o Líder neutro conta o Neutro como o dele). "
-				+ "Carta que tem o domínio do Líder conta só como dele; neutras nunca trazem domínio.") % DeckDB.MAX_DOMAINS],
-			["main", "Principal", ("Pelo menos %d cartas (contando a Encarnação) do domínio do Líder. "
-				+ "O Líder neutro escolhe um domínio qualquer, o Neutro também vale.") % DeckDB.MAIN_DOMAIN_MIN],
+			["elite", "Campeãs", "Máximo de %d Campeãs, incluindo a Encarnação. Uma cópia de cada." % DeckDB.MAX_ELITE_CARDS],
+			["domains", "Domínios", "Neutras entram em qualquer deck. As outras cartas precisam compartilhar pelo menos um domínio com o Líder."],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1642,6 +1628,9 @@ func _draw_curve() -> void:
 # ---------------------------------------------------------------- editing
 
 func _add_card(card_id: String) -> void:
+	if DeckDB.is_outside_leader_domain(_leader, card_id):
+		_toast("Esta carta não compartilha domínio com o Líder.", BAD)
+		return
 	if DeckDB.is_card_banned(card_id):
 		_toast(BANNED_CARD_MESSAGE, BAD)
 		return
@@ -1739,22 +1728,10 @@ func _refresh_deck_panel() -> void:
 	var total: int = totals["total"]
 	_set_meter("total", total, DeckDB.DECK_SIZE, GOOD if total == DeckDB.DECK_SIZE else (WARN if total < DeckDB.DECK_SIZE else BAD))
 	_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD)
-	var domains_are_valid: bool = totals["domain_mode"] != "invalid"
-	# a neutral Leader's own domain is Neutro, which takes one of the places
-	var leader_is_neutral: bool = (CardDB.leader(_leader)["essences"] as Array).all(func(domain): return domain == "neutra")
-	var domain_count: int = (totals["deck_domains"] as Array).size() + (1 if leader_is_neutral else 0)
-	var domains_fit: bool = totals["domains_fit"]
-	if not domains_fit:
-		domain_count = DeckDB.MAX_DOMAINS + 1
-	_set_meter("domains", domain_count, DeckDB.MAX_DOMAINS, GOOD if domains_fit else BAD)
-	var used_domains: Array = (totals["deck_domains"] as Array).duplicate()
-	if leader_is_neutral and domains_fit:
-		used_domains.push_front("neutra")
-	_set_meter_badges("domains", used_domains)
-	var main_copies: int = totals["main_copies"]
-	var main_color := GOOD if main_copies >= DeckDB.MAIN_DOMAIN_MIN else (WARN if domains_are_valid else BAD)
-	_set_meter("main", main_copies, DeckDB.MAIN_DOMAIN_MIN, main_color)
-	_set_meter_badges("main", totals["main_domains"])
+	var outside: int = totals["incompatible_copies"]
+	_set_meter("domains", 1, 1, GOOD if outside == 0 else BAD,
+		"OK" if outside == 0 else "%d fora" % outside)
+	_set_meter_badges("domains", CardDB.leader_essences(CardDB.leader(_leader)))
 	_set_meter("inc", totals["incarnation"], 1, GOOD if totals["incarnation"] == 1 else BAD)
 
 	_curve_counts = []
@@ -2160,7 +2137,8 @@ func _refresh_list(incarnation: String) -> void:
 		row.is_incarnation = card_id == incarnation
 		row.queue_redraw()
 		if entry.has("plus"):
-			(entry["plus"] as Button).disabled = row.copies >= DeckDB.copy_limit(card_id) or card_id == incarnation
+			(entry["plus"] as Button).disabled = (row.copies >= DeckDB.copy_limit(card_id) or card_id == incarnation
+				or DeckDB.is_outside_leader_domain(_leader, card_id))
 			(entry["minus"] as Button).disabled = row.copies <= (1 if card_id == incarnation else 0)
 		_list_box.move_child(entry["wrap"], index)
 

@@ -21,7 +21,6 @@ const GRAVE_WEIGHT := 8.0 # below the level the assistant calls "grave"
 const MEDIUM_WEIGHT := 3.0 # below the level the assistant calls "médio"
 const CURVE_SHORTAGE_WEIGHT := 1.0 # a slot of the ideal curve that is still empty
 const CURVE_EXCESS_WEIGHT := 0.5 # a card beyond the ideal curve of its cost
-const OTHER_DOMAIN_PENALTY := 0.75 # prefer the Leader's domains, but don't exclude strong role-fitting cards of another one
 const LEADER_DOMAIN_BONUS := 0.5
 const NEUTRAL_BONUS := 0.2
 const SAME_TRIBE_BONUS := 0.25 # small push toward a deck whose cards share a tribe
@@ -225,9 +224,10 @@ static func complete(
 	var descriptions: Dictionary = {}
 	for candidate in candidates:
 		var candidate_id := String(candidate)
-		if candidate_id != incarnation_id:
+		if candidate_id != incarnation_id and not DeckDB.is_outside_leader_domain(leader_id, candidate_id):
 			descriptions[candidate_id] = _describe(candidate_id, leader_id, pursued_tribe)
 	var state := _state_of(result_cards, incarnation_id, leader_id, pursued_tribe)
+	var champions: int = DeckDB.stats(leader_id, result_cards, incarnation_id)["elite"]
 	var added := 0
 	while int(state["total"]) < DeckDB.DECK_SIZE:
 		var best_id := ""
@@ -236,7 +236,9 @@ static func complete(
 		var leading_tribe := _leading_tribe(state)
 		for card_id in descriptions:
 			var description: Dictionary = descriptions[card_id]
-			if not _can_add(description, result_cards, leader_id, incarnation_id):
+			if int(result_cards.get(card_id, 0)) >= int(description["limit"]):
+				continue
+			if description["is_champion"] and champions >= DeckDB.MAX_ELITE_CARDS:
 				continue
 			_apply(state, description, 1)
 			var improvement := current_deficit - _deficit(state, goals, ideal_curve)
@@ -252,6 +254,8 @@ static func complete(
 			break # nothing legal is left to add
 		_apply(state, descriptions[best_id], 1)
 		result_cards[best_id] = int(result_cards.get(best_id, 0)) + 1
+		if descriptions[best_id]["is_champion"]:
+			champions += 1
 		added += 1
 	return {"cards": result_cards, "added": added}
 
@@ -289,11 +293,7 @@ static func _describe(card_id: String, leader_id: String, pursued_tribe: String)
 			metrics.append(String(trait_name))
 	if pursued_tribe != "" and tribes.has(pursued_tribe):
 		metrics.append("pursued_tribe")
-	var is_outside := DeckDB.is_outside_leader_domain(leader_id, card_id)
-	var leader_is_neutral: bool = (CardDB.leader(leader_id)["essences"] as Array).all(func(domain): return domain == "neutra")
-	var fit := -OTHER_DOMAIN_PENALTY
-	if not is_outside:
-		fit = LEADER_DOMAIN_BONUS if DeckDB.is_in_leader_domain(leader_id, card_id) else NEUTRAL_BONUS
+	var fit := LEADER_DOMAIN_BONUS if DeckDB.is_in_leader_domain(leader_id, card_id) else NEUTRAL_BONUS
 	return {
 		"id": card_id,
 		"bucket": mini(cost, CURVE_BUCKETS - 1),
@@ -301,8 +301,6 @@ static func _describe(card_id: String, leader_id: String, pursued_tribe: String)
 		"tribes": tribes,
 		"is_champion": rarity == "champion",
 		"limit": DeckDB.copy_limit(card_id),
-		"is_outside": is_outside,
-		"is_main": not leader_is_neutral and DeckDB.is_in_leader_domain(leader_id, card_id),
 		"fit": fit,
 		"quality": _quality(card),
 	}
@@ -375,20 +373,6 @@ static func _apply(state: Dictionary, description: Dictionary, delta: int) -> vo
 	state["buckets"][description["bucket"]] += delta
 	for tribe_id in description["tribes"]:
 		state["tribes"][tribe_id] = int(state["tribes"].get(tribe_id, 0)) + delta
-
-## Whether one more copy of the card keeps the deck legal: copy limit, champion cap and deck domains.
-## The last two are measured by DeckDB.stats() on the deck as it would be after the addition, so the
-## fill obeys exactly the rules the deck builder shows.
-static func _can_add(description: Dictionary, cards: Dictionary, leader_id: String, incarnation_id: String) -> bool:
-	var card_id := String(description["id"])
-	if int(cards.get(card_id, 0)) >= int(description["limit"]):
-		return false
-	if not description["is_champion"] and description["is_main"]:
-		return true # not a champion and of the Leader's own domain: no other rule can be broken
-	var deck_after := cards.duplicate()
-	deck_after[card_id] = int(cards.get(card_id, 0)) + 1
-	var totals := DeckDB.stats(leader_id, deck_after, incarnation_id)
-	return int(totals["elite"]) <= DeckDB.MAX_ELITE_CARDS and totals["domain_mode"] != "invalid"
 
 ## How far the deck is from its goals: lower is better, 0 means every goal and the whole ideal curve is met.
 static func _deficit(state: Dictionary, goals: Array[Dictionary], ideal_curve: Array[int]) -> float:

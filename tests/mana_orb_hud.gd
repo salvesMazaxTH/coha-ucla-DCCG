@@ -1,0 +1,23 @@
+extends SceneTree
+const ManaHud := preload("res://scripts/ui/mana_orb_hud.gd")
+
+func _initialize() -> void:
+	call_deferred("_check")
+
+func _check() -> void:
+	var mana_hud := ManaHud.new()
+	mana_hud.setup([false, true, false, true, false, true, false, true, false, true], 2, 1, 3)
+	root.add_child(mana_hud)
+	await process_frame
+	var grid := mana_hud.get_child(0) as GridContainer
+	var result := mana_hud.get_child(1) as Label
+	var battery_meter := mana_hud.get_child(2)
+	var ok: bool = (grid.get_child_count() == 12 and grid.columns == 10
+			and grid.get_combined_minimum_size().x <= 210.0 and result.text == "5/10 +2"
+			and not grid.get_child(0).filled and grid.get_child(1).filled
+			and not grid.get_child(9).temporary and grid.get_child(10).filled and grid.get_child(11).temporary
+			and battery_meter.current == 1 and battery_meter.capacity == 3 and battery_meter.tooltip_text.contains("habilidades"))
+	mana_hud.queue_free()
+	print("UCLA 1: orbs, temporary counts battery and sidebar footprint " + ("OK" if ok else "FAILED"))
+	quit(0 if ok else 1)
+

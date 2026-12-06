@@ -476,7 +476,7 @@ func _test_deck_builder_rules() -> void:
 	var totals := DeckDB.stats(leader, fogo["cards"])
 	check(
 		totals["total"] == DeckDB.DECK_SIZE and totals["incarnation"] == 1,
-		"stats: deck pronto tem 59 cartas e 1 Encarnação (%s)" % [totals],
+		"stats: deck pronto tem 29 cartas de compra e 1 Encarnação (%s)" % [totals],
 	)
 	check(
 		totals["domain_mode"] != "invalid" and totals["elite"] <= DeckDB.MAX_ELITE_CARDS,
@@ -3927,96 +3927,23 @@ func _test_domain_rules() -> void:
 	)
 	check(DeckDB.is_outside_leader_domain(fire_leader, "azkharon"), "Azkharon (Natureza + Fluxo) é de fora para Líder de Fúria")
 
-	# up to 3 domains counting the Leader's; neutrals never add one
-	var check_result := DeckDB.domain_check(fire_leader, { fire_card: 4, neutral_card: 20 })
-	check(check_result["mode"] == "ok" and check_result["domains"] == ["furia"], "Líder de 1 domínio: só o dele + neutras é legal")
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 31, neutral_card: 9, water_card: 10, storm_card: 10 })
-	check(
-		check_result["mode"] == "ok" and check_result["domains"] == ["furia", "fluxo", "tormenta"]
-		and check_result["main_copies"] == 31,
-		"31 do Líder + 2 domínios de fora + neutras é legal",
-	)
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 4, water_card: 4, storm_card: 1, mountain_card: 1 })
-	check(check_result["mode"] == "invalid" and "domínios demais" in check_result["error"], "um quarto domínio é ilegal")
-	# main domain: the cards outside it can never pass 60 - MAIN_DOMAIN_MIN
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 10, water_card: 29 })
-	check(check_result["mode"] == "ok", "29 cartas fora do domínio principal ainda cabem")
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 10, water_card: 29, neutral_card: 1 })
-	check(
-		check_result["mode"] == "invalid" and "domínio principal" in check_result["error"],
-		"neutra também ocupa a sobra fora do domínio principal",
-	)
-	# a dual card with the Leader's domain counts only as the Leader's and brings no domain
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 4, "lady_vultrixana": 3, water_card: 2, mountain_card: 2 })
-	check(
-		check_result["mode"] == "ok" and check_result["domains"] == ["furia", "fluxo", "montanha"] and check_result["main_copies"] == 7,
-		"dual com o domínio do Líder conta só como dele",
-	)
-	# a dual outside card needs one of its domains among the deck's
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 4, "azkharon": 3, storm_card: 2 })
-	check(check_result["mode"] == "ok" and (check_result["domains"] as Array).size() == 3, "dual de fora + outro domínio cabem em 3")
-	check_result = DeckDB.domain_check(fire_leader, { fire_card: 4, "azkharon": 3, storm_card: 2, mountain_card: 1 })
-	check(check_result["mode"] == "invalid", "dual de fora + 2 outros domínios passam de 3")
-
-	# two-domain Leader (Drex): a card of either domain counts as main, one more domain allowed
-	check_result = DeckDB.domain_check("drex", { water_card: 4, neutral_card: 20, "esther": 2, fire_card: 4 })
-	check(
-		check_result["mode"] == "ok" and check_result["main_copies"] == 6,
-		"Líder de 2 domínios + 1 de fora é legal; duais contam como principal",
-	)
-	check_result = DeckDB.domain_check("drex", { water_card: 4, fire_card: 4, storm_card: 4 })
-	check(
-		check_result["mode"] == "invalid" and "domínios demais" in check_result["error"],
-		"Líder de 2 domínios com 2 domínios de fora é ilegal",
-	)
-
-	# neutral Leader: Neutro is its own domain (2 real ones at most) and the main domain is any one
+	check(DeckDB.domain_check(fire_leader, {neutral_card: 29})["mode"] == "ok", "neutras não têm cota de domínio")
+	check(DeckDB.domain_check(fire_leader, {"esther": 1, "giripoca": 1, "lady_vultrixana": 1})["mode"] == "ok",
+		"cartas duais e triplas só precisam de um domínio em comum")
+	check(DeckDB.domain_check(fire_leader, {"giripoca": 1, water_card: 1})["mode"] == "invalid",
+		"um domínio extra da carta não libera outras cartas desse domínio")
+	check(DeckDB.domain_check("drex", {water_card: 1, "esther": 1, neutral_card: 1})["mode"] == "ok",
+		"qualquer um dos domínios do Líder serve")
+	check(DeckDB.domain_check("drex", {storm_card: 1})["mode"] == "invalid", "Líder dual não libera terceiro domínio")
 	for neutral_leader in ["vael", "saraya_kovan", "eryon", "mali_magarc"]:
-		check_result = DeckDB.domain_check(neutral_leader, { fire_card: 4, water_card: 4, neutral_card: 30 })
-		check(
-			check_result["mode"] == "ok" and check_result["main_domains"] == ["neutra"] and check_result["main_copies"] == 30,
-			"Líder neutro (%s): Neutro como principal" % neutral_leader,
-		)
-		check_result = DeckDB.domain_check(neutral_leader, { fire_card: 31, water_card: 15, neutral_card: 14 })
-		check(
-			check_result["mode"] == "ok" and check_result["main_domains"] == ["furia"],
-			"Líder neutro (%s): outro domínio como principal" % neutral_leader,
-		)
-		check_result = DeckDB.domain_check(neutral_leader, { fire_card: 4, water_card: 4, storm_card: 1 })
-		check(
-			check_result["mode"] == "invalid" and "domínios demais" in check_result["error"],
-			"Líder neutro (%s) não tem 3 domínios reais" % neutral_leader,
-		)
-		check_result = DeckDB.domain_check(neutral_leader, { fire_card: 20, water_card: 20, neutral_card: 20 })
-		check(
-			check_result["mode"] == "invalid" and "domínio principal" in check_result["error"],
-			"Líder neutro (%s): 20-20-20 não tem principal" % neutral_leader,
-		)
-
-	# whole-deck integration: validate_cards and stats report the domain error
-	var base: Dictionary = DeckDB.get_deck("fogo")["cards"].duplicate()
-	check(
-		DeckDB.validate_cards(fire_leader, base).filter(
-			func(e):
-				return "domínios demais" in e,
-		).is_empty(),
-		"deck pronto de fogo respeita os domínios",
-	)
-	var broken := base.duplicate()
-	for card_id in [water_card, storm_card, mountain_card]:
-		broken[card_id] = broken.get(card_id, 0) + 1
-	check(
-		not DeckDB.validate_cards(fire_leader, broken).filter(
-			func(e):
-				return "domínios demais" in e,
-		).is_empty(),
-		"deck com 3 domínios de fora é ilegal",
-	)
-	var stats_of_broken := DeckDB.stats(fire_leader, broken)
-	check(
-		stats_of_broken["domain_mode"] == "invalid" and stats_of_broken["domain_error"] != "",
-		"stats expõe o modo e o erro de domínios",
-	)
+		check(DeckDB.domain_check(neutral_leader, {neutral_card: 29})["mode"] == "ok", "Líder neutro aceita neutras")
+		check(DeckDB.domain_check(neutral_leader, {fire_card: 1})["mode"] == "invalid", "Líder neutro não aceita Fúria")
+	var broken := DeckDB.get_deck("fogo")["cards"].duplicate() as Dictionary
+	broken[water_card] = 2
+	var domain_stats := DeckDB.stats(fire_leader, broken)
+	check(domain_stats["incompatible_copies"] == 2 and "não compartilha domínio" in domain_stats["domain_error"],
+		"stats identifica as cópias incompatíveis")
+	check(DeckDB.validate_cards(fire_leader, broken).has(domain_stats["domain_error"]), "validação aplica a regra de domínio")
 
 
 func _kill(g: GameState, c: Card) -> void:
@@ -7214,7 +7141,7 @@ func _test_setup() -> void:
 		"starting hands",
 	)
 	check(g.players[0]["deck"].size() == DeckDB.DECK_SIZE - GameState.START_HAND, "incarnation not in deck")
-	g.mulligan(0, [g.players[0]["hand"][0].uid])
+	g.choose_opening_hand(0, true)
 	g.mulligan(1, [])
 	check(g.phase == "main" and g.active == 0 and g.players[0]["momentum"] == 2, "turn 1 starts with the free Reservoir card plus the turn's bottom card")
 	check(g.players[0]["hand"].size() == GameState.START_HAND, "no draw turn 1")
@@ -7769,7 +7696,7 @@ func _test_fragmentos_de_rai() -> void:
 
 	# Dados da carta real
 	var spell := CardDB.card(source_id)
-	check(int(spell.get("max_copies", 0)) == 10 and spell.has("fragment_payoff"), "Fragmento: carta real com 10 cópias e ritual")
+	check(int(spell.get("fragment_payoff", {}).get("given", 0)) == 10, "Fragmento: ritual exige 10 Fragmentos concedidos")
 	check(CardDB.card("rai_imortal_imperfeito").get("undraftable", false), "Rai, Imortal Imperfeito: não entra em deck")
 	var rai_execution_style := ""
 	for effect in CardDB.card("rai_imortal_imperfeito").get("effects", []):
@@ -7780,25 +7707,25 @@ func _test_fragmentos_de_rai() -> void:
 		"Rai, Imortal Imperfeito: a execução usa a animação própria (execution_style rai)",
 	)
 
-	# O limite de cópias vem do max_copies da carta, não do padrão
-	check(DeckDB.copy_limit(source_id) == 10, "Fragmento: o limite de cópias no deck é 10")
+	# Fragmento respeita o mesmo limite das outras Míticas.
+	check(DeckDB.copy_limit(source_id) == 2, "Fragmento: o limite de cópias no deck é 2")
 	var deck_leader: String = DeckDB.get_deck("fogo")["leader"]
 	var deck_cards: Dictionary = DeckDB.get_deck("fogo")["cards"].duplicate()
-	deck_cards[source_id] = 10
+	deck_cards[source_id] = 2
 	check(
 		DeckDB.validate_cards(deck_leader, deck_cards).filter(
 			func(error: String):
 				return source_id in error and "mais de" in error,
 		).is_empty(),
-		"Fragmento: 10 cópias não geram erro de limite de cópias",
+		"Fragmento: 2 cópias não geram erro de limite de cópias",
 	)
-	deck_cards[source_id] = 11
+	deck_cards[source_id] = 3
 	check(
 		not DeckDB.validate_cards(deck_leader, deck_cards).filter(
 			func(error: String):
-				return source_id in error and "mais de 10" in error,
+				return source_id in error and "mais de 2" in error,
 		).is_empty(),
-		"Fragmento: 11 cópias passam do limite",
+		"Fragmento: 3 cópias passam do limite",
 	)
 
 	# damage com non_lethal nunca mata o Líder (o Ao Entrar do Rai)
@@ -13709,63 +13636,31 @@ func _test_triggers() -> void:
 
 func _test_elite_limits() -> void:
 	var leader: String = DeckDB.get_deck("fogo")["leader"]
-	var base: Dictionary = DeckDB.get_deck("fogo")["cards"].duplicate()
+	var base: Dictionary = DeckDB.get_deck("fogo")["cards"]
 	check(DeckDB.validate_cards(leader, base).is_empty(), "fogo: legal")
-	# só as cópias de campeão contam para o limite: 6 x 4 = 24 exatos, depois 25
-	var champions_only: Dictionary = {
-		"kael_drath_vulcano": 4,
-		"ivan_ignisar": 4,
-		"lord_of_the_shadowflame": 4,
-		"vulnara": 4,
-		"kai": 4,
-		"victoria": 4,
-	}
-	check(DeckDB.stats(leader, champions_only)["elite"] == 24, "fogo: 24 campeões")
-	check(
-		DeckDB.validate_cards(leader, champions_only).filter(
-			func(e):
-				return "Campeões" in e,
-		).is_empty(),
-		"24 campeões é legal",
-	)
-	# one more champion copy goes over the cap
-	champions_only["irina_lancachamas"] = 1
-	check(
-		not DeckDB.validate_cards(leader, champions_only).filter(
-			func(e):
-				return "Campeões" in e,
-		).is_empty(),
-		"25 campeões é ilegal",
-	)
-	champions_only.erase("irina_lancachamas")
-	# legendary default is 3 copies
+	var champions: Dictionary = {}
+	for i in range(17):
+		var id := "t_elite_limit_%d" % i
+		_tcard(id, 1, 1, [])
+		CardDB.card(id)["rarity"] = "champion"
+		champions[id] = 1
+	var last := "t_elite_limit_16"
+	champions.erase(last)
+	check(DeckDB.stats(leader, champions)["elite"] == 16, "16 Campeãs distintas")
+	check(not DeckDB.validate_cards(leader, champions).any(func(e): return "Campeãs (máximo" in e), "16 Campeãs respeitam o teto")
+	champions[last] = 1
+	check(DeckDB.validate_cards(leader, champions).any(func(e): return "Campeãs (máximo 16)" in e), "17 Campeãs passam do teto")
+	champions.erase(last)
+	champions["t_elite_limit_0"] = 2
+	check(DeckDB.validate_cards(leader, champions).any(func(e): return "t_elite_limit_0: mais de 1" in e), "Campeãs são 1-of")
+	champions["t_elite_limit_0"] = 1
 	_tcard("t_lenda", 1, 1, [])
 	CardDB.card("t_lenda")["rarity"] = "legendary"
-	var lenda_deck: Dictionary = { "t_lenda": 4 }
-	check(
-		not DeckDB.validate_cards(leader, lenda_deck).filter(
-			func(e):
-				return "mais de 3 cópias" in e,
-		).is_empty(),
-		"lendária: 4 cópias é ilegal",
-	)
-	lenda_deck["t_lenda"] = 3
-	check(
-		DeckDB.validate_cards(leader, lenda_deck).filter(
-			func(e):
-				return "t_lenda" in e,
-		).is_empty(),
-		"lendária: 3 cópias é legal",
-	)
-	# legendaries are not elite: 3 more of them on top of the 24 champions stay legal for the cap
-	champions_only["t_lenda"] = 3
-	check(
-		DeckDB.validate_cards(leader, champions_only).filter(
-			func(e):
-				return "Campeões" in e,
-		).is_empty(),
-		"lendárias não entram no limite de campeões",
-	)
+	champions["t_lenda"] = 2
+	check(DeckDB.stats(leader, champions)["elite"] == 16, "Míticas não contam como Campeãs")
+	check(not DeckDB.validate_cards(leader, champions).any(func(e): return "t_lenda: mais de" in e), "2 Míticas respeitam o limite")
+	champions["t_lenda"] = 3
+	check(DeckDB.validate_cards(leader, champions).any(func(e): return "t_lenda: mais de 2" in e), "3 Míticas passam do limite")
 
 
 func _test_vegetal() -> void:
@@ -16927,7 +16822,7 @@ func _test_fagulha_e_cutucada() -> void:
 
 func _test_degelo_na_moenda() -> void:
 	# Zuleica Degela-Tudo desvira a Fagulha por 1 de Momentum e 1 de Vida do Líder; a Fagulha devolve o Momentum
-	# ao exaurir de novo, e a Moenda do Seu Belmiro mói 2 cartas do oponente a cada desvirada.
+	# ao exaurir de novo, e a Moenda do Seu Belmiro mói 1 carta do oponente a cada desvirada.
 	var g := _new_game()
 	_quiet(g)
 	var mill_artifact := Card.new(g._uid(), "moenda_do_seu_belmiro", 0)
@@ -16951,7 +16846,7 @@ func _test_degelo_na_moenda() -> void:
 		"moenda: cada volta Zuleica + Fagulha sai de graça (veio %d)" % int(g.players[0]["momentum"]),
 	)
 	check(int(g.players[0]["leader_hp"]) == hp_before - 5, "moenda: cada volta custa 1 de Vida do Líder")
-	check(g.players[1]["deck"].size() == enemy_deck_before - 10, "moenda: cada desvirada mói 2 cartas do oponente")
+	check(g.players[1]["deck"].size() == enemy_deck_before - 5, "moenda: cada desvirada mói 1 carta do oponente")
 	check(
 		mill_artifact.durability_left() == 4,
 		"moenda: 5 moagens gastam 2 de Durabilidade (a cada 2) (sobrou %d)" % mill_artifact.durability_left(),
@@ -17286,7 +17181,7 @@ func _test_metalica() -> void:
 	check(g.players[a]["deck"].size() == own_deck_before - 1, "Zeladorbot: comprou 1 carta do próprio deck")
 	check(g.players[a]["hand"].size() == own_hand_before, "Zeladorbot: comprou 1 e descartou 1 (o próprio Zeladorbot já saiu da mão)")
 
-	# Trituração em Massa: mills 2 and replaces itself (draws 1) for 3 Momentum
+	# Trituração em Massa: mills 1 and replaces itself (draws 1) for 3 Momentum
 	g = _metalica_game()
 	a = g.active
 	b = g.opponent(a)
@@ -17295,7 +17190,7 @@ func _test_metalica() -> void:
 	own_deck_before = g.players[a]["deck"].size()
 	var momentum_before: int = g.players[a]["momentum"]
 	_cast_and_resolve(g, a, "trituracao_em_massa")
-	check(g.players[b]["deck"].size() == enemy_deck_before - 2, "Trituração em Massa: o deck do oponente perde 2 cartas")
+	check(g.players[b]["deck"].size() == enemy_deck_before - 1, "Trituração em Massa: o deck do oponente perde 1 carta")
 	check(g.players[a]["deck"].size() == own_deck_before - 1, "Trituração em Massa: compra 1 carta")
 	check(g.players[a]["momentum"] == momentum_before - 3, "Trituração em Massa: custa 3")
 
@@ -17427,14 +17322,14 @@ func _test_metalica() -> void:
 	_cast_and_resolve(g, a, "trituracao_em_massa")
 	check(g.players[b]["deck"].is_empty(), "Trituração em Massa: moeu a carta que restava")
 	check(
-		enemy_hp_before_overmill - g.players[b]["leader_hp"] == 2,
-		"Trituração em Massa: faltou carta para moer, então 1 Fadiga (2 de dano)",
+		enemy_hp_before_overmill == g.players[b]["leader_hp"],
+		"Trituração em Massa: moer exatamente a última carta ainda não causa Fadiga",
 	)
 	enemy_hp_before_overmill = g.players[b]["leader_hp"]
 	_cast_and_resolve(g, a, "trituracao_em_massa")
 	check(
-		enemy_hp_before_overmill - g.players[b]["leader_hp"] == 4,
-		"Trituração em Massa: com o deck vazio, cada uso é 1 Fadiga (a segunda é 4)",
+		enemy_hp_before_overmill - g.players[b]["leader_hp"] == 2,
+		"Trituração em Massa: o primeiro uso com o deck vazio causa 2 de Fadiga",
 	)
 
 	# Devolução ao Remetente: cancels a spell aimed at an ally and hits the enemy Leader for 3
@@ -18532,28 +18427,28 @@ func _test_glacial() -> void:
 	# Grande Bola de Neve is its own card: own cost, and every hit has Sobrepujança
 	check(g.cost_of(a, CardDB.card("bola_de_neve")) == 3, "Bola de Neve comum custa 3")
 	check(g.cost_of(a, CardDB.card("grande_bola_de_neve")) == 3, "Grande Bola de Neve continua custando 3")
-	# experimento: a Bola de Neve não é mais Única; é lendária, então vai até 3 cópias no deck
-	check(DeckDB.copy_limit("bola_de_neve") == 3, "Bola de Neve (experimento) vai até 3 cópias")
+	# Bola de Neve segue o limite de 2 cópias das outras Míticas.
+	check(DeckDB.copy_limit("bola_de_neve") == 2, "Bola de Neve vai até 2 cópias")
 	var bola_deck: Dictionary = DeckDB.get_deck("glacial")["cards"].duplicate()
 	var bola_leader: String = DeckDB.get_deck("glacial")["leader"]
-	bola_deck["bola_de_neve"] = 3
+	bola_deck["bola_de_neve"] = 2
 	check(
 		DeckDB.validate_cards(bola_leader, bola_deck).filter(
 			func(error):
 				return "bola_de_neve: mais de" in error,
 		).is_empty(),
-		"3 Bolas de Neve são legais",
+		"2 Bolas de Neve são legais",
 	)
-	bola_deck["bola_de_neve"] = 4
+	bola_deck["bola_de_neve"] = 3
 	check(
 		not DeckDB
 		.validate_cards(bola_leader, bola_deck)
 		.filter(
 			func(error):
-				return "bola_de_neve: mais de 3 cópias" in error,
+				return "bola_de_neve: mais de 2 cópias" in error,
 		)
 		.is_empty(),
-		"4 Bolas de Neve são ilegais",
+		"3 Bolas de Neve são ilegais",
 	)
 	check(
 		CardDB.card("grande_bola_de_neve").get("transform_only", false),

@@ -10,7 +10,7 @@
   "cost": 8,
   "atk": 8,
   "hp": 8,
-  "keywords": ["intimidacao", "impeto", "voo"],
+  "keywords": ["intimidacao", "rompante", "voo"],
   "art": "tormenta/tony_raiturus_primordial.webp",
   "effects": [
     {

@@ -19,6 +19,6 @@
     { "trigger": "on_challenge", "action": "buff", "target": "self", "atk": 4, "temp": true },
     { "trigger": "on_challenged", "action": "buff", "target": "self", "atk": 4, "temp": true }
   ],
-  "text": "Só pode ser jogado se o oponente controlar 3 ou mais criaturas e mais criaturas que você.\nConstante: as criaturas inimigas têm +1 de Ataque.\nAo Desafiar: ganha +4 de Ataque até o fim do turno.\nAo Ser Desafiada: ganha +4 de Ataque até o fim do turno.",
+  "text": "Só pode ser jogado se o oponente controlar 3 ou mais criaturas e mais criaturas que você.\nConstante: as criaturas inimigas têm +1 de Ataque.\nAo Ser Bloqueada: ganha +4 de Ataque até o fim do turno.\nAo Bloquear: ganha +4 de Ataque até o fim do turno.",
   "flavor": ""
 }

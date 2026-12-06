@@ -92,12 +92,6 @@ var ability_ready := false: ## an "Ao Ativar" ability or a Transformar can be us
 			ability_ready = value
 			queue_redraw()
 const ABILITY_GLOW := Color("#c07bff")
-var store_ready := false: ## the hand card can be deposited into the Reservatório right now: blue glow, next to the green play glow
-	set(value):
-		if store_ready != value:
-			store_ready = value
-			queue_redraw()
-const STORE_GLOW := Color("#4db8ff")
 var dim := false:
 	set(value):
 		if dim != value:
@@ -194,6 +188,7 @@ var flash := 0.0:
 			queue_redraw()
 ## Trigger going off: proc 0..1 is the pop + rim light, proc_wave 0..1 the ring pulsing out
 ## and the light sweeping across the card (0 = off).
+var proc_color := TRIGGER_COL ## Ao Entrar keeps orange; only a keyword pulse changes the rim tint.
 var proc := 0.0:
 	set(v):
 		if proc != v:
@@ -327,6 +322,7 @@ const BADGES := {
 	"prontidao": Color("#ffd27a"),
 	"intimidacao": Color("#ffa24d"),
 	"salvaguarda": Color("#9ff0d0"),
+	"repulsao": Color("#8fc8ff"),
 	"eterea": Color("#e6d9ff"),
 	"vulneravel": Color("#ff9f91"),
 	"inerte": Color("#b5c0c8"),
@@ -381,6 +377,7 @@ func return_to_rest(keep_zoom := false) -> void:
 	lunge = Vector2.ZERO
 	flash = 0.0
 	proc = 0.0
+	proc_color = TRIGGER_COL
 	proc_wave = 0.0
 	frost_grow = 1.0
 	frost_burst = 0.0
@@ -395,7 +392,6 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	face_down = false
 	highlight = Color.TRANSPARENT
 	ability_ready = false
-	store_ready = false
 	rapidez_sparks = false
 	dim = false
 	cost_override = -1
@@ -409,6 +405,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	lunge = Vector2.ZERO
 	flash = 0.0
 	proc = 0.0
+	proc_color = TRIGGER_COL
 	proc_wave = 0.0
 	frost_grow = 1.0
 	frost_burst = 0.0
@@ -638,12 +635,10 @@ func _place_card_glow(face_origin: Vector2, pop: float, s: float, look: Dictiona
 		rings.append([Color(highlight, 1.0), 4, 2.0, 2.2, 2.2, 0.9, 0.22, highlight_wave])
 	elif hovered:
 		rings.append([Color(glow, 1.0), 3, 1.5, 2.0, 2.0, 0.5, 0.15, Vector4(1.0, 0.0, 0.0, 0.0)])
-	# Ao Ativar and Reservatório rings move outward when the play/attack glow already uses the inner ones
+	# Ao Ativar rings move outward when the play/attack glow already uses the inner ones
 	var outer_start := 2.0 + (4.0 * 2.2 if highlight.a > 0 else 0.0)
 	if ability_ready:
 		rings.append([Color(ABILITY_GLOW, 1.0), 4, outer_start, 2.2, 2.2, 0.9, 0.22, highlight_wave])
-	if store_ready:
-		rings.append([Color(STORE_GLOW, 1.0), 4, outer_start, 2.2, 2.2, 0.9, 0.22, highlight_wave])
 	if look["death_ward"]:
 		rings.append([Color(DEATH_WARD_COL, 1.0), 3, 2.5, 2.6, 2.4, 0.9, 0.22, Vector4(0.85, 0.15, 4.0, 0.0)])
 	if inst.has("frozen") and frost_grow > 0.0:
@@ -1536,7 +1531,7 @@ func _draw_live_auras(look: Dictionary) -> void:
 	# trigger proc: hot rim light, plus a ring pulsing out of the frame
 	if proc > 0:
 		for i in 5:
-			_body_rim(r.grow((1.5 + i * 2.4) * s), rad + i * 2 * s, Color(TRIGGER_COL.lightened(0.25 - i * 0.05), (0.95 - i * 0.18) * proc), 2.6 * s)
+			_body_rim(r.grow((1.5 + i * 2.4) * s), rad + i * 2 * s, Color(proc_color.lightened(0.25 - i * 0.05), (0.95 - i * 0.18) * proc), 2.6 * s)
 	if proc_wave > 0 and proc_wave < 1:
 		var k := 1.0 - pow(1.0 - proc_wave, 3.0)
 		_body_rim(r.grow((3 + 30 * k) * s), rad + 12 * k * s, Color(TRIGGER_COL.lightened(0.35), 0.85 * pow(1.0 - proc_wave, 1.5)), (3.2 - 2.2 * k) * s)
@@ -1905,7 +1900,7 @@ func _finish(r: Rect2, rad: float, s: float) -> void:
 		for poly in Geometry2D.intersect_polygons(sweep, _body_outline(r, rad)):
 			draw_colored_polygon(poly, Color(1, 0.93, 0.8, 0.32 * (1.0 - proc_wave * 0.6)))
 	if proc > 0:
-		draw_colored_polygon(_body_outline(r, rad), Color(TRIGGER_COL.lightened(0.5), 0.22 * proc))
+		draw_colored_polygon(_body_outline(r, rad), Color(proc_color.lightened(0.5), 0.22 * proc))
 	if flash > 0:
 		draw_colored_polygon(_body_outline(r, rad), Color(1, 0.2, 0.15, 0.45 * flash))
 	if dim:
@@ -2142,6 +2137,8 @@ func _keywords(cd: Dictionary) -> Array:
 			for keyword in inst.get(keyword_list_name, []):
 				if not live_keywords.has(keyword):
 					live_keywords.append(keyword)
+		if int(inst.get("repulsao_total", 1)) <= 0:
+			live_keywords.erase("repulsao")
 		return live_keywords
 	var out: Array = cd.get("keywords", []).duplicate()
 	for keyword in inst.get("permanent_buffs", {}).get("keywords", []):
@@ -2149,17 +2146,41 @@ func _keywords(cd: Dictionary) -> Array:
 			out.append(keyword)
 	return out
 
-## Live periodic marker count. The old `burn` field is accepted for cards from an older network
-## snapshot, while all new state uses the generic dot_markers dictionary.
+## Printed or live level of Repulsão. The live board uses the same total as its aiming tax.
+static func repulsao_of_view(cd: Dictionary, instance: Dictionary) -> int:
+	if instance.has("repulsao_total"):
+		return int(instance["repulsao_total"])
+	var own_keywords: Array = instance.get("keywords", cd.get("keywords", [])) if instance.has("damage") else cd.get("keywords", [])
+	var level := 0
+	if own_keywords.has("repulsao"):
+		level += maxi(1, int(cd.get("repulsao_level", 1)))
+	for kw in own_keywords:
+		if String(kw).begins_with("repulsao:"):
+			level += maxi(1, int(String(kw).trim_prefix("repulsao:")))
+	for keyword_list_name in ["aura_keywords", "surge_keywords"]:
+		level += instance.get(keyword_list_name, []).count("repulsao")
+	return level
+
+static func repulsao_tag_of_view(cd: Dictionary, instance: Dictionary) -> String:
+	return "Repulsão %d" % maxi(1, repulsao_of_view(cd, instance))
+
+
+static func counter_badge_label(amount: int) -> String:
+	return "+%d" % amount if amount > 0 else str(amount)
+
+
+## Live periodic marker count. Queimadura uses the same dictionary but represents one flag.
 static func dot_marker_count_of_view(instance: Dictionary, dot_id: String) -> int:
 	if dot_id == "fragmento":
 		return int(instance.get("fragments", 0)) # Fragmentos de Rai'Emofitir live on the card itself, not in dot_markers
 	var markers: Dictionary = instance.get("dot_markers", {})
-	if markers.has(dot_id):
-		return int(markers[dot_id])
-	if dot_id == "queimadura":
-		return int(instance.get("burn", 0))
-	return 0
+	var amount := int(markers.get(dot_id, 0))
+	return (1 if amount > 0 else 0) if dot_id == "queimadura" else amount
+
+
+## The live badge uses the engine forecast instead of displaying the Queimadura flag as a stack count.
+static func burn_damage_of_view(instance: Dictionary) -> int:
+	return maxi(0, int(instance.get("burn_damage", 0)))
 
 ## How many more turns of its controller a unit (or Leader) stays unable to heal; 0 = not blocked. The view
 ## data carries it already counted (main.gd derives it from the engine's heal_blocked_until and the game turn).
@@ -2188,7 +2209,7 @@ static func dot_badge_color(dot_id: String) -> Color:
 static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_edge: float, top: float, bottom: float, radius_by_count: Array, scale: float, time: float, pulse := 0.5, text_scale := 1.0) -> void:
 	var active_ids: Array = []
 	for dot_id in STATUS_ORDER:
-		if int(amounts.get(dot_id, 0)) > 0:
+		if int(amounts.get(dot_id, 0)) > 0 or (dot_id == "queimadura" and amounts.has(dot_id)):
 			active_ids.append(dot_id)
 	if active_ids.is_empty():
 		return
@@ -2251,7 +2272,7 @@ static func _draw_turn_ring(target: CanvasItem, center: Vector2, ring_radius: fl
 ## Shared live-marker badge used by unit cards and LeaderView. The icon and count deliberately sit in
 ## the same medallion, so a marker never becomes invisible just because the target is a unit or Leader.
 static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, scale: float, dot_id: String, amount: int, pulse := 0.5, text_scale := 1.0) -> void:
-	if target == null or amount <= 0:
+	if target == null or amount < 0 or (amount == 0 and dot_id != "queimadura"):
 		return
 	var col := dot_badge_color(dot_id)
 	var deep: Color = {"veneno": Color("#241332"), "sangramento": Color("#5d1723"), "atordoada": Color("#4a3200"), "sem_cura": Color("#4a1024"), "fragmento": Color("#2a0a4a")}.get(dot_id, Color("#7d2114"))
@@ -2410,7 +2431,7 @@ func _status_amounts() -> Dictionary:
 		elif status_id == "sem_cura":
 			amount = heal_block_turns_left_of_view(inst)
 		if amount > 0:
-			amounts[status_id] = amount
+			amounts[status_id] = burn_damage_of_view(inst) if status_id == "queimadura" else amount
 	return amounts
 
 ## Draw the status medallions as a column hanging off the right edge of the card, like a display
@@ -2439,14 +2460,17 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	var armor_value := armor_of_view(cd, inst)
 	var shows_use_badge: bool = inst.has("damage") and cd.get("activated", {}).get("exhaust", false)
 	var constants_nullified: bool = inst.get("over", {}).get("constants_nullified", false)
-	var total := shown_keywords.size() + (1 if armor_value > 0 else 0) + (1 if shows_use_badge else 0) + (1 if constants_nullified else 0)
+	var counter_total := int(inst.get("counters", 0))
+	var prepared := inst.has("prepared_turn")
+	var total := shown_keywords.size() + (1 if armor_value > 0 else 0) + (1 if shows_use_badge else 0) + (1 if constants_nullified else 0) + (1 if counter_total != 0 else 0) + (1 if prepared else 0)
 	var shrink := SIDE_BADGE_SHRINK if total >= 3 else 1.0
 	var radius := 10 * s * shrink
 	var badge_index := 0
 	var c := Vector2.ZERO
 	for kw in shown_keywords:
 		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
-		_kw_badge(kw, c, radius, s)
+		var amount := maxi(1, repulsao_of_view(cd, inst)) if kw == "repulsao" else 0
+		_kw_badge(kw, c, radius, s, amount)
 		badge_index += 1
 	if armor_value > 0:
 		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
@@ -2458,11 +2482,42 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
 		_use_badge(c, radius, s, not inst.get("exhausted", false))
 		badge_index += 1
+	if counter_total != 0:
+		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
+		_counters_badge(c, radius, s, counter_total)
+		badge_index += 1
 	# a unit whose Constante effects were wiped (Operador Abinésio Ferreira): a red X
 	if constants_nullified:
 		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
 		_constants_nullified_badge(c, radius, s)
 		badge_index += 1
+	if prepared:
+		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
+		_prepared_badge(c, radius, s)
+
+## Preparar medallion (ported from the Magic playtester's Plot): a violet disc with a "P" on a card waiting in exile.
+func _prepared_badge(c: Vector2, r: float, s: float) -> void:
+	var violet := Color("#c07bff")
+	draw_circle(c + Vector2(0, 1.4 * s), r * 1.18, Color(0, 0, 0, 0.55))
+	draw_circle(c, r * 1.14, UITheme.GOLD_DARK.darkened(0.3))
+	draw_circle(c, r * 1.07, violet.darkened(0.15))
+	draw_circle(c, r, violet.darkened(0.78))
+	draw_arc(c, r * 1.07, 0, TAU, 24, Color(violet.lightened(0.4), 0.8), 0.8 * s, true)
+	_text(UITheme.font("heavy"), "P", c + Vector2(0, r * 0.32), r, Color("#f0e0ff"))
+
+## Medalhão de marcadores +1/+1 (portado do playtester de Magic): disco verde com "+N", N = quantos marcadores a criatura tem agora.
+## Só primitivas, desenhado ao vivo enquanto a criatura tiver ao menos um marcador.
+func _counters_badge(c: Vector2, r: float, s: float, amount: int) -> void:
+	var green := Color("#7be08a") if amount > 0 else Color("#e07b7b") # negativo = marcadores -1/-1
+	draw_circle(c + Vector2(0, 1.4 * s), r * 1.18, Color(0, 0, 0, 0.55))
+	draw_circle(c, r * 1.14, UITheme.GOLD_DARK.darkened(0.3))
+	draw_circle(c, r * 1.07, green.darkened(0.15))
+	draw_circle(c, r, green.darkened(0.78))
+	draw_circle(c - Vector2(0, r * 0.35), r * 0.62, Color(green, 0.16))
+	draw_arc(c, r * 1.07, 0, TAU, 24, Color(green.lightened(0.4), 0.8), 0.8 * s, true)
+	var label := counter_badge_label(amount)
+	var size := r * (1.0 if absi(amount) < 10 else 0.78)
+	_text(UITheme.font("heavy"), label, c + Vector2(0, size * 0.32), size, Color("#d8ffd8"))
 
 ## A full-art card keeps its domain seal in the top-left corner, so its column starts lower. The spacing
 ## closes up when the column would run past the bottom of the art.
@@ -2559,7 +2614,7 @@ func _constants_nullified_badge(c: Vector2, r: float, s: float) -> void:
 	draw_line(c + Vector2(-reach, -reach), c + Vector2(reach, reach), red, 2.4 * s, true)
 	draw_line(c + Vector2(-reach, reach), c + Vector2(reach, -reach), red, 2.4 * s, true)
 
-func _kw_badge(kw: String, c: Vector2, r: float, s: float) -> void:
+func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> void:
 	var col: Color = BADGES[kw]
 	# bezel and body, same metal as the gems
 	draw_circle(c + Vector2(0, 1.4 * s), r * 1.18, Color(0, 0, 0, 0.5))
@@ -2614,7 +2669,7 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float) -> void:
 			draw_arc(c, g * 0.86, 0, TAU, 28, col, 1.3 * s, true)
 			draw_colored_polygon(_unit_pts(c, g, [[-0.5, 0.36], [-0.56, -0.3], [-0.26, -0.02], [0, -0.46],
 				[0.26, -0.02], [0.56, -0.3], [0.5, 0.36]]), lit)
-		"prudencia": # a raised shield inside a ring: it only answers challenges, never walks up to the Leader
+		"prudencia": # a raised shield inside a ring (legacy emblem)
 			draw_arc(c, g * 0.86, 0, TAU, 28, col, 1.3 * s, true)
 			draw_colored_polygon(_unit_pts(c, g, [[-0.48, -0.42], [0.48, -0.42], [0.48, 0.0], [0, 0.5], [-0.48, 0.0]]), lit)
 			draw_line(c + Vector2(0, -0.3) * g, c + Vector2(0, 0.3) * g, col.darkened(0.85), 1.3 * s, true)
@@ -2642,6 +2697,19 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float) -> void:
 			draw_line(c + Vector2(-0.08, -0.02) * g, c + Vector2(0.12, 0.05) * g, col.darkened(0.82), 1.4 * s, true)
 			for sx in [-0.8, 0.8]:
 				draw_line(c + Vector2(sx * 0.4, -0.15) * g, c + Vector2(sx * 0.9, -0.45) * g, lit, 1.2 * s, true)
+		"repulsao": # a crosshair pushed away: four arrowheads point out of the ring, aiming costs extra. Its number overlays the larger, centered icon.
+			var aim := c
+			var ag := g * 0.96 if amount > 0 else g
+			draw_circle(aim, ag * 0.2, lit)
+			draw_arc(aim, ag * 0.42, 0, TAU, 24, lit, 1.1 * s, true)
+			for dir: Vector2 in [Vector2(1, 1).normalized(), Vector2(-1, 1).normalized(), Vector2(1, -1).normalized(), Vector2(-1, -1).normalized()]:
+				var side := dir.orthogonal()
+				var tip := aim + dir * ag * 0.92
+				var base := aim + dir * ag * 0.6
+				draw_colored_polygon(PackedVector2Array([tip, base + side * ag * 0.2, base - side * ag * 0.2]), lit)
+			if amount > 0:
+				var num_fs := r * (0.9 if amount < 10 else 0.72) * 1.42
+				_text(UITheme.font("heavy"), str(amount), c + Vector2(0, 0.32 * num_fs), num_fs, Color("#e8f6ff"))
 		"inerte": # a crossed-out spark: this unit cannot act or turn
 			draw_arc(c, g * 0.62, 0, TAU, 24, lit, 1.2 * s, true)
 			draw_line(c + Vector2(-0.65, 0.65) * g, c + Vector2(0.65, -0.65) * g, lit, 1.6 * s, true)
@@ -2726,7 +2794,8 @@ func _panel_lines(cd: Dictionary) -> Array:
 	for dot_id in ["queimadura", "veneno", "sangramento", "congelar"]: # TEMP "congelar": pseudo 4th marker for the status-badge scenario
 		var dot_amount := dot_marker_count_of_view(inst, dot_id)
 		if dot_amount > 0:
-			tags.append(["%s %d" % [CardDB.keyword(dot_id)["name"], dot_amount], dot_badge_color(dot_id).lightened(0.18)])
+			var caption := "Queimadura (%d de dano)" % burn_damage_of_view(inst) if dot_id == "queimadura" else "%s %d" % [CardDB.keyword(dot_id)["name"], dot_amount]
+			tags.append([caption, dot_badge_color(dot_id).lightened(0.18)])
 	var heal_block_turns := heal_block_turns_left_of_view(inst)
 	if heal_block_turns > 0:
 		tags.append(["%s %d" % [CardDB.keyword("sem_cura")["name"], heal_block_turns], HEAL_BLOCK_COL.lightened(0.15)])
@@ -2744,7 +2813,11 @@ func _panel_lines(cd: Dictionary) -> Array:
 		if kw == "ataque_duplo":
 			continue # drawn below with its attack counter
 		var tag_name: String = toxico_tag_of_view(cd, inst) if kw == "toxico" else CardDB.keyword(kw)["name"]
-		tags.append([tag_name, Color("#9fe3ff") if kw == "escudo" else Color("#ffe7a0")])
+		if kw == "repulsao":
+			tag_name = repulsao_tag_of_view(cd, inst)
+		elif kw == "preparar":
+			tag_name = "Preparar %d" % int(cd.get("preparar_cost", 0))
+		tags.append([tag_name, Color("#9fe3ff") if kw in ["escudo", "repulsao"] else Color("#ffe7a0")])
 	var armor_value := armor_of_view(cd, inst)
 	if armor_value > 0:
 		tags.append(["%s %d" % [CardDB.keyword("armadura")["name"], armor_value], Color("#c9d6e6")])

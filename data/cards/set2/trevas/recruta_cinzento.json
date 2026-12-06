@@ -8,7 +8,7 @@
   "cost": 1,
   "atk": 2,
   "hp": 1,
-  "keywords": ["impeto"],
+  "keywords": ["rompante"],
   "art": "trevas/recruta_cinzento.webp",
   "effects": [
     { "trigger": "on_death", "action": "damage", "target": "random_enemy_unit", "amount": 1 }

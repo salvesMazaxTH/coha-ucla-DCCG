@@ -2,9 +2,13 @@ extends Control
 ## Table screen: menu, board rendering, input state machine, AI driver,
 ## hot-seat pass screen and the full-screen card summary overlay.
 
+const ProvocationWarningScript = preload("res://scripts/ui/provocation_warning.gd")
+const AttackArrowScript = preload("res://scripts/ui/attack_arrow.gd")
+const CombatRowLayoutScript = preload("res://scripts/ui/combat_row_layout.gd")
+
 const ChronicleRowScript = preload("res://scripts/ui/chronicle_row.gd")
 const ChroniclePanelScript = preload("res://scripts/ui/chronicle_panel.gd")
-const ReservoirPanelScript = preload("res://scripts/ui/reservoir_panel.gd")
+const ManaOrbHudScript = preload("res://scripts/ui/mana_orb_hud.gd")
 const ChronicleSceneScript = preload("res://scripts/ui/chronicle_scene.gd")
 const FxLibraryScript = preload("res://scripts/ui/fx_library.gd")
 const FxShotsScript = preload("res://scripts/ui/fx_shots.gd")
@@ -64,8 +68,10 @@ var _fps_sample_seconds := 0.0
 var _fps_sample_frames := 0
 
 # input state
-var picked: Array = [] ## mulligan/discard selection
-var targeting := { } ## {"kind": hand|incarnation|ability|enter|attack, "uid": int, "spec": String}
+var picked: Array = [] ## discard selection
+var combat_arrows: Array = []
+var _subtract_combat_damage := false
+var targeting := { } ## {"kind": hand|incarnation|ability|enter|block, "uid": int, "spec": String}
 
 var chronicle_log: ChronicleLog ## match history data: text lines and structured Chronicle entries
 var _chronicle_seen_seq := 0 ## entries up to this number were already drawn once (newer ones glow as they appear)
@@ -76,7 +82,6 @@ var _chronicle_rows_box: VBoxContainer ## holds the ChronicleRow nodes of the cu
 ## right below `layer`, so veils and windows of the layer still cover them. Emptied off the match table.
 var table_panels: Control
 var chronicle_panel: ChroniclePanel
-var reservoir_panels := { } ## player -> ReservoirPanel
 var _keep_table_panels := false ## set by _render_now: the clear_table it calls keeps the panels
 ## Cards, Leaders, piles and buttons of the match table kept between redraws (see table_keeper.gd).
 var table_keeper := TableKeeper.new()
@@ -101,20 +106,16 @@ var conceded := -1 ## player who gave up this match (-1 = nobody); only used for
 var finger_press_position := Vector2.ZERO ## where the current touch began
 var finger_is_swiping := false ## true once the current touch moved past SWIPE_START_DISTANCE
 var views := { } ## uid (or "cmd<p>") -> Control on screen, for animations
-var barricade_was_up := { } ## unit uid -> was a tapped, unfrozen Provocação up in the previous render?
 var _locked_hand_uids := { } ## hand card uid -> true if it was chained (play restriction) in the previous render
 const LOCK_STAGGER_SECONDS := 0.07 ## delay between the chain lock-ins of cards locked at the same moment
 const MAX_LOCK_SOUNDS := 4 ## a full hand locking at once plays at most this many clanks
 var hand_uids := { } ## viewer's hand cards in the current render
-var reservoir_drop_glow: Panel ## strong yellow: the card being dragged will be deposited if released here
 var hint_text := "" ## the tip pill fades out after a few seconds and returns when the player seems lost
 var hint_since := 0
 var hint_until := 0
 var last_input_ms := 0
 var hint_pill: Control
 var aim_arrow: AimArrow ## targeting arrow from the source to the pointer
-var reaction_arrow: AimArrow ## locked dashed arrow showing the pending attack during a reaction
-var reaction_attack: Dictionary = { } ## {"attacker": uid, "target": uid} from the latest reaction event
 var aim_drag := false ## the press that started aiming is still held: releasing on a target fires
 var aim_start := Vector2.ZERO
 var aim_src := Vector2.ZERO ## global source point (leader gem, command card)
@@ -156,9 +157,6 @@ var _replaying_queued_inputs := false ## true while _run_queued_inputs is runnin
 var _settle_timer: Timer
 ## A unit picked to attack while the table was busy (its click is still waiting in _queued_inputs):
 ## an arrow already follows the pointer from it, so the player sees the pick counted. 0 = none.
-var _queued_attacker_uid := 0
-## The press that picked _queued_attacker_uid is still held: releasing it over a card picks the target.
-var _queued_attacker_dragging := false
 
 var _hand_views_in_order: Array = [] ## the viewer's hand cards, left to right, from the last render
 
@@ -415,15 +413,17 @@ func start_match(ai: bool, deck_a: String, deck_b: String) -> void:
 	vs_ai = ai
 	g = GameState.new(deck_a, deck_b)
 	_queue_deck_arts([deck_a, deck_b])
-	barricade_was_up.clear() # unit uids restart with every match
+
 	_locked_hand_uids.clear()
 	fx_executions.unmade_leader_uids.clear()
 	for i in 2:
 		g.auto_pass[i] = _auto_pass_on() or is_ai(i)
+		if not is_ai(i):
+			g.load_stops(i, _saved_stops())
 	CardDB.reroll_flavor()
 	Sfx.play("card_shuffle")
 	Music.play_match()
-	chronicle_log.log_lines = ["Partida iniciada. Escolha até 3 cartas para trocar."]
+	chronicle_log.log_lines = ["Partida iniciada. Mantenha a mão ou troque as quatro cartas."]
 	chronicle_log.chronicle_entries.clear()
 	conceded = -1
 	viewer = 0
@@ -434,6 +434,8 @@ func start_match(ai: bool, deck_a: String, deck_b: String) -> void:
 
 
 func _reset_input() -> void:
+	if g == null or g.window != "damage_assignment":
+		_subtract_combat_damage = false
 	picked.clear()
 	targeting = { }
 
@@ -520,6 +522,13 @@ func _on_net(m: Dictionary) -> void:
 			g = rs
 			# always resend: a toggle made while disconnected never reached the server
 			rs.set_auto_pass(rs.seat, _auto_pass_on())
+			var saved_stops := _saved_stops()
+			for own_side in [true, false]:
+				var saved_side = saved_stops.get("own" if own_side else "opp", {})
+				if saved_side is Dictionary:
+					for step_key: String in GameState.STOP_STEPS:
+						if (saved_side as Dictionary).has(step_key):
+							rs.set_stop(rs.seat, own_side, step_key, bool(saved_side[step_key]))
 			vs_ai = false
 			online = true
 			Music.play_match() # a reconnect in the middle of a match keeps the music going
@@ -617,13 +626,6 @@ func _play_waiting_events() -> void:
 
 
 func _play_events(events: Array) -> void:
-	for e in events:
-		if e["type"] == "reaction":
-			reaction_attack = { "attacker": int(e["attacker"]), "target": int(e["target"]) }
-		elif e["type"] == "resolve" and e.get("kind", "") == "block" and not reaction_attack.is_empty():
-			reaction_attack["target"] = int(e["uid"]) # the blow now goes to the blocker
-		elif e["type"] in ["combat_damage", "combat_end"]:
-			reaction_attack.clear()
 	HitchLog.note_events(events)
 	var old := fx_library.snapshot_views()
 	leader_ko_time = -1.0
@@ -708,10 +710,11 @@ func clear_table() -> void:
 		# if the next screen has no Chronicle (menu, game over...), the scene must not stay open
 		call_deferred("_hide_chronicle_scene_without_list")
 	views.clear()
+	# The arrow pool belongs to the persistent FX layer, not the rebuilt table.
 	hand_uids.clear()
 
 
-## Frees the persistent match-table panels (Chronicle, Reservoirs): a new match or a screen without them.
+## Frees the persistent match-table panels (Chronicle): a new match or a screen without them.
 func drop_table_panels() -> void:
 	if table_panels:
 		for panel in table_panels.get_children():
@@ -719,8 +722,6 @@ func drop_table_panels() -> void:
 			panel.queue_free()
 	chronicle_panel = null
 	_chronicle_rows_box = null
-	reservoir_panels.clear()
-	reservoir_drop_glow = null
 
 
 ## A table piece kept from the last redraw, if it was built from the same `signature` (see TableKeeper);
@@ -753,14 +754,15 @@ func reset_animation_state() -> void:
 	_animation_busy_until_ms = 0
 	_render_when_settled = false
 	_queued_inputs.clear()
-	reaction_attack.clear()
-	reaction_arrow = null
+
+
 	_pass_all_arming = false
 	_pass_all_waiting_for_server = false
-	_queued_attacker_uid = 0
-	_queued_attacker_dragging = false
+
+
 	if _settle_timer:
 		_settle_timer.stop()
+	combat_arrows.clear()
 	if fx:
 		for c in fx.get_children():
 			c.queue_free()
@@ -790,8 +792,8 @@ func _on_table_settled() -> void:
 	if remaining_ms > 0:
 		_settle_timer.start(remaining_ms / 1000.0) # the timer fired a hair early: wait the rest
 		return
-	_queued_attacker_uid = 0 # its waiting click picks it for real now
-	_queued_attacker_dragging = false
+
+
 	if _render_when_settled:
 		_render_now()
 	_run_queued_inputs()
@@ -863,10 +865,10 @@ func _render_now() -> void:
 	_render_hand(me)
 	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), Vector2(20, SANCTUARY_Y_OP - 62.0))
 	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), Vector2(20, SANCTUARY_Y_ME + 272.0))
-	_render_reservoir(op)
-	_render_reservoir(me)
 	_render_board(op, board_lane_y(op))
 	_render_board(me, board_lane_y(me))
+	_place_combat_units()
+	_render_provocation_warning()
 	_sync_enter_aim()
 	_sync_effect_choice_prompt()
 	_render_side()
@@ -878,8 +880,6 @@ func _render_now() -> void:
 	if g.phase == "over":
 		_over_from = layer.get_child_count()
 		_render_game_over()
-	else:
-		table_overlays.maybe_show_reservoir_choice()
 	if g.phase != "over" and is_ai(g.decider()) and ai_timer.is_stopped():
 		ai_timer.start() # not while it is already counting: every redraw would push the AI's move back
 
@@ -1091,14 +1091,13 @@ func _render_pass() -> void:
 	center_in_screen.call_deferred(pc)
 
 
-func _render_leader(p: int, pos: Vector2, mom_pos: Vector2) -> void:
+func _render_leader(p: int, pos: Vector2, mana_pos: Vector2) -> void:
 	var pl: Dictionary = g.players[p]
 	var uid: int = GameState.LEADER_UID[p]
 	var hp: int = pl["leader_hp"]
 	var down: bool = g.leader_is_down(p) # an undying Leader keeps its plate even at 0 or less Vida
 	var shown := not (down and fx_executions.unmade_leader_uids.has(uid))
 	var dot_markers := {
-		"queimadura": g.leader_dot_markers(p, "queimadura"),
 		"veneno": g.leader_dot_markers(p, "veneno"),
 		"sangramento": g.leader_dot_markers(p, "sangramento"),
 		"sem_cura": CardView.heal_block_turns_left(int(pl["leader_heal_blocked_until"]), g.turn),
@@ -1160,20 +1159,18 @@ func _render_leader(p: int, pos: Vector2, mom_pos: Vector2) -> void:
 	views[uid] = lv
 	if lv.target_selected:
 		_add_target_badges(lv, _target_selection_numbers(uid))
-	var momentum_values := [
-		int(pl["momentum"]) - int(pl["momentum_float"]), pl["max_momentum"], int(pl.get("battery", 0)),
-		g.momentum_cap(p), int(pl["momentum_float"]), g.battery_cap(p),
-	]
-	var momentum_piece := "momentum%d" % p
-	var mb: MomentumBar = _kept_piece(momentum_piece, momentum_values)
-	if mb == null:
-		mb = MomentumBar.new()
-		table_keeper.keep(layer, momentum_piece, mb, momentum_values)
-		mb.setup(
-			momentum_values[0], momentum_values[1], momentum_values[2], momentum_values[3], momentum_values[4],
-			momentum_values[5],
-		)
-	mb.position = mom_pos
+	var sources: Array = pl.get("mana_sources", [])
+	var temporary := int(pl.get("temporary_mana", 0))
+	var battery := int(pl.get("battery", 0))
+	var battery_cap := g.battery_cap(p)
+	var mana_signature := [sources, temporary, battery, battery_cap]
+	var mana_piece := "mana_orbs%d" % p
+	var mana_hud: Control = _kept_piece(mana_piece, mana_signature)
+	if mana_hud == null:
+		mana_hud = ManaOrbHudScript.new()
+		mana_hud.setup(sources, temporary, battery, battery_cap)
+		table_keeper.keep(layer, mana_piece, mana_hud, mana_signature)
+	mana_hud.position = mana_pos
 
 
 ## A kept Leader plate goes back to how a new one starts, in case an animation faded, shook or raised it.
@@ -1196,7 +1193,7 @@ const ENEMY_HAND_SHOWN := 0.3 ## share of an (upside-down) enemy card that peeks
 const HAND_SHRINK_FROM := 7 ## the hand keeps its full size up to this many cards
 const HAND_SHRINK_TO := 10
 const SANCTUARY_SCALE := 1.48 ## Incarnation card in the Sanctuary
-## The Sanctuaries sit in the left margin, each beside its own lane, with the momentum bar next to them
+## The Sanctuaries sit in the left margin, each beside its own lane, with the mana orbs next to them
 const SANCTUARY_X := 20.0
 const SANCTUARY_Y_OP := 132.0
 const SANCTUARY_Y_ME := 440.0
@@ -1204,51 +1201,6 @@ const SANCTUARY_W := 180.0
 const LEADER_Y_OP := 4.0 ## Leader plates: centered, between each hand and its board
 const LEADER_Y_ME := 656.0
 const EHAND_DX := 190.0 ## the opponent hand fans out beside their Leader
-
-
-func _reservoir_rect(p: int) -> Rect2:
-	return Rect2(230.0, 700.0 if p == viewer else 24.0, 410.0, 112.0)
-
-
-func _render_reservoir(p: int) -> void:
-	var rect := _reservoir_rect(p)
-	var can_ink := false
-	if p == viewer and viewer_can_act():
-		for hand_card: Card in g.players[p]["hand"]:
-			if g.can_store_in_reservoir(p, hand_card.uid):
-				can_ink = true
-				break
-	var panel: ReservoirPanel = reservoir_panels.get(p)
-	if not is_instance_valid(panel):
-		panel = ReservoirPanelScript.new().build(self, rect.size, SEL)
-		reservoir_panels[p] = panel
-		table_panels.add_child(panel)
-	panel.position = rect.position
-	var face_up := { }
-	var can_return := { }
-	for card: Card in g.players[p]["reservoir"]:
-		face_up[card.uid] = card.reservoir_revealed_turn == g.turn
-		can_return[card.uid] = p == viewer and viewer_can_act() and g.can_return_reservoir_card(viewer, card.uid)
-	panel.show_cards(
-		"RESERVATÓRIO  •  %d disponíveis" % g.reservoir_ready(p),
-		can_ink, g.players[p]["reservoir"], face_up, can_return,
-		table_overlays.show_overlay, _return_reservoir_card,
-	)
-	panel.drop_glow.visible = false
-	if p == viewer:
-		reservoir_drop_glow = panel.drop_glow
-
-
-## "DEVOLVER" on a card that came to the Reservoir this turn: it goes back into the deck, and the next
-## turn brings 2 cards.
-func _return_reservoir_card(uid: int) -> void:
-	handle_action_result(g.return_reservoir_card(viewer, uid))
-
-
-## Yellow glow while a dragged card would be deposited.
-func _show_reservoir_drop_glow(will_deposit: bool) -> void:
-	if is_instance_valid(reservoir_drop_glow):
-		reservoir_drop_glow.visible = will_deposit
 
 
 func _render_command(p: int, pos: Vector2) -> void:
@@ -1395,10 +1347,13 @@ func _render_board(p: int, y: float) -> void:
 	var slots_taken: int = laid_out_slots(p)
 	_render_relics(p, y, slots_taken)
 	_render_frozen_slots(p, y, slots_taken)
-	var barrier_gaps: Array = [] # where this side's Provocação barrier is open (see TableView.set_barrier)
 	for i in board.size():
 		var unit: Card = board[i]
 		var unit_view_data := unit.to_dict()
+		if CardView.repulsao_of_view(unit.data(), unit_view_data) > 0:
+			unit_view_data["repulsao_total"] = g.repulsao_of(unit)
+		if int(unit.dot_markers.get("queimadura", 0)) > 0:
+			unit_view_data["burn_damage"] = g.dot_damage("queimadura", unit, 1)
 		unit_view_data["armor_total"] = g.armor_of(unit) # includes Armadura given by adjacent allies
 		unit_view_data["constant_sources"] = g.constant_sources_of(unit) # who gives each Constante bonus (card overlay)
 		unit_view_data["heal_block_turns_left"] = CardView.heal_block_turns_left(unit.heal_blocked_until, g.turn)
@@ -1459,17 +1414,13 @@ func _render_board(p: int, y: float) -> void:
 		v.rotation = card_rotation
 		v.scale = card_scale
 		_decorate_unit(v, unit, p)
-		# on touch an attacker is also dragged to its target (on a mouse the press already starts the aim)
+		# On touch a blocker can be dragged to the attacker it will stop.
 		v.draggable = CardView.touch_ui() and p == viewer and viewer_can_act() and targeting.is_empty() \
-				and g.combat_system().in_attacks_window(viewer)
+				and g.combat_system().in_blockers_window(viewer)
 		if is_new_view:
 			table_keeper.keep(layer, unit_piece, v, unit_signature)
 		views[unit.uid] = v
-		var barrier_side: int = TableView.SIDE_MINE if p == viewer else TableView.SIDE_ENEMY
-		var is_barring: bool = _slam_if_barricade_just_closed(unit, barrier_side, v.position.x + v.size.x / 2.0)
-		if is_barring:
-			# the opening is as wide as the tapped card lying down; it is the only way through the barrier
-			barrier_gaps.append(Vector2(v.position.x + v.size.x / 2.0, v.size.y * v.scale.y + 6.0))
+		_combat_tags(v, unit)
 		if unit.is_frozen():
 			_tag(v, "CONGELADA", ICE)
 		if unit.is_stunned():
@@ -1477,7 +1428,6 @@ func _render_board(p: int, y: float) -> void:
 		if not unit.equipped_cards.is_empty():
 			_render_equipment_preview(unit, p, v, y)
 			_render_equipment_badge(unit, p, v, y, card_size)
-	table.set_barrier(TableView.SIDE_MINE if p == viewer else TableView.SIDE_ENEMY, barrier_gaps)
 
 
 func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, board_y: float) -> void:
@@ -1529,15 +1479,6 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 ## Cards are rebuilt on every render, so we remember last render's state per unit: one that was not
 ## barring and now is makes the barrier slam shut at its x. A unit seen for the first time only
 ## slams when it just entered (Provocação enters tapped).
-func _slam_if_barricade_just_closed(unit: Card, barrier_side: int, center_x: float) -> bool:
-	var barring_now: bool = unit.exhausted and g.has_kw(unit, "provocacao") and not unit.is_frozen() and not unit.is_stunned()
-	var barring_before: bool = barricade_was_up.get(unit.uid, not unit.sick)
-	barricade_was_up[unit.uid] = barring_now
-	if barring_now and not barring_before:
-		table.slam(barrier_side, center_x)
-	return barring_now
-
-
 ## Free-standing artifacts (Ossuário Sem Fundo...) stand in the lane right after the units,
 ## each one taking a slot. Click: pick it as a target, or open the overlay (with its Ativar button).
 func _render_relics(p: int, y: float, slots_taken: int) -> void:
@@ -1664,12 +1605,17 @@ func _decorate_unit(v: CardView, unit: Card, p: int) -> void:
 		_add_target_badges(v, selected_numbers)
 	elif _is_target(unit.uid):
 		outline = TARGET
-	elif targeting.get("kind") == "attack" and targeting["uid"] == unit.uid:
-		outline = SEL # the attacker being aimed right now
-	# during our attacks, every unit that can still attack glows
-	elif p == viewer and targeting.is_empty() and viewer_can_act() and g.combat_system().in_attacks_window(viewer) \
-			and not g.attack_targets(unit).is_empty():
-		outline = OK
+		if int(v.inst.get("repulsao_total", 0)) > 0 and targeting.get("kind") in ["hand", "ability", "unit_ability", "field_equip", "enter"]:
+			var first := int(targeting.get("first", 0))
+			var extra := g.repulsao_tax(viewer, [first, unit.uid]) - g.repulsao_tax(viewer, [first])
+			if extra > 0:
+				_tag(v, "+%d MANA · REPULSÃO" % extra, Color("#8fc8ff"))
+	elif targeting.get("kind") == "block" and targeting["uid"] == unit.uid:
+		outline = SEL # the blocker being aimed right now
+	elif g.combat_system().in_attacks_window(viewer) and g.combat_system().selected_attackers.has(unit.uid):
+		outline = SEL # picked to attack
+	elif targeting.is_empty() and viewer_can_act() and _combat_unit_is_pickable(unit):
+		outline = OK if p == viewer else TARGET
 	v.highlight = outline
 
 
@@ -1743,14 +1689,30 @@ func _hand_scale(n: int) -> float:
 	return lerpf(HAND_SCALE, HAND_SCALE_MIN, t)
 
 
+const HAND_EXILE_GAP := 0.9 ## prepared cards sit apart from the playable hand fan.
+
+
 func _render_hand(p: int) -> void:
 	var hand: Array = g.players[p]["hand"]
+	var main_n := hand.size()
+	var exiled: Array = g.prepared_cards(p) if p == viewer else []
+	if not exiled.is_empty():
+		hand = hand + exiled
 	var n := hand.size()
 	_hand_views_in_order.clear()
-	var sc := _hand_scale(n)
+	var sc := _hand_scale(main_n)
 	var cw: float = CardView.BASE.x * sc
-	var step: float = min(cw * 0.85, (TableView.ENEMY_LANE.size.x - 20.0 - cw) / max(1, n - 1))
-	var ang: float = min(5.0, 36.0 / max(1, n))
+	var step: float = min(cw * 0.85, (TableView.ENEMY_LANE.size.x - 20.0 - cw) / max(1, main_n - 1))
+	var ang: float = min(5.0, 36.0 / max(1, main_n))
+	var fan_w: float = (main_n - 1) * step + cw if main_n > 0 else 0.0
+	var exile_gap: float = cw * HAND_EXILE_GAP if main_n > 0 and not exiled.is_empty() else 0.0
+	var exile_step: float = cw * 0.85
+	var exile_w: float = (exiled.size() - 1) * exile_step + cw if not exiled.is_empty() else 0.0
+	var block_left: float = lane_cx - (fan_w + exile_gap + exile_w) / 2.0
+	var overflow: float = block_left + fan_w + exile_gap + exile_w - (col_x - 16.0)
+	if overflow > 0.0 and not exiled.is_empty():
+		block_left = maxf(8.0, block_left - overflow)
+	var fan_cx := block_left + fan_w / 2.0
 	# MTG Arena style: the hand hangs off the bottom edge of the screen, so only HAND_VISIBLE of each
 	# card shows. Hovered, dragged or selected cards rise by the hidden part and show whole.
 	var hidden_height := CardView.BASE.y * sc * (1.0 - HAND_VISIBLE)
@@ -1762,10 +1724,14 @@ func _render_hand(p: int) -> void:
 	var view_under_cursor: CardView = null # a kept card the cursor is still on stays lifted, on top of the fan
 	for i in n:
 		var hand_card: Card = hand[i]
+		var in_exile := i >= main_n
+		var ready_prepared := in_exile and g.is_prepared_ready(p, hand_card)
 		var card_data := CardDB.card(hand_card.card_id)
 		var display_instance := display_instance_for_card(hand_card)
 		var cost_override := -1
-		if g.is_subito_play(p, card_data):
+		if ready_prepared:
+			cost_override = 0
+		elif not in_exile and g.is_subito_play(p, card_data):
 			cost_override = g.subito_cost(p, card_data, hand_card) # Súbito: summoned now at its Súbito cost
 		elif g.cost_of(p, card_data, hand_card) != int(card_data["cost"]):
 			cost_override = g.cost_of(p, card_data, hand_card)
@@ -1792,12 +1758,16 @@ func _render_hand(p: int) -> void:
 			v.drag_ended.connect(_hand_drag_end)
 			v.mouse_entered.connect(_hand_hover.bind(v, true))
 			v.mouse_exited.connect(_hand_hover.bind(v, false))
-		var k := i - (n - 1) / 2.0
+		var k := i - (main_n - 1) / 2.0
 		var hand_pivot := Vector2(v.size.x / 2.0, v.size.y)
 		if v.pivot_offset != hand_pivot:
 			v.pivot_offset = hand_pivot
-		var pos := Vector2(lane_cx + k * step - v.size.x / 2.0, rest_y + k * k * 1.4)
+		var pos := Vector2(fan_cx + k * step - v.size.x / 2.0, rest_y + k * k * 1.4)
 		var rot := deg_to_rad(k * ang)
+		if in_exile:
+			pos = Vector2(block_left + fan_w + exile_gap + (i - main_n) * exile_step, rest_y)
+			rot = 0.0
+			_mark_prepared_card(v, ready_prepared)
 		var outline := Color.TRANSPARENT
 		if picked.has(hand_card.uid):
 			pos.y -= rise + 20.0 # selected / targeted cards are raised and show whole
@@ -1808,11 +1778,9 @@ func _render_hand(p: int) -> void:
 		elif g.phase in ["main", "combat"] and g.can_play(p, hand_card.uid, true) and not is_ai(p):
 			outline = OK
 		v.highlight = outline
-		var can_store_now: bool = p == viewer and viewer_can_act() and g.phase in ["main", "combat"]
-		v.store_ready = can_store_now and g.can_store_in_reservoir(p, hand_card.uid)
 		v.draggable = (
 			p == viewer and g.phase in ["main", "combat"] and targeting.is_empty()
-			and viewer_can_act() and (g.can_play(p, hand_card.uid, true) or g.can_store_in_reservoir(p, hand_card.uid))
+			and viewer_can_act() and g.can_play(p, hand_card.uid, true)
 		)
 		var rest := { "pos": pos, "rot": rot, "idx": i, "rise": rise }
 		var stays_lifted: bool = (
@@ -1854,6 +1822,25 @@ func _render_hand(p: int) -> void:
 	_locked_hand_uids = now_locked_uids
 	if view_under_cursor != null:
 		view_under_cursor.move_to_front()
+
+
+## One static decoration per visible prepared card, removed by TableKeeper when the card leaves exile.
+func _mark_prepared_card(v: CardView, ready: bool) -> void:
+	v.modulate = Color(0.89, 0.81, 1.0) if not ready else Color(0.97, 0.91, 1.0)
+	var pc := PanelContainer.new()
+	var sb := UITheme.box(Color(0.22, 0.10, 0.38, 0.95), 8, Color(0.74, 0.56, 1.0), 2, 4)
+	sb.content_margin_left = 7
+	sb.content_margin_right = 7
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var caption := "PREPARADA · 0" if ready else "PREPARADA"
+	pc.add_child(make_label(caption, 12, Color(0.93, 0.86, 1.0), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 3))
+	pc.set_meta(TABLE_DECORATION, true)
+	v.add_child(pc)
+	pc.reset_size()
+	pc.position = Vector2((v.size.x - pc.size.x) / 2.0, 6.0)
 
 
 ## Fan card lifts, straightens and grows under the cursor, and sits above its
@@ -1993,24 +1980,20 @@ func _dragged_hand_card_is_over_play_line(v: CardView, pointer_position: Vector2
 
 func _hand_drag_move(v: CardView) -> void:
 	var m := layer.get_global_transform().affine_inverse() * v.input_position
-	var over_reservoir := _reservoir_rect(viewer).has_point(m)
-	var will_deposit := over_reservoir and viewer_can_act() and g.can_store_in_reservoir(viewer, v.uid)
-	_show_reservoir_drop_glow(will_deposit)
-	_set_card_sinking_into_reservoir(v, will_deposit)
 	var over_play_line := _dragged_hand_card_is_over_play_line(v, m)
 	var is_unit: bool = CardDB.card(v.card_id)["type"] == "unit"
 	# during an animation the board is left alone (the gap would fight the moving units) and no aim
 	# starts: the card just follows the finger, and dropping it plays it once the animation ends
 	var table_busy := _input_must_wait()
 	if (
-		is_unit and over_play_line and not over_reservoir and viewer_can_act()
+		is_unit and over_play_line and viewer_can_act()
 		and not v.get_meta("aim", false) and not table_busy and g.can_play(viewer, v.uid, true)
 	):
 		_show_drop_gap(_drop_slot(m.x))
 	elif not table_busy:
 		_show_drop_gap(-1)
 	if (
-		v.get_meta("aim", false) and TableView.MY_LANE.has_point(m) and not over_reservoir
+		v.get_meta("aim", false) and TableView.MY_LANE.has_point(m)
 		and targeting.is_empty() and viewer_can_act() and not table_busy and g.can_play(viewer, v.uid, true)
 	):
 		# a targeted card crossing into the board turns into an aim: it goes back to the hand
@@ -2023,41 +2006,12 @@ func _hand_drag_move(v: CardView) -> void:
 		render_table()
 		return
 	v.position = m - Vector2(v.size.x / 2.0, v.size.y * 0.75)
-	if will_deposit:
-		v.highlight = Color.TRANSPARENT
-	else:
-		v.highlight = SEL if over_play_line or over_reservoir else OK
-
-
-## Over the Reservatório the dragged card shrinks, tilts and takes an ink-blue tint, as if already
-## sinking in; leaving the area brings it back to its normal drag look.
-func _set_card_sinking_into_reservoir(v: CardView, sinking: bool) -> void:
-	if bool(v.get_meta("sinking", false)) == sinking:
-		return
-	v.set_meta("sinking", sinking)
-	if v.has_meta("tw"):
-		var old: Tween = v.get_meta("tw")
-		if old and old.is_valid():
-			old.kill()
-	var tw := v.create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	v.set_meta("tw", tw)
-	tw.tween_property(v, "zoom", 0.62 if sinking else 1.12, 0.16)
-	tw.tween_property(v, "rotation", -0.12 if sinking else 0.0, 0.16)
-	tw.tween_property(v, "modulate", Color(0.62, 0.82, 1.0, 0.9) if sinking else Color.WHITE, 0.16)
+	v.highlight = SEL if over_play_line else OK
 
 
 func _hand_drag_end(v: CardView) -> void:
-	_show_reservoir_drop_glow(false)
-	v.set_meta("sinking", false)
 	v.modulate = Color.WHITE
 	var m := layer.get_global_transform().affine_inverse() * v.input_position
-	if _reservoir_rect(viewer).has_point(m):
-		if _input_must_wait():
-			_hand_card_back_to_rest(v)
-			_queued_inputs.append(_store_hand_card_when_settled.bind(v.uid))
-		elif viewer_can_act():
-			handle_action_result(g.store_in_reservoir(viewer, v.uid))
-		return
 	var over_play_line := _dragged_hand_card_is_over_play_line(v, m)
 	if _input_must_wait():
 		# an animation is playing: the card flies back to the hand and, if it was dropped on the board,
@@ -2071,14 +2025,6 @@ func _hand_drag_end(v: CardView) -> void:
 	if over_play_line and viewer_can_act():
 		_play_from_hand(v, _drop_slot(m.x))
 	else:
-		render_table()
-
-
-func _store_hand_card_when_settled(uid: int) -> void:
-	if viewer_can_act() and g.can_store_in_reservoir(viewer, uid):
-		handle_action_result(g.store_in_reservoir(viewer, uid))
-	else:
-		show_toast("Não dá para depositar essa carta agora.")
 		render_table()
 
 
@@ -2188,18 +2134,37 @@ func _render_side() -> void:
 		"enter_target": "Ao Entrar · alvo",
 		"enter_tapped": "Provocação · entrada",
 	}
-	var mine := g.decider() == viewer and not is_ai(viewer)
+	var mine := _viewer_has_decision() and not is_ai(viewer)
 	var my_turn := g.active == viewer
 	if g.phase == "mulligan":
 		my_turn = mine
 	var ph_t: String = phase_names.get(g.phase, g.phase)
+	if g.phase == "main":
+		ph_t = {
+			"upkeep": "Manutenção",
+			"draw": "Compra",
+			"main1": "Fase Principal 1",
+			"main2": "Fase Principal 2",
+			"end": "Fim do Turno",
+			"cleanup": "Limpeza",
+		}.get(g.step, ph_t)
+	elif g.phase == "combat":
+		ph_t = {
+			"begin_combat": "Combate · Início do Combate",
+			"attackers": "Combate · Atacantes",
+			"attackers_response": "Combate · Resposta aos Atacantes",
+			"blockers": "Combate · Bloqueadores",
+			"block_order": "Combate · Ordem dos Bloqueadores",
+			"blockers_response": "Combate · Resposta aos Bloqueadores",
+			"damage_assignment": "Combate · Atribuição de Dano",
+			"damage": "Combate · Dano",
+			"damage_response": "Combate · Após o Dano",
+			"end_combat": "Combate · Fim do Combate",
+		}.get(g.step, ph_t)
 	if not g.stack.is_empty():
 		ph_t = "Resposta · pilha %d" % g.stack.size()
 	elif g.summon_window:
 		ph_t = "Resposta · invocação"
-	elif g.phase == "combat":
-		# both players see what the next Bloqueio costs this turn (1, then 2, then 3...)
-		ph_t = "%s · Bloqueio %d" % [ph_t, g.combat_system().block_cost()]
 	var d := g.decider()
 	var who := ""
 	if mine:
@@ -2226,16 +2191,17 @@ func _render_side() -> void:
 			_place_action_button("action_button%d" % index, buttons[index], Vector2(col_x, y), Vector2(COL_W, button_height))
 			y += button_height + 10
 	elif g.phase != "over":
-		var wait: Button = _kept_piece("wait_button", ["TURNO DO OPONENTE"])
+		var wait_title := "AGUARDANDO MÃO" if g.phase == "mulligan" else "TURNO DO OPONENTE"
+		var wait: Button = _kept_piece("wait_button", [wait_title])
 		if wait == null:
 			wait = make_button(
-				"TURNO DO OPONENTE",
+				wait_title,
 				func():
 					pass,
 			)
 			wait.disabled = true
 			wait.size = Vector2(COL_W, 56)
-			table_keeper.keep(layer, "wait_button", wait, ["TURNO DO OPONENTE"])
+			table_keeper.keep(layer, "wait_button", wait, [wait_title])
 		wait.position = Vector2(col_x, y)
 		y += 66.0
 	if _pass_all_switch_available():
@@ -2259,10 +2225,16 @@ func _render_side() -> void:
 			func():
 				_set_auto_pass(not _auto_pass_on()),
 		)
-		ap.size = Vector2(COL_W, 48)
+		ap.size = Vector2(COL_W - 56.0, 48)
 		ap.tooltip_text = "Pula sozinho as janelas em que você não tem nenhuma jogada válida."
 		table_keeper.keep(layer, "auto_pass_switch", ap, [ap_on])
 	ap.position = Vector2(col_x, 772.0 + BOT)
+	# next to it, the "Paradas" button: which steps the game stops at even when nothing is playable
+	var stops_button: Button = _kept_piece("stops_button", [0])
+	if stops_button == null:
+		stops_button = _stops_icon_button(48.0)
+		table_keeper.keep(layer, "stops_button", stops_button, [0])
+	stops_button.position = Vector2(col_x + COL_W - 48.0, 772.0 + BOT)
 	var half := (COL_W - 8.0) / 2.0
 	# during the match "Menu" opens the pause menu (settings, concede, leave); once it is over there is nothing left to pause
 	var match_over := g.phase == "over"
@@ -2306,7 +2278,10 @@ func _make_turn_plaque(mine: bool, my_turn: bool, phase_text: String, who: Strin
 	tt.position = Vector2(0, 4)
 	tt.size = Vector2(COL_W, 30)
 	tp.add_child(tt)
-	var ph := make_label(phase_text, 17, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold")
+	var phase_font: Font = UITheme.font("bold")
+	var phase_width := phase_font.get_string_size(phase_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+	var phase_size := clampi(roundi(17.0 * (COL_W - 12.0) / maxf(1.0, phase_width)), 12, 17)
+	var ph := make_label(phase_text, phase_size, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold")
 	ph.position = Vector2(0, 33)
 	ph.size = Vector2(COL_W, 22)
 	tp.add_child(ph)
@@ -2495,6 +2470,8 @@ func _render_stack() -> void:
 		else:
 			var stack_owner := int(it.get("player", 0))
 			var stack_card_id := String(it["card_id"])
+			if stack_card_id.is_empty():
+				stack_card_id = String(g.players[stack_owner]["incarnation"].get("card_id", ""))
 			var v := CardView.new().setup(
 				stack_card_id,
 				display_instance_for_id(stack_card_id, stack_owner, int(it.get("uid", 0))),
@@ -2526,10 +2503,13 @@ func _render_stack() -> void:
 		tab.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tab.add_theme_stylebox_override("panel", UITheme.box(_leader_color(it["player"]), 3))
 		layer.add_child(tab)
-		if it["kind"] in ["unit_ability", "artifact_equip", "subito", "enter_trigger", "block"]:
+		if it["kind"] in ["unit_ability", "artifact_equip", "subito", "enter_trigger", "trigger", "creature"]:
 			var rb := _stack_pill(
-				{ "unit_ability": "AO ATIVAR", "artifact_equip": "EQUIPAR", "subito": "SÚBITO", "enter_trigger": "AO ENTRAR", "block": "BLOQUEIO" }[
-					it["kind"]
+				{
+					"unit_ability": "AO ATIVAR", "artifact_equip": "EQUIPAR", "subito": "SÚBITO", "enter_trigger": "AO ENTRAR",
+					"trigger": _trigger_pill_text(String(it.get("trigger_as", ""))), "creature": "CRIATURA",
+				}[
+				it["kind"]
 				],
 				UITheme.GOLD_LIGHT,
 			)
@@ -2692,6 +2672,7 @@ func _render_hint() -> void:
 	var t := _hint()
 	if t == "" or g.phase == "over":
 		return
+	var combat_choice := g.phase == "combat" and g.window in ["attacks", "blockers", "block_order", "damage_assignment"]
 	var pc := PanelContainer.new()
 	var sb := UITheme.box(Color(0.03, 0.03, 0.05, 0.94), 20, Color(UITheme.GOLD, 0.75), 2, 8)
 	sb.content_margin_left = 30
@@ -2701,10 +2682,11 @@ func _render_hint() -> void:
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var col := SEL if not targeting.is_empty() or g.phase == "enter_tapped" else UITheme.TEXT
-	pc.add_child(make_label(t, 26, col, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	pc.add_child(make_label(t, 20 if combat_choice else 26, col, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
 	layer.add_child(pc)
 	pc.reset_size()
-	pc.position = Vector2(TableView.ENEMY_LANE.get_center().x - pc.size.x / 2.0, TableView.DIVIDER_Y + 18) # below the divider emblem
+	var hint_y := TableView.MY_LANE.end.y - pc.size.y - 11.0 if combat_choice else TableView.DIVIDER_Y + 18
+	pc.position = Vector2(TableView.ENEMY_LANE.get_center().x - pc.size.x / 2.0, hint_y)
 	var now := Time.get_ticks_msec()
 	if t != hint_text:
 		hint_text = t
@@ -2743,7 +2725,7 @@ func _process(dt: float) -> void:
 	if is_instance_valid(hub_scroll) and not hub_scroll.is_queued_for_deletion() and hub_scroll.is_visible_in_tree():
 		menu_screens.refresh_hub_stats_if_due()
 	_update_aim()
-	_sync_reaction_arrow()
+	_sync_combat_arrows()
 	if _fps_counter_visible and is_instance_valid(_fps_counter):
 		_fps_sample_seconds += dt
 		_fps_sample_frames += 1
@@ -2782,8 +2764,6 @@ func _hint() -> String:
 		if g.pending_search.get("scry", false):
 			var scry_place := "o cemitério" if g.pending_search.get("send_to", "bottom") == "graveyard" else "o fundo do deck"
 			return "Toque nas cartas que vão para %s; as outras voltam ao topo, na ordem escolhida." % scry_place
-		if g.pending_search.get("reservoir_pick", false):
-			return "Escolha qual carta vai para o Reservatório: a do topo ou a do fundo do deck."
 		if g.pending_search.get("grave_optional", false):
 			return "Rebobinar: escolha uma carta do cemitério para levar à mão, ou não pegue nenhuma."
 		if g.pending_search.get("discard_hand", false):
@@ -2800,23 +2780,8 @@ func _hint() -> String:
 		var cost_prompt := "Custo adicional: toque noutra criatura aliada para sacrificá-la" if CardView.touch_ui() \
 				else "Custo adicional: clique noutra criatura aliada para sacrificá-la"
 		return cost_prompt + " · toque fora cancela." if CardView.touch_ui() else cost_prompt + " · botão direito/Esc cancela."
-	if targeting.get("kind") == "attack":
-		# say why some targets don't glow: a Provocação forces the challenge, and a unit that
-		# just came in with Ímpeto can only challenge
-		var attacker := g.find_unit(targeting["uid"])
-		var taunts: Array = g.combat_system().forced_taunts(attacker) if attacker != null else []
-		if not taunts.is_empty():
-			var taunt_names: Array = []
-			for taunt_uid in taunts:
-				taunt_names.append(card_name(g.find_unit(taunt_uid).card_id))
-			return "Provocação: este ataque precisa desafiar %s." % " ou ".join(taunt_names)
-		if attacker != null and g.combat_system().is_rompante_rush(attacker):
-			return "Rompante: no turno em que entra, ela pode atacar o Líder (só uma Provocação a segura)."
-		if attacker != null and attacker.sick:
-			return "Ímpeto: no turno em que entra, ela só pode desafiar (o Líder fica para o próximo turno)."
-		if CardView.touch_ui():
-			return "Toque no alvo que brilha (Líder ou criatura exaurida) · toque fora cancela."
-		return "Arraste até o alvo que brilha (Líder ou criatura exaurida) · botão direito/Esc cancela."
+	if targeting.get("kind") == "block":
+		return "Aponte o bloqueador para o atacante · toque fora cancela." if CardView.touch_ui() else "Aponte o bloqueador para o atacante · botão direito/Esc cancela."
 	if not targeting.is_empty():
 		if targeting.get("first_is_stack", false):
 			return "Escolha a criatura que paga o custo extra desta carta."
@@ -2837,16 +2802,34 @@ func _hint() -> String:
 			if targeting.has("card_id") and _punishes_stack(CardDB.card(targeting["card_id"])): # an Ao Ativar has no card_id
 				t = "Toque no feitiço/habilidade da pilha que quer punir."
 		return t
-	if g.decider() != viewer or is_ai(viewer):
+	if g.phase == "mulligan" and not g.can_decide_opening_hand(viewer):
+		return "Mão definida. Aguardando o outro jogador."
+	if not _viewer_has_decision() or is_ai(viewer):
 		return ""
 	if g.phase in ["main", "combat"] and g.skip_rest_of_turn[viewer] and g.active != viewer and not g.stack.is_empty():
 		return "PASSAR TUDO está ligado, mas esta jogada mataria o seu Líder: responda com um Instantâneo ou passe."
 	if g.phase in ["main", "combat"] and g.stack_passed and not g.stack.is_empty():
-		return "O oponente passou: empilhe outro Instantâneo ou passe para resolver a pilha."
+		return "O oponente passou: empilhe outro Instantâneo ou passe para resolver o topo da pilha."
 	if g.phase in ["main", "combat"] and not g.stack.is_empty():
-		return "Responda com um Instantâneo ou passe para resolver a pilha."
+		return "Responda com um Instantâneo ou passe para resolver o topo da pilha."
 	if g.phase == "main" and g.summon_window:
 		return "Criatura invocada: responda com um efeito Rápido/Instantâneo ou passe."
+	if g.phase == "main":
+		match g.step:
+			"upkeep":
+				if viewer == g.active:
+					return "Manutenção: só você tem prioridade. Jogue um Instantâneo ou passe para a compra."
+				return "Manutenção do oponente: você só recebe prioridade se houver algo na pilha."
+			"draw":
+				if viewer == g.active:
+					return "Compra: só você tem prioridade. Jogue um Instantâneo ou passe para a Fase Principal 1."
+				return "Compra do oponente: você só recebe prioridade se houver algo na pilha."
+			"end":
+				if viewer == g.active:
+					return "Fim do turno: jogue um Instantâneo ou passe para a limpeza."
+				return "Fim do turno do oponente: com prioridade, jogue Rápido ou Instantâneo."
+			"cleanup":
+				return "Limpeza do turno."
 	match g.phase:
 		"combat":
 			match g.window:
@@ -2855,23 +2838,36 @@ func _hint() -> String:
 						return "Antes dos ataques: efeitos Rápidos/Instantâneos ou passe."
 					return "O oponente vai atacar: responda com Rápidos/Instantâneos ou passe."
 				"attacks":
-					if viewer == g.active and g.combat_system().is_reacting(g.opponent(viewer)):
-						return "Ataque declarado: o oponente pode reagir antes do dano..."
+					if viewer != g.active:
+						return "O oponente está escolhendo os atacantes."
+					var picked_count := g.combat_system().selected_attackers.size()
+					if picked_count == 0:
+						return "Escolha suas criaturas atacantes ou encerre o combate."
+					return "Escolha mais atacantes ou declare os %d selecionados." % picked_count
+				"blockers":
 					if viewer == g.active:
-						return "Arraste uma criatura até o alvo para atacar (ou jogue um Instantâneo) · ENCERRAR COMBATE quando acabar."
+						return "O oponente está escolhendo os bloqueadores."
+					return "Clique numa criatura sua pronta e depois no atacante que ela bloqueia · CONFIRMAR BLOQUEIOS quando acabar."
+				"block_order":
+					if viewer != g.active:
+						return "O atacante está ordenando os bloqueadores."
+					return "Ordem dos bloqueadores: clique num bloqueador para subi-lo na ordem em que recebe dano."
+				"damage_assignment":
+					if viewer != g.active:
+						return "O atacante está dividindo o dano entre os bloqueadores."
+					return (("Toque num bloqueador para %s 1 de dano." % ("tirar" if _subtract_combat_damage else "dar")) if CardView.touch_ui() else "Divida o dano: clique num bloqueador para dar +1, Shift+clique para tirar 1 · CONFIRMAR DANO.")
+				"attackers_response", "blockers_response":
 					if g.combat_system().is_reacting(viewer):
-						if targeting.get("kind") == "block":
-							return "Toque na criatura que vai bloquear."
-						if g.combat_system().can_block_now(viewer):
-							return "Reagir? Bloqueie (%d), jogue um Instantâneo ou passe." % g.combat_system().cheapest_block_cost(viewer)
-						var reason := _block_unavailable_reason()
-						if reason != "":
-							return "Reagir? Jogue um Instantâneo ou passe. %s" % reason
-						return "Reagir? Jogue um Instantâneo antes do dano ou passe."
-		"enter_tapped":
-			return "%s tem Provocação: entrar exaurida obriga os inimigos a desafiá-la." % card_name(_pending_tap_card_id())
+						return "Jogue Rápido/Instantâneo ou passe; o combate prossegue depois que ambos passarem."
+					return "O oponente pode reagir antes do combate prosseguir..."
+				"damage_response":
+					return "O dano já foi aplicado. Jogue Rápido/Instantâneo ou passe para continuar."
+				"end_combat":
+					if viewer != g.active:
+						return "Fim do combate: jogue Rápido/Instantâneo ou passe para a Fase Principal 2."
+					return "Fim do combate: jogue um Instantâneo ou passe para a Fase Principal 2."
 		"mulligan":
-			return "Clique em até 3 cartas para trocar."
+			return "Mantenha as %d cartas ou troque a mão toda, uma vez e sem penalidade." % GameState.START_HAND
 		"discard":
 			return "Mão acima do limite: escolha %d para descartar." % (g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
 		"main":
@@ -2884,7 +2880,7 @@ func _hint() -> String:
 ## "RESOLVER" when passing now makes the stack resolve (the other player already passed on it);
 ## otherwise it just hands the turn to respond over, so it stays "PASSAR".
 func _pass_button_label() -> String:
-	var passing_resolves: bool = not g.stack.is_empty() and (g.stack_passed or not g.self_response_enabled)
+	var passing_resolves: bool = not g.stack.is_empty() and g.stack_passed
 	return "RESOLVER" if passing_resolves else "PASSAR"
 
 
@@ -2966,27 +2962,90 @@ func _action_buttons() -> Array:
 	var out: Array = []
 	match g.phase:
 		"mulligan":
-			out.append(
-				_action_button(
-					"CONFIRMAR (%d)" % picked.size(),
-					func():
-						handle_action_result(g.mulligan(viewer, picked.duplicate())),
-					true,
-				)
-			)
+			var exchange := _action_button("MULLIGAR", func(): _choose_opening_hand(true))
+			exchange.tooltip_text = "Embaralhe a mão inicial no deck e compre %d cartas. Uma vez, sem penalidade." % GameState.START_HAND
+			out.append(exchange)
+			out.append(_action_button("MANTER MÃO", func(): _choose_opening_hand(false), true))
 		"combat":
-			if g.combat_system().in_attacks_window(viewer):
+			var combat := g.combat_system()
+			if combat.in_attacks_window(viewer):
+				# Order like the Magic simulator: with nothing picked, ESCOLHER TODOS leads and ENCERRAR COMBATE follows;
+				# once at least one attacker is picked, DECLARAR ATACANTES leads, then ESCOLHER TODOS, then ENCERRAR COMBATE.
+				var picked_attackers := combat.selected_attackers.size()
+				var can_pick_more := _attackable_count() > picked_attackers
+				if picked_attackers > 0:
+					out.append(
+						_action_button(
+							"DECLARAR ATACANTES (%d)" % picked_attackers,
+							func():
+								handle_action_result(g.declare_attackers(viewer)),
+							true,
+						)
+					)
+				if can_pick_more:
+					out.append(
+						_action_button(
+							"ESCOLHER TODOS",
+							func():
+								handle_action_result(g.select_all_attackers(viewer)),
+							picked_attackers == 0,
+						)
+					)
 				out.append(
 					_action_button(
 						"ENCERRAR COMBATE",
 						func():
 							handle_action_result(g.end_combat(viewer)),
+						picked_attackers == 0 and not can_pick_more,
+					)
+				)
+			elif combat.in_blockers_window(viewer):
+				var block_count := combat.blocker_assignments.size()
+				var confirm_blocks := _action_button(
+					"CONFIRMAR BLOQUEIOS (%d)" % block_count if block_count > 0 else "NÃO BLOQUEAR",
+					func():
+						handle_action_result(g.confirm_blockers(viewer)),
+					true,
+				)
+				# Intimidação: a block that is too weak cannot be confirmed (the label says why, as Android has no tooltips)
+				if not combat.short_blocked_attackers().is_empty():
+					confirm_blocks.text = "BLOQUEIO INCOMPLETO · INTIMIDAÇÃO"
+					confirm_blocks.disabled = true
+					confirm_blocks.tooltip_text = (
+						"Um atacante com Intimidação só pode ser bloqueado se o ATK dos bloqueadores somar %d ou mais. "
+						+ "Some mais bloqueadores a ele ou desfaça esse bloqueio."
+					) % CombatSystem.INTIMIDATE_ATK_TOTAL
+				out.append(confirm_blocks)
+			elif combat.in_block_order_window(viewer):
+				out.append(
+					_action_button(
+						"CONFIRMAR ORDEM",
+						func():
+							handle_action_result(g.confirm_blocker_order(viewer)),
 						true,
 					)
 				)
+			elif combat.in_damage_assignment_window(viewer):
+				if CardView.touch_ui():
+					out.append(_action_button("TOQUE: −1 DANO" if _subtract_combat_damage else "TOQUE: +1 DANO", _toggle_damage_touch_mode))
+				var confirm_damage := _action_button(
+					"CONFIRMAR DANO",
+					func():
+						handle_action_result(g.confirm_damage_assignments(viewer)),
+					true,
+				)
+				if not combat.damage_assignments_are_legal():
+					confirm_damage.disabled = true
+					confirm_damage.tooltip_text = "A divisão precisa somar o ATK do atacante (e respeitar a ordem)."
+				out.append(confirm_damage)
+				out.append(
+					_action_button(
+						"RESTAURAR DIVISÃO",
+						func():
+							handle_action_result(g.reset_damage_assignment(viewer)),
+					)
+				)
 			else:
-				if g.combat_system().is_reacting(viewer) and not g.combat_system().pending_attack.is_empty():
-					out.append(_block_button())
 				out.append(
 					_action_button(
 						_pass_button_label(),
@@ -2996,7 +3055,8 @@ func _action_buttons() -> Array:
 					)
 				)
 		"main":
-			if not g.stack.is_empty() or g.summon_window:
+			if not g.stack.is_empty() or g.summon_window or g.priority != g.active \
+					or g.step not in ["main1", "main2"]:
 				out.append(
 					_action_button(
 						_pass_button_label(),
@@ -3005,7 +3065,7 @@ func _action_buttons() -> Array:
 						true,
 					)
 				)
-			elif g.can_go_to_combat(viewer):
+			elif g.step == "main1" and g.can_go_to_combat(viewer):
 				out.append(
 					_action_button(
 						"IR PARA O COMBATE",
@@ -3031,22 +3091,8 @@ func _action_buttons() -> Array:
 					)
 				)
 		"enter_tapped":
-			out.append(
-				_action_button(
-					"ENTRAR EXAURIDA",
-					func():
-						handle_action_result(g.choose_enter_tapped(viewer, true)),
-					true,
-				)
-			)
-			out.append(
-				_action_button(
-					"ENTRAR PRONTA",
-					func():
-						handle_action_result(g.choose_enter_tapped(viewer, false)),
-					true,
-				)
-			)
+			out.append(_action_button("ENTRAR EXAURIDA", func(): handle_action_result(g.choose_enter_tapped(viewer, true)), true))
+			out.append(_action_button("ENTRAR PRONTA", func(): handle_action_result(g.choose_enter_tapped(viewer, false)), true))
 		"enter_target":
 			out.append(
 				_action_button(
@@ -3284,12 +3330,8 @@ func _input(e: InputEvent) -> void:
 			return
 	if aim_drag and e is InputEventScreenTouch and not e.pressed:
 		_aim_release(get_viewport().get_canvas_transform().affine_inverse() * e.position, true)
-	elif _queued_attacker_dragging and e is InputEventScreenTouch and not e.pressed:
-		_release_queued_attacker_drag(get_viewport().get_canvas_transform().affine_inverse() * e.position)
 	elif aim_drag and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
 		_aim_release()
-	elif _queued_attacker_dragging and e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
-		_release_queued_attacker_drag()
 	if e is InputEventMouseButton or e is InputEventScreenTouch or e is InputEventKey:
 		last_input_ms = Time.get_ticks_msec()
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
@@ -3371,12 +3413,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	var cancel: bool = (e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE) \
 			or (e is InputEventMouseButton and e.pressed and (e.button_index == MOUSE_BUTTON_RIGHT or CardView.touch_ui()))
-	if cancel and g and _queued_attacker_uid != 0:
-		# the attacker picked during the animation is dropped too (its waiting pick is undone right after it)
-		_queued_attacker_uid = 0
-		_queued_attacker_dragging = false
-		_queued_inputs.append(_cancel_targeting)
-		return
 	if cancel and g and not targeting.is_empty() and targeting["kind"] != "enter":
 		if _input_must_wait():
 			_queued_inputs.append(_cancel_targeting) # cancels in order, after the clicks already waiting
@@ -3391,8 +3427,19 @@ func _cancel_targeting() -> void:
 		render_table()
 
 
+func _viewer_has_decision() -> bool:
+	if g.phase == "mulligan":
+		return g.can_decide_opening_hand(viewer)
+	return g.decider() == viewer
+
+
 func viewer_can_act() -> bool:
-	return g.decider() == viewer and not is_ai(viewer) and not pending_pass
+	return _viewer_has_decision() and not is_ai(viewer) and not pending_pass
+
+
+func _choose_opening_hand(redraw: bool) -> void:
+	if g.can_decide_opening_hand(viewer):
+		handle_action_result(g.choose_opening_hand(viewer, redraw))
 
 
 func _on_hand_click(v: CardView) -> void:
@@ -3404,9 +3451,10 @@ func _on_hand_click(v: CardView) -> void:
 		return
 	match g.phase:
 		"mulligan":
-			_toggle_pick(v.uid, GameState.MULLIGAN_MAX)
+			table_overlays.show_overlay(v)
 		"discard":
-			_toggle_pick(v.uid, g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
+			if not v.inst.has("prepared_turn"):
+				_toggle_pick(v.uid, g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
 		"main", "combat":
 			table_overlays.show_overlay(v) # a click/tap only inspects; playing is drag & drop (no misclicks)
 
@@ -3481,7 +3529,8 @@ func _play_dud(uid: int) -> void:
 func _hand_spec(v: CardView) -> String:
 	var cd := CardDB.card(v.card_id)
 	var spec := g.card_spec(cd)
-	if spec != "" and (not g.card_targets(viewer, cd).is_empty() or g.targets_blocked_by_reach(viewer, spec)):
+	var playable := g.castable_card(viewer, v.uid)
+	if spec != "" and (not g.card_targets(viewer, cd, playable).is_empty() or g.targets_blocked_by_reach(viewer, spec)):
 		return spec # blocked only by Salvaguarda: aim anyway, aiming at that unit explains the refusal
 	return ""
 
@@ -3515,23 +3564,8 @@ func _target_at(gp: Vector2) -> int:
 
 
 func _update_aim() -> void:
-	# an attacker picked during an animation: the arrow already follows the pointer from it (it never locks
-	# on, since what it can hit is only known once the animation ends)
-	var waiting_attacker_view = views.get(_queued_attacker_uid) if _queued_attacker_uid != 0 else null
-	if g != null and targeting.is_empty() and is_instance_valid(waiting_attacker_view):
-		if not is_instance_valid(aim_arrow):
-			aim_arrow = AimArrow.new()
-			fx.add_child(aim_arrow)
-		aim_arrow.visible = true
-		aim_arrow.move_to_front()
-		var waiting_rect := visual_rect_of(waiting_attacker_view)
-		var arrow_space := fx.get_global_transform().affine_inverse()
-		aim_arrow.from = arrow_space * Vector2(waiting_rect.get_center().x, waiting_rect.position.y + waiting_rect.size.y * 0.3)
-		aim_arrow.to = arrow_space * get_global_mouse_position()
-		aim_arrow.locked = false
-		return
 	var on: bool = (
-		g != null and not targeting.is_empty() and targeting.get("spec") not in ["enemy_stack", "block"]
+		g != null and not targeting.is_empty() and targeting.get("spec") != "enemy_stack"
 		and viewer_can_act() and g.phase in ["main", "combat", "enter_target", "effect_choice"]
 	)
 	if not on:
@@ -3546,7 +3580,7 @@ func _update_aim() -> void:
 	aim_arrow.move_to_front()
 	var src := aim_src
 	if (
-		targeting["kind"] in ["hand", "enter", "attack", "room_banish", "effect_choice"]
+		targeting["kind"] in ["hand", "enter", "block", "room_banish", "effect_choice"]
 		and views.has(targeting["uid"]) and is_instance_valid(views[targeting["uid"]])
 	):
 		var r: Rect2 = visual_rect_of(views[targeting["uid"]] as Control)
@@ -3556,31 +3590,6 @@ func _update_aim() -> void:
 	aim_arrow.from = inv * src
 	aim_arrow.to = inv * gp
 	aim_arrow.locked = _target_at(gp) != 0
-
-
-## Keep the existing dashed targeting-arrow style on the declared target while its reaction is pending.
-func _sync_reaction_arrow() -> void:
-	if reaction_attack.is_empty() or fx == null:
-		if is_instance_valid(reaction_arrow):
-			reaction_arrow.visible = false
-		return
-	var source: Variant = views.get(int(reaction_attack["attacker"]))
-	var target: Variant = views.get(int(reaction_attack["target"]))
-	if not is_instance_valid(source) or not source is Control or not is_instance_valid(target) or not target is Control:
-		if is_instance_valid(reaction_arrow):
-			reaction_arrow.visible = false
-		return
-	if not is_instance_valid(reaction_arrow):
-		reaction_arrow = AimArrow.new()
-		fx.add_child(reaction_arrow)
-	reaction_arrow.visible = true
-	reaction_arrow.move_to_front()
-	var source_rect := visual_rect_of(source)
-	var target_rect := visual_rect_of(target)
-	var inv := fx.get_global_transform().affine_inverse()
-	reaction_arrow.from = inv * Vector2(source_rect.get_center().x, source_rect.position.y + source_rect.size.y * 0.3)
-	reaction_arrow.to = inv * target_rect.get_center()
-	reaction_arrow.locked = true
 
 
 func _toggle_pick(uid: int, cap: int) -> void:
@@ -3607,8 +3616,8 @@ func _on_incarnation(p: int) -> void:
 ## While our Ao Entrar waits for a target, aim from the unit on the board; the choice is
 ## optional (the side button skips it), so it cannot be cancelled away.
 func _sync_enter_aim() -> void:
-	if targeting.get("kind") == "block" and not (viewer_can_act() and g.combat_system().can_block_now(viewer)):
-		targeting = { } # the reaction window closed while the blocker was being picked
+	if targeting.get("kind") == "block" and not (viewer_can_act() and g.combat_system().in_blockers_window(viewer)):
+		targeting = { } # the blockers window closed while the blocker was being picked
 	if g.phase != "enter_target" or not viewer_can_act():
 		if targeting.get("kind") == "enter":
 			targeting = { }
@@ -3666,9 +3675,10 @@ func _is_target(uid: int) -> bool:
 	if targeting["kind"] == "effect_choice":
 		return g.effect_choice_targets(int(targeting["mode"])).has(uid)
 	if targeting["spec"] == "enemy_stack":
-		for hand_card: Card in g.players[viewer]["hand"]:
-			if hand_card.uid == targeting["uid"]:
-				return g.card_targets(viewer, CardDB.card(hand_card.card_id)).has(uid)
+		if targeting["kind"] == "hand":
+			var countering := g.castable_card(viewer, int(targeting["uid"]))
+			if countering != null:
+				return g.card_targets(viewer, CardDB.card(countering.card_id), countering).has(uid)
 		if targeting["kind"] == "unit_ability": # an Ao Ativar that counters: same filters as the spell
 			return g.valid_targets(viewer, "enemy_stack", int(targeting["uid"]), false, _aimed_effects()).has(uid)
 		return false
@@ -3676,11 +3686,8 @@ func _is_target(uid: int) -> bool:
 		return g.activation_cost_option_targets(viewer, int(targeting["uid"]), int(targeting["mode"])).has(uid)
 	if targeting["kind"] == "room_banish":
 		return g.room_banish_options(viewer).has(uid)
-	if targeting["kind"] == "attack":
-		var attacker := g.find_unit(targeting["uid"])
-		return attacker != null and g.attack_targets(attacker).has(uid)
 	if targeting["kind"] == "block":
-		return g.combat_system().block_candidates(viewer).has(uid)
+		return g.combat_system().block_candidates_for(uid, viewer).has(int(targeting["uid"]))
 	if (
 		targeting.has("first") and not targeting.get("first_is_stack", false)
 		and uid == targeting["first"] and not CardDB.card(targeting["card_id"]).get("same_target_ok", false)
@@ -3799,11 +3806,10 @@ func _fire_target(uid: int, confirmed := false) -> void:
 			handle_action_result(g.equip_from_field(viewer, targeting["uid"], uid))
 		"enter":
 			handle_action_result(g.choose_enter_target(viewer, uid))
-		"attack":
-			handle_action_result(g.attack_unit(viewer, targeting["uid"], uid))
 		"block":
+			var blocker_uid := int(targeting["uid"])
 			targeting = { }
-			handle_action_result(g.block(viewer, uid))
+			handle_action_result(g.assign_blocker(viewer, uid, blocker_uid))
 		"effect_choice":
 			handle_action_result(g.choose_effect_option(viewer, int(targeting["mode"]), uid))
 
@@ -3861,9 +3867,7 @@ func _on_unit_click(v: CardView) -> void:
 		table_overlays.show_overlay(v)
 
 
-## Touch: a finger pressed on one of our units and moved past the drag threshold. That is the same
-## as picking it as an attacker, except the finger is still down: the arrow follows it and lifting
-## it over a target fires the attack (see _aim_release).
+## Touch: drag a blocker onto an attacker to assign it.
 func _unit_drag_start(v: CardView) -> void:
 	if _input_must_wait() and _click_should_wait(v.uid):
 		_queue_card_click(v.uid) # picked during an animation: the release is handled by _input
@@ -3877,53 +3881,28 @@ func _unit_drag_start(v: CardView) -> void:
 
 ## True while an aim is open or clicks are already waiting: the next click on a card is a target pick.
 func _aiming_or_waiting() -> bool:
-	return not targeting.is_empty() or _queued_attacker_uid != 0 or not _queued_inputs.is_empty()
+	return not targeting.is_empty() or not _queued_inputs.is_empty()
 
 
 ## Should a click on this unit, given during an animation, wait for it to end? Yes when it is meant to
 ## act (pick a target, pick one of our attackers); a plain look at a card opens its overlay right away.
-func _click_should_wait(uid: int) -> bool:
+func _click_should_wait(_uid: int) -> bool:
 	if not viewer_can_act():
 		return false
 	if _aiming_or_waiting():
 		return true
-	if not g.combat_system().in_attacks_window(viewer):
-		return false
-	var unit := g.find_unit(uid)
-	return unit == null or unit.owner == viewer
+	var combat := g.combat_system()
+	return combat.in_attacks_window(viewer) or combat.in_blockers_window(viewer) \
+			or combat.in_block_order_window(viewer) or combat.in_damage_assignment_window(viewer)
 
 
-## Stores a click on a card (unit or Leader) to run when the table settles. A click on one of our
-## units during our attacks also shows the aiming arrow from it at once, so the pick visibly counted.
+## Enqueue a combat selection or target until the visible board catches up.
 func _queue_card_click(uid: int) -> void:
-	var picks_an_attacker: bool = targeting.is_empty() and _queued_attacker_uid == 0 and uid > 0 \
-			and g.combat_system().in_attacks_window(viewer)
-	if picks_an_attacker:
-		var unit := g.find_unit(uid)
-		picks_an_attacker = unit != null and unit.owner == viewer
-	if picks_an_attacker:
-		_queued_attacker_uid = uid
-		_queued_attacker_dragging = Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-	else:
-		_queued_attacker_uid = 0 # this click is the waiting attacker's target
-		_queued_attacker_dragging = false
 	_queued_inputs.append(_click_card_when_settled.bind(uid))
 
 
-## The press that picked a waiting attacker was released: over another card, that card is its target.
-## A plain click (released on the attacker itself or on nothing) keeps the arrow following the pointer.
-func _release_queued_attacker_drag(gp := Vector2.INF) -> void:
-	_queued_attacker_dragging = false
-	if gp == Vector2.INF:
-		gp = get_global_mouse_position()
-	var card_uid := _card_uid_at(gp)
-	if card_uid != 0 and card_uid != _queued_attacker_uid:
-		_queue_card_click(card_uid)
-
-
 ## Runs a click stored during an animation, now that the screen shows the real table. The card may be
-## gone or no longer a legal target (a Provocação that died in the fight that was playing): then the
-## aim is dropped and the attacker stays ready, instead of acting on something the player never saw.
+## gone or no longer a legal target. Drop a stale aim rather than acting on a different unit.
 func _click_card_when_settled(uid: int) -> void:
 	if not viewer_can_act():
 		return
@@ -3961,26 +3940,32 @@ func _unit_click_acted(v: CardView) -> bool:
 	var unit := g.find_unit(v.uid)
 	if unit == null:
 		return true
+	var combat := g.combat_system()
+	# our blocks: pick a blocker, then an arrow follows the finger to the attacker it stops
+	if combat.in_blockers_window(viewer) and (targeting.is_empty() or targeting.get("kind") == "block"):
+		return _block_click(unit)
 	if not targeting.is_empty():
 		if _is_target(v.uid):
 			_fire_target(v.uid)
 			return true
 		return _warn_unreachable(v.uid) # explained; the aim stays open
-	# our attacks: pick an attacker, then an arrow follows the finger to its target
-	if g.combat_system().in_attacks_window(viewer) and unit.owner == viewer:
-		if g.attack_targets(unit).is_empty():
+	# Each click adds or removes an attacker before the declaration.
+	if combat.in_attacks_window(viewer) and unit.owner == viewer:
+		if not g.can_attack(unit) and not combat.selected_attackers.has(unit.uid):
 			show_toast("Essa criatura não pode atacar agora.")
 			return true
-		targeting = { "kind": "attack", "uid": unit.uid, "spec": "attack" }
-		begin_aim(visual_rect_of(v).get_center())
-		render_table()
+		handle_action_result(g.toggle_attacker(viewer, unit.uid))
 		return true
+	if combat.in_block_order_window(viewer) and unit.owner != viewer:
+		return _order_click(unit)
+	if combat.in_damage_assignment_window(viewer) and unit.owner != viewer:
+		return _damage_click(unit)
 	return false
 
 
 ## Aiming an effect at an enemy unit with Salvaguarda: says why it is refused (true), the aim stays open.
 func _warn_unreachable(uid: int) -> bool:
-	if targeting.is_empty() or targeting["kind"] == "attack" or _is_target(uid):
+	if targeting.is_empty() or targeting["kind"] == "block" or _is_target(uid):
 		return false
 	var unit := g.find_unit(uid)
 	if unit == null or unit.owner == viewer or not g.has_kw(unit, "salvaguarda"):
@@ -3995,6 +3980,384 @@ func _pending_tap_card_id() -> String:
 		return ""
 	var unit := g.find_unit(int(g.pending_tap[0]))
 	return unit.card_id if unit != null else ""
+
+func _attackable_count() -> int:
+	var total := 0
+	for unit: Card in g.players[viewer]["board"]:
+		if g.can_attack(unit):
+			total += 1
+	return total
+
+
+func _combat_unit_is_pickable(unit: Card) -> bool:
+	var combat := g.combat_system()
+	if combat.in_attacks_window(viewer):
+		return unit.owner == viewer and g.can_attack(unit) and not combat.selected_attackers.has(unit.uid)
+	if combat.in_blockers_window(viewer):
+		if targeting.get("kind") == "block":
+			return false
+		if unit.owner != viewer:
+			return false
+		for attacker_uid in combat.declared_attackers:
+			if combat.block_candidates_for(attacker_uid, viewer).has(unit.uid):
+				return true
+		return false
+	if combat.in_block_order_window(viewer):
+		return unit.owner != viewer and not _order_group_of(unit.uid).is_empty()
+	if combat.in_damage_assignment_window(viewer):
+		return unit.owner != viewer and _damage_attacker_of(unit.uid) != 0
+	return false
+
+
+func _combat_tags(v: CardView, unit: Card) -> void:
+	if g.phase != "combat":
+		return
+	var combat := g.combat_system()
+	if combat.declared_attackers.has(unit.uid):
+		_tag(v, "ATACA", SEL)
+	elif combat.selected_attackers.has(unit.uid):
+		_tag(v, "ATACANTE", SEL)
+	if combat.blocker_assignments.has(unit.uid):
+		_tag(v, "BLOQUEIA", OK)
+	# Intimidação: how much ATK its blockers add up to so far, against the total it demands
+	if g.window == "blockers" and combat.declared_attackers.has(unit.uid) and g.has_kw(unit, "intimidacao") \
+			and not (combat.block_assignments.get(unit.uid, []) as Array).is_empty() \
+			and not combat.provocation_attackers.has(unit.uid):
+		var short := combat.intimidation_shortfall(unit, combat.block_assignments.get(unit.uid, [])) > 0
+		_tag(
+			v,
+			"INTIM %d/%d" % [combat.block_atk_total(unit.uid), CombatSystem.INTIMIDATE_ATK_TOTAL],
+			TARGET if short else OK,
+		)
+	for attacker_uid in combat.blocker_orders:
+		var order: Array = combat.blocker_orders[attacker_uid]
+		if order.size() > 1 and order.has(unit.uid):
+			_tag(v, "ORDEM %d" % (order.find(unit.uid) + 1), TARGET)
+	if g.window == "damage_assignment":
+		for attacker_uid in combat.damage_assignments:
+			var split: Dictionary = combat.damage_assignments[attacker_uid]
+			if split.has(unit.uid):
+				_tag(v, "DANO %d" % int(split[unit.uid]), TARGET)
+
+
+func _block_click(unit: Card) -> bool:
+	var combat := g.combat_system()
+	if targeting.get("kind") == "block" and _is_target(unit.uid):
+		_fire_target(unit.uid)
+		return true
+	if unit.owner == viewer:
+		if targeting.get("kind") == "block" and int(targeting["uid"]) == unit.uid:
+			_cancel_targeting() # a second click on the same blocker gives up
+			return true
+		var assigned: Array = combat.blocker_assignments.get(unit.uid, [])
+		var can_take_more := false
+		for attacker_uid in combat.declared_attackers:
+			if combat.block_candidates_for(attacker_uid, viewer).has(unit.uid):
+				can_take_more = true
+				break
+		if not can_take_more:
+			if assigned.is_empty():
+				return false # not a blocker: the card opens instead
+			for attacker_uid in assigned.duplicate():
+				handle_action_result(g.unassign_blocker(viewer, unit.uid, int(attacker_uid)))
+			return true
+		targeting = { "kind": "block", "uid": unit.uid, "spec": "block" }
+		var blocker_view: Variant = views.get(unit.uid)
+		if blocker_view is Control and is_instance_valid(blocker_view):
+			begin_aim(visual_rect_of(blocker_view as Control).get_center())
+		render_table()
+		return true
+	# a unit of theirs
+	if not combat.declared_attackers.has(unit.uid):
+		return false
+	var blockers: Array = combat.block_assignments.get(unit.uid, [])
+	if not blockers.is_empty():
+		for blocker_uid in blockers.duplicate():
+			handle_action_result(g.unassign_blocker(viewer, int(blocker_uid), unit.uid))
+		return true
+	if targeting.get("kind") == "block":
+		show_toast("Essa criatura não pode bloquear esse atacante.")
+		return true
+	return false
+
+
+func _order_group_of(blocker_uid: int) -> Array:
+	var combat := g.combat_system()
+	for attacker_uid in combat.blocker_orders:
+		var order: Array = combat.blocker_orders[attacker_uid]
+		if order.size() > 1 and order.has(blocker_uid):
+			return [int(attacker_uid), order.find(blocker_uid), order.size()]
+	return []
+
+
+func _order_click(unit: Card) -> bool:
+	var group := _order_group_of(unit.uid)
+	if group.is_empty():
+		return false
+	var index: int = group[1]
+	handle_action_result(g.swap_blocker_order(viewer, int(group[0]), index - 1 if index > 0 else 0))
+	return true
+
+
+func _damage_attacker_of(blocker_uid: int) -> int:
+	var combat := g.combat_system()
+	for attacker_uid in combat.damage_assignments:
+		var split: Dictionary = combat.damage_assignments[attacker_uid]
+		if not split.has(blocker_uid):
+			continue
+		var attacker := g.find_unit(int(attacker_uid))
+		if split.size() > 1 or (attacker != null and combat.attack_tramples(attacker)):
+			return int(attacker_uid)
+	return 0
+
+
+func _toggle_damage_touch_mode() -> void:
+	_subtract_combat_damage = not _subtract_combat_damage
+	render_table()
+
+
+func _damage_click(unit: Card) -> bool:
+	var attacker_uid := _damage_attacker_of(unit.uid)
+	if attacker_uid == 0:
+		return false
+	var combat := g.combat_system()
+	var attacker := g.find_unit(attacker_uid)
+	var split: Dictionary = combat.damage_assignments[attacker_uid]
+	var order: Array = combat.blocker_order_for(attacker_uid)
+	var total := 0
+	for amount in split.values():
+		total += int(amount)
+	var power: int = g.strike_power_of(attacker)
+	if Input.is_key_pressed(KEY_SHIFT) or (CardView.touch_ui() and _subtract_combat_damage):
+		if int(split.get(unit.uid, 0)) <= 0:
+			return true
+		handle_action_result(g.adjust_damage_assignment(viewer, attacker_uid, unit.uid, -1))
+		if not combat.attack_tramples(attacker):
+			for other_uid in order:
+				if int(other_uid) != unit.uid and split.has(int(other_uid)):
+					handle_action_result(g.adjust_damage_assignment(viewer, attacker_uid, int(other_uid), 1))
+					break
+		return true
+	if total >= power:
+		var donor := 0
+		for index in range(order.size() - 1, -1, -1):
+			var other_uid := int(order[index])
+			if other_uid != unit.uid and int(split.get(other_uid, 0)) > 0:
+				donor = other_uid
+				break
+		if donor == 0:
+			return true
+		handle_action_result(g.adjust_damage_assignment(viewer, attacker_uid, donor, -1))
+	handle_action_result(g.adjust_damage_assignment(viewer, attacker_uid, unit.uid, 1))
+	return true
+
+
+func _place_combat_units() -> void:
+	if g == null or g.phase != "combat" or g.combat_system().damage_dealt:
+		return
+	var combat := g.combat_system()
+	var original_positions := {}
+	for p in 2:
+		for unit: Card in g.players[p]["board"]:
+			var unit_view: Control = views.get(unit.uid)
+			if is_instance_valid(unit_view):
+				original_positions[unit.uid] = unit_view.position
+	var attackers: Array = combat.declared_attackers if not combat.declared_attackers.is_empty() else combat.selected_attackers
+	for uid in attackers:
+		var view = views.get(int(uid))
+		var unit = g.find_unit(int(uid))
+		if view is CardView and is_instance_valid(view) and unit != null:
+			view.position.y += -26.0 if unit.owner == viewer else 26.0
+	var placed_blockers := {}
+	for attacker_uid in combat.block_assignments:
+		var attacker = views.get(int(attacker_uid))
+		if not attacker is CardView or not is_instance_valid(attacker):
+			continue
+		var ar := visual_rect_of(attacker)
+		var blockers: Array = combat.block_assignments[attacker_uid]
+		for index in blockers.size():
+			if placed_blockers.has(int(blockers[index])):
+				continue
+			var blocker = views.get(int(blockers[index]))
+			if not blocker is CardView or not is_instance_valid(blocker):
+				continue
+			var br := visual_rect_of(blocker)
+			var x := ar.get_center().x + (index - (blockers.size() - 1) / 2.0) * br.size.x * 0.7 - br.get_center().x
+			var y := minf(0.0, ar.end.y + 12.0 - br.position.y) if br.get_center().y > ar.get_center().y else maxf(0.0, ar.position.y - 12.0 - br.end.y)
+			var local_shift: Vector2 = layer.get_global_transform().affine_inverse().basis_xform(Vector2(x, y))
+			blocker.position += local_shift
+			blocker.move_to_front()
+			placed_blockers[int(blockers[index])] = true
+	# Blocking can move a card into another card's space. Reserve each actual rotated width,
+	# including tapped attackers that are still in the row, and shrink the row only if needed.
+	for p in 2:
+		_pack_combat_row(p)
+		for unit: Card in g.players[p]["board"]:
+			var unit_view: Control = views.get(unit.uid)
+			if not is_instance_valid(unit_view) or not original_positions.has(unit.uid):
+				continue
+			var shift: Vector2 = unit_view.position - original_positions[unit.uid]
+			var badge: Control = views.get("eqbadge%d" % unit.uid)
+			if is_instance_valid(badge):
+				badge.position += shift
+			for index in mini(2, unit.equipped_cards.size()):
+				var preview: Control = views.get("eqpreview%d_%d" % [unit.uid, index])
+				if is_instance_valid(preview):
+					preview.position += shift
+
+
+
+## Highlight the defender that will actually intercept while the attacker chooses.
+func _render_provocation_warning() -> void:
+	if g.active != viewer or g.phase != "combat" or g.window != "attacks":
+		return
+	var protector := g.combat_system().oldest_ready_provocation(g.opponent(viewer))
+	if protector == null:
+		return
+	var card_view: Control = views.get(protector.uid)
+	if not is_instance_valid(card_view):
+		return
+	var warning: Control = _kept_piece("provocation_warning", [])
+	if warning == null:
+		warning = ProvocationWarningScript.new()
+		table_keeper.keep(layer, "provocation_warning", warning, [])
+	warning.configure(card_view, card_name(protector.card_id), true)
+
+
+func _pack_combat_row(p: int) -> void:
+	var entries: Array = []
+	for card: Card in g.players[p]["board"] + g.players[p]["relics"]:
+		var view: Control = views.get(card.uid)
+		if not is_instance_valid(view):
+			continue
+		var rect: Rect2 = view.get_transform() * Rect2(Vector2.ZERO, view.size)
+		entries.append({ "view": view, "center": rect.get_center().x, "width": rect.size.x })
+	entries.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["center"] < b["center"])
+	var widths: Array = []
+	var desired: Array = []
+	for entry: Dictionary in entries:
+		widths.append(entry["width"])
+		desired.append(entry["center"])
+	var result: Dictionary = CombatRowLayoutScript.arrange(widths, desired, TableView.ENEMY_LANE.position.x + 8.0, TableView.ENEMY_LANE.end.x - 8.0, 8.0)
+	for i in entries.size():
+		var view: Control = entries[i]["view"]
+		view.scale *= float(result["scale"])
+		var rect: Rect2 = view.get_transform() * Rect2(Vector2.ZERO, view.size)
+		view.position.x += float(result["centers"][i]) - rect.get_center().x
+
+
+func _sync_combat_arrows() -> void:
+	var attackers: Array = []
+	if g != null and g.phase == "combat" and not g.combat_system().damage_dealt:
+		var combat := g.combat_system()
+		attackers = combat.declared_attackers if not combat.declared_attackers.is_empty() else combat.selected_attackers
+	if attackers.is_empty() and combat_arrows.is_empty():
+		return
+	var inv := fx.get_global_transform().affine_inverse()
+	var used := 0
+	for uid in attackers:
+		var view = views.get(int(uid))
+		var unit = g.find_unit(int(uid))
+		if not view is Control or not is_instance_valid(view) or unit == null:
+			continue
+		if used >= combat_arrows.size():
+			combat_arrows.append(AttackArrowScript.new())
+			fx.add_child(combat_arrows[used])
+		var arrow = combat_arrows[used]
+		used += 1
+		var rect := visual_rect_of(view)
+		var forward := -1.0 if unit.owner == viewer else 1.0
+		var start := Vector2(rect.get_center().x, (rect.position.y if forward < 0 else rect.end.y) + forward * 3.0)
+		var blockers: Array = g.combat_system().block_assignments.get(int(uid), [])
+		var target = views.get(int(blockers[0])) if not blockers.is_empty() else null
+		var finish: Vector2
+		if target is Control and is_instance_valid(target):
+			var br := visual_rect_of(target)
+			finish = Vector2(br.get_center().x, (br.end.y if forward < 0 else br.position.y) - forward * 4.0)
+			if absf(finish.y - start.y) < 16.0:
+				finish.y = start.y + forward * 16.0
+			arrow.blocked = true
+		else:
+			var player_view = views.get(GameState.LEADER_UID[g.opponent(unit.owner)])
+			var px := visual_rect_of(player_view).get_center().x if player_view is Control and is_instance_valid(player_view) else start.x + 1.0
+			var lean := clampf((px - start.x) * 0.4, -26.0, 26.0)
+			if absf(lean) < 12.0:
+				lean = 12.0 if lean >= 0.0 else -12.0
+			finish = start + Vector2(lean, forward * 46.0)
+			arrow.blocked = false
+		arrow.color = SEL
+		arrow.visible = true
+		arrow.set_process(true)
+		arrow.move_to_front()
+		arrow.aim(inv * start, inv * finish)
+	for index in range(used, combat_arrows.size()):
+		if is_instance_valid(combat_arrows[index]):
+			combat_arrows[index].visible = false
+			combat_arrows[index].set_process(false)
+
+
+func _trigger_pill_text(trigger_as: String) -> String:
+	var names := { "on_death": "AO MORRER", "on_attack": "AO ATACAR", "on_enter": "AO ENTRAR", "on_cast": "AO CONJURAR" }
+	return String(names.get(trigger_as, "GATILHO"))
+
+
+func _saved_stops() -> Dictionary:
+	var cf := ConfigFile.new()
+	if cf.load("user://settings.cfg") != Error.OK:
+		return {}
+	var saved = cf.get_value("game", "stops", {})
+	return saved if saved is Dictionary else {}
+
+
+func set_stop_setting(own: bool, step_key: String, on: bool) -> void:
+	var saved := _saved_stops()
+	var side: Dictionary = saved.get("own" if own else "opp", {})
+	side[step_key] = on
+	saved["own" if own else "opp"] = side
+	var cf := ConfigFile.new()
+	cf.load("user://settings.cfg")
+	cf.set_value("game", "stops", saved)
+	cf.save("user://settings.cfg")
+	if g == null:
+		return
+	if g is RemoteState:
+		g.set_stop(viewer, own, step_key, on)
+		render_table()
+		return
+	var ev := []
+	for i in 2:
+		if not is_ai(i):
+			ev += g.set_stop(i, own, step_key, on)
+	if not ev.is_empty():
+		for e in ev:
+			chronicle_log.log_event(e)
+		_show_events(ev)
+	else:
+		render_table()
+
+
+func _stops_icon_button(button_size: float) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(button_size, button_size)
+	button.size = Vector2(button_size, button_size)
+	button.tooltip_text = "Paradas: escolha em quais fases o jogo para para você, mesmo com algo jogável."
+	var icon := Control.new()
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.position = Vector2(button_size / 2.0, button_size / 2.0)
+	icon.draw.connect(
+		func():
+			for i in 4:
+				var x := -12.0 + i * 6.5
+				var raised := i == 1
+				icon.draw_rect(
+					Rect2(x, -9.0 if raised else 2.0, 4.5, 18.0 if raised else 4.0),
+					UITheme.GOLD_LIGHT if raised else Color(UITheme.TEXT, 0.55),
+				)
+	)
+	button.add_child(icon)
+	button.pressed.connect(table_overlays.open_stops_menu)
+	return button
+
 
 # ---------------------------------------------------------------- log
 
@@ -4183,45 +4546,17 @@ func make_toggle_button(title: String, is_on: bool, on_press: Callable) -> Butto
 
 ## "BLOQUEAR (N)": tap to pick the blocker among the highlighted units, tap again to give up.
 ## Greyed out when no block is possible; the hint above says why.
-func _block_button() -> Button:
-	var picking: bool = targeting.get("kind") == "block"
-	var button := Button.new()
-	button.text = "CANCELAR BLOQUEIO" if picking else "BLOQUEAR (%d)" % g.combat_system().cheapest_block_cost(viewer)
-	button.disabled = not g.combat_system().can_block_now(viewer)
-	button.tooltip_text = _block_unavailable_reason()
-	button.pressed.connect(Sfx.play.bind("ui_click"))
-	button.pressed.connect(_on_block_pressed)
-	return button
-
-
-func _on_block_pressed() -> void:
-	if targeting.get("kind") == "block":
-		_cancel_targeting()
-		return
-	if not viewer_can_act() or not g.combat_system().can_block_now(viewer):
-		return
-	targeting = { "kind": "block", "uid": 0, "spec": "block" }
-	render_table()
-
-
 ## Why the viewer cannot block the declared attack right now ("" when they can).
-func _block_unavailable_reason() -> String:
-	var combat := g.combat_system()
-	if combat.pending_attack.is_empty() or combat.can_block_now(viewer):
-		return ""
-	if combat.pending_attack.get("block_used", false):
-		return "Esse ataque já foi bloqueado."
-	if g.budget(viewer, true) < combat.block_cost():
-		return "Momentum insuficiente: bloquear custa %d." % combat.block_cost()
-	return "Nenhuma criatura pronta para bloquear."
-
-
 ## The "pass action" buttons (PASSAR, ENCERRAR TURNO, IR PARA O COMBATE...). Pressing one greys out
 ## all of them at once, so the press clearly counted and can't be sent twice; if an animation is still
 ## playing, the action waits for it and runs by itself as soon as the table settles.
 func _action_button(text: String, action: Callable, primary := false) -> Button:
 	var button := Button.new()
 	button.text = text
+	var caption_width := UITheme.font("bold").get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
+	if caption_width > COL_W - 18.0:
+		button.add_theme_font_size_override("font_size", clampi(floori(20.0 * (COL_W - 18.0) / caption_width), 13, 20))
+		button.clip_text = true
 	if primary:
 		button.theme_type_variation = "PrimaryButton"
 	button.add_to_group("action_buttons")

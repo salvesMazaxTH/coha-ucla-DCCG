@@ -5,8 +5,8 @@
   "rarity": "champion",
   "essence": "neutra",
   "cost": 4,
-  "atk": 3,
-  "hp": 6,
+  "atk": 2,
+  "hp": 5,
   "imune_critico": true,
   "keywords": [
     "intimidacao",
@@ -16,17 +16,16 @@
   "hit_fx": "corte",
   "effects": [
     {
-      "trigger": "on_challenge",
+      "trigger": "on_blocked",
       "action": "damage",
       "target": "random_enemy_units",
       "count": 2,
       "amount": 2,
       "lifesteal": true,
-      "lifesteal_self": true
+      "lifesteal_self": true,
+      "once_per_turn": true
     }
   ],
-  "text": "Esta criatura é imune a Crítico.\nAo Desafiar: causa 2 de dano a até 2 criaturas inimigas aleatórias diferentes. Este efeito tem Roubo de Vida e esta criatura também recupera Vida.",
-  "flavor": [
-    "Sorte? Eu chamo isso de preguiça de quem não sabe errar direito."
-  ]
+  "text": "Esta criatura é imune a Crítico.\nAo Ser Bloqueada (1x por turno): causa 2 de dano a até 2 criaturas inimigas aleatórias diferentes. Este efeito tem Roubo de Vida, e esta criatura também recupera a mesma quantidade de Vida.",
+  "flavor": "Sorte? Eu chamo isso de preguiça de quem não sabe errar direito."
 }

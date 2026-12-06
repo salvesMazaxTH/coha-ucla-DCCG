@@ -10,18 +10,18 @@
   "atk": 2,
   "hp": 1,
   "keywords": [
-    "impeto"
+    "rompante"
   ],
   "art": "tormenta/diabrete_eletrico.webp",
   "art_crop": {"x": 0.46, "y": 0.52, "zoom": 1.0},
   "effects": [
     {
       "trigger": "on_death",
-      "action": "untap_reservoir",
+      "action": "refill_mana_orbs",
       "target": "none",
       "amount": 1
     }
   ],
-  "text": "Ao Morrer: você desvira uma carta do seu Reservatório.",
+  "text": "Ao Morrer: você recarrega 1 orbe de mana.",
   "flavor": ""
 }

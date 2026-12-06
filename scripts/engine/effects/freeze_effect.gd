@@ -1,17 +1,21 @@
 class_name FreezeEffect
 extends Effect
-## "freeze": Congelada until the end of the next turn (whoever's turn that is): it doesn't attack,
-## doesn't untap and doesn't guard its Leader. Its ATK stays whole (it strikes back normally) and it
-## keeps the position it had (freezing doesn't tap it).
-## "unfreeze": the target thaws on the spot (Jovahr melts the ice with fire). Does nothing to a unit that isn't frozen.
+## "freeze": places marcadores de congelamento on the target. They STACK ("amount": N, default 1). A unit with 1 or more
+## of them is Congelada: it doesn't attack and can't block. Its ATK stays whole (it strikes back normally)
+## and it keeps the position it had (freezing doesn't tap it). It untaps normally; at the END of its owner's turn it
+## loses ONE marker, so each marker costs it one full round (a block on the foe's turn + an attack on its own).
+## Atordoamento works exactly the same way. See Card.decay_markers and GameState._decay_unit_markers.
+## "unfreeze": the target loses ALL its marcadores de congelamento on the spot (Jovahr melts the ice with fire).
+## Does nothing to a unit that isn't frozen.
 
 var ignores_immunity := false
+var amount := 1
 
 func _read_parameters(data: Dictionary) -> void:
 	ignores_immunity = bool(data.get("ignores_immunity", false))
+	amount = maxi(1, int(data.get("amount", 1)))
 
-func is_already_applied_to(unit: Card) -> bool:
-	return unit.is_frozen()
+# Markers stack, so a random pick may land on an already frozen unit (Effect.is_already_applied_to stays false).
 
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
@@ -27,6 +31,13 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if CardDB.has_element(unit.data(), "gelo") and not ignores_immunity:
 		game.emit_event({"type": "dot_immune", "uid": target_uid, "dot": "congelar"})
 		return
-	# `frozen` holds the turn at whose END the unit thaws
-	unit.frozen = maxi(unit.frozen, game.turn + 1)
-	game.emit_event({"type": "freeze", "uid": target_uid})
+	unit.add_frozen(amount)
+	game.emit_event({"type": "freeze", "uid": target_uid, "amount": amount, "total": unit.frozen})
+	var batch_event := GameEvent.new("unit_frozen_batch", unit.owner, unit)
+	batch_event.amount = amount
+	game.bus().emit(batch_event)
+	# Each marker creates its own trigger, including markers added to an already frozen unit.
+	for i in amount:
+		var event := GameEvent.new("unit_frozen", unit.owner, unit)
+		event.amount = 1
+		game.bus().emit(event)

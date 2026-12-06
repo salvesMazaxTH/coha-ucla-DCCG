@@ -15,9 +15,9 @@
       "unit_filter": { "tribe_any": ["dragoes_negros"] },
       "atk": 1,
       "temp": true,
-      "keywords": ["impeto"]
+      "keywords": ["rompante"]
     }
   ],
-  "text": "Uma criatura Dragão Negro aliada à sua escolha ganha +1 de Ataque e Ímpeto neste turno.",
+  "text": "Uma criatura Dragão Negro aliada à sua escolha ganha +1 de Ataque e Rompante neste turno.",
   "flavor": "Nenhuma palavra foi dita. Todos souberam a hora."
 }

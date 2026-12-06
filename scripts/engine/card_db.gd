@@ -36,6 +36,12 @@ static func _apply_valued_keywords(cd: Dictionary) -> void:
 			cd["rapidez"] = int(String(keyword).trim_prefix("rapidez:"))
 		elif String(keyword).begins_with("critico:"):
 			cd["critico"] = int(String(keyword).trim_prefix("critico:"))
+		elif String(keyword).begins_with("preparar:"):
+			cd["preparar_cost"] = maxi(0, int(String(keyword).trim_prefix("preparar:")))
+			plain_keywords.append("preparar")
+		elif String(keyword).begins_with("repulsao:"):
+			cd["repulsao_level"] = maxi(1, int(String(keyword).trim_prefix("repulsao:")))
+			plain_keywords.append("repulsao")
 		elif String(keyword).begins_with("toxico:"):
 			var toxico_value := String(keyword).trim_prefix("toxico:")
 			if toxico_value == "atk":

@@ -42,8 +42,8 @@
       "amount": 3
     },
     {
-      "listen": "unit_attacked",
-      "scope": "ally",
+      "listen": "unit_blocked",
+      "scope": "enemy",
       "zones": [
         "board"
       ],
@@ -51,12 +51,12 @@
         "not": { "conditional_use": 3 }
       },
       "action": "damage",
-      "target": "opposed_unit",
+      "target": "event_source",
       "amount": 1
     },
     {
-      "listen": "unit_attacked",
-      "scope": "ally",
+      "listen": "unit_blocked",
+      "scope": "enemy",
       "zones": [
         "board"
       ],
@@ -64,11 +64,11 @@
         "conditional_use": 3
       },
       "action": "damage",
-      "target": "opposed_unit",
+      "target": "event_source",
       "amount": 3
     }
   ],
-  "text": "Condicional (3x por turno): quando uma criatura ataca, a atacante inimiga, ou a criatura desafiada por uma aliada, sofre 1 de dano antes do combate. Na 3ª vez do turno, o dano é 3.",
+  "text": "Condicional (3x por turno): quando uma criatura inimiga ataca ou bloqueia, ela sofre 1 de dano antes do dano de combate. Na 3ª vez do turno, o dano é 3.",
   "flavor": "",
   "conditional_uses_per_turn": 3
 }

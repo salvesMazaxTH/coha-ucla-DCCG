@@ -403,7 +403,7 @@ func _draw() -> void:
 			_diamond(cc, 11, LIFE_COST_COLOR.darkened(0.7) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
 			draw_heart(self, cc + Vector2(0, -1), 8.0, LIFE_COST_COLOR.lightened(0.15) if usable else Color(0.5, 0.5, 0.55))
 		else:
-			_diamond(cc, 11, UITheme.MOMENTUM.darkened(0.2) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
+			_diamond(cc, 11, CardView.COST_COL.darkened(0.2) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
 			_text(f_num, str(ability_cost), cc + Vector2(0, 5), 14, Color.WHITE)
 	var gem_label := "PASSIVA" if passive else "HABILIDADE"
 	if ability_uses >= 0:
@@ -417,7 +417,7 @@ func _draw() -> void:
 	if shows_graveyard:
 		_counter(Vector2(230, 98), true, grave, true)
 
-## How many different periodic markers (Queimadura/Veneno/Sangramento...) are on this Leader.
+## How many different timed statuses (Veneno, Sangramento...) are on this Leader.
 func _status_count() -> int:
 	var count := 0
 	for dot_id in CardView.STATUS_ORDER:
@@ -681,7 +681,7 @@ static func ability_panel(ab: Dictionary, col: Color, uses_spent := -1, life_cos
 		chips.add_child(_chip("PASSIVA", col.lightened(0.25)))
 	else:
 		if int(ab["cost"]) > 0 or not ab.has("life_cost"):
-			chips.add_child(_chip("◆ %d MOMENTUM" % int(ab["cost"]), UITheme.MOMENTUM))
+			chips.add_child(_chip("◆ %d %s" % [int(ab["cost"]), "ORBE" if int(ab["cost"]) == 1 else "ORBES"], CardView.COST_COL))
 		if ab.has("life_cost"):
 			chips.add_child(_life_cost_chip(ab["life_cost"], life_cost_now))
 	if ab.has("graveyard_cost"):
@@ -705,7 +705,7 @@ static func ability_panel(ab: Dictionary, col: Color, uses_spent := -1, life_cos
 	box.add_child(rule)
 
 	var body: String = ab["text"]
-	for lead in [r"^(Lenta|Rápida|Instantânea|Passiva)\.\s*", r"^\d+ Momentum, uma vez por turno:\s*", r"^\d+ Momentum:\s*", r"^Paga [^:]*, uma vez por turno:\s*", r"^Uma vez por turno:\s*"]:
+	for lead in [r"^(Lenta|Rápida|Instantânea|Passiva)\.\s*", r"^\d+ (?:Momentum|orbes?(?: de mana)?), uma vez por turno:\s*", r"^\d+ (?:Momentum|orbes?(?: de mana)?):\s*", r"^Paga [^:]*, uma vez por turno:\s*", r"^Uma vez por turno:\s*"]:
 		body = RegEx.create_from_string(lead).sub(body, "")
 	if body != "":
 		body = body.substr(0, 1).to_upper() + body.substr(1)
@@ -986,12 +986,12 @@ class DeckPile extends Control:
 			var fee := int(watch.get("fee", 0))
 			var status := "Esperando: a condição ainda não foi cumprida neste turno."
 			match String(watch.get("state", "waiting")):
-				"ready": status = "Vai entrar em campo no fim do turno (paga %d de Momentum)." % fee
+				"ready": status = "Vai entrar em campo no fim do turno. Custo em orbes de mana: %d." % fee
 				"blocked":
 					if String(watch.get("missing", "")) == "room":
 						status = "Condição cumprida, mas não há espaço no campo: libere uma casa."
 					else:
-						status = "Condição cumprida, mas faltam %d de Momentum para pagar." % fee
+						status = "Condição cumprida, mas faltam orbes de mana para pagar o custo de %d." % fee
 			return "%s\n%s\n\n%s" % [card.get("name", ""), card.get("text", ""), status]
 
 		func _draw() -> void:

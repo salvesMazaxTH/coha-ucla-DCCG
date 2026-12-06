@@ -18,7 +18,7 @@
       "action": "buff",
       "target": "self",
       "atk": 3,
-      "keywords": ["impeto"],
+      "keywords": ["rompante"],
       "temp": true
     },
     {
@@ -30,6 +30,6 @@
       "temp": true
     }
   ],
-  "text": "Ao Entrar: com o seu Líder em 10 ou menos de Vida, esta criatura recebe +3 de Ataque e Ímpeto até o fim do turno.\nNo Início do Seu Turno: com a mesma condição, ela ganha +2 de Ataque neste turno.",
+  "text": "Ao Entrar: com o seu Líder em 10 ou menos de Vida, esta criatura recebe +3 de Ataque e Rompante até o fim do turno.\nNo Início do Seu Turno: com a mesma condição, ela ganha +2 de Ataque neste turno.",
   "flavor": ""
 }

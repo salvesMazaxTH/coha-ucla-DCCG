@@ -1,0 +1,16 @@
+{
+  "name": "Raízes Profundas",
+  "set": 1,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "natureza",
+  "element": "vegetal",
+  "cost": 2,
+  "speed": "lento",
+  "art": "natureza/raizes_profundas.webp",
+  "effects": [
+    { "trigger": "on_play", "action": "gain_empty_mana_orbs", "target": "none", "amount": 1 }
+  ],
+  "text": "Ganhe 1 orbe de mana vazio. Ele não fornece mana neste turno.",
+  "flavor": ""
+}

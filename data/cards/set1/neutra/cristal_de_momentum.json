@@ -1,5 +1,5 @@
 {
-  "name": "Cristal de Momentum",
+  "name": "Cristal de mana",
   "set": 1,
   "type": "spell",
   "rarity": "common",
@@ -23,6 +23,6 @@
       "amount": 2
     }
   ],
-  "text": "Você ganha 1 de Momentum neste turno. A Bateria do seu Reservatório é recarregada.",
+  "text": "Você ganha 1 de mana temporária. A Bateria é recarregada.",
   "flavor": ""
 }

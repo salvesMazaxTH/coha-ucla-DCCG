@@ -19,7 +19,7 @@
         "amount": 1
       }
     ],
-    "text": "Passiva. No início do seu turno, se sobraram 3 ou mais de Momentum até o seu desvirar, ganhe 1 de Momentum neste turno."
+    "text": "Passiva. No início do seu turno, se sobraram pelo menos 3 pontos de mana no turno anterior, ganhe 1 de mana temporária."
   },
   "essences": [
     "tormenta"

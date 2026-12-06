@@ -159,7 +159,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		if instance.has("stored_momentum"):
 			body += "
 
-[b]Momentum guardado: %d/%d[/b]" % [int(instance["stored_momentum"]), int(cd["momentum_store"])]
+[b]Mana guardada: %d/%d[/b]" % [int(instance["stored_momentum"]), int(cd["momentum_store"])]
 		# Constantes wiped by a nullifier (Operador Abinésio Ferreira): the lines come out struck through, under a red notice
 		if bool(instance.get("over", {}).get("constants_nullified", false)):
 			var shown_lines: Array = []
@@ -172,6 +172,12 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		if instance.has("frozen"):
 			body = "[color=#9fe8ff][b]Congelada:[/b] não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente.[/color]\n" + body
 		txt += "[font_size=32]%s[/font_size]\n\n" % CardView.colorize_rules(body, 32)
+	if instance.has("prepared_turn"):
+		txt += "[font_size=26][color=#d9b6ff][b]Preparada:[/b] no exílio. Joga-se sem pagar o custo de mana em uma fase principal de um turno seu posterior.[/color][/font_size]\n\n"
+	var counters := int(instance.get("counters", 0))
+	if counters != 0:
+		var sign := "+1/+1" if counters > 0 else "−1/−1"
+		txt += "[font_size=26][color=#a8ffa0][b]Marcadores %s: %d[/b][/color][/font_size]\n\n" % [sign, absi(counters)]
 	if CardDB.is_equipment(cd):
 		txt += "[font_size=32][b]Regra inata:[/b] Uma criatura só pode ter um Equipamento por vez. Se receber outro, o anterior volta para a mão do dono.[/font_size]\n\n"
 	# Glossary: the card's own keywords first, then any keyword its text mentions ("conceda Voo").
@@ -186,7 +192,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		glossary_keywords.append("ataque_duplo") # earned in play (Vael at Crítico 4), shown as a tag too
 	for dot_id in ["queimadura", "veneno", "sangramento"]:
 		if CardView.dot_marker_count_of_view(instance, dot_id) > 0 and not glossary_keywords.has(dot_id):
-			glossary_keywords.append(dot_id) # live marker: the enlarged view explains its timing and count
+			glossary_keywords.append(dot_id) # live status: the enlarged view explains its timing
 	if CardView.heal_block_turns_left_of_view(instance) > 0 and not glossary_keywords.has("sem_cura"):
 		glossary_keywords.append("sem_cura") # live marker: the enlarged view explains it
 	if instance.has("condemned_turn") and not glossary_keywords.has("condenada"):
@@ -203,7 +209,10 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 	for keyword_id in glossary_keywords:
 		var keyword := CardDB.keyword(keyword_id)
 		var keyword_color := CardView.keyword_color(keyword_id).to_html(false)
-		txt += "[color=#%s][b]%s[/b][/color] — %s\n" % [keyword_color, keyword["name"], CardView.colorize_rules(keyword_text(cd, keyword_id, keyword, instance))]
+		var label: String = CardView.repulsao_tag_of_view(cd, instance) if keyword_id == "repulsao" else keyword["name"]
+		if keyword_id == "preparar":
+			label = "Preparar %d" % int(cd.get("preparar_cost", 0))
+		txt += "[color=#%s][b]%s[/b][/color] — %s\n" % [keyword_color, label, CardView.colorize_rules(keyword_text(cd, keyword_id, keyword, instance))]
 	if instance.has("incarnation_casts"):
 		var casts := int(instance["incarnation_casts"])
 		txt += "
@@ -238,6 +247,8 @@ static func keyword_text(cd: Dictionary, kw: String, k: Dictionary, instance: Di
 		if int(instance.get("temp_critico", 0)) > 0:
 			temporary_note = " (+%d até o fim do turno)" % int(instance["temp_critico"])
 		return "%s Esta criatura: Crítico %d%s = %d%% de chance." % [k["text"], critico_level, temporary_note, CardView.critico_chance_percent(critico_level)]
+	if kw == "queimadura" and CardView.dot_marker_count_of_view(instance, kw) > 0:
+		return "%s Dano previsto agora: %d." % [k["text"], CardView.burn_damage_of_view(instance)]
 	if kw == "ataque_duplo" and instance.has("damage"):
 		# on the board: how many of the two attacks this turn are already spent
 		return "%s Ataques neste turno: %d de 2." % [k["text"], int(instance.get("attacks_made", 0))]

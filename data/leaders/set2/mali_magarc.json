@@ -22,10 +22,10 @@
       {
         "action": "gain_battery",
         "target": "none",
-        "amount": 2
+        "fill": true
       }
     ],
-    "text": "Instantânea. 1 Momentum, uma vez por turno: bane 2 feitiços do seu cemitério, compra 1 carta e enche a Bateria do seu Reservatório até o limite."
+    "text": "Instantânea. 1 mana, uma vez por turno: bane 2 feitiços do seu cemitério, compra 1 carta e enche a Bateria até o limite."
   },
   "essences": [
     "neutra"

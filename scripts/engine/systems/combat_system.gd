@@ -1,96 +1,120 @@
 class_name CombatSystem
 extends RefCounted
-## Combat uses pre-combat, attacks, and reaction windows.
-## Ready units attack the Leader or challenge tapped/Vulnerable enemies.
-## Challenged units strike back.
-## Tapped enemies do not guard the Leader, except a non-frozen Provocação.
-## Both players may cast Rápido/Instantâneo pre-combat.
-## The attacker may cast Instantâneo between attacks.
-## The defender may react to every declared attack with a castable Instantâneo or a Bloqueio.
-## Bloqueio: the defender may also redirect a declared attack to one of their ready units (see block()).
+## Attacks are declared and resolved together. A defender's ready Provocação automatically intercepts
+## the current attack; the oldest ready Provocação takes priority.
+##
+## pre_combat -> attacks (the active player picks the attackers) -> attackers_response
+## -> blockers (the defender assigns blockers; blocking is free for any untapped unit)
+## -> block_order (the attacker orders each attacker's blockers) -> blockers_response
+## -> damage_assignment (the attacker splits damage among the blockers) -> damage_response
+## -> end_combat -> main 2.
+##
+## Every attacker goes at the enemy player. The defender answers by blocking. A blocked attacker
+## hits only its blockers (unless the block is an automatic Provocação interception).
+## Guardião: the unit may block 2 attackers in one combat.
+
+const INTIMIDATE_ATK_TOTAL := 4
 
 var game: GameState
-## An attack whose Ao Atacar put something on the stack (a Bola de Neve): its combat damage waits
-## until the stack is empty. {"attacker": uid, "target": uid}, or empty when no attack is waiting.
-var pending_attack: Dictionary = {}
-## The defender already passed the "Reagir?" prompt for the pending attack, so its blows land now
-## instead of asking again.
-var reaction_declined := false
+## Older UCLA1 card effects only: a bonus attack granted by a specific card, and
+## per-strike substitutions from a decoy. Neither adds a generic attack or block action.
+var auto_attack_queue: Array = []
+var _combat_redirects: Dictionary = {}
+## Attackers selected by the active player, in selection order.
+var selected_attackers: Array[int] = []
+## Attackers declared this combat, in the order announced.
+var declared_attackers: Array[int] = []
+## Attacker uid -> blocker uids, in the order assigned by the defending player.
+var block_assignments: Dictionary = { }
+## Blocker uid -> the attacker uids it blocks (a Guardião unit may block two).
+var blocker_assignments: Dictionary = { }
+var provocation_attackers: Dictionary = { }
+## Number of ordinary blocks each defender has already made this combat; Provocação intercepts do not count.
+var combat_block_counts: Dictionary = { }
+## Attacker-chosen blocker order, attacker uid -> blocker uids.
+var blocker_orders: Dictionary = { }
+## Attacker-chosen damage, attacker uid -> {blocker uid -> damage}.
+var damage_assignments: Dictionary = { }
 ## Durability that equipment owes for an attack ("durability_after_attack"): paid once that attack's
 ## blows have landed.
 ## Entries are {"card": the equipment, "effect": the listening Effect that charges it}.
 var wear_after_attack: Array = []
-## Set by a "decoy" effect while an attack's triggers resolve (Hikari's Fantoche de Trapos): the
-## unit that takes the
-## attacker's blow instead of the challenged one, and the unit that takes the defender's
-## counter-blow
-## instead of the attacker. 0 = nobody. Read once by attack() and then cleared.
-var redirect_hit_to := 0
-var redirect_counter_to := 0
-## Units whose "auto_attack" (Barão Estrondoso) asked for one more attack at a random enemy. It is
-## queued by
-## the internal trigger "before_attack" (the player just sees it as Ao Atacar), so each extra attack
-## resolves
-## completely BEFORE the declared one. The extra attack fires no Ao Atacar, so it never chains
-## forever.
-var auto_attack_queue: Array = []
-## The attack the player declared, waiting while the extra attacks before it resolve.
-## {"attacker": uid, "target": uid}, or empty when no declared attack is waiting.
-var deferred_attack: Dictionary = {}
-## Players whose "spend_all_momentum" (Barão Estrondoso) fired while the declared attack was still
-## waiting behind
-## the extra attacks: the Momentum is spent only once the whole sequence is over, so the declared
-## blow still has the surge.
-var players_to_spend_momentum: Array = []
+## Players whose "spend_all_mana" fired while the blows were still to land: the mana is spent only
+## once combat damage is over, so the blow still has the surge.
+var players_to_spend_mana: Array = []
+## True once this combat's damage has been dealt.
+var damage_dealt := false
+
 
 func _init(game_state: GameState) -> void:
 	game = game_state
 
+
 ## Opens the pre-combat window (the attacker holds priority first).
 func start_combat(player: int) -> void:
 	game.phase = "combat"
+	game.step = "begin_combat"
 	game.stack_passed = false
-	game.emit_event({"type": "combat_step", "player": player})
+	_clear_combat_state()
+	game.emit_event({ "type": "combat_step", "player": player })
+	game.emit_event({ "type": "turn_step", "step": "begin_combat", "player": player })
+	var combat_began := GameEvent.new("step_began", player)
+	combat_began.data["step"] = "combat"
+	game.bus().emit(combat_began)
+	# "No Início do Combate": the triggers wait in the queue and go on the stack as the pre-combat window opens
+	game.fire_combat_start_triggers(player)
+	game.check_state()
 	game.stack_system().open_window("pre_combat")
+
 
 ## Both players passed in a row with an empty stack: the attacks begin.
 func start_attacks() -> void:
-	game.stack_system().open_window("attacks")
+	start_next_attack()
+
+
+## Reopens the attack decision after the previous attack's damage and response window resolve.
+func start_next_attack() -> void:
+	_clear_attack_state()
 	if not has_any_attacker():
 		end_combat()
+		return
+	game.step = "attackers"
+	game.stack_system().open_window("attacks")
+	game.emit_event({ "type": "turn_step", "step": "attackers", "player": game.active })
+	for uid: int in game.forced_attackers(game.active):
+		selected_attackers.append(uid)
 
-## True while the active player still has a unit that can attack something.
+
+func _clear_combat_state() -> void:
+	_clear_attack_state()
+	combat_block_counts.clear()
+	wear_after_attack.clear()
+	players_to_spend_mana.clear()
+
+
+func _clear_attack_state() -> void:
+	selected_attackers.clear()
+	declared_attackers.clear()
+	block_assignments.clear()
+	blocker_assignments.clear()
+	provocation_attackers.clear()
+	blocker_orders.clear()
+	damage_assignments.clear()
+	damage_dealt = false
+	auto_attack_queue.clear()
+	_combat_redirects.clear()
+
+
+## True while the active player still has a unit that can attack.
 func has_any_attacker() -> bool:
 	for unit: Card in game.players[game.active]["board"]:
 		if game.can_attack(unit):
 			return true
 	return false
 
-## Can `attacker` challenge `target`? The target must be an enemy unit that is tapped or
-## Vulnerável,
-## and the
-## attacker must be able to reach it:
-##   Voo: only an attacker with Voo or Longo Alcance can challenge it.
-##   Furtividade: only an attacker with Furtividade or Vigilância can challenge it.
-##   Obsessão: the attacker may only hit the Leader, except that a tapped Provocação still stops
-##   it
-##     (it can challenge only Provocação units, and then must).
-##   Rompante (the turn it enters): it goes for the Leader and may only challenge a Provocação.
-##   Imunidade a Desafio: nothing can ever challenge it (not even when it has Provocação).
-func can_challenge(attacker: Card, target: Card) -> bool:
-	if attacker == null or target == null or target.owner == attacker.owner \
-			or (not target.exhausted and not game.has_kw(target, "vulneravel")):
-		return false
-	if game.has_kw(attacker, "obsessao") and not game.has_kw(target, "provocacao"):
-		return false
-	if is_rompante_rush(attacker) and not game.has_kw(target, "provocacao"):
-		return false
-	if game.has_kw(target, "eterea"):
-		return false
-	return can_reach(attacker, target)
 
 ## Voo and Furtividade: can `unit` reach `other`? Voo needs Voo or Longo Alcance, Furtividade needs
-## Furtividade or Vigilância. Used for challenges and also for blocks (a blocker must reach the attacker).
+## Furtividade or Vigilância. Used for blocks (a blocker must reach the attacker).
 func can_reach(unit: Card, other: Card) -> bool:
 	if game.has_kw(other, "voo") and not (game.has_kw(unit, "voo") or game.has_kw(unit, "longo_alcance")):
 		return false
@@ -101,217 +125,706 @@ func can_reach(unit: Card, other: Card) -> bool:
 		return false
 	return true
 
-## Intimidação (on the attacker): a defender with ATK 2 or less is cowed. It deals no counter-blow
-## and, if it has Provocação, does not force this attacker to challenge it.
-func is_cowed_by(defender: Card, attacker: Card) -> bool:
-	return game.has_kw(attacker, "intimidacao") and game.atk_of(defender) <= GameState.INTIMIDATE_ATK
 
-## Rompante: on the turn it enters, the unit can hit the enemy Leader (Ímpeto can only challenge)
-## and
-## cannot challenge ordinary tapped units. A tapped Provocação still stops it (it must challenge
-## that
-## one), so a taunt is always an answer to a Rompante finisher. From the next turn on it is a normal
-## unit.
-func is_rompante_rush(attacker: Card) -> bool:
-	return attacker.sick and game.has_kw(attacker, "rompante")
+## Intimidação (on the attacker): once blocked, its blockers must add up to ATK 4 or more (a lone blocker
+## with ATK 4+ is enough). Blocks are built one blocker at a time, so a short block is legal while the
+## defender is still assigning; it is `confirm_blockers` that refuses to go on with one.
+## A Provocação interception is exempt: it is forced, not chosen.
+## How much ATK `blockers` still lack to block the intimidating `attacker`; 0 = fine (or no Intimidação).
+func intimidation_shortfall(attacker: Card, blockers: Array) -> int:
+	if attacker == null or not game.has_kw(attacker, "intimidacao") or blockers.is_empty():
+		return 0
+	if provocation_attackers.has(attacker.uid):
+		return 0
+	var total := 0
+	for blocker: Variant in blockers:
+		var unit: Card = blocker if blocker is Card else game.find_unit(int(blocker))
+		if unit != null:
+			total += maxi(0, game.atk_of(unit))
+	return maxi(0, INTIMIDATE_ATK_TOTAL - total)
 
-## The tapped enemy Provocação units this attacker is able to challenge. When the list is not
-## empty, the attacker must challenge one of them (it cannot hit the Leader or another unit).
-## A Congelada or Atordoada Provocação forces nothing.
-func forced_taunts(attacker: Card) -> Array:
-	var out: Array = []
-	for enemy_unit: Card in game.players[game.opponent(attacker.owner)]["board"]:
-		if (
-			enemy_unit.exhausted
-			and game.has_kw(enemy_unit, "provocacao")
-			and not enemy_unit.is_frozen()
-			and not enemy_unit.is_stunned()
-			and can_challenge(attacker, enemy_unit)
-			and not is_cowed_by(enemy_unit, attacker)
-		):
-			out.append(enemy_unit.uid)
+
+## The ATK the current blockers of `attacker_uid` add up to (what the "INTIM 2/4" tag shows).
+func block_atk_total(attacker_uid: int) -> int:
+	var total := 0
+	for blocker_uid in block_assignments.get(attacker_uid, []):
+		var unit := game.find_unit(int(blocker_uid))
+		if unit != null:
+			total += maxi(0, game.atk_of(unit))
+	return total
+
+
+## Declared attackers whose current block is too weak for their Intimidação.
+func short_blocked_attackers() -> Array[int]:
+	var out: Array[int] = []
+	for attacker_uid in declared_attackers:
+		var blockers: Array = block_assignments.get(attacker_uid, [])
+		if intimidation_shortfall(game.find_unit(int(attacker_uid)), blockers) > 0:
+			out.append(int(attacker_uid))
 	return out
 
-## The tapped or Vulnerável enemy units this attacker is able to challenge (any of them,
-## Provocação
-## or not).
-func challengeable_units(attacker: Card) -> Array:
-	var out: Array = []
-	for enemy_unit: Card in game.players[game.opponent(attacker.owner)]["board"]:
-		if can_challenge(attacker, enemy_unit):
-			out.append(enemy_unit.uid)
-	return out
 
-## Every target this attacker may legally hit right now: uids of units it can challenge and/or
-## the enemy Leader's uid (negative). Empty when it cannot attack at all (or has nothing to hit).
-## Order of the rules:
-##   1. a tapped (not Congelada) Provocação it can challenge: only those;
-##   2. Prudência: only the challengeable units, never the Leader's face;
-##   3. otherwise the challengeable units (any tapped or Vulnerable enemy unit) and the enemy
-##   Leader's face.
-func attack_targets(attacker: Card) -> Array:
-	if attacker == null or not game.can_attack(attacker):
-		return []
-	return reachable_targets(attacker)
+## Sobrepujança: the damage left over after the blockers goes to the player.
+func tramples(attacker: Card) -> bool:
+	return game.has_kw(attacker, "sobrepujanca")
 
-## The targets of attack_targets() without asking whether the attacker is still ready to attack.
-## The player's declared attack uses it again after the extra attacks: the attacker is already
-## tapped by then.
-func reachable_targets(attacker: Card) -> Array:
-	var taunts := forced_taunts(attacker)
-	if not taunts.is_empty():
-		return taunts
-	var challengeable := challengeable_units(attacker)
-	# Prudência (the opposite of Obsessão): it only ever challenges, the Leader's face is never an
-	# option
-	if game.has_kw(attacker, "prudencia"):
-		return challengeable
-	var enemy_leader: int = GameState.LEADER_UID[game.opponent(attacker.owner)]
-	# Ímpeto lets a unit attack the turn it enters, but only to challenge: the Leader's face
-	# waits until its next turn (otherwise Ímpeto would be free damage now that nobody blocks).
-	# Rompante is the opposite: the Leader is its target on the turn it enters (only a Provocação,
-	# handled above, holds it back).
-	if not attacker.sick or is_rompante_rush(attacker):
-		return challengeable + [enemy_leader]
-	return challengeable
 
-## True while `player` may declare an attack (their own "attacks" window, nothing pending).
+## Frozen, stunned, Inerte and Obsessão units never block (Obsessão only ever goes for the player).
+func unit_can_block(unit: Card) -> bool:
+	return not unit.is_frozen() and not unit.is_stunned() \
+		and (not game.has_kw(unit, "inerte") or game.inert_combat_override_active(unit)) \
+		and not game.has_kw(unit, "obsessao")
+
+
+## How many attackers one unit may block in a combat: 2 with Guardião, otherwise 1.
+func max_blocks(unit: Card) -> int:
+	return 2 if game.has_kw(unit, "guardiao") else 1
+
+
+## True while `player` may declare attackers (their own "attacks" window, nothing pending).
 func in_attacks_window(player: int) -> bool:
 	return game.phase == "combat" and game.window == "attacks" and player == game.active \
 		and game.priority == player and game.stack.is_empty()
 
-## One attack: `attacker_uid` taps and hits `target_uid` (a negative uid = the enemy Leader's face,
-## otherwise a challenged enemy unit). The blows land at once unless the defender gets to react
-## first
-## (see _offer_reaction): then they wait for the defender's pass, or for what the defender casts to
-## resolve.
-func attack(player: int, attacker_uid: int, target_uid: int) -> Array:
+
+func in_blockers_window(player: int) -> bool:
+	return game.phase == "combat" and game.window == "blockers" \
+		and player == game.opponent(game.active) and game.priority == player and game.stack.is_empty()
+
+
+func in_block_order_window(player: int) -> bool:
+	return game.phase == "combat" and game.window == "block_order" and player == game.active \
+		and game.priority == player and game.stack.is_empty()
+
+
+func in_damage_assignment_window(player: int) -> bool:
+	return game.phase == "combat" and game.window == "damage_assignment" and player == game.active \
+		and game.priority == player and game.stack.is_empty()
+
+
+## True while `player` holds priority in one of the response windows of a declared attack with an
+## empty stack (the "Reagir?" moment). Readable from the public state alone.
+func is_reacting(player: int) -> bool:
+	return game.phase == "combat" and game.window in ["attackers_response", "blockers_response", "damage_response"] \
+		and game.priority == player and game.stack.is_empty()
+
+
+# --- attackers ---------------------------------------------------------------------------------
+
+func toggle_attacker(player: int, attacker_uid: int) -> bool:
 	if not in_attacks_window(player):
-		return []
+		return false
 	var attacker := game.find_unit(attacker_uid)
-	if attacker == null or attacker.owner != player or not attack_targets(attacker).has(target_uid):
-		return []
-	attacker.exhausted = true # it stays tapped between the two attacks of Ataque Duplo too
-	attacker.attacks_made += 1
-	# "before_attack" queues extra attacks that resolve before the declared attack.
-	# Barão Estrondoso's extra attacks do not trigger it again.
-	auto_attack_queue.clear()
-	game.fire_trigger(attacker, "before_attack", target_uid)
-	game.check_state()
-	deferred_attack = {"attacker": attacker_uid, "target": target_uid}
-	finish_pending_attack() # does nothing yet when the triggers left something on the stack
-	game.stack_system().settle()
-	return game.flush_events()
-
-## Declares the attack the player chose (the "attack" event, Ao Atacar, Ao Desafiar / Ao Ser
-## Desafiada) and
-## leaves it as the pending attack. Its combat damage comes from finish_pending_attack().
-func _declare_attack(attacker: Card, target_uid: int) -> void:
-	var defender_unit: Card = game.find_unit(target_uid) if target_uid > 0 else null
-	var target_card_id := (
-		defender_unit.card_id
-		if defender_unit != null
-		else String(
-			CardDB.leader(game.players[game.opponent(attacker.owner)]["leader_id"]).get(
-				"incarnation", ""
-			)
-		)
-	)
-	game.emit_event({
-		"type": "attack",
-		"player": attacker.owner,
-		"attacker": attacker.uid,
-		"target": target_uid,
-		"attacker_card_id": attacker.card_id,
-		"target_card_id": target_card_id,
-	})
-	redirect_hit_to = 0
-	redirect_counter_to = 0
-	# triggers: Ao Atacar always; Ao Desafiar / Ao Ser Desafiada only when a unit is challenged
-	game.fire_trigger(attacker, "on_attack", target_uid if defender_unit != null else 0)
-	if defender_unit != null:
-		game.fire_trigger(attacker, "on_challenge", target_uid)
-		game.fire_trigger(defender_unit, "on_challenged", attacker.uid)
-	game.fire_trigger(attacker, "unit_attacked", target_uid if defender_unit != null else 0)
-	game.check_state()
-	pending_attack = {"attacker": attacker.uid, "target": target_uid, "awaiting_triggers": true}
-
-## Declares the attack that waited for the extra attacks. It fizzles (the unit stays tapped) when
-## its attacker
-## died meanwhile, or its target died or can no longer be hit. Returns true when the attack was
-## declared.
-func _resume_deferred_attack() -> bool:
-	if deferred_attack.is_empty():
+	if attacker == null or attacker.owner != player or not game.can_attack(attacker):
 		return false
-	var waiting := deferred_attack
-	deferred_attack = {}
-	var attacker := game.find_unit(int(waiting["attacker"]))
-	var target_uid := int(waiting["target"])
-	if attacker == null or game.phase == "over" or not reachable_targets(attacker).has(target_uid):
-		return false
-	_declare_attack(attacker, target_uid)
+	if selected_attackers.has(attacker_uid):
+		if game.must_attack(attacker):
+			return false # it has to attack
+		selected_attackers.erase(attacker_uid)
+	else:
+		selected_attackers.append(attacker_uid)
 	return true
 
-## The attack's combat damage and the end of combat once no attacker is left. Waits while the stack
-## is not empty: whatever the attack's triggers cast resolves (or is countered) before the blows
-## land.
-func finish_pending_attack() -> void:
-	if game.phase != "combat":
-		return
-	if not game.stack.is_empty() or is_reacting(game.opponent(game.active)):
-		return
-	if pending_attack.is_empty():
-		# "before_attack" has resolved and nothing is being fought yet: start the extra attacks,
-		# then the
-		# declared one
-		if deferred_attack.is_empty():
-			return
-		if game.phase == "over":
-			deferred_attack = {}
-		elif _begin_next_auto_attack() or _resume_deferred_attack():
-			finish_pending_attack()
-		else:
-			spend_postponed_momentum() # the declared attack fizzled, so the sequence ends here
-			if not has_any_attacker():
-				end_combat()
-				# the declared attack fizzled (its attacker died) and nobody is left to attack
-		return
-	if pending_attack.get("awaiting_triggers", false):
-		if redirect_hit_to != 0 and game.find_unit(redirect_hit_to) != null:
-			pending_attack["target"] = redirect_hit_to
-		pending_attack["counter_to"] = redirect_counter_to
-		pending_attack.erase("awaiting_triggers")
-		redirect_hit_to = 0
-		redirect_counter_to = 0
-	if not reaction_declined and _offer_reaction():
-		return
-		# the defender holds priority; their pass (or what they cast, once it resolves) comes back
-		# here
-	var attack_info := pending_attack
-	pending_attack = {}
-	reaction_declined = false
-	if game.phase == "over":
-		deferred_attack = {}
-		return
-	_exchange_damage(
-		int(attack_info["attacker"]),
-		int(attack_info["target"]),
-		int(attack_info.get("counter_to", 0))
-	)
-	_pay_wear_after_attack()
-	if game.phase == "over":
-		deferred_attack = {}
-		return
-	# the extra attacks (auto_attack) come first; once they are done the attack the player declared
-	# goes
-	if _begin_next_auto_attack() or _resume_deferred_attack():
-		finish_pending_attack()
-		return
-	spend_postponed_momentum()
-	if not has_any_attacker():
-		end_combat()
 
-## The attack's blows have landed: the equipment that waited for them loses its Durability now.
+func select_all_attackers(player: int) -> bool:
+	if not in_attacks_window(player):
+		return false
+	selected_attackers.clear()
+	for attacker: Card in game.players[player]["board"]:
+		if game.can_attack(attacker):
+			selected_attackers.append(attacker.uid)
+	return true
+
+
+## Declares all selected and mandatory attackers together.
+func declare_attackers(player: int) -> bool:
+	if not in_attacks_window(player):
+		return false
+	var chosen: Array[int] = []
+	for uid in selected_attackers + game.forced_attackers(player):
+		var attacker := game.find_unit(uid)
+		if attacker != null and attacker.owner == player and game.can_attack(attacker) and not chosen.has(uid):
+			chosen.append(uid)
+	if chosen.is_empty():
+		selected_attackers.clear()
+		end_combat()
+		return true
+	selected_attackers = chosen.duplicate()
+	declared_attackers = chosen.duplicate()
+	block_assignments.clear()
+	blocker_assignments.clear()
+	blocker_orders.clear()
+	damage_assignments.clear()
+	damage_dealt = false
+	var player_uid: int = GameState.LEADER_UID[game.opponent(player)]
+	for chosen_uid in chosen:
+		var attacker := game.find_unit(chosen_uid)
+		attacker.exhausted = true
+		attacker.attacks_made += 1
+		game.emit_event({
+			"type": "attack", "player": player, "attacker": chosen_uid, "target": player_uid,
+			"attacker_card_id": attacker.card_id, "target_card_id": "",
+		})
+	game.players[player]["attacked"] = true
+	game.step = "attackers_response"
+	game.window = "attackers_response"
+	game.priority = game.active
+	game.stack_passed = false
+	game.emit_event({ "type": "attackers_declared", "player": player, "attackers": declared_attackers.duplicate() })
+	game.emit_event({ "type": "turn_step", "step": "attackers_response", "player": player })
+	for uid in declared_attackers:
+		var declared_attacker := game.find_unit(uid)
+		if declared_attacker != null:
+			game.fire_trigger(declared_attacker, "before_attack", player_uid)
+			game.fire_trigger(declared_attacker, "on_attack", 0)
+			game.fire_trigger(declared_attacker, "unit_attacked", 0)
+	var attack_event := GameEvent.new("attackers_declared", player)
+	attack_event.amount = declared_attackers.size()
+	game.bus().emit(attack_event)
+	game.check_state()
+	return true
+
+
+func declare_all_attackers(player: int) -> bool:
+	if not select_all_attackers(player):
+		return false
+	return declare_attackers(player)
+
+
+# --- blockers ----------------------------------------------------------------------------------
+
+## Both players passed after the attackers were declared: the defender chooses blockers.
+func start_blockers() -> void:
+	game.step = "blockers"
+	game.window = "blockers"
+	game.priority = game.opponent(game.active)
+	game.stack_passed = false
+	game.emit_event({ "type": "turn_step", "step": "blockers", "player": game.priority })
+	var protector := oldest_ready_provocation(game.priority)
+	if protector != null:
+		blocker_assignments[protector.uid] = []
+		for attacker_uid in declared_attackers:
+			provocation_attackers[attacker_uid] = true
+			block_assignments[attacker_uid] = [protector.uid]
+			blocker_assignments[protector.uid].append(attacker_uid)
+			game.emit_event({ "type": "block_assigned", "player": game.priority, "attacker": attacker_uid, "blocker": protector.uid })
+
+
+## Untapped, alive and able to block: what a Provocação unit needs to intercept.
+func _can_intercept(unit: Card) -> bool:
+	return not unit.exhausted and game.hp_left(unit) > 0 and unit_can_block(unit)
+
+
+## True when both lists hold the same cards in the same order.
+func _same_cards(a: Array, b: Array) -> bool:
+	if a.size() != b.size():
+		return false
+	for index in a.size():
+		if a[index] != b[index]:
+			return false
+	return true
+
+
+## The oldest able, untapped defender with Provocação intercepts attacks regardless of reach.
+func oldest_ready_provocation(player: int) -> Card:
+	var oldest: Card = null
+	for unit: Card in game.players[player]["board"]:
+		if not _can_intercept(unit) or not game.has_kw(unit, "provocacao"):
+			continue
+		if oldest == null or unit.uid < oldest.uid:
+			oldest = unit
+	return oldest
+
+
+## The defender's units that could block `attacker_uid` right now: untapped, able to block, with a
+## block left (Guardião has two), not already blocking this attacker, and able to reach it.
+func block_candidates_for(attacker_uid: int, player: int) -> Array[int]:
+	var out: Array[int] = []
+	if not in_blockers_window(player) or not declared_attackers.has(attacker_uid):
+		return out
+	var attacker := game.find_unit(attacker_uid)
+	if attacker == null:
+		return out
+	for blocker: Card in game.players[player]["board"]:
+		if blocker.exhausted or not unit_can_block(blocker):
+			continue
+		var blocking: Array = blocker_assignments.get(blocker.uid, [])
+		var already_used := int(combat_block_counts.get(blocker.uid, 0)) + blocking.size()
+		if blocking.has(attacker_uid) or already_used >= max_blocks(blocker):
+			continue
+		if not can_reach(blocker, attacker):
+			continue
+		out.append(blocker.uid)
+	return out
+
+
+func assign_blocker(player: int, attacker_uid: int, blocker_uid: int) -> bool:
+	if not block_candidates_for(attacker_uid, player).has(blocker_uid):
+		return false
+	if not block_assignments.has(attacker_uid):
+		block_assignments[attacker_uid] = []
+	block_assignments[attacker_uid].append(blocker_uid)
+	if not blocker_assignments.has(blocker_uid):
+		blocker_assignments[blocker_uid] = []
+	blocker_assignments[blocker_uid].append(attacker_uid)
+	game.emit_event({ "type": "block_assigned", "player": player, "attacker": attacker_uid, "blocker": blocker_uid })
+	return true
+
+
+## Takes `blocker_uid` off the attacker it blocks. A Guardião unit blocking two names which one with
+## `attacker_uid`; 0 = the one it blocked last.
+func unassign_blocker(player: int, blocker_uid: int, attacker_uid := 0) -> bool:
+	if not in_blockers_window(player) or not blocker_assignments.has(blocker_uid):
+		return false
+	var blocked: Array = blocker_assignments[blocker_uid]
+	if attacker_uid == 0:
+		attacker_uid = int(blocked[blocked.size() - 1])
+	if not blocked.has(attacker_uid):
+		return false
+	var forced_blocker := oldest_ready_provocation(player)
+	if forced_blocker != null and forced_blocker.uid == blocker_uid:
+		return false
+	blocked.erase(attacker_uid)
+	if blocked.is_empty():
+		blocker_assignments.erase(blocker_uid)
+	if block_assignments.has(attacker_uid):
+		block_assignments[attacker_uid].erase(blocker_uid)
+		if block_assignments[attacker_uid].is_empty():
+			block_assignments.erase(attacker_uid)
+	game.emit_event({ "type": "block_unassigned", "player": player, "attacker": attacker_uid, "blocker": blocker_uid })
+	return true
+
+
+## The defender is done blocking. Refused while an intimidating attacker has a block that is too weak
+## (the defender adds blockers or takes them back first).
+func confirm_blockers(player: int) -> bool:
+	if not in_blockers_window(player):
+		return false
+	if not short_blocked_attackers().is_empty():
+		return false
+	blocker_orders.clear()
+	for attacker_uid in declared_attackers:
+		blocker_orders[int(attacker_uid)] = (block_assignments.get(int(attacker_uid), []) as Array).duplicate()
+		for blocker_uid in block_assignments.get(int(attacker_uid), []):
+			var blocker := game.find_unit(int(blocker_uid))
+			if blocker != null and not game.has_kw(blocker, "provocacao"):
+				combat_block_counts[int(blocker_uid)] = int(combat_block_counts.get(int(blocker_uid), 0)) + 1
+	game.step = "block_order"
+	game.window = "block_order"
+	game.priority = game.active
+	game.stack_passed = false
+	game.emit_event({ "type": "blockers_declared", "player": player, "assignments": block_assignments.duplicate(true) })
+	game.emit_event({ "type": "turn_step", "step": "block_order", "player": game.active })
+	for attacker_uid in declared_attackers:
+		for blocker_uid in block_assignments.get(int(attacker_uid), []):
+			var blocker := game.find_unit(int(blocker_uid))
+			if blocker == null:
+				continue
+			_emit_block_triggers(int(blocker_uid), int(attacker_uid), player)
+	game.check_state()
+	return true
+
+
+func _emit_block_triggers(blocker_uid: int, attacker_uid: int, player: int) -> void:
+	var blocker := game.find_unit(blocker_uid)
+	if blocker == null:
+		return
+	var player_uid: int = GameState.LEADER_UID[player]
+	game.emit_event({ "type": "block", "player": player, "uid": blocker_uid, "attacker": attacker_uid, "target": player_uid, "cost": 0 })
+	game.fire_trigger(blocker, "on_block", attacker_uid)
+	game.fire_trigger(blocker, "unit_blocked", attacker_uid)
+	var blocked_attacker := game.find_unit(attacker_uid)
+	if blocked_attacker != null:
+		game.fire_trigger(blocked_attacker, "on_blocked", blocker_uid)
+		# UCLA1 compatibility: these authored triggers now mean fighting an actual blocker.
+		game.fire_trigger(blocked_attacker, "on_challenge", blocker_uid)
+		game.fire_trigger(blocker, "on_challenged", attacker_uid)
+
+
+func blocker_order_for(attacker_uid: int) -> Array:
+	return (blocker_orders.get(attacker_uid, block_assignments.get(attacker_uid, [])) as Array).duplicate()
+
+
+func swap_blocker_order(player: int, attacker_uid: int, first_index: int) -> bool:
+	if not in_block_order_window(player) or not blocker_orders.has(attacker_uid):
+		return false
+	var order: Array = blocker_orders[attacker_uid]
+	if first_index < 0 or first_index + 1 >= order.size():
+		return false
+	var previous: Variant = order[first_index]
+	order[first_index] = order[first_index + 1]
+	order[first_index + 1] = previous
+	game.emit_event({ "type": "block_order_changed", "player": player, "attacker": attacker_uid, "order": order.duplicate() })
+	return true
+
+
+func confirm_blocker_order(player: int) -> bool:
+	if not in_block_order_window(player):
+		return false
+	for attacker_uid in block_assignments:
+		var assigned: Array = block_assignments[attacker_uid]
+		var ordered: Array = blocker_orders.get(int(attacker_uid), [])
+		if ordered.size() != assigned.size():
+			return false
+		for blocker_uid in assigned:
+			if not ordered.has(blocker_uid):
+				return false
+	game.step = "blockers_response"
+	game.window = "blockers_response"
+	game.priority = game.active
+	game.stack_passed = false
+	game.emit_event({ "type": "block_order_confirmed", "player": player, "orders": blocker_orders.duplicate(true) })
+	game.emit_event({ "type": "turn_step", "step": "blockers_response", "player": game.active })
+	return true
+
+
+# --- damage assignment -------------------------------------------------------------------------
+
+func _live_blockers_for(attacker_uid: int) -> Array[Card]:
+	var out: Array[Card] = []
+	for blocker_uid in blocker_order_for(attacker_uid):
+		var blocker := game.find_unit(int(blocker_uid))
+		if blocker != null and (blocker_assignments.get(int(blocker_uid), []) as Array).has(attacker_uid):
+			out.append(blocker)
+	return out
+
+
+## The damage that is lethal for `blocker` as far as the ordering rule goes (Toque Letal: 1).
+func _lethal_damage_for(attacker: Card, blocker: Card) -> int:
+	if game.has_kw(attacker, "toque_letal"):
+		return 1
+	return maxi(1, game.hp_left(blocker))
+
+
+## The default split: each blocker in order gets lethal damage, the last one gets the rest
+## (unless the attacker tramples: the rest goes to the player).
+func _default_damage_assignment(attacker: Card, blockers: Array[Card]) -> Dictionary:
+	var out := { }
+	var remaining := game.strike_power_of(attacker)
+	var tramples_over := attack_tramples(attacker)
+	for index in blockers.size():
+		var blocker: Card = blockers[index]
+		var last_blocker := index == blockers.size() - 1
+		var assigned := remaining if last_blocker and not tramples_over else mini(remaining, _lethal_damage_for(attacker, blocker))
+		out[blocker.uid] = assigned
+		remaining -= assigned
+	return out
+
+
+func attack_tramples(attacker: Card) -> bool:
+	for blocker_uid in block_assignments.get(attacker.uid, []):
+		var blocker := game.find_unit(int(blocker_uid))
+		if blocker != null and blocker.owner != attacker.owner and game.has_kw(blocker, "provocacao"):
+			return false
+	return tramples(attacker)
+
+
+func _build_default_assignments() -> void:
+	damage_assignments.clear()
+	for attacker_uid in declared_attackers:
+		var attacker := game.find_unit(int(attacker_uid))
+		var blockers := _live_blockers_for(int(attacker_uid))
+		if attacker != null and not blockers.is_empty():
+			damage_assignments[int(attacker_uid)] = _default_damage_assignment(attacker, blockers)
+
+
+## A response may remove or exhaust the current interceptor before damage. Recheck priority now.
+func _refresh_provocation_interception(attacker_uid: int) -> bool:
+	var defender := game.opponent(game.active)
+	var protector := oldest_ready_provocation(defender)
+	var current: Array = block_assignments.get(attacker_uid, [])
+	if protector != null:
+		provocation_attackers[attacker_uid] = true
+		if current.has(protector.uid):
+			return false
+		if not block_assignments.has(attacker_uid):
+			block_assignments[attacker_uid] = []
+		block_assignments[attacker_uid].push_front(protector.uid)
+		if not blocker_assignments.has(protector.uid):
+			blocker_assignments[protector.uid] = []
+		blocker_assignments[protector.uid].append(attacker_uid)
+		blocker_orders[attacker_uid] = block_assignments[attacker_uid].duplicate()
+		game.emit_event({ "type": "block_assigned", "player": defender, "attacker": attacker_uid, "blocker": protector.uid })
+		_emit_block_triggers(protector.uid, attacker_uid, defender)
+		return true
+	elif not current.is_empty():
+		var assigned_blocker := game.find_unit(int(current[0]))
+		if assigned_blocker == null or game.has_kw(assigned_blocker, "provocacao"):
+			_remove_blockers_for_attack(attacker_uid)
+			return true
+	return false
+
+
+func _remove_blockers_for_attack(attacker_uid: int) -> void:
+	for blocker_uid in block_assignments.get(attacker_uid, []):
+		if blocker_assignments.has(blocker_uid):
+			(blocker_assignments[blocker_uid] as Array).erase(attacker_uid)
+			if (blocker_assignments[blocker_uid] as Array).is_empty():
+				blocker_assignments.erase(blocker_uid)
+	block_assignments.erase(attacker_uid)
+	blocker_orders.erase(attacker_uid)
+	damage_assignments.erase(attacker_uid)
+
+
+## Both players passed after the blockers: the attacker assigns damage. When there is nothing to
+## decide the damage is dealt at once.
+func start_damage_assignment() -> bool:
+	if game.phase != "combat" or game.window != "blockers_response" or not game.stack.is_empty():
+		return false
+	# A response can remove the current interceptor or make an older one unable to intercept.
+	# Resolve any newly created block triggers before damage, then verify the next protector again.
+	for _attempt in 16:
+		var changed := false
+		for attacker_uid in declared_attackers:
+			changed = _refresh_provocation_interception(int(attacker_uid)) or changed
+		if not changed:
+			break
+		game.check_state()
+		if not game.stack.is_empty():
+			game.step = "blockers_response"
+			game.window = "blockers_response"
+			game.priority = game.active
+			game.stack_passed = false
+			return true
+	_build_default_assignments()
+	game.step = "damage_assignment"
+	game.window = "damage_assignment"
+	game.priority = game.active
+	game.stack_passed = false
+	game.emit_event({ "type": "damage_assignment_started", "player": game.active, "assignments": damage_assignments.duplicate(true) })
+	game.emit_event({ "type": "turn_step", "step": "damage_assignment", "player": game.active })
+	if damage_assignment_is_trivial():
+		confirm_damage_assignments(game.active)
+	return true
+
+
+## True when there is nothing to decide: every blocked attacker has exactly one live blocker and no
+## Sobrepujança.
+func damage_assignment_is_trivial() -> bool:
+	for attacker_uid in damage_assignments:
+		var attacker := game.find_unit(int(attacker_uid))
+		if attacker == null:
+			continue
+		if _live_blockers_for(int(attacker_uid)).size() > 1 or attack_tramples(attacker):
+			return false
+	return true
+
+
+func adjust_damage_assignment(player: int, attacker_uid: int, blocker_uid: int, delta: int) -> bool:
+	if not in_damage_assignment_window(player) or delta == 0:
+		return false
+	var attacker := game.find_unit(attacker_uid)
+	if attacker == null or not damage_assignments.has(attacker_uid) or not damage_assignments[attacker_uid].has(blocker_uid):
+		return false
+	var next := int(damage_assignments[attacker_uid][blocker_uid]) + delta
+	if next < 0 or next > game.strike_power_of(attacker):
+		return false
+	damage_assignments[attacker_uid][blocker_uid] = next
+	game.emit_event({ "type": "damage_assignment_changed", "player": player, "attacker": attacker_uid, "blocker": blocker_uid, "amount": next })
+	return true
+
+
+func reset_damage_assignment(player: int) -> bool:
+	if not in_damage_assignment_window(player):
+		return false
+	_build_default_assignments()
+	game.emit_event({ "type": "damage_assignments_reset", "player": player, "assignments": damage_assignments.duplicate(true) })
+	return true
+
+
+## The split follows the rules: it adds up to the attacker's ATK (with Sobrepujança it may be less,
+## the rest tramples, but then every blocker must have lethal damage), and a blocker later in the
+## order gets nothing until each earlier one has lethal damage.
+func damage_assignments_are_legal() -> bool:
+	for attacker_uid in declared_attackers:
+		var attacker := game.find_unit(int(attacker_uid))
+		if attacker == null:
+			continue
+		var blockers := _live_blockers_for(int(attacker_uid))
+		if blockers.is_empty():
+			continue
+		var amounts: Dictionary = damage_assignments.get(int(attacker_uid), { })
+		var total := 0
+		for blocker in blockers:
+			var amount := int(amounts.get(blocker.uid, 0))
+			if amount < 0:
+				return false
+			total += amount
+		var tramples_over := attack_tramples(attacker)
+		var power := game.strike_power_of(attacker)
+		if (tramples_over and total > power) or (not tramples_over and total != power):
+			return false
+		if tramples_over and total < power:
+			for blocker in blockers:
+				if int(amounts.get(blocker.uid, 0)) < _lethal_damage_for(attacker, blocker):
+					return false
+		for index in blockers.size():
+			if int(amounts.get(blockers[index].uid, 0)) <= 0:
+				continue
+			for earlier in index:
+				if int(amounts.get(blockers[earlier].uid, 0)) < _lethal_damage_for(attacker, blockers[earlier]):
+					return false
+	return true
+
+
+func confirm_damage_assignments(player: int) -> bool:
+	if not in_damage_assignment_window(player) or not damage_assignments_are_legal():
+		return false
+	game.step = "damage"
+	game.emit_event({ "type": "combat_damage" })
+	game.emit_event({ "type": "turn_step", "step": "damage", "player": game.active })
+	game.combat_damage = true
+	_resolve_legacy_bonus_attacks()
+	for step in STRIKE_STEPS:
+		_strike_at(step)
+		game.check_state()
+	# Ataque Duplo: a second full exchange, again in Rapidez order, for the fights that have one
+	for step in STRIKE_STEPS:
+		_strike_at(step, true)
+		game.check_state()
+	# a player that drops to 0 still takes the remaining strikes (overkill); the result is decided
+	# once, here
+	game.combat_damage = false
+	game.check_state()
+	game.check_leaders()
+	damage_dealt = true
+	_pay_wear_after_attack()
+	spend_postponed_mana()
+	if game.phase == "over":
+		return true
+	game.step = "damage_response"
+	game.window = "damage_response"
+	game.priority = game.active
+	game.stack_passed = false
+	game.emit_event({ "type": "combat_damage_resolved", "player": game.active })
+	game.emit_event({ "type": "turn_step", "step": "damage_response", "player": game.active })
+	return true
+
+
+## Every combatant whose Rapidez equals `step` deals its combat damage now: attackers hit their
+## blockers (as assigned) or the player, blockers hit back at every attacker they block. All the
+## blows of one step land together, so a unit killed in this step still strikes in it.
+## `second`: the Ataque Duplo exchange. An attacker with it strikes again and its blockers hit back
+## again; a blocker with it strikes its attacker again and that attacker hits back at it.
+func _strike_at(step: int, second := false) -> void:
+	var defending_player := game.opponent(game.active)
+	var player_uid: int = GameState.LEADER_UID[defending_player]
+	for attacker_uid in declared_attackers:
+		var attacker := game.find_unit(int(attacker_uid))
+		if attacker == null:
+			continue
+		var assigned_blockers: Array = block_assignments.get(int(attacker_uid), [])
+		var live_blockers := _live_blockers_for(int(attacker_uid))
+		# Provocação intercepts each attacker in declaration order. Once an interceptor has
+		# lethal damage, the next ready one takes over; without one the attack reaches the player.
+		var forced_interception := bool(provocation_attackers.get(attacker_uid, false))
+		for blocker in live_blockers:
+			if game.has_kw(blocker, "provocacao"):
+				forced_interception = true
+				break
+		var declared_blockers := live_blockers.duplicate()
+		if forced_interception:
+			var protector := oldest_ready_provocation(defending_player)
+			live_blockers.clear()
+			if protector != null:
+				live_blockers.append(protector)
+			# The interceptor is mandatory, not exclusive: the other units the defender chose to
+			# block with still trade blows. Only an interceptor that can no longer intercept
+			# (it already took lethal damage from an earlier attacker) gives way to the next one.
+			for blocker in declared_blockers:
+				if blocker != protector and not (game.has_kw(blocker, "provocacao") and not _can_intercept(blocker)):
+					live_blockers.append(blocker)
+		var attacker_doubles := has_double_strike(attacker)
+		if strike_step(attacker) == step and (not second or attacker_doubles):
+			var power := game.strike_power_of(attacker)
+			if assigned_blockers.is_empty() or (forced_interception and live_blockers.is_empty()):
+				_hit_player(attacker, player_uid, power)
+			else:
+				var amounts: Dictionary = damage_assignments.get(int(attacker_uid), { })
+				# Keep the split the attacker confirmed; only recompute it when the interceptor changed,
+				# or for the second blow of an Ataque Duplo when a blocker died to the first one.
+				if forced_interception and not live_blockers.is_empty() and not _same_cards(live_blockers, declared_blockers):
+					amounts = _default_damage_assignment(attacker, live_blockers)
+				elif second and not live_blockers.is_empty() and live_blockers.size() < assigned_blockers.size():
+					amounts = _default_damage_assignment(attacker, live_blockers)
+				var assigned_total := 0
+				for blocker in live_blockers:
+					var amount := int(amounts.get(blocker.uid, 0))
+					assigned_total += amount
+					if amount > 0:
+						_deal_assigned_blow(attacker, blocker, amount)
+				if attack_tramples(attacker) and power > assigned_total:
+					_hit_player(attacker, player_uid, power - assigned_total)
+		for blocker in live_blockers:
+			if strike_step(blocker) == step and (not second or attacker_doubles or has_double_strike(blocker)):
+				# A defending decoy takes its summoner's place in this exchange.
+				if _redirected_target(attacker.uid, blocker.uid) == blocker.uid:
+					_deal_assigned_blow(blocker, attacker)
+		# the attacker hits back at a blocker that strikes it a second time
+		if second and not attacker_doubles and strike_step(attacker) == step:
+			for blocker in live_blockers:
+				if has_double_strike(blocker):
+					_deal_assigned_blow(attacker, blocker)
+
+
+## Substitute a decoy only for this exact blow, and never if it already left the board.
+func register_combat_redirect(striker_uid: int, intended_uid: int, decoy_uid: int) -> void:
+	if striker_uid > 0 and intended_uid > 0 and decoy_uid > 0:
+		_combat_redirects[Vector2i(striker_uid, intended_uid)] = decoy_uid
+
+
+func _redirected_target(striker_uid: int, intended_uid: int) -> int:
+	var decoy_uid := int(_combat_redirects.get(Vector2i(striker_uid, intended_uid), 0))
+	return decoy_uid if decoy_uid > 0 and game.find_unit(decoy_uid) != null else intended_uid
+
+
+func _deal_assigned_blow(striker: Card, original: Card, amount := -1) -> void:
+	var uid := _redirected_target(striker.uid, original.uid)
+	game.deal_combat_damage(uid, _blow_damage(striker, uid, amount), striker)
+
+
+## Barão Estrondoso's printed exception: a bonus exchange, before the volley.
+## It belongs to combat damage, not a separate declaration or a new response window.
+func _resolve_legacy_bonus_attacks() -> void:
+	var pending := auto_attack_queue.duplicate()
+	auto_attack_queue.clear()
+	for uid in pending:
+		var unit := game.find_unit(int(uid))
+		if unit == null or not declared_attackers.has(unit.uid) or unit.is_frozen() or unit.is_stunned():
+			continue
+		var opponent := game.opponent(unit.owner)
+		var targets: Array[int] = [GameState.LEADER_UID[opponent]]
+		for other: Card in game.players[opponent]["board"]:
+			targets.append(other.uid)
+		var target_uid := targets[game.rng.randi_range(0, targets.size() - 1)]
+		var target := game.find_unit(target_uid) if target_uid > 0 else null
+		game.emit_event({
+			"type": "attack", "player": unit.owner, "attacker": unit.uid, "target": target_uid,
+			"attacker_card_id": unit.card_id, "target_card_id": target.card_id if target != null else "",
+			"bonus": true,
+		})
+		if target_uid < 0:
+			_hit_player(unit, target_uid, game.strike_power_of(unit))
+			game.check_state()
+			continue
+		for strike in STRIKE_STEPS:
+			var attacker := game.find_unit(int(uid))
+			var defender := game.find_unit(target_uid)
+			if attacker == null or defender == null:
+				break
+			if strike_step(attacker) == strike:
+				_deal_assigned_blow(attacker, defender)
+			if strike_step(defender) == strike:
+				_deal_assigned_blow(defender, attacker)
+			game.check_state()
+
+
+func _hit_player(attacker: Card, player_uid: int, base: int) -> void:
+	attacker.leader_struck_turn = game.turn
+	game.deal_combat_damage(player_uid, _blow_damage(attacker, player_uid, base), attacker)
+
+
+## The blows have landed: the equipment that waited for them loses its Durability now.
 func _pay_wear_after_attack() -> void:
 	var owed := wear_after_attack.duplicate()
 	wear_after_attack.clear()
@@ -320,272 +833,27 @@ func _pay_wear_after_attack() -> void:
 		if equipment.zone == TriggerBus.EQUIPPED: # it may have fallen off already (its unit died)
 			game.bus().pay_durability(equipment, entry["effect"])
 
-## Asks to spend all of `player`'s Momentum: right now, unless the attack they declared is still
-## waiting behind
-## the extra attacks (then it is spent when the sequence ends, see spend_postponed_momentum).
-func spend_all_momentum_after_attacks(player: int) -> void:
-	if deferred_attack.is_empty():
-		_spend_all_momentum(player)
-	elif not players_to_spend_momentum.has(player):
-		players_to_spend_momentum.append(player)
 
-## The extra attacks and the declared one are all over: spends the Momentum that was waiting for
-## this moment.
-func spend_postponed_momentum() -> void:
-	var waiting := players_to_spend_momentum.duplicate()
-	players_to_spend_momentum.clear()
+## Asks to spend all of `player`'s mana: right now, unless this combat's blows have not landed yet
+## (then it is spent once they have, see spend_postponed_mana).
+func spend_all_mana_after_attacks(player: int) -> void:
+	if damage_dealt or declared_attackers.is_empty():
+		_spend_all_mana(player)
+	elif not players_to_spend_mana.has(player):
+		players_to_spend_mana.append(player)
+
+
+## The blows have landed: spends the mana that was waiting for this moment.
+func spend_postponed_mana() -> void:
+	var waiting := players_to_spend_mana.duplicate()
+	players_to_spend_mana.clear()
 	for player: int in waiting:
-		_spend_all_momentum(player)
+		_spend_all_mana(player)
 
-func _spend_all_momentum(player: int) -> void:
+
+func _spend_all_mana(player: int) -> void:
 	game.drain_momentum(player)
 
-## True while `player` is being asked whether to react to the attack that was just declared: the
-## defender holds
-## priority in the attacks window with an empty stack. The attacker never holds it there (they
-## declare the next
-## attack or end combat), so it can be read from the public state alone (the online client has no
-## pending_attack).
-func is_reacting(player: int) -> bool:
-	return game.phase == "combat" and game.window == "attacks" and player != game.active \
-		and game.priority == player and game.stack.is_empty()
-
-## The defender's chance to answer a declared attack before its blows land (Window B). The defender
-## is asked whenever they can really play something right now (an Instantâneo within their Momentum,
-## or a Bloqueio); otherwise nothing is asked and the attack just resolves. Returns true when the
-## defender now holds priority.
-func _offer_reaction() -> bool:
-	if game.phase != "combat":
-		return false
-	var defender := game.opponent(game.active)
-	var previous_priority := game.priority
-	game.priority = defender
-	# with priority on the defender, has_play() only sees what is castable now
-	if game.stack_system().has_play(defender):
-		game.emit_event({
-			"type": "reaction",
-			"player": defender,
-			"attacker": int(pending_attack["attacker"]),
-			"target": int(pending_attack["target"]),
-		})
-		return true
-	game.priority = previous_priority
-	return false
-
-## Bloqueio: the cost of the defender's next block this turn (1, then 2, then 3...). It is the
-## only limit on how many blocks a turn can have.
-func block_cost() -> int:
-	return game.blocks_this_turn + 1
-
-## Prontidão: blocks even cansada and even against a Leader hit above half Vida.
-func has_readiness(unit: Card) -> bool:
-	return game.has_kw(unit, "prontidao")
-
-## Prontidão: a block made while the unit is still ready is free and does not move the cost ladder.
-func block_is_free(unit: Card) -> bool:
-	return has_readiness(unit) and not unit.exhausted
-
-func block_cost_for(unit: Card) -> int:
-	return 0 if block_is_free(unit) else block_cost()
-
-## The defender's units that could take the blow instead, right now: not the unit already being hit,
-## able to block, ready (or with Prontidão), affordable, and able to reach the attacker.
-func block_candidates(player: int) -> Array:
-	var out: Array = []
-	if pending_attack.is_empty():
-		return out
-	var struck_uid := int(pending_attack["target"])
-	var attacker := game.find_unit(int(pending_attack["attacker"]))
-	var budget := game.budget(player, true)
-	for unit: Card in game.players[player]["board"]:
-		if unit.uid == struck_uid or not unit_can_block(unit):
-			continue
-		if attacker != null and not can_reach(unit, attacker):
-			continue
-		if unit.exhausted and not has_readiness(unit):
-			continue
-		if budget < block_cost_for(unit):
-			continue
-		out.append(unit.uid)
-	return out
-
-## What the cheapest block available to `player` costs now (0 with a ready Prontidão unit).
-func cheapest_block_cost(player: int) -> int:
-	var cheapest := block_cost()
-	for uid in block_candidates(player):
-		cheapest = mini(cheapest, block_cost_for(game.find_unit(uid)))
-	return cheapest
-
-## Congelada, Atordoada and Obsessão units never block (Obsessão only ever goes for the Leader).
-func unit_can_block(unit: Card) -> bool:
-	return not unit.is_frozen() and not unit.is_stunned() and not game.has_kw(unit, "obsessao")
-
-## True while `player` could block the declared attack right now: they hold the reaction priority,
-## the attack was not blocked yet, and they have a unit that may block it and the Momentum to pay.
-func can_block_now(player: int) -> bool:
-	if pending_attack.is_empty() or pending_attack.get("awaiting_triggers", false) \
-			or pending_attack.get("block_used", false) or not is_reacting(player):
-		return false
-	return not block_candidates(player).is_empty()
-
-## The defender blocks: pays, the blocker becomes cansada, and the redirect goes on the stack like
-## an Instantâneo (so it can be answered). Only once per declared attack.
-func block(player: int, blocker_uid: int) -> bool:
-	if not can_block_now(player) or not block_candidates(player).has(blocker_uid):
-		return false
-	var blocker := game.find_unit(blocker_uid)
-	var cost := block_cost_for(blocker)
-	if cost > 0:
-		game.pay_momentum(player, cost, true)
-		game.blocks_this_turn += 1
-	blocker.exhausted = true
-	pending_attack["block_used"] = true
-	game.emit_event({
-		"type": "block", "player": player, "uid": blocker_uid,
-		"attacker": int(pending_attack["attacker"]), "target": int(pending_attack["target"]),
-		"cost": cost,
-	})
-	game.stack_system().push(
-		player, "block", blocker_uid, blocker.card_id, int(pending_attack["target"]), "instantaneo",
-		0, false, {"virtual": true, "attacker": int(pending_attack["attacker"]), "cost": cost}
-	)
-	return true
-
-## The block item resolved: the blocker takes the blow (and strikes back) instead of the target.
-## Fails (the cost stays paid, the attack keeps its first target) when the blocker left the board or was
-## Congelada/Atordoada in response, can no longer reach the attacker (Voo/Furtividade), or the attack is gone.
-func redirect_attack_to_blocker(blocker_uid: int, attacker_uid: int) -> bool:
-	if pending_attack.is_empty() or int(pending_attack["attacker"]) != attacker_uid:
-		return false
-	var blocker := game.find_unit(blocker_uid)
-	var attacker := game.find_unit(attacker_uid)
-	if blocker == null or not unit_can_block(blocker) \
-			or (attacker != null and not can_reach(blocker, attacker)):
-		return false
-	pending_attack["target"] = blocker_uid
-	pending_attack["counter_to"] = 0
-	return true
-
-## The defender passed the reaction prompt: the attack lands.
-func pass_reaction() -> void:
-	reaction_declined = true
-	game.priority = game.active
-	finish_pending_attack()
-
-## Every possible target of an automatic extra attack: ALL enemy units plus the enemy Leader, with
-## no restriction
-## at all (tapped or not, Provocação, Voo, Furtividade, Imunidade a Desafio, Ímpeto... none of it matters for
-## the
-## random pick).
-func auto_attack_targets(attacker: Card) -> Array:
-	var out: Array = []
-	for enemy_unit: Card in game.players[game.opponent(attacker.owner)]["board"]:
-		out.append(enemy_unit.uid)
-	out.append(GameState.LEADER_UID[game.opponent(attacker.owner)])
-	return out
-
-## Takes the next queued automatic attack: picks a random target for the attacker
-## (auto_attack_targets), fires
-## Ao Desafiar / Ao Ser Desafiada (not Ao Atacar) and leaves the attack waiting as the pending
-## attack.
-## A unit the player is about to challenge (deferred_attack) is never the pick, so the extra blow
-## can't kill it
-## first and waste the declared attack; the enemy Leader is always in the pool, so the pick only
-## fails if the attacker can't act.
-## Returns false when the queue holds nobody who can still attack.
-func _begin_next_auto_attack() -> bool:
-	while not auto_attack_queue.is_empty():
-		var attacker := game.find_unit(int(auto_attack_queue.pop_front()))
-		if attacker == null or attacker.owner != game.active or game.has_kw(attacker, "inerte") \
-				or attacker.is_frozen() or attacker.is_stunned():
-			continue
-		var targets := auto_attack_targets(attacker)
-		var declared_target := int(deferred_attack.get("target", 0))
-		if declared_target > 0:
-			targets.erase(declared_target)
-			# the Leader stays a valid pick: hitting it twice is the point of the combo
-		if targets.is_empty():
-			continue
-		var target_uid: int = targets[game.rng.randi_range(0, targets.size() - 1)]
-		var defender_unit: Card = game.find_unit(target_uid) if target_uid > 0 else null
-		attacker.attacks_made += 1
-		var target_card_id := (
-			defender_unit.card_id
-			if defender_unit != null
-			else String(
-				CardDB.leader(game.players[game.opponent(attacker.owner)]["leader_id"]).get(
-					"incarnation", ""
-				)
-			)
-		)
-		game.emit_event({
-			"type": "attack",
-			"player": attacker.owner,
-			"attacker": attacker.uid,
-			"target": target_uid,
-			"attacker_card_id": attacker.card_id,
-			"target_card_id": target_card_id,
-		})
-		redirect_hit_to = 0
-		redirect_counter_to = 0
-		if defender_unit != null:
-			game.fire_trigger(attacker, "on_challenge", target_uid)
-			game.fire_trigger(defender_unit, "on_challenged", attacker.uid)
-		game.check_state()
-		pending_attack = {"attacker": attacker.uid, "target": target_uid, "awaiting_triggers": true}
-		return true
-	return false
-
-## The attacker and its target deal their combat damage in Rapidez order: the faster one strikes
-## first, equal Rapidez strike at the same time. A unit that is already dead (a trigger above or the
-## faster strike may have killed it) deals nothing. Hitting the Leader takes nothing back.
-## `counter_uid` (a decoy on the attacker's side) takes the defender's counter-blow instead of the
-## attacker.
-func _exchange_damage(attacker_uid: int, target_uid: int, counter_uid := 0) -> void:
-	var defending_player := game.opponent(game.active)
-	game.emit_event({"type": "combat_damage"})
-	game.combat_damage = true
-	for step in STRIKE_STEPS:
-		var attacker := game.find_unit(attacker_uid)
-		if attacker == null:
-			break
-		if target_uid < 0:
-			if strike_step(attacker) == step:
-				attacker.leader_struck_turn = game.turn
-				game.deal_damage(target_uid, _blow_damage(attacker, target_uid), attacker)
-			continue
-		var defender_unit := game.find_unit(target_uid)
-		if strike_step(attacker) == step:
-			if defender_unit != null:
-				var blow := _blow_damage(attacker, defender_unit.uid)
-				var excess := blow - game.hp_left(defender_unit)
-				game.deal_damage(defender_unit.uid, blow, attacker)
-				if game.has_kw(attacker, "sobrepujanca") and excess > 0:
-					attacker.leader_struck_turn = game.turn
-					game.deal_damage(GameState.LEADER_UID[defending_player], excess, attacker)
-			elif game.has_kw(attacker, "sobrepujanca"):
-				var leader_uid: int = GameState.LEADER_UID[defending_player]
-				attacker.leader_struck_turn = game.turn
-				game.deal_damage(leader_uid, _blow_damage(attacker, leader_uid), attacker)
-				# target already dead
-		defender_unit = game.find_unit(target_uid)
-		attacker = game.find_unit(attacker_uid)
-		if defender_unit != null and attacker != null and strike_step(defender_unit) == step \
-				and not is_cowed_by(defender_unit, attacker):
-			var counter_victim := game.find_unit(counter_uid) if counter_uid > 0 else null
-			if counter_victim == null:
-				counter_victim = attacker
-			game.deal_damage(
-				counter_victim.uid,
-				_blow_damage(defender_unit, counter_victim.uid),
-				defender_unit
-			)
-		game.check_state()
-	# a Leader that drops to 0 still takes the remaining strikes (overkill); the result is decided
-	# once, here
-	game.combat_damage = false
-	game.check_state()
-	game.check_leaders()
 
 ## Crítico: every level is this much chance (in percent) that a blow is critical; level 4 is
 ## certain.
@@ -593,22 +861,25 @@ const CRITICO_CHANCE_PER_LEVEL := 25
 ## A critical blow adds this much damage (a card can set its own with "critico_maximo" at level 4).
 const CRITICO_BONUS := 2
 
-func _critical_bonus(striker: Card, target_hp: int, target_is_leader: bool = false) -> int:
-	var maximum_critical: Dictionary = striker.data().get("critico_maximo", {})
+
+func _critical_bonus(striker: Card, target_hp: int, target_is_player: bool = false) -> int:
+	var maximum_critical: Dictionary = striker.data().get("critico_maximo", { })
 	var bonus := CRITICO_BONUS
 	if striker.critico_total() >= 4:
 		bonus = int(maximum_critical.get("bonus", CRITICO_BONUS))
-		var threshold_key := "vida_minima_lider" if target_is_leader else "vida_minima_alvo"
+		var threshold_key := "vida_minima_lider" if target_is_player else "vida_minima_alvo"
 		var target_hp_threshold := int(maximum_critical.get(threshold_key, 0))
 		if target_hp_threshold > 0 and target_hp >= target_hp_threshold:
 			bonus = int(maximum_critical.get("bonus_alvo", bonus))
 	return bonus
 
-## The damage of one blow: the striker's ATK, plus the Crítico bonus when the roll succeeds.
+
+## The damage of one blow: `base` (the striker's ATK unless the blow carries only part of it, as an
+## assigned share does), plus the Crítico bonus when the roll succeeds.
 ## The bonus is added before Armadura and Escudo (they work on the final number). A defender with
-## "imune_critico" (Rália's Desdém) cancels the critical: no bonus, and nothing grows.
-func _blow_damage(striker: Card, target_uid: int) -> int:
-	var damage := game.strike_power_of(striker)
+## "imune_critico" cancels the critical: no bonus, and nothing grows.
+func _blow_damage(striker: Card, target_uid: int, base := -1) -> int:
+	var damage := game.strike_power_of(striker) if base < 0 else base
 	# a Pacifista deals 0 (and a critical never adds to a zero blow)
 	var level := striker.critico_total()
 	if level <= 0 or damage <= 0:
@@ -618,57 +889,152 @@ func _blow_damage(striker: Card, target_uid: int) -> int:
 		return damage
 	var target := game.find_unit(target_uid) if target_uid > 0 else null
 	if target != null and target.data().get("imune_critico", false):
-		game.emit_event({"type": "crit_negated", "uid": target.uid})
+		game.emit_event({ "type": "crit_negated", "uid": target.uid })
 		return damage
-	game.emit_event({"type": "crit", "uid": striker.uid})
+	game.emit_event({ "type": "crit", "uid": striker.uid })
 	var target_hp := int(game.players[game.opponent(striker.owner)]["leader_hp"])
 	if target != null:
 		target_hp = game.hp_left(target)
 	var bonus := _critical_bonus(striker, target_hp, target == null)
-	# "critico_growth" (Vael): every critical blow raises his Crítico one level, up to 4, for ALL
-	# his
-	# copies
-	# (hand, deck, field... and future ones, see GameState.grow_critico); the temporary levels don't
-	# count
+	# "critico_growth" (Vael): every critical blow raises his Crítico one level, up to 4, for ALL his
+	# copies (hand, deck, field... and future ones, see GameState.grow_critico); the temporary levels
+	# don't count
 	if striker.data().get("critico_growth", false) and striker.critico < 4:
 		game.grow_critico(striker)
-		game.emit_event({"type": "critico_up", "uid": striker.uid, "level": striker.critico_total()})
+		game.emit_event({ "type": "critico_up", "uid": striker.uid, "level": striker.critico_total() })
 	return damage + bonus
+
+
+# --- leaving combat ----------------------------------------------------------------------------
 
 ## Leaves combat: back to the Main Phase, no more attacks this turn.
 func end_combat() -> void:
-	game.window = ""
+	game.window = "end_combat"
+	game.step = "end_combat"
 	game.stack_passed = false
 	if game.phase != "over":
-		# a deck search opened by this attack (an on_attack/on_hit search effect) must stay open:
-		# the
-		# player
-		# answers it first and the game then returns to the Main Phase
+		# a deck search opened by this attack (an on_attack/on_hit search effect) must stay open: the
+		# player answers it first and the game then returns to the Main Phase
 		if game.phase == "search":
 			game.search_return = "main"
 		else:
-			game.phase = "main"
+			game.phase = "combat"
 		game.priority = game.active
 		game.players[game.active]["attacked"] = true
-		game.emit_event({"type": "combat_end", "player": game.active})
+		game.emit_event({ "type": "turn_step", "step": "end_combat", "player": game.active })
+		game.emit_event({ "type": "combat_end", "player": game.active })
+
+
+## Both players passed in the end-of-combat window: Main Phase 2 begins.
+func finish_combat() -> void:
+	spend_postponed_mana()
+	_clear_combat_state()
+	game.phase = "main"
+	game.step = "main2"
+	game.window = ""
+	game.priority = game.active
+	game.stack_passed = false
+	game.emit_event({ "type": "turn_step", "step": "main2", "player": game.active })
+	var main_began := GameEvent.new("step_began", game.active)
+	main_began.data["step"] = "main"
+	game.bus().emit(main_began)
+
 
 ## Esquiva condition (once per turn): by default the other unit has less Rapidez than the dodger.
 ## A card can override it with "esquiva": {"max_rapidez": N} = the other unit has Rapidez N or less.
 func dodges(c: Card, source: Card) -> bool:
-	var rule: Dictionary = c.data().get("esquiva", {})
+	var rule: Dictionary = c.data().get("esquiva", { })
 	if rule.has("max_rapidez"):
 		return source.rapidez_total() <= int(rule["max_rapidez"])
 	return source.rapidez_total() < c.rapidez_total()
 
-## Will `defender` get to hurt `attacker` with its counter-blow when `attacker` challenges it? No
-## when it
-## deals 0 damage, or when the attacker strikes strictly first (more Rapidez) and the blow surely
-## kills it
-## (Escudo, Esquiva, Indestrutível and Armadura are taken into account; a Crítico only adds
-## damage,
-## so it is
-## ignored). Used by the Decoy of Hikari so it is only summoned when there is a counter-blow to
-## dodge.
+
+## The strike steps of one combat, fastest first (Rapidez 3 down to 0).
+const STRIKE_STEPS := [3, 2, 1, 0]
+
+
+## The step at which a combatant deals its combat damage: its Rapidez.
+func strike_step(unit: Card) -> int:
+	return unit.rapidez_total()
+
+
+## Ataque Duplo: the "ataque_duplo" keyword, or a "critico_maximo" with "ataque_duplo" while the unit
+## is at Crítico 4 (Vael). After the normal exchange, the fight is fought again: the unit strikes a
+## second time and the units it fights hit back a second time, both rounds in Rapidez order.
+func has_double_strike(unit: Card) -> bool:
+	if game.has_kw(unit, "ataque_duplo"):
+		return true
+	var maximum_critical: Dictionary = unit.data().get("critico_maximo", { })
+	return unit.critico_total() >= 4 and bool(maximum_critical.get("ataque_duplo", false))
+
+# --- UCLA1 compatibility -------------------------------------------------------------
+
+## Legacy callers can no longer select an enemy unit as an attack target.
+func can_challenge(_attacker: Card, _target: Card) -> bool:
+	return false
+
+
+func attack_targets(attacker: Card) -> Array:
+	if attacker == null or not game.can_attack(attacker):
+		return []
+	return [GameState.LEADER_UID[game.opponent(attacker.owner)]]
+
+
+func forced_taunts(attacker: Card) -> Array:
+	if attacker == null:
+		return []
+	var interrupter := oldest_ready_provocation(game.opponent(attacker.owner))
+	return [interrupter.uid] if interrupter != null else []
+
+
+func attack(player: int, attacker_uid: int, target_uid: int) -> Array:
+	if target_uid != GameState.LEADER_UID[game.opponent(player)] or not in_attacks_window(player):
+		return []
+	if not selected_attackers.has(attacker_uid) and not toggle_attacker(player, attacker_uid):
+		return []
+	if not declare_attackers(player):
+		return []
+	game.stack_system().settle()
+	return game.flush_events()
+
+
+func cheapest_block_cost(_player: int) -> int:
+	return 0
+
+
+func block_candidates(player: int) -> Array:
+	var result: Array = []
+	for attacker_uid in declared_attackers:
+		for uid in block_candidates_for(attacker_uid, player):
+			if not result.has(uid):
+				result.append(uid)
+	return result
+
+
+func can_block_now(player: int) -> bool:
+	return not block_candidates(player).is_empty()
+
+
+func block(player: int, blocker_uid: int) -> bool:
+	for attacker_uid in declared_attackers:
+		if assign_blocker(player, attacker_uid, blocker_uid):
+			return true
+	return false
+
+
+## Historical callers can inspect the first declared attack, but there is no pending one-off attack.
+var pending_attack: Dictionary:
+	get:
+		if declared_attackers.is_empty() or damage_dealt:
+			return {}
+		return {"attacker": declared_attackers[0], "target": GameState.LEADER_UID[game.opponent(game.active)]}
+
+
+func spend_all_momentum_after_attacks(player: int) -> void:
+	spend_all_mana_after_attacks(player)
+
+
+## Old Hikari checks whether the opposing blocker can hurt her before summoning a decoy.
 func defender_will_counter(attacker: Card, defender: Card) -> bool:
 	if game.strike_power_of(defender) <= 0:
 		return false
@@ -676,18 +1042,6 @@ func defender_will_counter(attacker: Card, defender: Card) -> bool:
 		return true
 	if game.has_kw(defender, "indestrutivel") or defender.shield:
 		return true
-	if (
-		game.has_kw(defender, "esquiva")
-		and defender.dodge_turn != game.turn
-		and dodges(defender, attacker)
-	):
+	if game.has_kw(defender, "esquiva") and defender.dodge_turn != game.turn and dodges(defender, attacker):
 		return true
-	var blow := game.damage_after_armor(defender, game.strike_power_of(attacker))
-	return blow < game.hp_left(defender)
-
-## The strike steps of one combat, fastest first (Rapidez 3 down to 0).
-const STRIKE_STEPS := [3, 2, 1, 0]
-
-## The step at which a combatant deals its combat damage: its Rapidez.
-func strike_step(unit: Card) -> int:
-	return unit.rapidez_total()
+	return game.damage_after_armor(defender, game.strike_power_of(attacker)) < game.hp_left(defender)

@@ -77,15 +77,27 @@
     },
     "on_attack": {
       "name": "Ao Atacar",
-      "text": "O efeito acontece quando a criatura ataca, seja o Líder inimigo ou desafiando uma criatura."
+      "text": "O efeito acontece quando a criatura é declarada atacante."
+    },
+    "on_block": {
+      "name": "Ao Bloquear",
+      "text": "Dispara quando esta criatura bloqueia uma atacante."
+    },
+    "on_blocked": {
+      "name": "Ao Ser Bloqueada",
+      "text": "Dispara quando uma bloqueadora é declarada contra esta atacante."
+    },
+    "on_combat_start": {
+      "name": "No Início do Combate",
+      "text": "Dispara na abertura do combate, antes da declaração de atacantes."
     },
     "on_challenge": {
-      "name": "Ao Desafiar",
-      "text": "O efeito acontece quando esta criatura desafia uma criatura inimiga, antes do dano de combate."
+      "name": "Ao Ser Bloqueada",
+      "text": "O efeito acontece quando uma criatura bloqueia esta atacante, antes do dano de combate."
     },
     "on_challenged": {
-      "name": "Ao Ser Desafiada",
-      "text": "O efeito acontece quando uma criatura inimiga desafia esta criatura, antes do dano de combate."
+      "name": "Ao Bloquear",
+      "text": "O efeito acontece quando esta criatura bloqueia uma atacante, antes do dano de combate."
     },
     "on_damaged": {
       "name": "Ao Sofrer Dano",
@@ -106,6 +118,14 @@
     "on_turn_start": {
       "name": "No Início do Seu Turno",
       "text": "O efeito acontece no início do turno do dono da criatura."
+    },
+    "on_opp_upkeep": {
+      "name": "No Início da Manutenção do Oponente",
+      "text": "Dispara no começo da Manutenção do oponente, antes da Compra."
+    },
+    "on_upkeep": {
+      "name": "No Início da Sua Manutenção",
+      "text": "Dispara no começo da sua Manutenção, antes da Compra."
     },
     "on_turn_end": {
       "name": "No Fim do Seu Turno",
@@ -129,11 +149,11 @@
     },
     "on_activate": {
       "name": "Ao Ativar",
-      "text": "Habilidade ativável da criatura: o dono escolhe quando usar, pagando o custo em Momentum indicado (a Bateria do seu Reservatório ajuda se for Rápida ou Instantânea). Vai para a pilha como um feitiço da velocidade indicada, então pode ser respondida e anulada."
+      "text": "Habilidade ativável da criatura: o dono escolhe quando usar, pagando o custo em mana indicado. Se a habilidade for Rápida ou Instantânea, gasta primeiro a Bateria. Vai para a pilha como um feitiço da velocidade indicada, então pode ser respondida e anulada."
     },
     "transform": {
       "name": "Transformar",
-      "text": "Ativável na própria Fase Principal com a pilha vazia, pagando o custo em Momentum indicado: a criatura vira outra carta no mesmo lugar (mantém dano e equipamento) e o Ao Entrar da nova forma dispara. Não usa a pilha, então não pode ser anulada."
+      "text": "Ativável na própria Fase Principal com a pilha vazia, pagando o custo em mana indicado: a criatura vira outra carta no mesmo lugar (mantém dano e equipamento) e o Ao Entrar da nova forma dispara. Não usa a pilha, então não pode ser anulada."
     },
     "constante": {
       "name": "Constante",
@@ -205,7 +225,7 @@
     },
     "sobrepujanca": {
       "name": "Sobrepujança",
-      "text": "Ao desafiar, o dano de combate que excede a Vida restante da criatura desafiada atinge o Líder inimigo."
+      "text": "Pode atribuir dano ao Líder inimigo depois do dano letal a todos os bloqueadores."
     },
     "regeneracao": {
       "name": "Regeneração",
@@ -221,7 +241,7 @@
     },
     "impeto": {
       "name": "Ímpeto",
-      "text": "Pode desafiar criaturas no turno em que entra."
+      "text": "Palavra-chave legada. Não tem efeito no combate atual. Rompante é a palavra-chave que permite atacar no turno em que a criatura entra."
     },
     "dragar": {
       "name": "Dragar",
@@ -267,36 +287,40 @@
     "atordoar": {
       "name": "Atordoar",
       "aliases": ["Atordoa", "Atordoam"],
-      "text": "A criatura ou o Líder recebe marcadores de Atordoamento e fica Atordoada: exausta, sem atacar e sem Rapidez, gastando um marcador a cada desvirar.",
+      "text": "Uma criatura recebe marcadores de Atordoamento. Enquanto tiver algum, não pode atacar ou bloquear e sua Rapidez é zero. Perde 1 marcador no fim do turno do dono.",
       "category": "action"
     },
     "rompante": {
       "name": "Rompante",
-      "text": "No turno em que entra, só pode atacar o Líder inimigo."
+      "text": "Ignora o enjoo de invocação ao atacar ou ativar habilidade que exaure a própria criatura."
     },
     "voo": {
       "name": "Voo",
-      "text": "Só pode ser desafiada ou bloqueada por criaturas com Voo ou Longo Alcance."
+      "text": "Só pode ser bloqueada por criaturas com Voo ou Longo Alcance."
     },
     "longo_alcance": {
       "name": "Longo Alcance",
-      "text": "Pode desafiar e bloquear criaturas com Voo."
+      "text": "Pode bloquear criaturas com Voo."
     },
     "furtividade": {
       "name": "Furtividade",
-      "text": "Só pode ser desafiada ou bloqueada por criaturas com Furtividade ou Vigilância."
+      "text": "Só pode ser bloqueada por criaturas com Furtividade ou Vigilância."
     },
     "vigilancia": {
       "name": "Vigilância",
-      "text": "Pode desafiar e bloquear criaturas com Furtividade."
+      "text": "Pode bloquear criaturas com Furtividade."
     },
     "intimidacao": {
       "name": "Intimidação",
-      "text": "Ao atacar, criaturas com Ataque 2 ou menor não revidam, e as que têm Provocação não a obrigam a desafiar."
+      "text": "Se for bloqueada, seus bloqueadores precisam somar 4 de Ataque. Provocação ignora essa exigência."
     },
     "obsessao": {
       "name": "Obsessão",
-      "text": "Esta criatura só ataca o Líder inimigo, mas uma Provocação exaurida ainda a obriga a desafiá-la. Nunca bloqueia."
+      "text": "Não pode bloquear."
+    },
+    "guardiao": {
+      "name": "Guardião",
+      "text": "Pode bloquear até dois atacantes no mesmo combate."
     },
     "prontidao": {
       "name": "Prontidão",
@@ -304,7 +328,19 @@
     },
     "prudencia": {
       "name": "Prudência",
-      "text": "Esta criatura só ataca desafiando criaturas inimigas exauridas: nunca ataca o Líder inimigo."
+      "text": "Palavra-chave legada. Não tem efeito no combate atual."
+    },
+    "preparar": {
+      "name": "Preparar",
+      "text": "Na sua Fase Principal, com a pilha vazia, pague o custo de Preparar e bana esta carta da mão com a face para cima. Em um turno seu posterior, você pode jogá-la de lá sem pagar o custo de mana. Preparar não vai para a pilha."
+    },
+    "maestria": {
+      "name": "Maestria",
+      "text": "Quando um feitiço que você lançou resolve, esta criatura ganha +1 de Ataque até o fim do turno."
+    },
+    "repulsao": {
+      "name": "Repulsão",
+      "text": "O adversário paga o valor de Repulsão em mana adicional para escolher esta criatura como alvo de um feitiço ou habilidade. Efeitos em área, aleatórios ou escolhas feitas durante a resolução não pagam."
     },
     "salvaguarda": {
       "name": "Salvaguarda",
@@ -340,23 +376,23 @@
     },
     "pacifista": {
       "name": "Pacifista",
-      "text": "O dano de combate desta criatura é sempre 0, mesmo com bônus de Ataque. Ela ainda ataca, desafia, sofre o golpe de volta e se exaure."
+      "text": "O dano de combate desta criatura é sempre 0, mesmo com bônus de Ataque."
     },
     "eterea": {
-      "name": "Imunidade a Desafio",
-      "text": "Não pode ser desafiada por nada (nem obriga desafios com Provocação)."
+      "name": "Etérea",
+      "text": "Palavra-chave legada. Não tem efeito no combate atual."
     },
     "vulneravel": {
       "name": "Vulnerável",
-      "text": "Pode ser desafiada mesmo quando está pronta (não exaurida)."
+      "text": "Palavra-chave legada. Não tem efeito no combate atual."
     },
     "inerte": {
       "name": "Inerte",
-      "text": "Não ataca, não desafia e não pode ser virada por efeitos."
+      "text": "Não ataca, não bloqueia e não pode ser exaurida."
     },
     "provocacao": {
       "name": "Provocação",
-      "text": "Ao entrar, você escolhe se ela entra exaurida. Enquanto estiver exaurida, todo atacante inimigo que puder desafiá-la é obrigado a desafiar ela (ou outra Provocação)."
+      "text": "Desvirada e apta a bloquear, intercepta os atacantes inimigos. A Provocação mais antiga tem preferência e impede Sobrepujança."
     },
     "escudo": {
       "name": "Escudo",
@@ -384,7 +420,7 @@
     },
     "atordoada": {
       "name": "Atordoada",
-      "text": "Uma criatura Atordoada fica exausta, não ataca e perde a Rapidez. Cada marcador custa um desvirar: no início do turno de quem a controla, um marcador é removido em vez de desvirar a criatura. Como está exausta, pode ser desafiada. Revida normalmente, e sua Provocação não obriga ataques. Atordoamentos se acumulam."
+      "text": "Uma criatura Atordoada não pode atacar ou bloquear e sua Rapidez é zero. Atordoar não exaure a criatura. Os marcadores se acumulam e sai 1 no fim do turno do dono."
     },
     "condenada": {
       "name": "Condenada",
@@ -401,12 +437,12 @@
     "congelar": {
       "name": "Congelar",
       "aliases": ["Congela", "Congelam"],
-      "text": "A criatura não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente. Criaturas de Gelo têm imunidade inata ao Congelamento, mas efeitos que ignoram imunidade podem congelá-las.",
+      "text": "Aplica um marcador de Congelamento. Com pelo menos um, a criatura não ataca nem bloqueia e perde a Rapidez, mas desvira normalmente. Perde um marcador no fim do turno do próprio controlador. Os marcadores acumulam. Criaturas de Gelo são imunes, salvo exceção da carta.",
       "category": "action"
     },
     "queimadura": {
       "name": "Queimadura",
-      "text": "Marcadores de Queimadura: no fim do turno do controlador, esta criatura sofre dano igual à quantidade de marcadores nela e depois remove esses marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Criaturas de Fogo não recebem Queimadura, a menos que um efeito diga que ignora imunidade; Líderes não têm essa imunidade. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "No início de cada turno, esta criatura sofre dano igual à metade da Vida restante, arredondada para baixo. Queimadura não acumula e permanece até ser removida ou a criatura sair do campo. Ignora Armadura, Escudo e Escudo Mágico; Indestrutível impede o dano. Não afeta Líderes."
     },
     "veneno": {
       "name": "Veneno",
@@ -424,11 +460,11 @@
     "rapidez": {
       "name": "Rapidez",
       "has_value": true,
-      "text": "Rapidez X: num desafio, quem tem mais Rapidez causa o dano primeiro (se matar, não leva revide). Rapidez igual: dano ao mesmo tempo. Sem Rapidez, a criatura é a mais lenta."
+      "text": "No combate, as criaturas causam dano da maior Rapidez para a menor. Criaturas com a mesma Rapidez causam dano ao mesmo tempo. Uma criatura destruída antes da sua vez não causa dano. Sem Rapidez, conte como 0."
     },
     "subito": {
       "name": "Súbito",
-      "text": "Súbito (N): além do jeito normal, você pode invocar esta criatura pagando N em qualquer janela em que um feitiço Rápido poderia ser lançado (no turno do oponente, no pré-combate, em resposta). Essa invocação é uma habilidade, não uma jogada: vai para a pilha e pode ser respondida e anulada (anulada, a carta vai para o cemitério). A Bateria do seu Reservatório ajuda a pagar."
+      "text": "Súbito (N): além do jeito normal, você pode invocar esta criatura pagando N em qualquer janela em que um feitiço Rápido poderia ser lançado (no turno do oponente, no pré-combate, em resposta). Essa invocação é uma habilidade, não uma jogada: vai para a pilha e pode ser respondida e anulada (anulada, a carta vai para o cemitério). O custo é pago primeiro com a Bateria."
     },
     "esquiva": {
       "name": "Esquiva",

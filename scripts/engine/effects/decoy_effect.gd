@@ -26,6 +26,6 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	game._summon(context.controller, decoy, false, 0)
 	match trigger:
 		"on_challenged":
-			game.combat_system().redirect_hit_to = decoy.uid
+			game.combat_system().register_combat_redirect(context.other_uid, summoner.uid, decoy.uid)
 		"on_challenge":
-			game.combat_system().redirect_counter_to = decoy.uid
+			game.combat_system().register_combat_redirect(context.other_uid, summoner.uid, decoy.uid)

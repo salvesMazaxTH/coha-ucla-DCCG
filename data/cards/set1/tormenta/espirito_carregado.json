@@ -24,17 +24,12 @@
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "top_deck_to_reservoir",
+      "action": "gain_empty_mana_orbs",
       "target": "none",
-      "exhausted": true,
-      "if": {
-        "any": [
-          { "compare": { "stat": "reservoir", "who": "self", "op": "<=", "value": 6 } },
-          { "compare": { "stat": "reservoir", "who": "self", "op": "<", "vs": "enemy" } }
-        ]
-      }
+      "amount": 1,
+      "if": { "compare": { "stat": "mana_orbs", "who": "self", "op": "<=", "vs": "enemy" } }
     }
   ],
-  "text": "Ao Entrar: se você tem 6 ou menos cartas no seu Reservatório, ou menos que o oponente, coloca a carta do topo do seu deck no seu Reservatório, virada.",
+  "text": "Ao Entrar: se não tiver mais orbes de mana que o oponente, ganhe 1 orbe de mana vazio.",
   "flavor": ""
 }

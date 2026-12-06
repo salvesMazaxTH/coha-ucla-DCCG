@@ -11,7 +11,7 @@ extends Condition
 ## {"stat": "units", "op": ">", "vs": "enemy"} = "you have more units than the opponent" (Magni's play_condition).
 
 const UNIT_STATS := ["source_hp", "source_armor", "source_x"]
-const STATS := ["leader_hp", "momentum", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x"]
+const STATS := ["leader_hp", "momentum", "mana_orbs", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x"]
 const OPERATORS := ["<", "<=", "==", "!=", ">=", ">"]
 
 var stat := ""
@@ -72,6 +72,7 @@ func _read_stat(game: GameState, player_index: int) -> int:
 	match stat:
 		"leader_hp": return int(player["leader_hp"])
 		"momentum": return int(player["momentum"])
+		"mana_orbs": return game.mana_orb_count(player_index)
 		"unspent": return int(player["unspent"])
 		"battery": return int(player["battery"])
 		"units": return player["board"].size()

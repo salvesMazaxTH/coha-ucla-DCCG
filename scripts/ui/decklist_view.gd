@@ -116,14 +116,19 @@ func _header() -> Control:
 	row.add_child(corner_gap)
 	return row
 
-## "40 cartas · 22 Criaturas · 14 Feitiços · 4 Artefatos"
+## Counts the draw deck, as the mana curve does; the Encarnação has its own list row.
 func _counts_line() -> String:
 	var counts_by_type := {}
-	var cards: Dictionary = DeckDB.get_deck(deck_id)["cards"]
+	var deck := DeckDB.get_deck(deck_id)
+	var cards: Dictionary = deck["cards"]
+	var incarnation_id := DeckDB.resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))
 	for card_id in cards:
+		var copies := int(cards[card_id]) - (1 if card_id == incarnation_id else 0)
+		if copies <= 0:
+			continue
 		var type := String(CardDB.card(card_id)["type"])
-		counts_by_type[type] = int(counts_by_type.get(type, 0)) + int(cards[card_id])
-	var parts: Array = ["%d cartas" % DeckDB.card_count(deck_id)]
+		counts_by_type[type] = int(counts_by_type.get(type, 0)) + copies
+	var parts: Array = ["%d cartas de compra" % DeckDB.card_count(deck_id)]
 	for type in CardDB.TYPES:
 		if counts_by_type.has(type):
 			parts.append("%d %s" % [counts_by_type[type], TYPE_NAMES[type]])

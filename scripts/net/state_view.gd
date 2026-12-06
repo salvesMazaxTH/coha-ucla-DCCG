@@ -1,7 +1,7 @@
 class_name StateView
 extends RefCounted
 ## What a given seat is allowed to know about a GameState: the opponent's hand and
-## both decks and the opponent's banished cards are reduced to uid-only placeholders (card_id ""), everything else is public.
+## both decks and face-down banished cards are reduced to uid-only placeholders (card_id ""). Prepared cards are public.
 
 const HIDDEN := ""
 
@@ -49,7 +49,13 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 			player[zone] = _zone_to_dicts(source[zone])
 		player["deck"] = _mask(player["deck"])
 		if i != seat:
-			player["banished"] = _mask(player["banished"]) # cards banished from the hand stay private
+			var banished_view: Array = []
+			for card_data: Dictionary in player["banished"]:
+				if int(card_data.get("prepared_turn", -1)) >= 0:
+					banished_view.append(card_data) # Preparar exiles face up.
+				else:
+					banished_view.append({"uid": int(card_data["uid"]), "card_id": HIDDEN})
+			player["banished"] = banished_view
 			player["hand"] = _mask(player["hand"])
 			player["reservoir"] = _reservoir_view(player["reservoir"], g.turn)
 		players.append(player)
@@ -67,6 +73,9 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 		"turn": g.turn,
 		"first": g.first,
 		"phase": g.phase,
+		"step": g.step,
+		"pending_end_turn": g.pending_end_turn,
+		"pending_combat": g.pending_combat,
 		"winner": g.winner,
 		"decider": g.decider(),
 		"pending_search": search,
@@ -79,19 +88,22 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 		"summon_window": g.summon_window,
 		"stack_passed": g.stack_passed,
 		"skip_rest_of_turn": g.skip_rest_of_turn.duplicate(),
-		"blocks_this_turn": g.blocks_this_turn,
-		"pending_attack": _public_attack(g.combat_system().pending_attack),
+		"own_auto_pass": g.auto_pass[seat],
+		"own_stops": (g.stops[seat] as Dictionary).duplicate(true),
+		"combat": _public_combat(g.combat_system()),
 	}
 
-## The declared attack, so the client can offer Bloquear (who strikes whom, and if it was already blocked).
-static func _public_attack(attack: Dictionary) -> Dictionary:
-	if attack.is_empty():
-		return {}
+## The declared combat (attackers, blocks, orders and damage split): all of it is public, the client
+## draws the arrows and offers the block/order/damage controls from it.
+static func _public_combat(combat: CombatSystem) -> Dictionary:
 	return {
-		"attacker": int(attack["attacker"]),
-		"target": int(attack["target"]),
-		"awaiting_triggers": bool(attack.get("awaiting_triggers", false)),
-		"block_used": bool(attack.get("block_used", false)),
+		"selected": combat.selected_attackers.duplicate(),
+		"declared": combat.declared_attackers.duplicate(),
+		"blocks": combat.block_assignments.duplicate(true),
+		"blocked_by": combat.blocker_assignments.duplicate(true),
+		"orders": combat.blocker_orders.duplicate(true),
+		"damage": combat.damage_assignments.duplicate(true),
+		"damage_dealt": combat.damage_dealt,
 	}
 
 ## Events are public information (a draw carries only a uid, plays show the card being

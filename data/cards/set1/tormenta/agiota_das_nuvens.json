@@ -18,11 +18,6 @@
   "effects": [
     {
       "trigger": "constante",
-      "action": "momentum_cap",
-      "cap": 15
-    },
-    {
-      "trigger": "constante",
       "action": "battery_cap",
       "cap": 3
     }
@@ -33,11 +28,12 @@
     "once_per_turn": true,
     "effects": [
       {
-        "action": "look_top_to_reservoir",
-        "target": "none"
+        "action": "gain_empty_mana_orbs",
+        "target": "none",
+        "amount": 1
       }
     ]
   },
-  "text": "Constante: o teto do seu Reservatório passa a ser 15 e a capacidade da sua Bateria passa a ser 3.\nAo Ativar (1) {instantaneo} (1x por turno): você olha a carta do topo do seu deck e coloca no Reservatório ela ou a carta do fundo.",
+  "text": "Constante: a capacidade da sua Bateria passa a ser 3.\nAo Ativar (1) {instantaneo} (1x por turno): você ganha 1 orbe de mana vazio.",
   "flavor": ""
 }

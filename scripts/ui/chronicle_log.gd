@@ -209,7 +209,10 @@ func log_event(e: Dictionary) -> void:
 				var caster_unit := g.find_unit(int(e["source_uid"]))
 				add_line("%s lançou %s%s" % [_pname(e["player"]), _cname(e["card_id"]), "" if caster_unit == null else " com " + _cname(caster_unit.card_id)])
 			else:
-				add_line("%s jogou %s%s" % [_pname(e["player"]), _cname(e["card_id"]), " (Réquiem)" if e.get("requiem", false) else ""])
+				var play_note := " (Réquiem)" if e.get("requiem", false) else (" (Preparada)" if e.get("prepared", false) else "")
+				add_line("%s jogou %s%s" % [_pname(e["player"]), _cname(e["card_id"]), play_note])
+		"prepare":
+			add_line("%s preparou %s" % [_pname(e["player"]), _cname(e["card_id"])])
 		"ability":
 			add_line("%s usou %s" % [_pname(e["player"]), CardDB.leader(g.players[e["player"]]["leader_id"])["ability"]["name"]])
 		"transform":
@@ -238,9 +241,9 @@ func log_event(e: Dictionary) -> void:
 			if int(e["target"]) < 0:
 				add_line("%s atacou o Líder com %s" % [_pname(e["player"]), attacker_name])
 			else:
-				var challenged := g.find_unit(e["target"])
-				var target_name := _cname(String(e["target_card_id"])) if challenged == null and e.get("target_card_id", "") != "" else ("uma criatura" if challenged == null else _cname(challenged.card_id))
-				add_line("%s desafiou %s com %s" % [_pname(e["player"]), target_name, attacker_name])
+				var target_unit := g.find_unit(e["target"])
+				var target_name := _cname(String(e["target_card_id"])) if target_unit == null and e.get("target_card_id", "") != "" else ("uma criatura" if target_unit == null else _cname(target_unit.card_id))
+				add_line("%s atacou %s com %s" % [_pname(e["player"]), target_name, attacker_name])
 		"enter_tapped":
 			if e["tapped"]:
 				var tapped_unit := g.find_unit(e["uid"])
@@ -268,6 +271,8 @@ func log_event(e: Dictionary) -> void:
 		"concede":
 			host.conceded = e["player"]
 			add_line("%s desistiu da partida" % _pname(e["player"]))
+		"repulsao_paid":
+			add_line("%s pagou %d de mana extra por Repulsão" % [_pname(e["player"]), int(e["amount"])])
 		"fatigue":
 			add_line("%s: fadiga %d" % [_pname(e["player"]), e["amount"]])
 		"start_turn":
@@ -373,7 +378,12 @@ func log_event(e: Dictionary) -> void:
 			var dotted_name := "Uma criatura" if dotted == null else _cname(dotted.card_id)
 			if int(e["uid"]) < 0: # a Leader holds the markers
 				dotted_name = "O Líder de %s" % _pname(GameState.LEADER_UID.find(int(e["uid"])))
-			if e.get("cleared", false):
+			if e.get("dot", "") == "queimadura":
+				if e.get("cleared", false):
+					add_line("%s sofreu %d de dano de Queimadura" % [dotted_name, int(e.get("damage", 0))])
+				else:
+					add_line("%s recebeu Queimadura" % dotted_name)
+			elif e.get("cleared", false):
 				add_line("%s sofreu %d de %s%s" % [dotted_name, int(e.get("damage", e.get("amount", 0))), dot_names.get(String(e.get("dot", "")), "status"), " (marcadores mantidos)" if e.get("held", false) else ""])
 			else:
 				add_line("%s recebeu %d marcador(es) de %s" % [dotted_name, int(e.get("amount", 0)), dot_names.get(String(e.get("dot", "")), "status")])

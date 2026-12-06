@@ -8,7 +8,7 @@
   "cost": 4,
   "atk": 4,
   "hp": 5,
-  "keywords": ["impeto", "roubo_de_vida"],
+  "keywords": ["rompante", "roubo_de_vida"],
   "art": "furia/leone_daverio.webp",
   "effects": [
     {
