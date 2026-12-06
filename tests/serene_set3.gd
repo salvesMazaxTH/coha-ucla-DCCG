@@ -86,11 +86,13 @@ func _run() -> void:
 	foe.damage = foe.hp_total() - 1
 	g._start_turn(q, false)
 	_pass(g)
-	_check(creature.hp_left() == 1, "the enemy Maintenance does not trigger Serene")
+	_check(creature.hp_left() == 1 and not serene.shield, "the enemy Maintenance does not trigger Serene")
 	g._start_turn(p, false)
 	_pass(g)
 	_check(creature.damage == 0 and damaged.damage == 0 and doomed.damage == 0 and other.hp_left() == 2 and foe.hp_left() == 1
 		and g.players[p].leader_hp == 1, "own Maintenance heals only allied creatures at exactly 1, not the Leader or enemy")
+	_check(serene.shield and not doomed.shield and not other.shield, "only the unhurt Serene gains Shield before the healing resolves")
+	_check(String(cd.text).begins_with("No Início da Sua Manutenção:") and "Ao Ativar (2)" in cd.text, "both champion abilities appear in the card text")
 	g.arm_survival_ward(p, serene.uid, 2)
 	g.turn += 1
 	_check(g.survival_ward_active(p), "protection lasts through the next turn")

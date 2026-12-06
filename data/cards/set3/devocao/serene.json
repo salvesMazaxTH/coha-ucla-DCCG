@@ -17,7 +17,7 @@
     "speed": "rapido",
     "exhaust": true,
     "once_per_turn": true,
-    "text": "Até o fim do próximo turno, salve a primeira criatura aliada que fosse morrer, ser banida ou sacrificada, ou o seu Líder se ele fosse morrer primeiro. Quem for salvo fica com 1 de Vida.",
+    "text": "Até o fim do próximo turno, a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso.",
     "effects": [
       {
         "action": "arm_survival_ward",
@@ -27,6 +27,7 @@
     ]
   },
   "effects": [
+    { "trigger": "on_turn_start", "action": "buff", "target": "self", "keywords": ["escudo"], "if": "source_unhurt" },
     {
       "trigger": "on_turn_start",
       "action": "heal_full",
@@ -34,6 +35,6 @@
       "requires_hp_left": 1
     }
   ],
-  "text": "No Início do Seu Turno: suas criaturas com exatamente 1 de Vida recuperam toda a Vida.",
+  "text": "No Início da Sua Manutenção: se estiver ilesa, esta criatura ganha Escudo. Suas criaturas com exatamente 1 de Vida recuperam toda a Vida.\nAo Ativar (2) {rapido} (exaure esta criatura): Até o fim do próximo turno, a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso.",
   "element": "luz"
 }
