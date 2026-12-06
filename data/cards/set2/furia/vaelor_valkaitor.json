@@ -1,0 +1,37 @@
+{
+  "name": "Vaelor Valkaitor",
+  "set": 2,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "dragonoide",
+    "dragao"
+  ],
+  "essence": "furia",
+  "element": "fogo",
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "voo"
+  ],
+  "art": "furia/vaelor_valkaitor.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "buff",
+      "target": "other_ally_units",
+      "unit_filter": {
+        "tribe_any": [
+          "dragao",
+          "dragonoide",
+          "dragao_primordial",
+          "dragoes_negros"
+        ]
+      },
+      "atk": 1,
+      "temp": true
+    }
+  ],
+  "text": "Ao Atacar: seus outros Dragões, Dragonoides, Dragões Primordiais e Dragões Negros ganham +1 de Ataque até o fim do turno."
+}

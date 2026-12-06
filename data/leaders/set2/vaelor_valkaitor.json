@@ -1,0 +1,20 @@
+{
+  "name": "Vaelor Valkaitor",
+  "set": 2,
+  "art": "furia/vaelor_valkaitor_lider.webp",
+  "incarnation": "vaelor_valkaitor",
+  "essences": [
+    "furia"
+  ],
+  "ability": {
+    "name": "Legado de Valkaitor",
+    "passive": true,
+    "cost": 0,
+    "deckbuilding_exempt_tribes": [
+      "dragao_primordial",
+      "dragonoide"
+    ],
+    "effects": [],
+    "text": "Na montagem do deck, seus Dragões Primordiais e Dragonoides ignoram as restrições de domínio e não contam para o limite de Campeãs."
+  }
+}
