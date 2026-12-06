@@ -34,6 +34,7 @@ const SHOWCASE_FULL_ART_DELAY := 0.4
 ## Time per frame spent opening arts behind the "Preparando a partida" screen (the bar still moves on a phone).
 const MATCH_LOADING_BUDGET_MS := 50
 const DECK_TILE_BACKGROUND := Color(0.06, 0.055, 0.085, 0.94)
+const COVER_HISTORY_PATH := "user://menu_cover.cfg"
 const MENU_SUBTITLE_FONT_SIZE := 18 ## the small hint under each title-menu button
 const MENU_SUBTITLE_COLOR := Color(0.93, 0.9, 0.84, 0.85) ## near-opaque cream so the hint reads on the busy art
 const DECK_TILE_NAME_FONT_SIZES := [21, 19, 17, 15, 13] ## tried in order until the deck name fits its zone on the tile
@@ -62,6 +63,7 @@ const HUB_SUBSECTION_GAP := 16.0
 const HUB_DRAG_SLOP := 12.0 ## pixels a press may move and still count as a tap on a deck
 var ai_deck := "" ## deck the AI plays, picked in the second step of the AI hub ("" = a random other deck)
 
+var _menu_cover: Array[String] = []
 var host
 
 
@@ -70,6 +72,9 @@ func _init(host_node) -> void:
 
 
 func show_menu() -> void:
+	# Auth and settings redraw an already-open title; visits from another screen roll a new pair.
+	if not host.menu_screen_showing or _menu_cover.is_empty():
+		_roll_menu_cover()
 	if host.online:
 		host.net.disconnect_server() ## the saved session stays: RETOMAR PARTIDA in the lobby
 		host.online = false
@@ -81,23 +86,25 @@ func show_menu() -> void:
 	host.clear_table()
 	host.table.visible = false
 	host.set_background_tints(Color("#3f7bd9"), Color("#e0572b"), 1.6)
-	# the two Leaders of the slice, facing each other from the edges
-	for side in [["furia/ronan.webp", 0.0, 1.0], ["fluxo/naelthos.webp", host.stage_w - 640.0, 0.0]]:
-		var tex := CardView.texture(side[0])
+	for side in _menu_cover.size():
+		var art := _menu_cover[side]
+		var tex := CardView.thumbnail(art) if host.is_light_mode_on() else CardView.texture(art)
 		if tex == null:
 			continue
 		var tr := TextureRect.new()
 		tr.texture = tex
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		tr.position = Vector2(side[1], 0)
+		tr.position = Vector2(0.0 if side == 0 else host.stage_w - 640.0, 0.0)
 		tr.size = Vector2(640, host.STAGE_H)
-		tr.flip_h = side[2] == 0.0
+		tr.flip_h = side == 1
+		tr.set_meta("menu_cover_art", art)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var sm := ShaderMaterial.new()
 		sm.shader = load("res://scripts/ui/shaders/art_fade.gdshader")
-		sm.set_shader_parameter("fade_from_right", side[2])
+		sm.set_shader_parameter("fade_from_right", 1.0 if side == 0 else 0.0)
 		sm.set_shader_parameter("strength", 0.55)
+		sm.set_shader_parameter("panel_size", tr.size)
 		tr.material = sm
 		host.layer.add_child(tr)
 	var title: Label = host.make_label("UCLA", 120, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 14)
@@ -175,6 +182,48 @@ func show_menu() -> void:
 	ver.size = Vector2(280, 20)
 	host.layer.add_child(ver)
 	_queue_hub_arts()
+
+
+## Only scan metadata: the two winners are the only cover textures we load.
+static func _cover_pool() -> Array[String]:
+	var pool: Array[String] = []
+	var seen := {}
+	for raw_id in CardDB.data()["cards"]:
+		var card_id := String(raw_id)
+		var card := CardDB.card(card_id)
+		if card.get("rarity", "") != "champion" or card.get("type", "") != "unit":
+			continue
+		if not DeckDB.is_card_visible(card_id) or DeckDB.is_card_banned(card_id):
+			continue
+		if card.get("token", false) or card.get("transform_only", false) or card.get("undraftable", false):
+			continue
+		var art := String(card.get("art", ""))
+		if not art.is_empty() and not seen.has(art) and ResourceLoader.exists("res://assets/portraits/" + art, "Texture2D"):
+			pool.append(art)
+			seen[art] = true
+	return pool
+
+
+static func _draw_cover_pair(pool: Array[String], previous: Array) -> Array[String]:
+	var fresh: Array[String] = pool.filter(func(art): return art not in previous)
+	fresh.shuffle()
+	# Small catalogs may not have enough fresh art. Reuse only what is needed, never duplicate a side.
+	if fresh.size() < 2:
+		var fallback: Array[String] = pool.filter(func(art): return art in previous)
+		fallback.shuffle()
+		fresh.append_array(fallback)
+	return fresh.slice(0, 2)
+
+
+func _roll_menu_cover() -> void:
+	var config := ConfigFile.new()
+	if config.load(COVER_HISTORY_PATH) == OK:
+		var old: Variant = config.get_value("cover", "portraits", [])
+		if _menu_cover.is_empty() and old is Array:
+			_menu_cover.assign(old.filter(func(entry): return entry is String))
+	_menu_cover = _draw_cover_pair(_cover_pool(), _menu_cover)
+	config.set_value("cover", "portraits", _menu_cover)
+	config.save(COVER_HISTORY_PATH)
 
 
 ## "v0.6 Alpha", plus when and from which commit the APK was built (written by gerar_apk.bat).

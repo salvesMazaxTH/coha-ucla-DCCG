@@ -28,7 +28,7 @@ const STYLES := {
 	"fluxo": {"top": "#2d7cc4", "bot": "#0b2448", "trim": "#c4dcec", "glow": "#5cc8ff"},
 	"natureza": {"top": "#4a9a3c", "bot": "#12301a", "trim": "#c9d89a", "glow": "#8cf06a"},
 	"montanha": {"top": "#8a6b45", "bot": "#2e2216", "trim": "#d2bc94", "glow": "#d6a868"},
-	"tormenta": {"top": "#9446f2", "bot": "#1a0a4d", "trim": "#fff2a0", "glow": "#c58cff"}, ## saturated storm violet fading into deep indigo, with a pale lightning-yellow trim: the only vivid violet, so it never reads as the blue of Fluxo (periwinkle "vento" and the indigo card back are both paler / duller)
+	"tormenta": {"top": "#9446f2", "bot": "#1a0a4d", "trim": "#fff2a0", "frame_trim": "#c9a2f8", "glow": "#c58cff"}, ## UCLA 3 violet rim; lightning highlights are reserved for lettering and ornaments.
 	"trevas": {"top": "#34343a", "bot": "#030304", "trim": "#7c7c85", "glow": "#8a8a96"}, ## near-black gradient, dark-grey trim
 	"devocao": {"top": "#fffaee", "bot": "#b8a676", "trim": "#e6c25a", "glow": "#fff6c8"}, ## pearl white over champagne, gold trim: the only frame that stays light all the way down (legendary is saturated gold)
 	"neutra": {"top": "#7b7a78", "bot": "#1f1f20", "trim": "#b49b72", "glow": "#dcd8d0"}, ## colourless dark grey with a bronze trim
@@ -276,7 +276,7 @@ const TOKEN_CORNER_BOOST := 1.8 ## fichas: slightly rounder corners than regular
 const ARCH_HEIGHT := 0.42 ## artifacts: how far down the art window (fraction of its height) the arch reaches
 var _art_window := PackedVector2Array() ## outline of the art window of the card being drawn (see _art_window_pts)
 const TOKEN_VEIL :=Color(0.78, 0.9, 1.0, 0.11) ## fichas: cool spectral tint over the frame, "conjured" look
-const FULL_ART_BORDER := 3.3
+const FULL_ART_BORDER := 3.3 ## Same creature ring width as UCLA 3.
 const SPELL_FRAME := preload("res://scripts/ui/spell_card_frame.gd")
 var _spell_face := false
 var _face_transform := Transform2D.IDENTITY
@@ -1608,7 +1608,8 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 		draw_rect(art.grow(0.5 * s), Color(trim, 0.9), false, 1.2 * s)
 	else:
 		var outline := Geometry2D.offset_polygon(_art_window, 0.5 * s)[0]
-		draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2 * s, true)
+		var outline_trim := _average_style_color(styles, "frame_trim", "trim") if full_art and not _spell_face else trim
+		draw_polyline(outline + PackedVector2Array([outline[0]]), Color(outline_trim, 0.9), 1.2 * s, true)
 
 	if _spell_face:
 		_draw_spell_metal(trim, true)
@@ -1978,10 +1979,12 @@ func _style_keys(cd: Dictionary) -> Array:
 	return out.slice(0, MAX_SHOWN_DOMAINS) if not out.is_empty() else ["neutra"]
 
 ## The mean of one colour field ("trim", "glow") over the given frame styles.
-func _average_style_color(styles: Array, field: String) -> Color:
-	var mean := Color(styles[0][field])
+func _average_style_color(styles: Array, field: String, fallback := "") -> Color:
+	var mean := Color(styles[0][field] if fallback.is_empty() else styles[0].get(field, styles[0][fallback]))
 	for index in range(1, styles.size()):
-		mean = mean.lerp(Color(styles[index][field]), 1.0 / (index + 1))
+		var style: Dictionary = styles[index]
+		var value = style[field] if fallback.is_empty() else style.get(field, style[fallback])
+		mean = mean.lerp(Color(value), 1.0 / (index + 1))
 	return mean
 
 ## A tower with a shut portcullis: Provocação's symbol on the keyword medallion.
