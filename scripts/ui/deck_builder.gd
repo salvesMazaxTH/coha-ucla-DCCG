@@ -1172,7 +1172,7 @@ func _build_deck_panel() -> Control:
 
 	var type_row := HBoxContainer.new()
 	type_row.tooltip_text = "Cartas no deck por tipo, sem a Encarnação reservada."
-	for definition in [["unit", "Unidades"], ["spell", "Feitiços"], ["artifact", "Artefatos"]]:
+	for definition in [["unit", "Criaturas"], ["spell", "Feitiços"], ["artifact", "Artefatos"]]:
 		var label := _lbl("", 17, UITheme.TEXT_DIM)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1366,7 +1366,7 @@ func _ask_assistant_focus() -> void:
 	match _assistant_profile:
 		"aggro": options = [
 			["burn", "DANO DIRETO", "Quero finalizar o Líder adversário com magias e efeitos de dano."],
-			["board", "CRIATURAS RÁPIDAS", "Quero lotar a mesa cedo e atacar com unidades baratas."],
+			["board", "CRIATURAS RÁPIDAS", "Quero lotar a mesa cedo e atacar com criaturas baratas."],
 		]
 		"midrange": options = [
 			["pressure", "PRESSÃO CONSTANTE", "Quero curvas equilibradas e ameaças em todo turno."],
@@ -1923,10 +1923,10 @@ func _coach_notes() -> Array[Dictionary]:
 				+ "espaço para pressionar cedo.")
 			if _assistant_focus == "board":
 				cheap_for_aggro = cheap_units
-				grave_message = ("Seu plano de lotar a mesa cedo tem poucas unidades de custo 0 a 2 (%d). Magias e "
-					+ "artefatos não ocupam espaços da mesa como unidades.")
-				medium_message = ("Só %d unidades de custo 0 a 2 podem deixar pouca presença para lotar a mesa cedo; "
-					+ "priorize unidades baratas.")
+				grave_message = ("Seu plano de lotar a mesa cedo tem poucas criaturas de custo 0 a 2 (%d). Magias e "
+					+ "artefatos não ocupam espaços da mesa como criaturas.")
+				medium_message = ("Só %d criaturas de custo 0 a 2 podem deixar pouca presença para lotar a mesa cedo; "
+					+ "priorize criaturas baratas.")
 			var cheap_grave_threshold := maxi(8, ceili(total * 0.35))
 			if cheap_for_aggro < cheap_grave_threshold:
 				notes.append({"text": grave_message % cheap_for_aggro, "color": BAD, "tag": "MUITO GRAVE"})
@@ -1977,7 +1977,7 @@ func _coach_notes() -> Array[Dictionary]:
 				})
 			if _assistant_focus == "pressure" and middle_units < ceili(DeckDB.DECK_SIZE * 0.30):
 				notes.append({
-					"text": "Pressão constante precisa de ameaças no meio da curva: há só %d unidades de custo 3 a 5." % middle_units,
+					"text": "Pressão constante precisa de ameaças no meio da curva: há só %d criaturas de custo 3 a 5." % middle_units,
 					"color": WARN,
 					"tag": "MÉDIO",
 				})
@@ -1999,7 +1999,7 @@ func _coach_notes() -> Array[Dictionary]:
 				if soft_removal < 2:
 					notes.append({
 						"text": ("Midrange de valor também precisa de respostas flexíveis: há só %d efeitos que "
-							+ "enfraquecem ou tiram unidades inimigas.") % soft_removal,
+							+ "enfraquecem ou tiram criaturas inimigas.") % soft_removal,
 						"color": WARN,
 						"tag": "MÉDIO",
 					})
@@ -2021,7 +2021,7 @@ func _coach_notes() -> Array[Dictionary]:
 			if soft_removal < 3:
 				notes.append({
 					"text": ("Controle também se beneficia de respostas flexíveis: há só %d efeitos de dano, "
-						+ "controle ou enfraquecimento de unidades.") % soft_removal,
+						+ "controle ou enfraquecimento de criaturas.") % soft_removal,
 					"color": WARN,
 					"tag": "MÉDIO",
 				})
@@ -2108,7 +2108,7 @@ func _coach_notes() -> Array[Dictionary]:
 				})
 			if units == 0:
 				notes.append({
-					"text": ("O deck ainda não tem unidades. Unidades ajudam a disputar a mesa e tornam a primeira "
+					"text": ("O deck ainda não tem criaturas. Criaturas ajudam a disputar a mesa e tornam a primeira "
 						+ "versão mais fácil de jogar."),
 					"color": WARN,
 					"tag": "DICA",

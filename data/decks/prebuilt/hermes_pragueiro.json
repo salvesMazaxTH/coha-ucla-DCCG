@@ -1,6 +1,6 @@
 {
   "name": "Peste de Bueiro",
-  "description": "Pragas de desgaste: fichas baratas entopem o campo, o Veneno corrói as unidades inimigas e o Líder se sustenta a cada Peste de Bueiro enquanto o Hermes faz a doença pular de corpo em corpo.",
+  "description": "Pragas de desgaste: fichas baratas entopem o campo, o Veneno corrói as criaturas inimigas e o Líder se sustenta a cada Peste de Bueiro enquanto o Hermes faz a doença pular de corpo em corpo.",
   "order": 32,
   "leader": "hermes_pragueiro",
   "ai_profile": "midrange",

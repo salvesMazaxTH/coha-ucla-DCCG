@@ -16,6 +16,6 @@
       "amount_from": "healing_this_round"
     }
   ],
-  "text": "Causa 1 de dano ao Líder inimigo para cada Vida que seu Líder e suas unidades recuperaram neste turno.",
+  "text": "Causa 1 de dano ao Líder inimigo para cada Vida que seu Líder e suas criaturas recuperaram neste turno.",
   "flavor": "Tudo o que entrou pela boca sai pela conta do inimigo."
 }

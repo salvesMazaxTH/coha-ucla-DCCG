@@ -19,7 +19,7 @@
       "options": [
         {
           "title": "Tiro",
-          "detail": "Causa 4 de dano a outra unidade inimiga à sua escolha.",
+          "detail": "Causa 4 de dano a outra criatura inimiga à sua escolha.",
           "exclude_opposed": true,
           "hit_fx": "tiro",
           "effects": [
@@ -28,7 +28,7 @@
         },
         {
           "title": "Punho em Chamas",
-          "detail": "Causa 3 de dano à unidade desafiada, que recebe 1 marcador de Queimadura.",
+          "detail": "Causa 3 de dano à criatura desafiada, que recebe 1 marcador de Queimadura.",
           "requires_opposed": true,
           "effects": [
             {"action": "damage", "target": "opposed_unit", "amount": 3},
@@ -38,6 +38,6 @@
       ]
     }
   ],
-  "text": "Ao Desafiar: você escolhe um — causa 4 de dano a outra unidade inimiga à sua escolha; ou causa 3 de dano à unidade desafiada, que recebe 1 marcador de Queimadura.",
+  "text": "Ao Desafiar: você escolhe um — causa 4 de dano a outra criatura inimiga à sua escolha; ou causa 3 de dano à criatura desafiada, que recebe 1 marcador de Queimadura.",
   "flavor": ""
 }

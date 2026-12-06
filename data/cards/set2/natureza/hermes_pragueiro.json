@@ -24,6 +24,6 @@
       "target": "random_enemy_unit_else_leader"
     }
   ],
-  "text": "Constante: as fichas aliadas têm Tóxico. Condicional: sempre que uma unidade inimiga com marcadores de Veneno morre, esses marcadores passam, ignorando imunidade, para outra unidade inimiga aleatória ou, se não houver, o Líder inimigo herda metade deles (arredondado para baixo, nunca menos que 1).",
+  "text": "Constante: as fichas aliadas têm Tóxico. Condicional: sempre que uma criatura inimiga com marcadores de Veneno morre, esses marcadores passam, ignorando imunidade, para outra criatura inimiga aleatória ou, se não houver, o Líder inimigo herda metade deles (arredondado para baixo, nunca menos que 1).",
   "flavor": ""
 }

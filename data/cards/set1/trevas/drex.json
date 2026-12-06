@@ -218,6 +218,6 @@
       { "action": "grow_shared_x", "target": "self", "amount": 1 }
     ]
   },
-  "text": "Ao Ativar (1) {lento} (1x por turno) (como custo adicional, você descarta uma carta ou sacrifica outra unidade aliada): distribui X (inicial = 2) marcadores de Sangramento entre os inimigos, incluindo o Líder; X aumenta 1 em todos os seus Drex.\nCondicional (2x por turno): quando o Sangramento causa dano a um inimigo ou outra unidade aliada cura, seu Líder recupera X+1 de Vida (máximo de 10 de Vida por turno) e esta unidade recebe +1 de Vida permanente. Com X igual a 6 ou mais, em vez disso recebe +1 de Armadura permanente e também recupera X+1 de Vida.",
+  "text": "Ao Ativar (1) {lento} (1x por turno) (como custo adicional, você descarta uma carta ou sacrifica outra criatura aliada): distribui X (inicial = 2) marcadores de Sangramento entre os inimigos, incluindo o Líder; X aumenta 1 em todos os seus Drex.\nCondicional (2x por turno): quando o Sangramento causa dano a um inimigo ou outra criatura aliada cura, seu Líder recupera X+1 de Vida (máximo de 10 de Vida por turno) e esta criatura recebe +1 de Vida permanente. Com X igual a 6 ou mais, em vez disso recebe +1 de Armadura permanente e também recupera X+1 de Vida.",
   "flavor": "Ele nunca pede sangue. Só espera você começar a sangrar e agradece pela gentileza."
 }

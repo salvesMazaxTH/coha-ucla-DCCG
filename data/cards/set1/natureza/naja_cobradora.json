@@ -17,6 +17,6 @@
   "toxico_hits_leader": true,
   "art": "natureza/naja_cobradora.webp",
   "effects": [],
-  "text": "O dano de combate desta unidade ao Líder também coloca 1 marcador de Veneno nele.",
+  "text": "O dano de combate desta criatura ao Líder também coloca 1 marcador de Veneno nele.",
   "flavor": "Todo mundo paga. Só varia a moeda."
 }

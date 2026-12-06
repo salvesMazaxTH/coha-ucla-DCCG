@@ -14,6 +14,6 @@
     { "trigger": "on_turn_end", "action": "damage", "target": "self", "amount": 1 },
     { "trigger": "on_death", "action": "add_fragment", "target": "random_other_ally_unit", "amount": 1, "unit_filter": { "any_of": [{ "tribe_any": ["dragoes_negros"] }, { "name_contains": "Veyr" }] } }
   ],
-  "text": "No Fim do Seu Turno: revive uma unidade Dragão Negro ou Veyr aleatória de custo (3) ou menos do seu cemitério e sofre 1 de dano.\nAo Morrer: uma unidade aliada aleatória Dragão Negro ou Veyr recebe 1 Fragmento.",
+  "text": "No Fim do Seu Turno: revive uma criatura Dragão Negro ou Veyr aleatória de custo (3) ou menos do seu cemitério e sofre 1 de dano.\nAo Morrer: uma criatura aliada aleatória Dragão Negro ou Veyr recebe 1 Fragmento.",
   "flavor": "A cada manhã sobra menos dele no altar e mais nos fiéis."
 }

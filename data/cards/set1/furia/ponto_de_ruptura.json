@@ -15,6 +15,6 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Os marcadores de Sangramento de uma unidade inimiga fazem efeito agora, mas não se consomem.",
+  "text": "Os marcadores de Sangramento de uma criatura inimiga fazem efeito agora, mas não se consomem.",
   "flavor": "Por que esperar a hemorragia chegar? Ela já está atrasada para o jantar."
 }

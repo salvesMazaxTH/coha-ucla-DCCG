@@ -627,7 +627,7 @@ func _decide_reservoir_card(uid: int, give_back: bool) -> void:
 
 # ---------------------------------------------------------------- graveyard viewer
 
-const GRAVE_FILTERS := [["all", "TODAS"], ["unit", "UNIDADES"], ["spell", "FEITIÇOS"], ["artifact", "ARTEFATOS"]]
+const GRAVE_FILTERS := [["all", "TODAS"], ["unit", "CRIATURAS"], ["spell", "FEITIÇOS"], ["artifact", "ARTEFATOS"]]
 
 
 ## Persistent viewer (survives re-renders) for either player's graveyard, newest card first.
@@ -703,7 +703,7 @@ func refresh_graveyard() -> void:
 		var grave_data := CardDB.card(grave_card.card_id)
 		counts[grave_data["type"]] += 1
 		if CardDB.is_unit_artifact(grave_data):
-			counts["artifact"] += 1 # a unit-artifact is listed under both Unidades and Artefatos
+			counts["artifact"] += 1 # a unit-artifact is listed under both Criaturas and Artefatos
 	if grave_filter == "requiem" and castable_uids.is_empty():
 		grave_filter = "all" # nothing castable anymore (Momentum spent, priority passed)
 	var box := VBoxContainer.new()
@@ -1099,9 +1099,9 @@ func render_search_reveal() -> void:
 		sub = "%s está olhando o deck inteiro" % host.player_name(owner)
 	if sacrifice_pick:
 		sub = (
-			"Você escolhe uma unidade sua para sacrificar"
+			"Você escolhe uma criatura sua para sacrificar"
 			if host.viewer_can_act()
-			else "%s escolhe uma unidade sua para sacrificar" % host.player_name(owner)
+			else "%s escolhe uma criatura sua para sacrificar" % host.player_name(owner)
 		)
 	elif hand_summon:
 		sub = "%s escolhe uma carta Campeã da mão para entrar em campo (será banido no fim do turno)" % host.player_name(owner)
@@ -1271,11 +1271,11 @@ func render_search_reveal() -> void:
 				% int(host.g.pending_search.get("discard_cost", 0))
 			)
 		elif host.g.pending_search.get("exclude_type", "") == "unit":
-			hint = "Clique em uma carta que brilha (não é unidade) para mandá-la ao fundo do deck do dono, ou escolha nenhuma."
+			hint = "Clique em uma carta que brilha (não é criatura) para mandá-la ao fundo do deck do dono, ou escolha nenhuma."
 		else:
 			hint = (
 				"Clique em uma carta para mandá-la ao fundo do deck do dono. "
-				+ "Se for uma unidade, você descarta %d cartas; ou escolha nenhuma."
+				+ "Se for uma criatura, você descarta %d cartas; ou escolha nenhuma."
 				% int(host.g.pending_search.get("discard_if_unit", 0))
 			)
 	elif hand_bottom:

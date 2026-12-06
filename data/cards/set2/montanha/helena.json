@@ -20,7 +20,7 @@
       { "action": "redirect_next_damage", "target": "ally_or_own_leader" }
     ]
   },
-  "text": "Ao Ativar (1) {instantaneo}: o próximo dano que uma unidade aliada ou seu Líder, à sua escolha, sofreria neste turno é causado a esta unidade em vez disso.\nAo Sobreviver a Dano: esta unidade ganha Armadura 1 permanente.",
+  "text": "Ao Ativar (1) {instantaneo}: o próximo dano que uma criatura aliada ou seu Líder, à sua escolha, sofreria neste turno é causado a esta criatura em vez disso.\nAo Sobreviver a Dano: esta criatura ganha Armadura 1 permanente.",
   "flavor": "Ela nunca perguntou o que o filho escondia no porão. Só passou a dormir de frente para a escada.",
   "unreleased": true
 }

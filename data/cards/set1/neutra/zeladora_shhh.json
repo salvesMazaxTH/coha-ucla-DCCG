@@ -16,6 +16,6 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma unidade inimiga; ela é silenciada.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é silenciada.",
   "flavor": "Ela nunca fala alto. Ela nunca precisou."
 }

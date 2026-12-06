@@ -2603,14 +2603,14 @@ const ACTIVATION_COST_TEXTS := {
 		"reason": "sua mão está vazia.",
 	},
 	"other_ally_unit": {
-		"title": "Sacrificar uma unidade",
-		"detail": "Escolha no campo outra unidade aliada para sacrificar.",
-		"reason": "não há outra unidade aliada para sacrificar.",
+		"title": "Sacrificar uma criatura",
+		"detail": "Escolha no campo outra criatura aliada para sacrificar.",
+		"reason": "não há outra criatura aliada para sacrificar.",
 	},
 	"other_ally_unit_with_armor": {
-		"title": "Tomar a Armadura de uma unidade",
-		"detail": "Escolha no campo outra unidade aliada: ela perde toda a sua Armadura.",
-		"reason": "nenhuma outra unidade aliada tem Armadura.",
+		"title": "Tomar a Armadura de uma criatura",
+		"detail": "Escolha no campo outra criatura aliada: ela perde toda a sua Armadura.",
+		"reason": "nenhuma outra criatura aliada tem Armadura.",
 	},
 }
 

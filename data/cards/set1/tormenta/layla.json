@@ -35,6 +35,6 @@
       "atk": 1
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma unidade inimiga; ela sofre 2 de dano e recebe 1 marcador de Atordoamento, e as unidades adjacentes a ela sofrem 1 de dano.\nAo Atacar: causa 1 de dano à unidade atacada, ou 2 se ela estiver Atordoada.\nAo Sobreviver a Dano: esta unidade ganha +1 de Ataque permanente.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 2 de dano e recebe 1 marcador de Atordoamento, e as criaturas adjacentes a ela sofrem 1 de dano.\nAo Atacar: causa 1 de dano à criatura atacada, ou 2 se ela estiver Atordoada.\nAo Sobreviver a Dano: esta criatura ganha +1 de Ataque permanente.",
   "flavor": ""
 }

@@ -16,6 +16,6 @@
     "durability_cost": 1,
     "effects": [{ "action": "heal_unit", "target": "ally_or_own_leader", "amount": 2 }]
   },
-  "text": "Ao Ativar (1) {instantaneo}: uma unidade aliada ou seu Líder, à sua escolha, recupera 2 de Vida. Perde 1 de Durabilidade.",
+  "text": "Ao Ativar (1) {instantaneo}: uma criatura aliada ou seu Líder, à sua escolha, recupera 2 de Vida. Perde 1 de Durabilidade.",
   "flavor": "Um gole só, e a pressa passa."
 }

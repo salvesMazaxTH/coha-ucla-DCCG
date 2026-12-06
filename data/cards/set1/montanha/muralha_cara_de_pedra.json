@@ -16,6 +16,6 @@
       "only_if_targets_ally": true
     }
   ],
-  "text": "Anula um feitiço ou habilidade inimiga que tenha como alvo uma unidade aliada e/ou o seu Líder (efeitos em área não contam).",
+  "text": "Anula um feitiço ou habilidade inimiga que tenha como alvo uma criatura aliada e/ou o seu Líder (efeitos em área não contam).",
   "flavor": ""
 }

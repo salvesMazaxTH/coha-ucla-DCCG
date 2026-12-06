@@ -20,7 +20,7 @@ const TAP_SLOP := 14.0
 
 const COST_COLOR := Color("#2f6fd0")
 const ENCARNATION_TAG := "ENCARNAÇÃO"
-const KIND_NAMES := {"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}
+const KIND_NAMES := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}
 
 var card_id := ""
 var copies := 1
@@ -76,7 +76,7 @@ func _process(delta: float) -> void:
 		_gem_time += delta
 		_gem_layer.queue_redraw()
 
-## "Unidade · 4/6 · Aquática" or "Feitiço · Ígnea / Glacial".
+## "Criatura · 4/6 · Aquática" or "Feitiço · Ígnea / Glacial".
 func _build_subtitle() -> String:
 	var type := String(_card["type"])
 	var parts: Array = [KIND_NAMES.get(type, type)]

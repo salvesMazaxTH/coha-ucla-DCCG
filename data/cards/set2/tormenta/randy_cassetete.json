@@ -17,6 +17,6 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma unidade inimiga; ela recebe 1 marcador de Atordoamento.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela recebe 1 marcador de Atordoamento.",
   "flavor": "Vigia a costa onde nada deveria chegar. O que chega, chega sem magia: o nulifítio engole a mana."
 }

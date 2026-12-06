@@ -49,6 +49,6 @@
       "once_per_turn": true
     }
   ],
-  "text": "Ao Entrar: você compra 1 carta.\nCondicional: uma vez por turno, ao lançar um feitiço de Gelo, esta unidade ganha +1/+1 permanente e congela uma unidade inimiga aleatória.",
+  "text": "Ao Entrar: você compra 1 carta.\nCondicional: uma vez por turno, ao lançar um feitiço de Gelo, esta criatura ganha +1/+1 permanente e congela uma criatura inimiga aleatória.",
   "flavor": "Cada feitiço é um motivo pra bater mais forte."
 }

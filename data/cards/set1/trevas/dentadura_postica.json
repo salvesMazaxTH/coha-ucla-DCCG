@@ -26,6 +26,6 @@
       "amount": 1
     }
   ],
-  "text": "Equipar: concede +1 de Ataque à unidade equipada.\nCondicional: quando a unidade equipada causa dano de combate, o alvo (inclusive um Líder) recebe 1 marcador de Sangramento. Perde 1 de Durabilidade a cada uso.",
+  "text": "Equipar: concede +1 de Ataque à criatura equipada.\nCondicional: quando a criatura equipada causa dano de combate, o alvo (inclusive um Líder) recebe 1 marcador de Sangramento. Perde 1 de Durabilidade a cada uso.",
   "flavor": "Serve em qualquer boca. Morde em todas."
 }

@@ -113,7 +113,7 @@ static func values_for(cd: Dictionary, facet_id: String, card_id := "") -> Array
 		"type":
 			var card_types: Array = [String(cd.get("type", ""))]
 			if CardDB.is_unit_artifact(cd):
-				card_types.append("artifact") # a unit-artifact shows up under both Unidade and Artefato
+				card_types.append("artifact") # a unit-artifact shows up under both Criatura and Artefato
 			return card_types
 		"rarity", "speed": return [String(cd.get(facet_id, ""))] if cd.has(facet_id) else []
 		"tribe": return cd.get("tribe", []).duplicate()
@@ -179,7 +179,7 @@ static func facet_label(facet_id: String, value: String) -> String:
 		"tribe": return String(CardDB.data().get("tribe", {}).get(value, {}).get("name", value))
 		"keyword": return String(CardDB.data().get("keywords", {}).get(value, {}).get("name", value))
 		"rarity": return CardView.rarity_name(value)
-		"type": return {"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}.get(value, value)
+		"type": return {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}.get(value, value)
 		"speed": return {"lento": "Lento", "rapido": "Rápido", "instantaneo": "Instantâneo"}.get(value, value)
 		"subtype": return {"equipment": "Equipamento", "local": "Local"}.get(value, value)
 		"action": return value

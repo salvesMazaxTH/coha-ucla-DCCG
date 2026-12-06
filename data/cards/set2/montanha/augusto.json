@@ -13,7 +13,7 @@
   "effects": [
     { "trigger": "constante", "action": "leader_undying" }
   ],
-  "text": "Constante: o seu Líder não pode ser destruído de modo algum, mesmo com 0 ou menos de Vida. Se esta unidade sai de campo ou perde a Constante com o Líder nessa condição, ele é destruído.",
+  "text": "Constante: o seu Líder não pode ser destruído de modo algum, mesmo com 0 ou menos de Vida. Se esta criatura sai de campo ou perde a Constante com o Líder nessa condição, ele é destruído.",
   "flavor": "Assinaram a execução e lacraram o caixão. Ninguém da família chegou a ver o que havia dentro.",
   "unreleased": true
 }

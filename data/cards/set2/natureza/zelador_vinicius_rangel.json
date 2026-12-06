@@ -19,6 +19,6 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Ao Entrar: sacrifica 2 fichas aliadas aleatórias. Se o fizer, destrói 1 unidade inimiga.",
+  "text": "Ao Entrar: sacrifica 2 fichas aliadas aleatórias. Se o fizer, destrói 1 criatura inimiga.",
   "flavor": ""
 }

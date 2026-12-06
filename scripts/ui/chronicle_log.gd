@@ -69,7 +69,7 @@ func _chronicle_name_for_uid(uid: int) -> String:
 	if uid < 0:
 		return "O Líder de %s" % _pname(GameState.LEADER_UID.find(uid))
 	var unit := g.find_unit(uid)
-	return "uma unidade" if unit == null else _cname(unit.card_id)
+	return "uma criatura" if unit == null else _cname(unit.card_id)
 
 func _chronicle_add_target(out: Dictionary, uid: int) -> void:
 	if uid == 0:
@@ -223,7 +223,7 @@ func log_event(e: Dictionary) -> void:
 			add_line("%s: %s" % [_cname(e["card_id"]), trg.get("name", e["trigger"])])
 		"block":
 			var blocker := g.find_unit(int(e["uid"]))
-			var blocker_name := "uma unidade" if blocker == null else _cname(blocker.card_id)
+			var blocker_name := "uma criatura" if blocker == null else _cname(blocker.card_id)
 			var cost_text := "grátis" if int(e["cost"]) == 0 else "custo %d" % int(e["cost"])
 			add_line("%s bloqueou com %s (%s)" % [_pname(e["player"]), blocker_name, cost_text])
 		"resolve":
@@ -234,17 +234,17 @@ func log_event(e: Dictionary) -> void:
 				add_line("%s resolveu" % resolved_name)
 		"attack":
 			var attacker := g.find_unit(e["attacker"])
-			var attacker_name := _cname(String(e["attacker_card_id"])) if attacker == null and e.get("attacker_card_id", "") != "" else ("uma unidade" if attacker == null else _cname(attacker.card_id))
+			var attacker_name := _cname(String(e["attacker_card_id"])) if attacker == null and e.get("attacker_card_id", "") != "" else ("uma criatura" if attacker == null else _cname(attacker.card_id))
 			if int(e["target"]) < 0:
 				add_line("%s atacou o Líder com %s" % [_pname(e["player"]), attacker_name])
 			else:
 				var challenged := g.find_unit(e["target"])
-				var target_name := _cname(String(e["target_card_id"])) if challenged == null and e.get("target_card_id", "") != "" else ("uma unidade" if challenged == null else _cname(challenged.card_id))
+				var target_name := _cname(String(e["target_card_id"])) if challenged == null and e.get("target_card_id", "") != "" else ("uma criatura" if challenged == null else _cname(challenged.card_id))
 				add_line("%s desafiou %s com %s" % [_pname(e["player"]), target_name, attacker_name])
 		"enter_tapped":
 			if e["tapped"]:
 				var tapped_unit := g.find_unit(e["uid"])
-				add_line("%s entrou exaurida (Provocação)" % ("Uma unidade" if tapped_unit == null else _cname(tapped_unit.card_id)))
+				add_line("%s entrou exaurida (Provocação)" % ("Uma criatura" if tapped_unit == null else _cname(tapped_unit.card_id)))
 		"draw":
 			# the normal draw of the turn start is not listed; only draws caused by cards/effects (never shows which card)
 			if not e.get("routine", false):
@@ -312,7 +312,7 @@ func log_event(e: Dictionary) -> void:
 			add_line("Do deck de %s ao cemitério: %s" % [_pname(e["player"]), ", ".join(milled)])
 		"reflect":
 			var mirror := g.find_unit(e["uid"])
-			add_line("%s refletiu %d de dano" % ["Uma unidade" if mirror == null else _cname(mirror.card_id), int(e["amount"])])
+			add_line("%s refletiu %d de dano" % ["Uma criatura" if mirror == null else _cname(mirror.card_id), int(e["amount"])])
 		"revive":
 			add_line("%s reviveu %s" % [_pname(e["player"]), _cname(e["card_id"])])
 		"return_to_hand":
@@ -326,35 +326,35 @@ func log_event(e: Dictionary) -> void:
 		"durability_lost":
 			add_line("%s perdeu 1 de Durabilidade (restam %d)" % [_cname(e["card_id"]), int(e["left"])])
 		"death_ward_armed":
-			add_line("%s foi armado: a próxima morte de uma unidade será negada" % _cname(e["card_id"]))
+			add_line("%s foi armado: a próxima morte de uma criatura será negada" % _cname(e["card_id"]))
 		"death_prevented":
 			add_line("%s foi destruído para impedir a morte de %s" % [_cname(e["ward_card_id"]), _cname(e["card_id"])])
 		"fuse":
 			add_line("%d fichas se fundiram em %s" % [int(e["count"]), _cname(e["card_id"])])
 		"attach":
-			add_line("%s foi equipado em uma unidade" % _cname(e["card_id"]))
+			add_line("%s foi equipado em uma criatura" % _cname(e["card_id"]))
 		"equipment_returned":
-			add_line("%s voltou para a mão (a unidade foi reequipada)" % _cname(e["card_id"]))
+			add_line("%s voltou para a mão (a criatura foi reequipada)" % _cname(e["card_id"]))
 		"equipment_break":
-			add_line("%s foi ao cemitério com a unidade equipada" % _cname(e["card_id"]))
+			add_line("%s foi ao cemitério com a criatura equipada" % _cname(e["card_id"]))
 		"destroy":
 			var destroyed := g.find_unit(e["uid"])
-			add_line("%s foi destruída" % ("Uma unidade" if destroyed == null else _cname(destroyed.card_id)))
+			add_line("%s foi destruída" % ("Uma criatura" if destroyed == null else _cname(destroyed.card_id)))
 		"banish":
 			add_line("%s foi banida" % _cname(e["card_id"]))
 
 		"control_change":
 			var borrowed := g.find_unit(e["uid"])
-			add_line("%s assumiu o controle de %s até o fim do turno" % [_pname(e["to"]), "uma unidade" if borrowed == null else _cname(borrowed.card_id)])
+			add_line("%s assumiu o controle de %s até o fim do turno" % [_pname(e["to"]), "uma criatura" if borrowed == null else _cname(borrowed.card_id)])
 		"control_return":
 			var returned := g.find_unit(e["uid"])
-			add_line("%s voltou para o campo de %s" % ["Uma unidade" if returned == null else _cname(returned.card_id), _pname(e["to"])])
+			add_line("%s voltou para o campo de %s" % ["Uma criatura" if returned == null else _cname(returned.card_id), _pname(e["to"])])
 		"sacrifice":
 			var sacrificed := g.find_unit(e["uid"])
-			add_line("%s sacrificou %s" % [_pname(e["player"]), "uma unidade" if sacrificed == null else _cname(sacrificed.card_id)])
+			add_line("%s sacrificou %s" % [_pname(e["player"]), "uma criatura" if sacrificed == null else _cname(sacrificed.card_id)])
 		"freeze":
 			var frozen := g.find_unit(e["uid"])
-			add_line("%s foi congelada" % ("Uma unidade" if frozen == null else _cname(frozen.card_id)))
+			add_line("%s foi congelada" % ("Uma criatura" if frozen == null else _cname(frozen.card_id)))
 		"stun":
 			add_line("%s foi atordoada" % _chronicle_name_for_uid(int(e["uid"])))
 		"constants_nullified":
@@ -370,7 +370,7 @@ func log_event(e: Dictionary) -> void:
 		"dot":
 			var dotted := g.find_unit(e["uid"])
 			var dot_names := {"queimadura": "Queimadura", "veneno": "Veneno", "sangramento": "Sangramento", "fragmento": "Fragmento"}
-			var dotted_name := "Uma unidade" if dotted == null else _cname(dotted.card_id)
+			var dotted_name := "Uma criatura" if dotted == null else _cname(dotted.card_id)
 			if int(e["uid"]) < 0: # a Leader holds the markers
 				dotted_name = "O Líder de %s" % _pname(GameState.LEADER_UID.find(int(e["uid"])))
 			if e.get("cleared", false):
@@ -379,29 +379,29 @@ func log_event(e: Dictionary) -> void:
 				add_line("%s recebeu %d marcador(es) de %s" % [dotted_name, int(e.get("amount", 0)), dot_names.get(String(e.get("dot", "")), "status")])
 		"dot_immune":
 			var immune_unit := g.find_unit(e["uid"])
-			var immune_name := "Uma unidade" if immune_unit == null else _cname(immune_unit.card_id)
+			var immune_name := "Uma criatura" if immune_unit == null else _cname(immune_unit.card_id)
 			if int(e["uid"]) < 0:
 				immune_name = "O Líder de %s" % _pname(GameState.LEADER_UID.find(int(e["uid"])))
 			add_line("%s é imune a %s" % [immune_name, {"queimadura": "Queimadura", "veneno": "Veneno", "sangramento": "Sangramento", "congelar": "Congelamento"}.get(String(e.get("dot", "")), "esse status")])
 		"condemn":
 			var condemned := g.find_unit(e["uid"])
-			add_line("%s foi condenada" % ("Uma unidade" if condemned == null else _cname(condemned.card_id)))
+			add_line("%s foi condenada" % ("Uma criatura" if condemned == null else _cname(condemned.card_id)))
 		"doom":
 			var doomed := g.find_unit(e["uid"])
-			add_line("%s foi ceifada pela condenação" % ("Uma unidade" if doomed == null else _cname(doomed.card_id)))
+			add_line("%s foi ceifada pela condenação" % ("Uma criatura" if doomed == null else _cname(doomed.card_id)))
 		"heal_block":
 			add_line("%s ficou sem cura por %d turno(s) de quem a controla" % [_chronicle_name_for_uid(int(e["uid"])), int(e.get("turns", 1))])
 		"heal_prevented":
 			add_line("A cura em %s foi bloqueada" % _chronicle_name_for_uid(int(e["uid"])))
 		"doom_resisted":
 			var resisted := g.find_unit(e["uid"])
-			add_line("%s resistiu à condenação" % ("Uma unidade" if resisted == null else _cname(resisted.card_id)))
+			add_line("%s resistiu à condenação" % ("Uma criatura" if resisted == null else _cname(resisted.card_id)))
 		"exhaust":
 			var exhausted_unit := g.find_unit(e["uid"])
-			add_line("%s ficou exausta" % ("Uma unidade" if exhausted_unit == null else _cname(exhausted_unit.card_id)))
+			add_line("%s ficou exausta" % ("Uma criatura" if exhausted_unit == null else _cname(exhausted_unit.card_id)))
 		"ready":
 			var readied_unit := g.find_unit(e["uid"])
-			add_line("%s desvirou" % ("Uma unidade" if readied_unit == null else _cname(readied_unit.card_id)))
+			add_line("%s desvirou" % ("Uma criatura" if readied_unit == null else _cname(readied_unit.card_id)))
 		"card_created":
 			add_line("%s criou %s no %s" % [_pname(e["player"]), _cname(e["card_id"]), "topo do deck" if e["to"] == "deck_top" else "mão"])
 		"slots_frozen":
@@ -451,13 +451,13 @@ func log_event(e: Dictionary) -> void:
 			add_line("%s: o nível da Bola de Neve sobe para %d" % [_pname(e["player"]), int(e["level"])])
 		"relic_redirect":
 			var saved_unit := g.find_unit(e["saved"])
-			add_line("%s foi destruído no lugar de %s" % [_cname(e["card_id"]), "uma unidade" if saved_unit == null else _cname(saved_unit.card_id)])
+			add_line("%s foi destruído no lugar de %s" % [_cname(e["card_id"]), "uma criatura" if saved_unit == null else _cname(saved_unit.card_id)])
 		"lethal_ward":
 			add_line("%s anulou %d de dano que mataria o Líder de %s" % [_cname(e["card_id"]), int(e["amount"]), _pname(e["player"])])
 		"leader_hit_negated":
 			add_line("O Líder de %s anulou um golpe de %d (restam %d)" % [_pname(e["player"]), int(e["amount"]), int(e["left"])])
 		"sacrifice_pick":
-			add_line("%s escolhe uma unidade sua para sacrificar" % _pname(e["player"]))
+			add_line("%s escolhe uma criatura sua para sacrificar" % _pname(e["player"]))
 		"discard_pick":
 			add_line("%s escolhe uma carta da mão para descartar" % _pname(e["player"]))
 		"hand_bottom_pick":

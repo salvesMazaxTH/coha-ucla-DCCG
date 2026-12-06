@@ -32,6 +32,6 @@
       }
     }
   ],
-  "text": "Ao Entrar: bane todas as unidades e artefatos inimigos e causa 6 de dano ao seu Líder, sem deixá-lo com menos de 1 de Vida.\nCondicional: as unidades que seriam destruídas por esta unidade são banidas.\nNo Fim do Seu Turno: se esta unidade golpeou o Líder inimigo neste turno e ele tem 4 ou menos de Vida, executa-o.",
+  "text": "Ao Entrar: bane todas as criaturas e artefatos inimigos e causa 6 de dano ao seu Líder, sem deixá-lo com menos de 1 de Vida.\nCondicional: as criaturas que seriam destruídas por esta criatura são banidas.\nNo Fim do Seu Turno: se esta criatura golpeou o Líder inimigo neste turno e ele tem 4 ou menos de Vida, executa-o.",
   "flavor": "Nem todas as dez partes voltaram. Ele não parece sentir falta."
 }

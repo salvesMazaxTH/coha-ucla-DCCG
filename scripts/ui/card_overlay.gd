@@ -107,10 +107,10 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		snowball_level: int, text_bonuses: Dictionary = {}) -> String:
 	var cd := CardDB.card_for(card_id, instance)
 	var txt := "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n" % cd["name"]
-	var type_names := {"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}
+	var type_names := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}
 	var kind: String = type_names[cd["type"]]
 	if CardDB.is_unit_artifact(cd):
-		kind = "Unidade-Artefato"
+		kind = "Criatura-Artefato"
 	if cd.get("token", false):
 		kind = "Ficha"
 	else:
@@ -142,9 +142,9 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 			for condition in instance["constant_conditions"]:
 				var status_color := "#7be08a" if bool(condition["holds"]) else "#ff9d9d"
 				var status_word := "ATIVA" if bool(condition["holds"]) else "INATIVA"
-				var counts_line := "deck com %d unidades e %d feitiços" % [int(condition["units"]), int(condition["spells"])]
+				var counts_line := "deck com %d criaturas e %d feitiços" % [int(condition["units"]), int(condition["spells"])]
 				if int(condition["needed_spells"]) >= 0 and not bool(condition["holds"]):
-					counts_line += " (precisa de %d feitiços ou 0 unidades)" % int(condition["needed_spells"])
+					counts_line += " (precisa de %d feitiços ou 0 criaturas)" % int(condition["needed_spells"])
 				body += "\n\n[color=%s][b]Condição: %s[/b][/color] — %s" % [status_color, status_word, counts_line]
 		# a unit that returns to the hand when it dies for a rising price: the price of its next return
 		for effect in cd.get("effects", []):
@@ -165,7 +165,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 			var shown_lines: Array = []
 			for line: String in body.split("\n"):
 				shown_lines.append("[s]%s[/s]" % line if line.begins_with("Constante") else line)
-			body = "[color=#ff5a5a][b]✖ Constante anulada:[/b] os efeitos Constantes desta unidade foram desligados até ela sair de campo.[/color]\n" + "\n".join(shown_lines)
+			body = "[color=#ff5a5a][b]✖ Constante anulada:[/b] os efeitos Constantes desta criatura foram desligados até ela sair de campo.[/color]\n" + "\n".join(shown_lines)
 		if instance.has("stunned"):
 			body = "[color=#ffd36b][b]Atordoada:[/b] fica exausta, não ataca e perde a Rapidez até o fim do próximo turno, quando se recupera e desvira na hora. Sua Provocação não obriga ataques. Revida normalmente.[/color]
 " + body
@@ -173,7 +173,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 			body = "[color=#9fe8ff][b]Congelada:[/b] não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente.[/color]\n" + body
 		txt += "[font_size=32]%s[/font_size]\n\n" % CardView.colorize_rules(body, 32)
 	if CardDB.is_equipment(cd):
-		txt += "[font_size=32][b]Regra inata:[/b] Uma unidade só pode ter um Equipamento por vez. Se receber outro, o anterior volta para a mão do dono.[/font_size]\n\n"
+		txt += "[font_size=32][b]Regra inata:[/b] Uma criatura só pode ter um Equipamento por vez. Se receber outro, o anterior volta para a mão do dono.[/font_size]\n\n"
 	# Glossary: the card's own keywords first, then any keyword its text mentions ("conceda Voo").
 	var glossary_keywords: Array = cd.get("keywords", []).duplicate()
 	if CardView.armor_of_view(cd, instance) > 0 and not glossary_keywords.has("armadura"):
@@ -230,14 +230,14 @@ static func keyword_text(cd: Dictionary, kw: String, k: Dictionary, instance: Di
 	if kw == "esquiva" and rule.has("max_rapidez"):
 		var level := int(rule["max_rapidez"])
 		var speed_limit := "sem Rapidez" if level == 0 else "Rapidez %d ou menos" % level
-		return "A primeira vez em cada turno que receberia dano de combate de uma unidade %s, o dano é evitado." % speed_limit
+		return "A primeira vez em cada turno que receberia dano de combate de uma criatura %s, o dano é evitado." % speed_limit
 	if kw == "critico":
 		# shared rule plus this unit's own live chance (temporary levels included), so nobody has to do the X * 25% math
 		var critico_level := CardView.critico_of_view(cd, instance)
 		var temporary_note := ""
 		if int(instance.get("temp_critico", 0)) > 0:
 			temporary_note = " (+%d até o fim do turno)" % int(instance["temp_critico"])
-		return "%s Esta unidade: Crítico %d%s = %d%% de chance." % [k["text"], critico_level, temporary_note, CardView.critico_chance_percent(critico_level)]
+		return "%s Esta criatura: Crítico %d%s = %d%% de chance." % [k["text"], critico_level, temporary_note, CardView.critico_chance_percent(critico_level)]
 	if kw == "ataque_duplo" and instance.has("damage"):
 		# on the board: how many of the two attacks this turn are already spent
 		return "%s Ataques neste turno: %d de 2." % [k["text"], int(instance.get("attacks_made", 0))]

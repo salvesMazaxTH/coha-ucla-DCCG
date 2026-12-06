@@ -10,6 +10,6 @@
   "effects": [
     { "trigger": "on_play", "action": "damage", "target": "enemy_unit", "amount": 3 }
   ],
-  "text": "Causa 3 de dano a uma unidade inimiga à sua escolha.",
+  "text": "Causa 3 de dano a uma criatura inimiga à sua escolha.",
   "flavor": "Julgamento rápido: o sino bate, o réu cala."
 }

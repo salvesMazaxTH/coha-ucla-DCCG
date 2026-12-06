@@ -65,63 +65,63 @@
     },
     "on_enter": {
       "name": "Ao Entrar",
-      "text": "O efeito acontece quando a unidade entra em campo."
+      "text": "O efeito acontece quando a criatura entra em campo."
     },
     "on_death": {
       "name": "Ao Morrer",
-      "text": "O efeito acontece quando a unidade morre."
+      "text": "O efeito acontece quando a criatura morre."
     },
     "before_attack": {
       "name": "Ao Atacar",
-      "text": "O efeito acontece quando a unidade ataca, antes de o ataque em si acontecer. Pode fazer outra coisa acontecer primeiro (o Barão Estrondoso ataca antes)."
+      "text": "O efeito acontece quando a criatura ataca, antes de o ataque em si acontecer. Pode fazer outra coisa acontecer primeiro (o Barão Estrondoso ataca antes)."
     },
     "on_attack": {
       "name": "Ao Atacar",
-      "text": "O efeito acontece quando a unidade ataca, seja o Líder inimigo ou desafiando uma unidade."
+      "text": "O efeito acontece quando a criatura ataca, seja o Líder inimigo ou desafiando uma criatura."
     },
     "on_challenge": {
       "name": "Ao Desafiar",
-      "text": "O efeito acontece quando esta unidade desafia uma unidade inimiga, antes do dano de combate."
+      "text": "O efeito acontece quando esta criatura desafia uma criatura inimiga, antes do dano de combate."
     },
     "on_challenged": {
       "name": "Ao Ser Desafiada",
-      "text": "O efeito acontece quando uma unidade inimiga desafia esta unidade, antes do dano de combate."
+      "text": "O efeito acontece quando uma criatura inimiga desafia esta criatura, antes do dano de combate."
     },
     "on_damaged": {
       "name": "Ao Sofrer Dano",
-      "text": "O efeito acontece quando a unidade sofre dano, mesmo que o golpe seja letal (Escudo anulando o dano não conta)."
+      "text": "O efeito acontece quando a criatura sofre dano, mesmo que o golpe seja letal (Escudo anulando o dano não conta)."
     },
     "on_survive_damage": {
       "name": "Ao Sobreviver a Dano",
-      "text": "O efeito acontece quando a unidade sofre dano e continua em campo (um golpe letal não dispara)."
+      "text": "O efeito acontece quando a criatura sofre dano e continua em campo (um golpe letal não dispara)."
     },
     "on_hit_leader": {
       "name": "Ao Atingir o Líder",
-      "text": "O efeito acontece quando a unidade causa dano a um Líder."
+      "text": "O efeito acontece quando a criatura causa dano a um Líder."
     },
     "on_deal_combat_damage": {
       "name": "Ao Causar Dano de Combate",
-      "text": "O efeito acontece cada vez que a unidade causa dano de combate a uma unidade ou a um Líder (o golpe de um ataque ou de uma luta). Dano de efeitos não conta."
+      "text": "O efeito acontece cada vez que a criatura causa dano de combate a uma criatura ou a um Líder (o golpe de um ataque ou de uma luta). Dano de efeitos não conta."
     },
     "on_turn_start": {
       "name": "No Início do Seu Turno",
-      "text": "O efeito acontece no início do turno do dono da unidade."
+      "text": "O efeito acontece no início do turno do dono da criatura."
     },
     "on_turn_end": {
       "name": "No Fim do Seu Turno",
-      "text": "O efeito acontece no fim do turno do dono da unidade."
+      "text": "O efeito acontece no fim do turno do dono da criatura."
     },
     "on_any_turn_start": {
       "name": "No Início de Qualquer Turno",
-      "text": "O efeito acontece no início de cada turno, seja do dono da unidade ou do oponente."
+      "text": "O efeito acontece no início de cada turno, seja do dono da criatura ou do oponente."
     },
     "on_any_turn_end": {
       "name": "No Fim de Qualquer Turno",
-      "text": "O efeito acontece no fim de cada turno, seja do dono da unidade ou do oponente."
+      "text": "O efeito acontece no fim de cada turno, seja do dono da criatura ou do oponente."
     },
     "on_ally_death": {
       "name": "Aliado Morre",
-      "text": "O efeito acontece quando outra unidade que você controla morre, mesmo que ela volte logo em seguida (Revivente Eterno, Fênix, Mítica voltando ao Santuário). A que morreu não ativa o próprio efeito (para isso existe Ao Morrer)."
+      "text": "O efeito acontece quando outra criatura que você controla morre, mesmo que ela volte logo em seguida (Revivente Eterno, Fênix, Mítica voltando ao Santuário). A que morreu não ativa o próprio efeito (para isso existe Ao Morrer)."
     },
     "on_ally_token_summon": {
       "name": "Ficha Aliada Entra",
@@ -129,15 +129,15 @@
     },
     "on_activate": {
       "name": "Ao Ativar",
-      "text": "Habilidade ativável da unidade: o dono escolhe quando usar, pagando o custo em Momentum indicado (a Bateria do seu Reservatório ajuda se for Rápida ou Instantânea). Vai para a pilha como um feitiço da velocidade indicada, então pode ser respondida e anulada."
+      "text": "Habilidade ativável da criatura: o dono escolhe quando usar, pagando o custo em Momentum indicado (a Bateria do seu Reservatório ajuda se for Rápida ou Instantânea). Vai para a pilha como um feitiço da velocidade indicada, então pode ser respondida e anulada."
     },
     "transform": {
       "name": "Transformar",
-      "text": "Ativável na própria Fase Principal com a pilha vazia, pagando o custo em Momentum indicado: a unidade vira outra carta no mesmo lugar (mantém dano e equipamento) e o Ao Entrar da nova forma dispara. Não usa a pilha, então não pode ser anulada."
+      "text": "Ativável na própria Fase Principal com a pilha vazia, pagando o custo em Momentum indicado: a criatura vira outra carta no mesmo lugar (mantém dano e equipamento) e o Ao Entrar da nova forma dispara. Não usa a pilha, então não pode ser anulada."
     },
     "constante": {
       "name": "Constante",
-      "text": "O efeito é contínuo: vale enquanto a unidade está em campo e se atualiza sozinho."
+      "text": "O efeito é contínuo: vale enquanto a criatura está em campo e se atualiza sozinho."
     },
     "condicional": {
       "name": "Condicional",
@@ -205,23 +205,23 @@
     },
     "sobrepujanca": {
       "name": "Sobrepujança",
-      "text": "Ao desafiar, o dano de combate que excede a Vida restante da unidade desafiada atinge o Líder inimigo."
+      "text": "Ao desafiar, o dano de combate que excede a Vida restante da criatura desafiada atinge o Líder inimigo."
     },
     "regeneracao": {
       "name": "Regeneração",
-      "text": "No início de cada turno, todo o dano desta unidade é curado."
+      "text": "No início de cada turno, todo o dano desta criatura é curado."
     },
     "reflexao": {
       "name": "Reflexão",
-      "text": "Sempre que sofrer dano de uma unidade, devolve metade desse dano (arredondado para cima) a ela."
+      "text": "Sempre que sofrer dano de uma criatura, devolve metade desse dano (arredondado para cima) a ela."
     },
     "roubo_de_vida": {
       "name": "Roubo de Vida",
-      "text": "O dano que esta unidade causa cura seu Líder (até a Vida inicial ou máxima dele)."
+      "text": "O dano que esta criatura causa cura seu Líder (até a Vida inicial ou máxima dele)."
     },
     "impeto": {
       "name": "Ímpeto",
-      "text": "Pode desafiar unidades no turno em que entra."
+      "text": "Pode desafiar criaturas no turno em que entra."
     },
     "dragar": {
       "name": "Dragar",
@@ -249,7 +249,7 @@
     "sacrificar": {
       "name": "Sacrificar",
       "aliases": ["Sacrifica", "Sacrifique"],
-      "text": "Uma unidade que você controla morre por escolha sua, como custo ou efeito. Ela vai para o cemitério e o \"Ao Morrer\" dela acontece normalmente.",
+      "text": "Uma criatura que você controla morre por escolha sua, como custo ou efeito. Ela vai para o cemitério e o \"Ao Morrer\" dela acontece normalmente.",
       "category": "action"
     },
     "banir": {
@@ -267,7 +267,7 @@
     "atordoar": {
       "name": "Atordoar",
       "aliases": ["Atordoa", "Atordoam"],
-      "text": "A unidade ou o Líder recebe marcadores de Atordoamento e fica Atordoada: exausta, sem atacar e sem Rapidez, gastando um marcador a cada desvirar.",
+      "text": "A criatura ou o Líder recebe marcadores de Atordoamento e fica Atordoada: exausta, sem atacar e sem Rapidez, gastando um marcador a cada desvirar.",
       "category": "action"
     },
     "rompante": {
@@ -276,27 +276,27 @@
     },
     "voo": {
       "name": "Voo",
-      "text": "Só pode ser desafiada ou bloqueada por unidades com Voo ou Longo Alcance."
+      "text": "Só pode ser desafiada ou bloqueada por criaturas com Voo ou Longo Alcance."
     },
     "longo_alcance": {
       "name": "Longo Alcance",
-      "text": "Pode desafiar e bloquear unidades com Voo."
+      "text": "Pode desafiar e bloquear criaturas com Voo."
     },
     "furtividade": {
       "name": "Furtividade",
-      "text": "Só pode ser desafiada ou bloqueada por unidades com Furtividade ou Vigilância."
+      "text": "Só pode ser desafiada ou bloqueada por criaturas com Furtividade ou Vigilância."
     },
     "vigilancia": {
       "name": "Vigilância",
-      "text": "Pode desafiar e bloquear unidades com Furtividade."
+      "text": "Pode desafiar e bloquear criaturas com Furtividade."
     },
     "intimidacao": {
       "name": "Intimidação",
-      "text": "Ao atacar, unidades com Ataque 2 ou menor não revidam, e as que têm Provocação não a obrigam a desafiar."
+      "text": "Ao atacar, criaturas com Ataque 2 ou menor não revidam, e as que têm Provocação não a obrigam a desafiar."
     },
     "obsessao": {
       "name": "Obsessão",
-      "text": "Esta unidade só ataca o Líder inimigo, mas uma Provocação exaurida ainda a obriga a desafiá-la. Nunca bloqueia."
+      "text": "Esta criatura só ataca o Líder inimigo, mas uma Provocação exaurida ainda a obriga a desafiá-la. Nunca bloqueia."
     },
     "prontidao": {
       "name": "Prontidão",
@@ -304,7 +304,7 @@
     },
     "prudencia": {
       "name": "Prudência",
-      "text": "Esta unidade só ataca desafiando unidades inimigas exauridas: nunca ataca o Líder inimigo."
+      "text": "Esta criatura só ataca desafiando criaturas inimigas exauridas: nunca ataca o Líder inimigo."
     },
     "salvaguarda": {
       "name": "Salvaguarda",
@@ -312,35 +312,35 @@
     },
     "imunidade_furia": {
       "name": "Imunidade contra Fúria",
-      "text": "O dano de combate de unidades de Fúria do oponente é sempre 0, e os feitiços, habilidades e efeitos de Fúria do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Fúria do oponente é sempre 0, e os feitiços, habilidades e efeitos de Fúria do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_fluxo": {
       "name": "Imunidade contra Fluxo",
-      "text": "O dano de combate de unidades de Fluxo do oponente é sempre 0, e os feitiços, habilidades e efeitos de Fluxo do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Fluxo do oponente é sempre 0, e os feitiços, habilidades e efeitos de Fluxo do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_natureza": {
       "name": "Imunidade contra Natureza",
-      "text": "O dano de combate de unidades de Natureza do oponente é sempre 0, e os feitiços, habilidades e efeitos de Natureza do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Natureza do oponente é sempre 0, e os feitiços, habilidades e efeitos de Natureza do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_montanha": {
       "name": "Imunidade contra Montanha",
-      "text": "O dano de combate de unidades de Montanha do oponente é sempre 0, e os feitiços, habilidades e efeitos de Montanha do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Montanha do oponente é sempre 0, e os feitiços, habilidades e efeitos de Montanha do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_tormenta": {
       "name": "Imunidade contra Tormenta",
-      "text": "O dano de combate de unidades de Tormenta do oponente é sempre 0, e os feitiços, habilidades e efeitos de Tormenta do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Tormenta do oponente é sempre 0, e os feitiços, habilidades e efeitos de Tormenta do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_trevas": {
       "name": "Imunidade contra Trevas",
-      "text": "O dano de combate de unidades de Trevas do oponente é sempre 0, e os feitiços, habilidades e efeitos de Trevas do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Trevas do oponente é sempre 0, e os feitiços, habilidades e efeitos de Trevas do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "imunidade_devocao": {
       "name": "Imunidade contra Devoção",
-      "text": "O dano de combate de unidades de Devoção do oponente é sempre 0, e os feitiços, habilidades e efeitos de Devoção do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
+      "text": "O dano de combate de criaturas de Devoção do oponente é sempre 0, e os feitiços, habilidades e efeitos de Devoção do oponente que a escolhem como alvo são ignorados. Nada é gasto (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também."
     },
     "pacifista": {
       "name": "Pacifista",
-      "text": "O dano de combate desta unidade é sempre 0, mesmo com bônus de Ataque. Ela ainda ataca, desafia, sofre o golpe de volta e se exaure."
+      "text": "O dano de combate desta criatura é sempre 0, mesmo com bônus de Ataque. Ela ainda ataca, desafia, sofre o golpe de volta e se exaure."
     },
     "eterea": {
       "name": "Imunidade a Desafio",
@@ -364,11 +364,11 @@
     },
     "escudo_magico": {
       "name": "Escudo Mágico",
-      "text": "Uma Salvaguarda temporária: o primeiro efeito do oponente que escolhe esta unidade como alvo não faz nada a ela e só quebra o escudo. Efeitos em área, aleatórios ou sem alvo passam através dele sem quebrá-lo."
+      "text": "Uma Salvaguarda temporária: o primeiro efeito do oponente que escolhe esta criatura como alvo não faz nada a ela e só quebra o escudo. Efeitos em área, aleatórios ou sem alvo passam através dele sem quebrá-lo."
     },
     "escudo_supremo": {
       "name": "Escudo Supremo",
-      "text": "Uma única carga que absorve qualquer coisa que a atinja: dano, ou qualquer efeito de feitiço, habilidade, unidade ou artefato (inclusive destruir, banir e sacrificar). Depois se dissipa."
+      "text": "Uma única carga que absorve qualquer coisa que a atinja: dano, ou qualquer efeito de feitiço, habilidade, criatura ou artefato (inclusive destruir, banir e sacrificar). Depois se dissipa."
     },
     "saque_rapido": {
       "name": "Saque Rápido",
@@ -380,64 +380,64 @@
     },
     "toque_letal": {
       "name": "Toque Letal",
-      "text": "Quando esta unidade causar dano de combate a uma unidade, destrua aquela unidade imediatamente. Escudo, Indestrutível e outras proteções absolutas que impeçam o dano ou a destruição sobrevivem."
+      "text": "Quando esta criatura causar dano de combate a uma criatura, destrua aquela criatura imediatamente. Escudo, Indestrutível e outras proteções absolutas que impeçam o dano ou a destruição sobrevivem."
     },
     "atordoada": {
       "name": "Atordoada",
-      "text": "Uma unidade Atordoada fica exausta, não ataca e perde a Rapidez. Cada marcador custa um desvirar: no início do turno de quem a controla, um marcador é removido em vez de desvirar a unidade. Como está exausta, pode ser desafiada. Revida normalmente, e sua Provocação não obriga ataques. Atordoamentos se acumulam."
+      "text": "Uma criatura Atordoada fica exausta, não ataca e perde a Rapidez. Cada marcador custa um desvirar: no início do turno de quem a controla, um marcador é removido em vez de desvirar a criatura. Como está exausta, pode ser desafiada. Revida normalmente, e sua Provocação não obriga ataques. Atordoamentos se acumulam."
     },
     "condenada": {
       "name": "Condenada",
-      "text": "Uma unidade Condenada morre no início do próximo turno de quem a condenou, mesmo que a carta que a condenou já tenha saído de campo. Curar não ajuda; Indestrutível a salva, e sair de campo desfaz a condenação."
+      "text": "Uma criatura Condenada morre no início do próximo turno de quem a condenou, mesmo que a carta que a condenou já tenha saído de campo. Curar não ajuda; Indestrutível a salva, e sair de campo desfaz a condenação."
     },
     "sem_cura": {
       "name": "Sem cura",
-      "text": "Uma unidade ou Líder Sem cura não recupera Vida: curas, Roubo de Vida e Regeneração não fazem nada nele. O número é quantos turnos de quem o controla ainda faltam. Purificar e aumentar a Vida máxima ainda funcionam."
+      "text": "Uma criatura ou Líder Sem cura não recupera Vida: curas, Roubo de Vida e Regeneração não fazem nada nele. O número é quantos turnos de quem o controla ainda faltam. Purificar e aumentar a Vida máxima ainda funcionam."
     },
     "toxico": {
       "name": "Tóxico",
-      "text": "Quando esta unidade causar dano de combate a uma unidade, coloca marcadores de Veneno nela: 1 se não houver número, ou X em \"Tóxico X\" (a tag mostra o valor). Se o dano for evitado (Escudo, Esquiva, Indestrutível), não coloca. Não afeta Líderes, a não ser que a carta diga o contrário."
+      "text": "Quando esta criatura causar dano de combate a uma criatura, coloca marcadores de Veneno nela: 1 se não houver número, ou X em \"Tóxico X\" (a tag mostra o valor). Se o dano for evitado (Escudo, Esquiva, Indestrutível), não coloca. Não afeta Líderes, a não ser que a carta diga o contrário."
     },
     "congelar": {
       "name": "Congelar",
       "aliases": ["Congela", "Congelam"],
-      "text": "A unidade não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente. Unidades de Gelo têm imunidade inata ao Congelamento, mas efeitos que ignoram imunidade podem congelá-las.",
+      "text": "A criatura não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente. Criaturas de Gelo têm imunidade inata ao Congelamento, mas efeitos que ignoram imunidade podem congelá-las.",
       "category": "action"
     },
     "queimadura": {
       "name": "Queimadura",
-      "text": "Marcadores de Queimadura: no fim do turno do controlador, esta unidade sofre dano igual à quantidade de marcadores nela e depois remove esses marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Unidades de Fogo não recebem Queimadura, a menos que um efeito diga que ignora imunidade; Líderes não têm essa imunidade. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "Marcadores de Queimadura: no fim do turno do controlador, esta criatura sofre dano igual à quantidade de marcadores nela e depois remove esses marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Criaturas de Fogo não recebem Queimadura, a menos que um efeito diga que ignora imunidade; Líderes não têm essa imunidade. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
     },
     "veneno": {
       "name": "Veneno",
-      "text": "Marcadores de Veneno: no fim do turno do controlador, cada marcador causa 2 de dano a esta unidade. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Unidades de Veneno ou de Metal não recebem Veneno, a menos que um efeito diga que ignora imunidade; Líderes não têm essa imunidade. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "Marcadores de Veneno: no fim do turno do controlador, cada marcador causa 2 de dano a esta criatura. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Criaturas de Veneno ou de Metal não recebem Veneno, a menos que um efeito diga que ignora imunidade; Líderes não têm essa imunidade. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
     },
     "sangramento": {
       "name": "Sangramento",
-      "text": "Marcadores de Sangramento: no fim do turno do controlador, cada marcador causa 2 de dano a esta unidade. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "Marcadores de Sangramento: no fim do turno do controlador, cada marcador causa 2 de dano a esta criatura. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
     },
     "armadura": {
       "name": "Armadura",
       "has_value": true,
-      "text": "Armadura X: todo dano que esta unidade receberia é reduzido em X, mas nunca abaixo de 1. Se algo der Armadura a uma unidade que já tem, os valores se somam, mas o máximo de Armadura de uma unidade é 5 (a menos que a carta diga o contrário)."
+      "text": "Armadura X: todo dano que esta criatura receberia é reduzido em X, mas nunca abaixo de 1. Se algo der Armadura a uma criatura que já tem, os valores se somam, mas o máximo de Armadura de uma criatura é 5 (a menos que a carta diga o contrário)."
     },
     "rapidez": {
       "name": "Rapidez",
       "has_value": true,
-      "text": "Rapidez X: num desafio, quem tem mais Rapidez causa o dano primeiro (se matar, não leva revide). Rapidez igual: dano ao mesmo tempo. Sem Rapidez, a unidade é a mais lenta."
+      "text": "Rapidez X: num desafio, quem tem mais Rapidez causa o dano primeiro (se matar, não leva revide). Rapidez igual: dano ao mesmo tempo. Sem Rapidez, a criatura é a mais lenta."
     },
     "subito": {
       "name": "Súbito",
-      "text": "Súbito (N): além do jeito normal, você pode invocar esta unidade pagando N em qualquer janela em que um feitiço Rápido poderia ser lançado (no turno do oponente, no pré-combate, em resposta). Essa invocação é uma habilidade, não uma jogada: vai para a pilha e pode ser respondida e anulada (anulada, a carta vai para o cemitério). A Bateria do seu Reservatório ajuda a pagar."
+      "text": "Súbito (N): além do jeito normal, você pode invocar esta criatura pagando N em qualquer janela em que um feitiço Rápido poderia ser lançado (no turno do oponente, no pré-combate, em resposta). Essa invocação é uma habilidade, não uma jogada: vai para a pilha e pode ser respondida e anulada (anulada, a carta vai para o cemitério). A Bateria do seu Reservatório ajuda a pagar."
     },
     "esquiva": {
       "name": "Esquiva",
-      "text": "A primeira vez em cada turno que receberia dano de combate de uma unidade com Rapidez menor que a dela, o dano é evitado."
+      "text": "A primeira vez em cada turno que receberia dano de combate de uma criatura com Rapidez menor que a dela, o dano é evitado."
     },
     "critico": {
       "name": "Crítico",
       "has_value": true,
-      "text": "Crítico X (1 a 4): cada dano de combate que esta unidade causa tem X × 25% de chance de ser crítico: +2 de dano. No Crítico 4 o crítico é certo."
+      "text": "Crítico X (1 a 4): cada dano de combate que esta criatura causa tem X × 25% de chance de ser crítico: +2 de dano. No Crítico 4 o crítico é certo."
     },
     "ataque_duplo": {
       "name": "Ataque Duplo",

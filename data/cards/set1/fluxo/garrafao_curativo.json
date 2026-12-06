@@ -16,6 +16,6 @@
     "durability_cost": 1,
     "effects": [{ "action": "heal_unit", "target": "ally_or_own_leader", "amount": 3 }]
   },
-  "text": "Ao Ativar (1) {instantaneo}: uma unidade aliada ou seu Líder, à sua escolha, recupera 3 de Vida. Perde 1 de Durabilidade.",
+  "text": "Ao Ativar (1) {instantaneo}: uma criatura aliada ou seu Líder, à sua escolha, recupera 3 de Vida. Perde 1 de Durabilidade.",
   "flavor": "Ninguém sabe quem encheu. Todo mundo sabe quem vai beber."
 }

@@ -16,6 +16,6 @@
       "amount_if_stunned": 5
     }
   ],
-  "text": "Causa 3 de dano a uma unidade inimiga, ou 5 se ela estiver Atordoada.",
+  "text": "Causa 3 de dano a uma criatura inimiga, ou 5 se ela estiver Atordoada.",
   "flavor": ""
 }

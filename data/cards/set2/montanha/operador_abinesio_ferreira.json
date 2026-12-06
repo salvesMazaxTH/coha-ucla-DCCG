@@ -12,7 +12,7 @@
   "effects": [
     { "trigger": "on_enter", "action": "nullify_constants", "target": "all_units" }
   ],
-  "text": "Ao Entrar: todas as unidades em campo, aliadas e inimigas, perdem permanentemente os efeitos Constantes.",
+  "text": "Ao Entrar: todas as criaturas em campo, aliadas e inimigas, perdem permanentemente os efeitos Constantes.",
   "flavor": "Todo mundo faz magia na Maginácia. Por isso existe quem a desligue num raio de dez metros.",
   "unreleased": true
 }

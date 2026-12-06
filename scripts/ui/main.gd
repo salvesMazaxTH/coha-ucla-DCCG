@@ -2778,7 +2778,7 @@ func _hint() -> String:
 				)
 			return "Escolha uma carta da mão do oponente para ir ao fundo do deck dele, ou não escolha nenhuma."
 		if g.pending_search.get("sacrifice_pick", false):
-			return "Escolha uma unidade sua para sacrificar."
+			return "Escolha uma criatura sua para sacrificar."
 		if g.pending_search.get("scry", false):
 			var scry_place := "o cemitério" if g.pending_search.get("send_to", "bottom") == "graveyard" else "o fundo do deck"
 			return "Toque nas cartas que vão para %s; as outras voltam ao topo, na ordem escolhida." % scry_place
@@ -2793,12 +2793,12 @@ func _hint() -> String:
 		var which := "segundo alvo" if g.pending_enter.has("first") else "alvo"
 		return "Ao Entrar de %s: toque no %s ou pule o efeito." % [card_name(g.pending_enter.get("card_id", "")), which]
 	if targeting.get("kind") == "room_banish":
-		var banish_prompt := "Campo cheio: toque na unidade ou artefato seu que será banido para abrir espaço" if CardView.touch_ui() \
-				else "Campo cheio: clique na unidade ou artefato seu que será banido para abrir espaço"
+		var banish_prompt := "Campo cheio: toque na criatura ou artefato seu que será banido para abrir espaço" if CardView.touch_ui() \
+				else "Campo cheio: clique na criatura ou artefato seu que será banido para abrir espaço"
 		return banish_prompt + " · toque fora cancela." if CardView.touch_ui() else banish_prompt + " · botão direito/Esc cancela."
 	if targeting.get("kind") == "unit_cost":
-		var cost_prompt := "Custo adicional: toque noutra unidade aliada para sacrificá-la" if CardView.touch_ui() \
-				else "Custo adicional: clique noutra unidade aliada para sacrificá-la"
+		var cost_prompt := "Custo adicional: toque noutra criatura aliada para sacrificá-la" if CardView.touch_ui() \
+				else "Custo adicional: clique noutra criatura aliada para sacrificá-la"
 		return cost_prompt + " · toque fora cancela." if CardView.touch_ui() else cost_prompt + " · botão direito/Esc cancela."
 	if targeting.get("kind") == "attack":
 		# say why some targets don't glow: a Provocação forces the challenge, and a unit that
@@ -2815,11 +2815,11 @@ func _hint() -> String:
 		if attacker != null and attacker.sick:
 			return "Ímpeto: no turno em que entra, ela só pode desafiar (o Líder fica para o próximo turno)."
 		if CardView.touch_ui():
-			return "Toque no alvo que brilha (Líder ou unidade exaurida) · toque fora cancela."
-		return "Arraste até o alvo que brilha (Líder ou unidade exaurida) · botão direito/Esc cancela."
+			return "Toque no alvo que brilha (Líder ou criatura exaurida) · toque fora cancela."
+		return "Arraste até o alvo que brilha (Líder ou criatura exaurida) · botão direito/Esc cancela."
 	if not targeting.is_empty():
 		if targeting.get("first_is_stack", false):
-			return "Escolha a unidade que paga o custo extra desta carta."
+			return "Escolha a criatura que paga o custo extra desta carta."
 		if targeting.has("first"):
 			var second_hint := (
 				"1º alvo escolhido. Escolha o 2º alvo (pode ser o mesmo)."
@@ -2846,7 +2846,7 @@ func _hint() -> String:
 	if g.phase in ["main", "combat"] and not g.stack.is_empty():
 		return "Responda com um Instantâneo ou passe para resolver a pilha."
 	if g.phase == "main" and g.summon_window:
-		return "Unidade invocada: responda com um efeito Rápido/Instantâneo ou passe."
+		return "Criatura invocada: responda com um efeito Rápido/Instantâneo ou passe."
 	match g.phase:
 		"combat":
 			match g.window:
@@ -2858,10 +2858,10 @@ func _hint() -> String:
 					if viewer == g.active and g.combat_system().is_reacting(g.opponent(viewer)):
 						return "Ataque declarado: o oponente pode reagir antes do dano..."
 					if viewer == g.active:
-						return "Arraste uma unidade até o alvo para atacar (ou jogue um Instantâneo) · ENCERRAR COMBATE quando acabar."
+						return "Arraste uma criatura até o alvo para atacar (ou jogue um Instantâneo) · ENCERRAR COMBATE quando acabar."
 					if g.combat_system().is_reacting(viewer):
 						if targeting.get("kind") == "block":
-							return "Toque na unidade que vai bloquear."
+							return "Toque na criatura que vai bloquear."
 						if g.combat_system().can_block_now(viewer):
 							return "Reagir? Bloqueie (%d), jogue um Instantâneo ou passe." % g.combat_system().cheapest_block_cost(viewer)
 						var reason := _block_unavailable_reason()
@@ -3738,7 +3738,7 @@ func _fire_target(uid: int, confirmed := false) -> void:
 		if unit != null and not unit.has_equipment_room():
 			table_overlays.ask_confirm(
 				"SUBSTITUIR EQUIPAMENTO?",
-				"Esta unidade já tem um Equipamento. Se continuar, o mais antigo volta para a mão do dono.",
+				"Esta criatura já tem um Equipamento. Se continuar, o mais antigo volta para a mão do dono.",
 				"EQUIPAR ASSIM MESMO",
 				"CANCELAR",
 				_confirm_equipment_target.bind(int(targeting["uid"]), uid),
@@ -3969,7 +3969,7 @@ func _unit_click_acted(v: CardView) -> bool:
 	# our attacks: pick an attacker, then an arrow follows the finger to its target
 	if g.combat_system().in_attacks_window(viewer) and unit.owner == viewer:
 		if g.attack_targets(unit).is_empty():
-			show_toast("Essa unidade não pode atacar agora.")
+			show_toast("Essa criatura não pode atacar agora.")
 			return true
 		targeting = { "kind": "attack", "uid": unit.uid, "spec": "attack" }
 		begin_aim(visual_rect_of(v).get_center())
@@ -3985,7 +3985,7 @@ func _warn_unreachable(uid: int) -> bool:
 	var unit := g.find_unit(uid)
 	if unit == null or unit.owner == viewer or not g.has_kw(unit, "salvaguarda"):
 		return false
-	show_toast("Salvaguarda: essa unidade não pode ser alvo.")
+	show_toast("Salvaguarda: essa criatura não pode ser alvo.")
 	return true
 
 
@@ -4213,7 +4213,7 @@ func _block_unavailable_reason() -> String:
 		return "Esse ataque já foi bloqueado."
 	if g.budget(viewer, true) < combat.block_cost():
 		return "Momentum insuficiente: bloquear custa %d." % combat.block_cost()
-	return "Nenhuma unidade pronta para bloquear."
+	return "Nenhuma criatura pronta para bloquear."
 
 
 ## The "pass action" buttons (PASSAR, ENCERRAR TURNO, IR PARA O COMBATE...). Pressing one greys out

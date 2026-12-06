@@ -745,7 +745,7 @@ static func _life_cost_chip_text(life_cost: Dictionary, cost_now := -1) -> Strin
 ## Chip text for an ability's graveyard_cost {kind, amount}: "BANE 2 FEITIÇOS DO CEMITÉRIO".
 static func _graveyard_cost_chip_text(graveyard_cost: Dictionary) -> String:
 	var amount := int(graveyard_cost.get("amount", 0))
-	var kind_names := {"spell": ["FEITIÇO", "FEITIÇOS"], "unit": ["UNIDADE", "UNIDADES"], "artifact": ["ARTEFATO", "ARTEFATOS"]}
+	var kind_names := {"spell": ["FEITIÇO", "FEITIÇOS"], "unit": ["CRIATURA", "CRIATURAS"], "artifact": ["ARTEFATO", "ARTEFATOS"]}
 	var names: Array = kind_names.get(String(graveyard_cost.get("kind", "")), ["CARTA", "CARTAS"])
 	return "BANE %d %s DO CEMITÉRIO" % [amount, names[0] if amount == 1 else names[1]]
 

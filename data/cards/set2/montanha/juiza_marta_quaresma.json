@@ -18,14 +18,14 @@
       "options": [
         {
           "title": "Aceitar a sentença",
-          "detail": "A unidade escolhida pela juíza é destruída.",
+          "detail": "A criatura escolhida pela juíza é destruída.",
           "effects": [
             { "action": "destroy", "target": "picked_unit" }
           ]
         },
         {
           "title": "Pagar a fiança",
-          "detail": "A unidade se salva, mas o dono da juíza compra 2 cartas.",
+          "detail": "A criatura se salva, mas o dono da juíza compra 2 cartas.",
           "effects": [
             { "action": "draw", "target": "own_leader", "amount": 2 }
           ]
@@ -33,7 +33,7 @@
       ]
     }
   ],
-  "text": "Ao Entrar: você escolhe uma unidade inimiga. O oponente decide: ou essa unidade é destruída, ou você compra 2 cartas.",
+  "text": "Ao Entrar: você escolhe uma criatura inimiga. O oponente decide: ou essa criatura é destruída, ou você compra 2 cartas.",
   "flavor": "A sentença de Augusto levou onze minutos para ser lida. A defesa ainda não tinha se sentado.",
   "unreleased": true
 }

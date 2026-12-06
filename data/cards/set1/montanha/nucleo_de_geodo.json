@@ -20,6 +20,6 @@
       "armor": 1
     }
   ],
-  "text": "Equipar: concede +1 de Vida e Armadura 1 à unidade equipada.",
+  "text": "Equipar: concede +1 de Vida e Armadura 1 à criatura equipada.",
   "flavor": ""
 }

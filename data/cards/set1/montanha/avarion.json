@@ -14,6 +14,6 @@
   "effects": [
     { "trigger": "constante", "action": "strike_cap", "stat": "atk", "at_most": 3, "capped_damage": 1 }
   ],
-  "text": "Constante (Édito): todas as unidades em campo, aliadas e inimigas, com Ataque 3 ou menos golpeiam causando apenas 1 de dano. Deixa de valer enquanto o Édito do irmão estiver em campo.",
+  "text": "Constante (Édito): todas as criaturas em campo, aliadas e inimigas, com Ataque 3 ou menos golpeiam causando apenas 1 de dano. Deixa de valer enquanto o Édito do irmão estiver em campo.",
   "flavor": ""
 }

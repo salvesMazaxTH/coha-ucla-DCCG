@@ -15,7 +15,7 @@
         "target": "enemy_unit"
       }
     ],
-    "text": "Rápida. 3 Momentum, uma vez por turno: congele uma unidade inimiga."
+    "text": "Rápida. 3 Momentum, uma vez por turno: congele uma criatura inimiga."
   },
   "essences": [
     "fluxo"

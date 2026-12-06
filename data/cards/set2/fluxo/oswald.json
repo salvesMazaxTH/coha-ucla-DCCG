@@ -21,6 +21,6 @@
       { "action": "buff", "target": "ally_unit", "hp": 1 }
     ]
   },
-  "text": "Ao Entrar: você olha as 3 cartas do topo do seu deck e pega 1; as outras vão para o fundo.\nAo Ativar (1) {lento} (exaure esta unidade): concede +1 de Vida permanente a uma unidade aliada à sua escolha.",
+  "text": "Ao Entrar: você olha as 3 cartas do topo do seu deck e pega 1; as outras vão para o fundo.\nAo Ativar (1) {lento} (exaure esta criatura): concede +1 de Vida permanente a uma criatura aliada à sua escolha.",
   "flavor": ""
 }

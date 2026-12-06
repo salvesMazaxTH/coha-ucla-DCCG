@@ -26,6 +26,6 @@
       "amount": 3
     }
   ],
-  "text": "Equipar: concede +4 de Ataque à unidade equipada. Condicional: quando a unidade equipada ataca, causa 3 de dano ao Líder inimigo. Depois de cada ataque, o Machado perde 1 de Durabilidade.",
+  "text": "Equipar: concede +4 de Ataque à criatura equipada. Condicional: quando a criatura equipada ataca, causa 3 de dano ao Líder inimigo. Depois de cada ataque, o Machado perde 1 de Durabilidade.",
   "flavor": ""
 }

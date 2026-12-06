@@ -32,7 +32,7 @@
       }
     ]
   },
-  "text": "Ao Entrar: você pode assumir o controle de uma unidade inimiga até o fim do turno; ela pode atacar neste turno.\nAo Ativar (2) {rapido} (exaure esta unidade): você pode trocar de lado com uma unidade inimiga até o fim do turno.",
+  "text": "Ao Entrar: você pode assumir o controle de uma criatura inimiga até o fim do turno; ela pode atacar neste turno.\nAo Ativar (2) {rapido} (exaure esta criatura): você pode trocar de lado com uma criatura inimiga até o fim do turno.",
   "flavor": [
     "Você viu a traição acontecer. Ele garante que você só viu o que ele quis que você visse.",
     "A USNACOM tem soldados com armas antimágicas. Ela tem um general que dispensa a arma e a magia: basta você acreditar."

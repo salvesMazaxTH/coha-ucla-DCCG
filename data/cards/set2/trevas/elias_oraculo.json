@@ -23,6 +23,6 @@
       { "action": "counter", "target": "enemy_stack", "max_cost": 2 }
     ]
   },
-  "text": "Ao Entrar: você pode escolher até 2 unidades inimigas diferentes; cada uma recebe 1 marcador de Atordoamento. Vislumbra 2.\nAo Ativar (1) {instantaneo} (exaure esta unidade): anula uma carta ou habilidade de custo (2) ou menos na pilha.",
+  "text": "Ao Entrar: você pode escolher até 2 criaturas inimigas diferentes; cada uma recebe 1 marcador de Atordoamento. Vislumbra 2.\nAo Ativar (1) {instantaneo} (exaure esta criatura): anula uma carta ou habilidade de custo (2) ou menos na pilha.",
   "flavor": ""
 }

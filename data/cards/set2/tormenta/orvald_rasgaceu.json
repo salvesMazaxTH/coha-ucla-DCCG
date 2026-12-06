@@ -23,6 +23,6 @@
       "amount": 2
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma unidade inimiga; ela sofre 2 de dano.\nAo Morrer: causa 2 de dano a uma unidade inimiga aleatória.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 2 de dano.\nAo Morrer: causa 2 de dano a uma criatura inimiga aleatória.",
   "flavor": "Veterano das guerras do Império. O céu que ele rasga continua rasgado depois que ele cai."
 }

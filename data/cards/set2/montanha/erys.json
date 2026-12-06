@@ -14,7 +14,7 @@
     { "trigger": "on_enter", "action": "damage", "target": "other_ally_unit", "amount": 1 },
     { "trigger": "on_enter", "action": "buff", "target": "other_ally_unit", "armor": 2 }
   ],
-  "text": "Ao Entrar: causa 1 de dano a uma outra unidade aliada, à sua escolha; ela ganha Armadura 2 permanente.\nConstante: unidades aliadas adjacentes a esta unidade têm Armadura 1.",
+  "text": "Ao Entrar: causa 1 de dano a uma outra criatura aliada, à sua escolha; ela ganha Armadura 2 permanente.\nConstante: criaturas aliadas adjacentes a esta criatura têm Armadura 1.",
   "flavor": "Não é preocupação. Dá trabalho demais enterrar vocês.",
   "unreleased": true
 }

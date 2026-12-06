@@ -127,7 +127,7 @@ static func mark_amplified_numbers(rules: String, bonuses: Dictionary) -> String
 		marked = _add_bonus_to_matches(marked, "(compra )(\\d+)", draw_bonus)
 	var damage_bonus := int(bonuses.get("damage", 0))
 	if damage_bonus > 0 and not _damage_is_a_built_total(marked):
-		for damage_pattern in ["()(\\d+)(?= de dano)", "(causa )(\\d+)", "(ou )(\\d+)(?= se )", "(e )(\\d+)(?= às unidades adjacentes)"]:
+		for damage_pattern in ["()(\\d+)(?= de dano)", "(causa )(\\d+)", "(ou )(\\d+)(?= se )", "(e )(\\d+)(?= às criaturas adjacentes)"]:
 			marked = _add_bonus_to_matches(marked, damage_pattern, damage_bonus)
 	return marked
 
@@ -1777,14 +1777,14 @@ func _draw_top_name_plate(card_name: String, look: Dictionary) -> void:
 	var corner_room := CHAMFERED_NAME_MARGIN * s if _chamfer_frame else 0.0 # the cut top-left corner takes some of the plate
 	_plate_lettering(plate, card_name, 8.5 * s, COST_ORB_ROOM * s, s, look["styles"], corner_room)
 
-## Type plate under the art window, as wide as it: the card type at the left, then a dash and its tribe + element ("Unidade — Humano · Gelo"),
+## Type plate under the art window, as wide as it: the card type at the left, then a dash and its tribe + element ("Criatura — Humano · Gelo"),
 ## and for a spell its speed seal (small) at the right.
 func _draw_bottom_type_plate(cd: Dictionary, look: Dictionary) -> void:
 	var s: float = look["s"]
 	var art: Rect2 = look["art"]
 	var plate := Rect2(Vector2(art.position.x, art.end.y + PLATE_GAP * s), Vector2(art.size.x, BOTTOM_PLATE_HEIGHT * s))
 	_draw_plate(plate, look)
-	var label := String({"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}.get(String(cd["type"]), ""))
+	var label := String({"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}.get(String(cd["type"]), ""))
 	var details := CardDB.tribe_and_element_label(cd)
 	if CardDB.is_equipment(cd):
 		details = "Equipamento" if details == "" else "Equipamento · " + details

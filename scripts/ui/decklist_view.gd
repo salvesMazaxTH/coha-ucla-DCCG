@@ -17,7 +17,7 @@ const CURVE_MAX_COST := 7 ## costs above this are counted in the last bar ("7+")
 const CURVE_BAR_WIDTH := 34.0
 const CURVE_HEIGHT := 92.0
 
-const TYPE_NAMES := {"unit": "Unidades", "spell": "Feitiços", "artifact": "Artefatos"}
+const TYPE_NAMES := {"unit": "Criaturas", "spell": "Feitiços", "artifact": "Artefatos"}
 
 var deck_id := ""
 var scroll: ScrollContainer
@@ -116,7 +116,7 @@ func _header() -> Control:
 	row.add_child(corner_gap)
 	return row
 
-## "40 cartas · 22 Unidades · 14 Feitiços · 4 Artefatos"
+## "40 cartas · 22 Criaturas · 14 Feitiços · 4 Artefatos"
 func _counts_line() -> String:
 	var counts_by_type := {}
 	var cards: Dictionary = DeckDB.get_deck(deck_id)["cards"]

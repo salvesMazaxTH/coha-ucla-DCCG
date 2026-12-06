@@ -19,6 +19,6 @@
       { "action": "draw", "target": "own_leader", "amount": 1 }
     ]
   },
-  "text": "Ao Ativar (0) {lento} (exaure esta unidade): esta unidade sofre 2 de dano e você compra 1 carta.",
+  "text": "Ao Ativar (0) {lento} (exaure esta criatura): esta criatura sofre 2 de dano e você compra 1 carta.",
   "flavor": ""
 }

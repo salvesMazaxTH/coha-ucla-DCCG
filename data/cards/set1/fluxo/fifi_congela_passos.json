@@ -25,7 +25,7 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma unidade inimiga; ela é congelada e exaurida.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é congelada e exaurida.",
   "flavor": "Passinho curto, pegada longa: onde ela pisa, o chão fica pra sempre.",
   "art": "fluxo/fifi_congela_passos.webp"
 }

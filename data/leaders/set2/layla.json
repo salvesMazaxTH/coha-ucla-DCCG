@@ -17,7 +17,7 @@
         "amount_if_stunned": 2
       }
     ],
-    "text": "Instantânea. 2 Momentum, uma vez por turno: cause 1 de dano a uma unidade inimiga, ou 2 se ela estiver Atordoada."
+    "text": "Instantânea. 2 Momentum, uma vez por turno: cause 1 de dano a uma criatura inimiga, ou 2 se ela estiver Atordoada."
   },
   "essences": [
     "tormenta"

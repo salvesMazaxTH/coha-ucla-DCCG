@@ -22,7 +22,7 @@
       { "action": "ready", "target": "ally_unit" }
     ]
   },
-  "text": "Constante: suas outras unidades aliadas com pelo menos um equipamento ganham +1/+2.\nAo Ativar (2) {rapido} (exaure esta unidade): concede +1 de Ataque para cada artefato seu em jogo até o fim do turno a uma unidade aliada e a desvira. Se ela for Mítica, concede também Ataque Duplo até o fim do turno.",
+  "text": "Constante: suas outras criaturas aliadas com pelo menos um equipamento ganham +1/+2.\nAo Ativar (2) {rapido} (exaure esta criatura): concede +1 de Ataque para cada artefato seu em jogo até o fim do turno a uma criatura aliada e a desvira. Se ela for Mítica, concede também Ataque Duplo até o fim do turno.",
   "flavor": "",
   "art": "montanha/otavio_rebite_quente.webp"
 }

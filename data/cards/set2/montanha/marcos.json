@@ -22,7 +22,7 @@
       { "action": "buff", "target": "self", "armor": 1 }
     ]
   },
-  "text": "Ao Entrar: esta unidade ganha Armadura 2 permanente.\nConstante: esta unidade ganha +1 de Ataque para cada ponto de Armadura que tem.\nAo Ativar (1) {lento} (exaure esta unidade): esta unidade ganha Armadura 1 permanente.",
+  "text": "Ao Entrar: esta criatura ganha Armadura 2 permanente.\nConstante: esta criatura ganha +1 de Ataque para cada ponto de Armadura que tem.\nAo Ativar (1) {lento} (exaure esta criatura): esta criatura ganha Armadura 1 permanente.",
   "flavor": "Na escola, o garoto quieto do fundo. No porão, o que a pedra aprendeu a obedecer.",
   "unreleased": true
 }

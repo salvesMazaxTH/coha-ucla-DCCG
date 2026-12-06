@@ -12,7 +12,7 @@
   "effects": [
     { "trigger": "on_enter", "action": "buff", "target": "adjacent_ally_units", "keywords": ["provocacao"] }
   ],
-  "text": "Ao Entrar: unidades aliadas adjacentes a esta unidade ganham Provocação permanente.",
+  "text": "Ao Entrar: criaturas aliadas adjacentes a esta criatura ganham Provocação permanente.",
   "flavor": "Vinte anos na portaria. Ninguém sobe sem passar por ele, nem o síndico.",
   "unreleased": true
 }

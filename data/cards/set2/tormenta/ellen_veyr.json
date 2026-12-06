@@ -68,7 +68,7 @@
       "amount": 3
     }
   ],
-  "text": "Condicional (3x por turno): quando uma unidade ataca, a atacante inimiga, ou a unidade desafiada por uma aliada, sofre 1 de dano antes do combate. Na 3ª vez do turno, o dano é 3.",
+  "text": "Condicional (3x por turno): quando uma criatura ataca, a atacante inimiga, ou a criatura desafiada por uma aliada, sofre 1 de dano antes do combate. Na 3ª vez do turno, o dano é 3.",
   "flavor": "",
   "conditional_uses_per_turn": 3
 }

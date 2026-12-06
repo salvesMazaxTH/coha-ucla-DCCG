@@ -1,6 +1,6 @@
 {
   "name": "Monólito Rochoso",
-  "description": "Muralha de unidades resistentes. Armadura protege o time e a mesa cresce até ficar difícil de remover.",
+  "description": "Muralha de criaturas resistentes. Armadura protege o time e a mesa cresce até ficar difícil de remover.",
   "order": 9,
   "leader": "tharox",
   "ai_profile": "midrange",

@@ -13,6 +13,6 @@
   "effects": [
     { "trigger": "constante", "action": "keyword_aura", "keywords": ["ataque_duplo"], "min_rapidez": 2, "include_self": true }
   ],
-  "text": "Constante: todas as suas unidades com Rapidez 2 ou mais, inclusive esta, têm Ataque Duplo.",
+  "text": "Constante: todas as suas criaturas com Rapidez 2 ou mais, inclusive esta, têm Ataque Duplo.",
   "flavor": ""
 }

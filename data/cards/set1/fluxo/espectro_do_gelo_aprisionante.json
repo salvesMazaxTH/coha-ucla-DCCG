@@ -26,7 +26,7 @@
       "target": "enemy_unit"
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma unidade inimiga; ela é congelada e exaurida.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é congelada e exaurida.",
   "flavor": "Preso no gelo há séculos. Resolveu prender os outros também.",
   "art": "fluxo/espectro_do_gelo_aprisionante.webp"
 }

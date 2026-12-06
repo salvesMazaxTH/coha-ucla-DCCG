@@ -20,7 +20,7 @@
       "temp": true
     }
   ],
-  "text": "Condicional: sempre que uma unidade sua sofrer dano, esta unidade ganha +1 de Ataque até o fim do turno.",
+  "text": "Condicional: sempre que uma criatura sua sofrer dano, esta criatura ganha +1 de Ataque até o fim do turno.",
   "flavor": "",
   "art": "montanha/predador_de_dolomita.webp"
 }
