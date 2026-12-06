@@ -55,7 +55,9 @@ const POISON_COL := Color("#b8e86b") ## Veneno: acid-lime drop over a deep viole
 const BLEED_COL := Color("#e85d75") ## Sangramento: reserved by the same shared badge for the future keyword
 ## Fixed medallion order, so a status keeps its slot. Atordoada comes first: it is the one that changes what the unit can do, so it stays pinned and never takes turns.
 const HEAL_BLOCK_COL := Color("#ff6f91") ## Sem cura (block_healing): rose-pink cross under a ban slash, distinct from Veneno lime, doom violet and frost blue
-const STATUS_ORDER := ["atordoada", "queimadura", "veneno", "sangramento", "sem_cura", "congelar", "fragmento"] # TEMP "congelar": pseudo 5th status for the status-badge scenario
+const SILENCE_COL := Color("#b4badf")
+var silence_badge_hidden := false ## replay reveals the live badge when the seal closes
+const STATUS_ORDER := ["silenciada", "atordoada", "queimadura", "veneno", "sangramento", "sem_cura", "congelar", "fragmento"] # TEMP "congelar": pseudo 5th status for the status-badge scenario
 const MAX_STATUS_MEDALLIONS := 3 ## medallions that fit in the column; with more statuses the last one takes turns
 const STATUS_TURN_SECONDS := 1.6 ## how long the sharing medallion shows each status before the next one
 const DOT_BADGE_ENLARGEMENT :=1.75 ## size of the marker medallion (Queimadura/Veneno) vs. the other card badges; big enough to read the count on Leaders, which have no overlay
@@ -2199,7 +2201,7 @@ static func heal_block_turns_left(blocked_until: int, turn: int) -> int:
 
 ## Shared live-marker palette. Keeping this here makes the exact same badge readable on cards and Leaders.
 static func dot_badge_color(dot_id: String) -> Color:
-	return {"queimadura": BURN_COL, "veneno": POISON_COL, "sangramento": BLEED_COL, "atordoada": STUN_COL, "sem_cura": HEAL_BLOCK_COL, "congelar": FROST_DEEP, "fragmento": Color("#a63cff")}.get(dot_id, Color("#d8d2c4"))
+	return {"silenciada": SILENCE_COL, "queimadura": BURN_COL, "veneno": POISON_COL, "sangramento": BLEED_COL, "atordoada": STUN_COL, "sem_cura": HEAL_BLOCK_COL, "congelar": FROST_DEEP, "fragmento": Color("#a63cff")}.get(dot_id, Color("#d8d2c4"))
 
 ## Draws every live status of a unit or Leader as a column of medallions hanging off `right_edge` (the
 ## edge of the card/plate), from `top` down to `bottom`. `amounts` is dot id -> amount.
@@ -2276,7 +2278,7 @@ static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, s
 	if target == null or amount < 0 or (amount == 0 and dot_id != "queimadura"):
 		return
 	var col := dot_badge_color(dot_id)
-	var deep: Color = {"veneno": Color("#241332"), "sangramento": Color("#5d1723"), "atordoada": Color("#4a3200"), "sem_cura": Color("#4a1024"), "fragmento": Color("#2a0a4a")}.get(dot_id, Color("#7d2114"))
+	var deep: Color = {"silenciada": Color("#171728"), "veneno": Color("#241332"), "sangramento": Color("#5d1723"), "atordoada": Color("#4a3200"), "sem_cura": Color("#4a1024"), "fragmento": Color("#2a0a4a")}.get(dot_id, Color("#7d2114"))
 	var danger := dot_id == "veneno" and amount >= 6
 	var pulse_alpha := 0.6 + 0.4 * clampf(float(pulse), 0.0, 1.0)
 	if dot_id == "fragmento":
@@ -2289,6 +2291,15 @@ static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, s
 	target.draw_arc(center, radius * 1.07, 0, TAU, 28, rim, 1.4 * scale, true)
 
 	var icon := PackedVector2Array()
+	if dot_id == "silenciada":
+		var wave := PackedVector2Array()
+		for knot in [Vector2(-0.68, 0), Vector2(-0.42, 0), Vector2(-0.25, -0.34), Vector2(0.02, 0.42), Vector2(0.27, -0.25), Vector2(0.42, 0), Vector2(0.68, 0)]:
+			wave.append(center + knot * radius)
+		target.draw_polyline(wave, col.lightened(0.30), maxf(1.0, 1.25 * scale), true)
+		var slash := Vector2(0.58, -0.58) * radius
+		target.draw_line(center - slash, center + slash, deep, maxf(2.0, 3.2 * scale), true)
+		target.draw_line(center - slash, center + slash, Color("#f0eefc"), maxf(1.2, 1.55 * scale), true)
+		return
 	if dot_id == "veneno":
 		# the same smooth drop as Sangramento, in acid green with a dark purple rim
 		_draw_drop(target, center, radius, scale, col.lightened(0.2), Color("#241332"))
@@ -2427,7 +2438,9 @@ func _status_amounts() -> Dictionary:
 	var amounts := {}
 	for status_id in STATUS_ORDER:
 		var amount := dot_marker_count_of_view(inst, status_id)
-		if status_id == "atordoada":
+		if status_id == "silenciada":
+			amount = 1 if not silence_badge_hidden and inst.get("over", {}).get("silenced", false) else 0
+		elif status_id == "atordoada":
 			amount = 1 if inst.has("stunned") else 0
 		elif status_id == "sem_cura":
 			amount = heal_block_turns_left_of_view(inst)
@@ -2792,6 +2805,8 @@ func _panel_lines(cd: Dictionary) -> Array:
 			out.append([[spd, Color("#ffd27a")]])
 	# tags: keywords first, then trigger names (full text lives in the overlay)
 	var tags: Array = []
+	if not silence_badge_hidden and inst.get("over", {}).get("silenced", false):
+		tags.append(["Silenciada", SILENCE_COL])
 	for dot_id in ["queimadura", "veneno", "sangramento", "congelar"]: # TEMP "congelar": pseudo 4th marker for the status-badge scenario
 		var dot_amount := dot_marker_count_of_view(inst, dot_id)
 		if dot_amount > 0:

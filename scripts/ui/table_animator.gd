@@ -685,6 +685,19 @@ func animate(events: Array, old: Dictionary) -> float:
 					elif e["type"] in ["heal_block", "heal_prevented"]:
 						fx_library.heal_block_fx(actors[e["uid"]], cursor, e["type"] == "heal_prevented")
 				cursor += 0.2
+			"silence":
+				var muted: Control = actors.get(e["uid"])
+				if is_instance_valid(muted):
+					if muted is CardView:
+						muted.silence_badge_hidden = true
+						var badge := muted.create_tween()
+						badge.tween_interval(cursor + 0.35)
+						badge.tween_callback(func():
+							muted.silence_badge_hidden = false
+							muted.queue_redraw()
+						)
+					fx_library.silence_fx(muted, cursor)
+					cursor += 0.64
 			"transform":
 				# a unit becomes another card in place (Transformar, transform_self)
 				if actors.has(e["uid"]):

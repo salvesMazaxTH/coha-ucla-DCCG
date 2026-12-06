@@ -719,6 +719,59 @@ func hit_impact(target: Control, text: String, col: Color, t: float, hurt: bool)
 	lt.tween_property(l, "modulate:a", 0.0, 0.25)
 	lt.tween_callback(l.queue_free)
 
+## Card-local Silence: a short foil aperture closes as the waveform goes flat.
+## One bounded quad and one tween; no particles, screen sampling, or persistent processing.
+const SILENCE_SEAL := preload("res://scripts/ui/shaders/silence_seal.gdshader")
+const SILENCE_TIME := 0.84
+
+func silence_fx(target: Control, t: float) -> void:
+	note_at(t, "selo de silêncio")
+	var seal := ColorRect.new()
+	seal.name = "SilenceSeal"
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	seal.z_index = 53
+	seal.hide()
+	var foil := ShaderMaterial.new()
+	foil.shader = SILENCE_SEAL
+	seal.material = foil
+	fx.add_child(seal)
+	var face_width: float = target.size.x * absf(target.scale.x)
+	var caption: Label = host.make_label("SILENCIADA", clampi(roundi(face_width * 0.16), 15, 26),
+		CardView.SILENCE_COL.lightened(0.55), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 5)
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	caption.modulate.a = 0.0
+	seal.add_child(caption)
+	var target_ref: WeakRef = weakref(target)
+	var follow := func() -> bool:
+		var card: Control = target_ref.get_ref()
+		if not is_instance_valid(card):
+			return false
+		var zoom: float = card.zoom if card is CardView else 1.0
+		var bounds := card.size * card.scale.abs() * zoom * 1.20
+		if bounds.x > 1.0 and bounds.y > 1.0:
+			seal.size = bounds
+			seal.pivot_offset = bounds * 0.5
+			seal.position = center_of(card) - seal.pivot_offset
+			seal.rotation = card.rotation
+		return true
+	var tween := seal.create_tween()
+	if t > 0.0:
+		tween.tween_interval(t)
+	tween.tween_callback(func(): seal.visible = follow.call())
+	tween.tween_method(func(k: float):
+		if seal.visible:
+			follow.call()
+			foil.set_shader_parameter("phase", k)
+			caption.size = Vector2(seal.size.x, 32.0)
+			var caption_center := Vector2(0.0, -seal.size.y * lerpf(0.20, 0.31, smoothstep(0.24, 0.83, k)))
+			caption.pivot_offset = caption.size * 0.5
+			caption.position = seal.pivot_offset + caption_center.rotated(-seal.rotation) - caption.pivot_offset
+			caption.rotation = -seal.rotation
+			caption.modulate.a = smoothstep(0.24, 0.38, k) * (1.0 - smoothstep(0.77, 1.0, k))
+	, 0.0, 1.0, SILENCE_TIME)
+	tween.tween_callback(seal.queue_free)
+
+
 ## A unit gets frozen. _render already drew it covered in ice, so the ice is wiped off now and, at
 ## moment t, it slams back on: a white-blue flash with two shockwaves, the ice growing over the card
 ## from nothing, a shiver and a burst of flying shards.
