@@ -148,6 +148,7 @@ static func normalize(row: Dictionary, cloud: bool) -> Dictionary:
 		"leader": leader,
 		"incarnation_id": incarnation_id,
 		"cards": DeckDB.sorted_cards(cards),
+		"domain_anchor_id": DeckDB.neutral_domain_anchor(leader, cards, String(content.get("domain_anchor_id", "")), incarnation_id),
 		"created_at": String(row.get("created_at", row.get("updated_at", ""))),
 		"updated_at": String(row.get("updated_at", row.get("created_at", ""))),
 		"cloud": cloud,
@@ -155,8 +156,13 @@ static func normalize(row: Dictionary, cloud: bool) -> Dictionary:
 	}
 
 ## The JSON that gets stored for a deck.
-static func to_content(leader: String, cards: Dictionary, description := "", incarnation_id := "") -> Dictionary:
-	return {"leader": leader, "incarnation_id": DeckDB.resolved_incarnation_id(leader, incarnation_id), "cards": DeckDB.sorted_cards(cards), "description": description}
+static func to_content(leader: String, cards: Dictionary, description := "", incarnation_id := "", domain_anchor_id := "") -> Dictionary:
+	var selected := DeckDB.resolved_incarnation_id(leader, incarnation_id)
+	var content := {"leader": leader, "incarnation_id": selected, "cards": DeckDB.sorted_cards(cards), "description": description}
+	var anchor := DeckDB.neutral_domain_anchor(leader, cards, domain_anchor_id, selected)
+	if anchor != "":
+		content["domain_anchor_id"] = anchor
+	return content
 
 static func clean_name(deck_name: String) -> String:
 	var cleaned := deck_name.strip_edges().left(MAX_NAME)
@@ -165,8 +171,8 @@ static func clean_name(deck_name: String) -> String:
 # ---------------------------------------------------------------- writing
 
 ## Creates (deck_id == "") or updates a deck. Emits `saved` with the stored deck, or `failed`.
-func save_deck(deck_id: String, deck_name: String, leader: String, cards: Dictionary, description := "", incarnation_id := "") -> void:
-	var content := to_content(leader, cards, description, incarnation_id)
+func save_deck(deck_id: String, deck_name: String, leader: String, cards: Dictionary, description := "", incarnation_id := "", domain_anchor_id := "") -> void:
+	var content := to_content(leader, cards, description, incarnation_id, domain_anchor_id)
 	var clean := clean_name(deck_name)
 	if deck_id == "" and is_full():
 		failed.emit("Limite de %d decks atingido. Exclua algum para criar outro." % MAX_DECKS)
@@ -204,7 +210,7 @@ func import_local_decks() -> void:
 			continue
 		free_slots -= 1
 		var deck := normalize(row, false)
-		_enqueue({"kind": "save_deck", "id": "", "name": clean_name(deck["name"]), "content": to_content(deck["leader"], deck["cards"], deck["description"], deck["incarnation_id"]), "import_local_id": deck["id"]})
+		_enqueue({"kind": "save_deck", "id": "", "name": clean_name(deck["name"]), "content": to_content(deck["leader"], deck["cards"], deck["description"], deck["incarnation_id"], deck["domain_anchor_id"]), "import_local_id": deck["id"]})
 	if _queue.is_empty() and _current.is_empty(): # nothing could be sent (the account is full)
 		_importing = false
 		import_finished.emit(_import_ok, _import_failed)

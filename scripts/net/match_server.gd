@@ -232,7 +232,7 @@ func _accept_deck(code: String, seat: int, raw: Variant) -> Dictionary:
 	var deck: Dictionary = checked["deck"]
 	DeckDB.register_custom(
 		room_deck_id, deck["name"], deck["description"], deck["leader"], deck["cards"],
-		String(deck.get("incarnation_id", "")),
+		String(deck.get("incarnation_id", "")), String(deck.get("domain_anchor_id", "")),
 	)
 	return {"id": room_deck_id, "error": ""}
 
@@ -314,7 +314,7 @@ func _profile_data(r: Dictionary) -> Array:
 		data[seat] = {
 			"leader_id": leader_id,
 			"deck_cards": cards,
-			"deck_domains": DeckDB.domains_in(leader_id, cards, String(deck.get("incarnation_id", ""))),
+			"deck_domains": DeckDB.domains_in(leader_id, cards, String(deck.get("incarnation_id", "")), String(deck.get("domain_anchor_id", ""))),
 			"card_plays": r.get("plays", [{}, {}])[seat],
 		}
 	return data

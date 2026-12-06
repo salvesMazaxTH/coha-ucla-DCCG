@@ -24,7 +24,7 @@ func _resolve_deck(argument: String, custom_id: String) -> String:
 		push_error("deck inválido: " + argument.left(40))
 		quit(1)
 		return argument
-	DeckDB.register_custom(custom_id, String(payload.get("name", custom_id)), "", String(payload["leader"]), payload["cards"], String(payload.get("incarnation_id", "")))
+	DeckDB.register_custom(custom_id, String(payload.get("name", custom_id)), "", String(payload["leader"]), payload["cards"], String(payload.get("incarnation_id", "")), String(payload.get("domain_anchor_id", "")))
 	var problems := DeckDB.validate(custom_id)
 	if not problems.is_empty():
 		print("AVISO: deck ", custom_id, " ilegal: ", ", ".join(problems))

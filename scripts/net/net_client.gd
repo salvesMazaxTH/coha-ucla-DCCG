@@ -73,7 +73,8 @@ static func deck_payload(deck_id: String) -> Variant:
 		return deck_id
 	var deck: Dictionary = DeckDB.get_deck(deck_id)
 	return {"name": deck.get("name", ""), "description": deck.get("description", ""),
-		"leader": deck.get("leader", ""), "incarnation_id": deck.get("incarnation_id", ""), "cards": deck.get("cards", {})}
+		"leader": deck.get("leader", ""), "incarnation_id": deck.get("incarnation_id", ""), "cards": deck.get("cards", {}),
+		"domain_anchor_id": deck.get("domain_anchor_id", "")}
 
 ## The game version this app was built with; the server refuses clients whose version differs from its own.
 static func game_version() -> String:

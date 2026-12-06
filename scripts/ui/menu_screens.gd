@@ -924,7 +924,8 @@ func _refresh_player_decks() -> void:
 	incomplete_player_decks = 0
 	for saved_deck in deck_store.list():
 		var leader_id := String(saved_deck["leader"])
-		if leader_id == "" or not DeckDB.validate_cards(leader_id, saved_deck["cards"], String(saved_deck.get("incarnation_id", ""))).is_empty():
+		var anchor := String(saved_deck.get("domain_anchor_id", ""))
+		if leader_id == "" or not DeckDB.validate_cards(leader_id, saved_deck["cards"], String(saved_deck.get("incarnation_id", "")), anchor).is_empty():
 			incomplete_player_decks += 1
 			continue
 		DeckDB.register_custom(
@@ -934,6 +935,7 @@ func _refresh_player_decks() -> void:
 			leader_id,
 			saved_deck["cards"],
 			String(saved_deck.get("incarnation_id", "")),
+			anchor,
 		)
 
 
@@ -1294,7 +1296,7 @@ func deck_tile(id: String, size: Vector2, selected: bool) -> Control:
 			String(domain_deck["leader"]),
 			String(domain_deck.get("incarnation_id", "")),
 		)
-		var domains := DeckDB.domains_in(String(domain_deck["leader"]), domain_deck.get("cards", { }), incarnation_id)
+		var domains := DeckDB.domains_in(String(domain_deck["leader"]), domain_deck.get("cards", { }), incarnation_id, String(domain_deck.get("domain_anchor_id", "")))
 		DeckLeaderTooltipScript.attach(p, leader_name)
 		_add_deck_tile_stats(p, nm, id)
 		var domain_row := DomainIconRowScript.new().setup(domains, 24.5, 2)

@@ -145,6 +145,7 @@ static func register_custom(
 	leader_id: String,
 	cards: Dictionary,
 	incarnation_id := "",
+	domain_anchor_id := "",
 ) -> void:
 	_load()
 	if not _custom_decks.has(id):
@@ -158,6 +159,7 @@ static func register_custom(
 		"leader": leader_id,
 		"incarnation_id": resolved_incarnation_id(leader_id, incarnation_id),
 		"cards": sorted_cards(copies),
+		"domain_anchor_id": neutral_domain_anchor(leader_id, copies, domain_anchor_id, incarnation_id),
 	}
 
 ## Removes every registered deck whose id starts with `prefix` (PLAYER_PREFIX / ROOM_PREFIX).
@@ -213,16 +215,24 @@ static func check_incoming(raw: Variant) -> Dictionary:
 			errors.append("%s: carta banida" % id)
 		else:
 			cards[id] = copies
+	var raw_anchor: Variant = raw.get("domain_anchor_id", "")
+	if not raw_anchor is String:
+		return {"deck": {}, "errors": ["carta de domínio malformada"] as Array[String]}
+	var requested_anchor := String(raw_anchor)
+	var anchor := neutral_domain_anchor(leader_id, cards, requested_anchor, incarnation_id)
+	if requested_anchor != "" and requested_anchor != anchor:
+		errors.append("A carta que define os domínios precisa estar no deck e não pode ser neutra")
 	var deck_name := String(raw.get("name", "")).strip_edges().left(MAX_CUSTOM_NAME)
 	var deck := {
 		"name": deck_name if deck_name != "" else "Deck sem nome",
 		"description": String(raw.get("description", "")).left(MAX_CUSTOM_DESCRIPTION),
 		"leader": leader_id,
 		"incarnation_id": incarnation_id,
+		"domain_anchor_id": anchor,
 		"cards": cards,
 	}
 	if errors.is_empty():
-		errors.append_array(validate_cards(leader_id, cards, incarnation_id))
+		errors.append_array(validate_cards(leader_id, cards, incarnation_id, anchor))
 	return {"deck": deck, "errors": errors}
 
 ## Cards in the draw deck; the Encarnação and Leader are outside it.
@@ -238,8 +248,14 @@ static func card_count(id: String) -> int:
 ## Unique domains represented by a deck, the most numerous first (copies of the deck carrying each
 ## domain; a dual card counts for both). Ties follow CardDB.DOMAIN_ORDER. The Leader's domains always
 ## appear, even with no card of them. The Encarnação is included even in old deck records that omit it
-## from the card-count dictionary.
-static func domains_in(leader_id: String, cards: Dictionary, selected_incarnation_id := "") -> Array[String]:
+## from the card-count dictionary. A neutral deck shows its chosen domains, not the guest domains.
+static func domains_in(leader_id: String, cards: Dictionary, selected_incarnation_id := "", domain_anchor_id := "") -> Array[String]:
+	if is_neutral_leader(leader_id):
+		var chosen: Array[String] = []
+		chosen.assign(allowed_domains(leader_id, cards, domain_anchor_id, selected_incarnation_id))
+		if chosen.is_empty():
+			chosen.append("neutra") # presentation only; it does not grant a domain
+		return chosen
 	var copies_by_domain: Dictionary = {}
 	if CardDB.data()["leaders"].has(leader_id):
 		for domain in CardDB.leader_essences(CardDB.leader(leader_id)):
@@ -290,7 +306,7 @@ static func _comes_before(first_id: String, second_id: String) -> bool:
 ## Returns a list of rule violations; empty means the deck is legal.
 static func validate(deck_id: String) -> Array[String]:
 	var d := get_deck(deck_id)
-	return validate_cards(d["leader"], d["cards"], String(d.get("incarnation_id", "")))
+	return validate_cards(d["leader"], d["cards"], String(d.get("incarnation_id", "")), String(d.get("domain_anchor_id", "")))
 
 ## Resolve a saved/manual choice while keeping decks written before incarnation selection compatible.
 static func resolved_incarnation_id(leader_id: String, selected_id := "") -> String:
@@ -304,23 +320,84 @@ static func copy_limit(card_id: String) -> int:
 	var limit := 1 if c.get("rarity", "") == "champion" else MAX_COPIES
 	return mini(limit, int(c.get("max_copies", limit)))
 
-## A non-neutral card that shares none of the Leader's domains.
-static func is_outside_leader_domain(leader_id: String, card_id: String) -> bool:
-	var card_domains := CardDB.essences_of(CardDB.card(card_id))
-	return not card_domains.has("neutra") and not is_in_leader_domain(leader_id, card_id)
+## A neutral Leader has no non-neutral domain of its own.
+static func is_neutral_leader(leader_id: String) -> bool:
+	if not CardDB.data()["leaders"].has(leader_id):
+		return false
+	return CardDB.leader_essences(CardDB.leader(leader_id)).all(func(domain): return domain == "neutra")
 
-## A deck accepts neutral cards freely. Every other card must share a domain with its Leader.
-static func domain_check(leader_id: String, cards: Dictionary) -> Dictionary:
+## The chosen card is stored explicitly: JSON and deck codes need not preserve dictionary order.
+## For old decks with no choice recorded, prefer a card that makes the existing list legal.
+static func neutral_domain_anchor(leader_id: String, cards: Dictionary, requested_id := "", incarnation_id := "") -> String:
+	if not is_neutral_leader(leader_id):
+		return ""
+	var reserved := resolved_incarnation_id(leader_id, incarnation_id)
+	if requested_id != "" and int(cards.get(requested_id, 0)) > (1 if requested_id == reserved else 0) \
+		and CardDB.data()["cards"].has(requested_id) and not has_tribal_deckbuilding_exemption(leader_id, requested_id) \
+		and not CardDB.essences_of(CardDB.card(requested_id)).has("neutra"):
+		return requested_id
+	var candidates: Array[String] = []
+	for raw_id in cards:
+		var id := String(raw_id)
+		if int(cards[raw_id]) <= (1 if id == reserved else 0) or not CardDB.data()["cards"].has(id):
+			continue
+		if not has_tribal_deckbuilding_exemption(leader_id, id) and not CardDB.essences_of(CardDB.card(id)).has("neutra"):
+			candidates.append(id)
+	for id in candidates:
+		var domains := CardDB.essences_of(CardDB.card(id))
+		if candidates.all(func(other): return card_fits_domains(other, domains)):
+			return id
+	return candidates[0] if not candidates.is_empty() else ""
+
+## Empty means a neutral Leader's deck has not selected a non-neutral card yet.
+static func allowed_domains(leader_id: String, cards: Dictionary, domain_anchor_id := "", incarnation_id := "") -> Array:
+	if is_neutral_leader(leader_id):
+		var anchor := neutral_domain_anchor(leader_id, cards, domain_anchor_id, incarnation_id)
+		return [] if anchor == "" else CardDB.essences_of(CardDB.card(anchor))
+	return CardDB.leader_essences(CardDB.leader(leader_id))
+
+## A Leader may exempt printed units of specified tribes from both deckbuilding caps.
+static func deckbuilding_exempt_tribes(leader_id: String) -> Array:
+	if not CardDB.data()["leaders"].has(leader_id):
+		return []
+	var ability: Dictionary = CardDB.leader(leader_id).get("ability", {})
+	var tribes: Variant = ability.get("deckbuilding_exempt_tribes", [])
+	return tribes if ability.get("passive", false) and tribes is Array else []
+
+static func has_tribal_deckbuilding_exemption(leader_id: String, card_id: String) -> bool:
+	var tribes := deckbuilding_exempt_tribes(leader_id)
+	if tribes.is_empty():
+		return false
+	var card := CardDB.card(card_id)
+	var printed_tribes: Array = card.get("tribe", [])
+	return card.get("type", "") == "unit" and printed_tribes.any(func(tribe): return tribes.has(tribe))
+
+static func counts_toward_elite_limit(leader_id: String, card_id: String) -> bool:
+	return CardDB.card(card_id).get("rarity", "") == "champion" and not has_tribal_deckbuilding_exemption(leader_id, card_id)
+
+static func card_fits_domains(card_id: String, domains: Array, leader_id := "") -> bool:
+	if domains.is_empty() or has_tribal_deckbuilding_exemption(leader_id, card_id):
+		return true
+	var card_domains := CardDB.essences_of(CardDB.card(card_id))
+	return card_domains.has("neutra") or card_domains.any(func(domain): return domains.has(domain))
+
+## Used by editors that want to test an addition to a deck, including while it is still empty.
+static func is_outside_leader_domain(leader_id: String, card_id: String, cards: Dictionary = {}, domain_anchor_id := "", incarnation_id := "") -> bool:
+	return not card_fits_domains(card_id, allowed_domains(leader_id, cards, domain_anchor_id, incarnation_id), leader_id)
+
+## Neutral cards are always free. Every other card must share a domain with the Leader or anchor.
+static func domain_check(leader_id: String, cards: Dictionary, domain_anchor_id := "", incarnation_id := "") -> Dictionary:
 	var incompatible: Array[String] = []
 	var count := 0
+	var domains := allowed_domains(leader_id, cards, domain_anchor_id, incarnation_id)
 	for card_id in cards:
 		var copies := int(cards[card_id])
-		if copies > 0 and is_outside_leader_domain(leader_id, String(card_id)):
+		if copies > 0 and not card_fits_domains(String(card_id), domains, leader_id):
 			incompatible.append(String(CardDB.card(String(card_id)).get("name", card_id)))
 			count += copies
 	var error := ""
 	if not incompatible.is_empty():
-		error = "%s não compartilha domínio com o Líder" % incompatible[0]
+		error = "%s não compartilha domínio com %s" % [incompatible[0], "a carta que define o deck" if is_neutral_leader(leader_id) else "o Líder"]
 		if incompatible.size() > 1:
 			error += " (+%d outras cartas)" % (incompatible.size() - 1)
 	return {"mode": "ok" if count == 0 else "invalid", "error": error, "incompatible_copies": count}
@@ -342,27 +419,31 @@ static func is_deckable(card_id: String, leader_id := "") -> bool:
 
 ## The totals the deck rules are written in, for any {card_id: copies} list under the given Leader:
 ##   total              cards that are drawn (one selected Encarnação copy is not counted)
-##   elite              Champions, counting copies
+##   elite              Champion copies subject to the cap
+##   elite_exempt       Champion copies exempt from the cap
 ##   domain_mode        "ok" or "invalid" (see domain_check)
 ##   domain_error       why the domains are not allowed ("" when they are)
 ##   incompatible_copies  copies that do not share a domain and are not neutral
 ##   incarnation        copies of the Leader's Encarnação in the list
-static func stats(leader_id: String, cards: Dictionary, selected_incarnation_id := "") -> Dictionary:
+static func stats(leader_id: String, cards: Dictionary, selected_incarnation_id := "", domain_anchor_id := "") -> Dictionary:
 	var incarnation_id := resolved_incarnation_id(leader_id, selected_incarnation_id)
 	var total := 0
 	var elite_cards := 0
+	var exempt_elite_cards := 0
 	for id in cards:
 		var n: int = cards[id]
 		total += n
 		if String(id) == incarnation_id and n > 0:
 			total -= 1 # reserve exactly one physical copy; other copies stay in the draw deck
-		var rarity: String = CardDB.card(id).get("rarity", "")
-		if rarity == "champion":
+		if counts_toward_elite_limit(leader_id, String(id)):
 			elite_cards += n
-	var domain_result := domain_check(leader_id, cards)
+		elif CardDB.card(id).get("rarity", "") == "champion":
+			exempt_elite_cards += n
+	var domain_result := domain_check(leader_id, cards, domain_anchor_id, incarnation_id)
 	return {
 		"total": total,
 		"elite": elite_cards,
+		"elite_exempt": exempt_elite_cards,
 		"domain_mode": domain_result["mode"],
 		"domain_error": domain_result["error"],
 		"incompatible_copies": domain_result["incompatible_copies"],
@@ -370,7 +451,7 @@ static func stats(leader_id: String, cards: Dictionary, selected_incarnation_id 
 	}
 
 ## Same check for any {card_id: copies} list under the given Leader.
-static func validate_cards(leader_id: String, cards: Dictionary, selected_incarnation_id := "") -> Array[String]:
+static func validate_cards(leader_id: String, cards: Dictionary, selected_incarnation_id := "", domain_anchor_id := "") -> Array[String]:
 	var errors: Array[String] = []
 	var incarnation_id := resolved_incarnation_id(leader_id, selected_incarnation_id)
 	if selected_incarnation_id != "" and not CardDB.is_incarnation_option(leader_id, selected_incarnation_id):
@@ -388,7 +469,7 @@ static func validate_cards(leader_id: String, cards: Dictionary, selected_incarn
 	var incarnation_copies := int(cards.get(incarnation_id, 0))
 	if incarnation_copies > 1:
 		errors.append("A Encarnação escolhida só pode ter 1 cópia (%d encontradas)" % incarnation_copies)
-	var totals := stats(leader_id, cards, incarnation_id)
+	var totals := stats(leader_id, cards, incarnation_id, domain_anchor_id)
 	if totals["domain_error"] != "":
 		errors.append(totals["domain_error"])
 	if totals["elite"] > MAX_ELITE_CARDS:

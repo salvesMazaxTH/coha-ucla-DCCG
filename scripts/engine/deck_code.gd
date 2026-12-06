@@ -4,7 +4,7 @@ extends RefCounted
 ## - "CSA3." (the one written): compact binary, as CSA2 plus a group for 4 copies.
 ## - "CSA2." (still read): compact binary. Every card and Leader is written as a 3-byte number
 ##   (a hash of its id), so nothing has to be registered or kept up to date when a card is added.
-## - "CSA1." (still read; also the fallback written when CSA2 cannot be used safely): the deck as JSON.
+## - "CSA1." (also written when compact encoding cannot carry the neutral domain anchor): the deck as JSON.
 ##
 ## CSA2/CSA3 layout, in bytes:
 ##   3        Leader
@@ -68,16 +68,20 @@ static func _fill_map(map: Dictionary, ids: Dictionary, kind: String) -> void:
 
 # ---------------------------------------------------------------- writing
 
-static func encode(deck_name: String, leader: String, incarnation_id: String, cards: Dictionary) -> String:
-	var compact := _encode_compact(deck_name, leader, incarnation_id, cards)
-	if not compact.is_empty():
-		return PREFIX_V3 + _to_base64url(compact)
+static func encode(deck_name: String, leader: String, incarnation_id: String, cards: Dictionary, domain_anchor_id := "") -> String:
+	var anchor := DeckDB.neutral_domain_anchor(leader, cards, domain_anchor_id, incarnation_id)
+	if anchor == "":
+		var compact := _encode_compact(deck_name, leader, incarnation_id, cards)
+		if not compact.is_empty():
+			return PREFIX_V3 + _to_base64url(compact)
 	var payload := {
 		"name": deck_name,
 		"leader": leader,
 		"incarnation_id": incarnation_id,
 		"cards": DeckDB.sorted_cards(cards),
 	}
+	if anchor != "":
+		payload["domain_anchor_id"] = anchor
 	return PREFIX_V1 + _to_base64url(JSON.stringify(payload).to_utf8_buffer())
 
 ## Empty when the deck cannot be written as CSA3 without risk (unknown or ambiguous id, odd copy count).

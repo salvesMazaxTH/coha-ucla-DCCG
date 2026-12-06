@@ -27,7 +27,9 @@ O arquivo `../cards.json` continua guardando sets, domínios, elementos, gatilho
 
 ## Líderes
 
-Cada Líder tem o próprio arquivo em `data/leaders/set<número>/<id>.json` (sem pasta de domínio, porque um Líder pode ter até 2 domínios, em `essences`). O ID é o nome do arquivo e é único entre todos os sets. Como numa carta, o campo `set` é o número do set (ex.: `"set": 2`) e deve bater com a pasta; o carregador acusa erro se não baterem. Os outros campos são os de antes: `name`, `hp`, `art`, `incarnation`, `essences`, `ability` e os opcionais `banned`, `unreleased` e `art_focus`. O resto do código continua lendo `CardDB.data()["leaders"]` e `CardDB.leader(id)`.
+Cada Líder tem o próprio arquivo em `data/leaders/set<número>/<id>.json` (sem pasta de domínio, porque um Líder pode ter até 2 domínios, em `essences`). O ID é o nome do arquivo e é único entre todos os sets. Como numa carta, o campo `set` é o número do set (ex.: `"set": 2`) e deve bater com a pasta; o carregador acusa erro se não baterem. Os outros campos são os de antes: `name`, `art`, `incarnation`, `essences`, `ability` e os opcionais `banned`, `unreleased` e `art_focus`. O resto do código continua lendo `CardDB.data()["leaders"]` e `CardDB.leader(id)`.
+
+Uma passiva pode declarar `ability.deckbuilding_exempt_tribes`: criaturas com uma dessas tribos impressas ignoram a restrição de domínio e não contam para o limite de Campeãs. Limites de cópias, tamanho do deck e Encarnação continuam valendo.
 
 ## Campos opcionais
 

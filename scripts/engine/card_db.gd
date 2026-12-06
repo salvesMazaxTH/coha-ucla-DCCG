@@ -347,6 +347,14 @@ static func _validate_leader(lid: String, ld: Dictionary) -> void:
 			err.call("ability.graveyard_cost.amount precisa ser >= 1")
 	if ab.has("starting_hp") and (not ab.get("passive", false) or not _valid_starting_hp(ab["starting_hp"])):
 		err.call("ability.starting_hp exige uma passiva e um número inteiro positivo")
+	if ab.has("deckbuilding_exempt_tribes"):
+		var tribes: Variant = ab["deckbuilding_exempt_tribes"]
+		if not ab.get("passive", false) or not tribes is Array or tribes.is_empty():
+			err.call("ability.deckbuilding_exempt_tribes exige uma passiva e uma lista de tribos")
+		else:
+			for tribe in tribes:
+				if not _data.get("tribe", {}).has(tribe):
+					err.call("tribo desconhecida na passiva de deck: %s" % str(tribe))
 	if ab.has("orb_milestone"):
 		var milestone: Variant = ab["orb_milestone"]
 		if not ab.get("passive", false) or not milestone is Dictionary:

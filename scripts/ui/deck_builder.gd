@@ -60,6 +60,7 @@ var _deck_name := ""
 var _description := ""
 var _leader := ""
 var _incarnation_id := ""
+var _domain_anchor_id := ""
 var _cards: Dictionary = {}
 var _dirty := false
 var _saving := false
@@ -588,11 +589,11 @@ func _build_banner() -> Control:
 				auth.sign_in_with_google(), true))
 	return panel
 
-func _classify(leader: String, cards: Dictionary, incarnation_id := "") -> Dictionary:
+func _classify(leader: String, cards: Dictionary, incarnation_id := "", domain_anchor_id := "") -> Dictionary:
 	if leader == "":
 		return {"status": "illegal", "errors": ["O Líder deste deck não existe mais. Abra o deck para escolher outro."]}
-	var errors := DeckDB.validate_cards(leader, cards, incarnation_id)
-	var total: int = DeckDB.stats(leader, cards, incarnation_id)["total"]
+	var errors := DeckDB.validate_cards(leader, cards, incarnation_id, domain_anchor_id)
+	var total: int = DeckDB.stats(leader, cards, incarnation_id, domain_anchor_id)["total"]
 	var hard := errors.filter(func(message: String) -> bool:
 		var size_problem := message.begins_with("deck tem ") and total < DeckDB.DECK_SIZE
 		return not size_problem and not message.begins_with("o deck precisa de exatamente 1 Encarnação"))
@@ -620,7 +621,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	var leader: String = deck["leader"]
 	var color := _leader_color(leader)
 	var bg := Color(0.06, 0.055, 0.085, 0.96)
-	var verdict := _classify(leader, deck["cards"], String(deck.get("incarnation_id", "")))
+	var verdict := _classify(leader, deck["cards"], String(deck.get("incarnation_id", "")), String(deck.get("domain_anchor_id", "")))
 	var status: String = verdict["status"]
 	var status_color := GOOD if status == "legal" else (WARN if status == "draft" else BAD)
 	var tile := Panel.new()
@@ -665,7 +666,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	leader_row.add_child(sub)
 	var domain_row := DomainIconRowScript.new().setup(
-		DeckDB.domains_in(leader, deck["cards"], String(deck.get("incarnation_id", ""))),
+		DeckDB.domains_in(leader, deck["cards"], String(deck.get("incarnation_id", "")), String(deck.get("domain_anchor_id", ""))),
 		23.0,
 		2,
 	)
@@ -835,6 +836,7 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_description = String(deck.get("description", ""))
 	_leader = String(deck["leader"])
 	_incarnation_id = String(deck.get("incarnation_id", ""))
+	_domain_anchor_id = String(deck.get("domain_anchor_id", ""))
 	_cards = (deck["cards"] as Dictionary).duplicate()
 	_dirty = start_dirty
 	_saving = false
@@ -857,6 +859,7 @@ func _ensure_incarnation() -> void:
 	_incarnation_id = DeckDB.resolved_incarnation_id(_leader, _incarnation_id)
 	if int(_cards.get(_incarnation_id, 0)) <= 0:
 		_cards[_incarnation_id] = 1
+	_sync_domain_anchor()
 
 func _set_leader(leader_id: String) -> void:
 	if DeckDB.is_leader_banned(leader_id):
@@ -864,6 +867,7 @@ func _set_leader(leader_id: String) -> void:
 		return
 	var previous_incarnation := _incarnation_id
 	_leader = leader_id
+	_domain_anchor_id = ""
 	_incarnation_id = previous_incarnation if CardDB.is_incarnation_option(leader_id, previous_incarnation) else String(
 		CardDB.leader(leader_id)["incarnation"],
 	)
@@ -981,16 +985,17 @@ func _visible_ids() -> Array[String]:
 ## The cards of `pool` that one more copy keeps legal (Champion limit and the domain rules), plus the
 ## ones already in the deck so they can still be adjusted.
 func _legally_addable(pool: Array) -> Array:
-	var totals := DeckDB.stats(_leader, _cards, _incarnation_id)
+	var totals := DeckDB.stats(_leader, _cards, _incarnation_id, _domain_anchor_id)
+	var domains := DeckDB.allowed_domains(_leader, _cards, _domain_anchor_id, _incarnation_id)
 	var elite_is_full: bool = totals["elite"] >= DeckDB.MAX_ELITE_CARDS
 	var result: Array = []
 	for card_id in pool:
 		if int(_cards.get(card_id, 0)) > 0:
 			result.append(card_id)
 			continue
-		if elite_is_full and CardDB.card(card_id).get("rarity", "") == "champion":
+		if elite_is_full and DeckDB.counts_toward_elite_limit(_leader, card_id):
 			continue
-		if not DeckDB.is_outside_leader_domain(_leader, card_id):
+		if DeckDB.card_fits_domains(card_id, domains, _leader):
 			result.append(card_id)
 	return result
 
@@ -1102,7 +1107,7 @@ func _refresh_tile(card_id: String) -> void:
 	counter.text = "%d/%d" % [copies, limit]
 	counter.add_theme_color_override("font_color", UITheme.GOLD_LIGHT if copies >= limit else UITheme.TEXT)
 	(tile["minus"] as Button).disabled = copies <= (1 if card_id == _incarnation_id else 0)
-	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id or DeckDB.is_outside_leader_domain(_leader, card_id)
+	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id or _outside_deck_domain(card_id)
 
 func _build_deck_panel() -> Control:
 	var panel := PanelContainer.new()
@@ -1277,6 +1282,8 @@ func _select_incarnation(card_id: String) -> void:
 			_cards.erase(previous_id)
 		_cards[card_id] = 1
 	_incarnation_id = card_id
+	if _sync_domain_anchor():
+		_render_cards()
 	_close_modal()
 	_mark_dirty()
 	_refresh_tile(previous_id)
@@ -1395,7 +1402,7 @@ func _ask_assistant_focus() -> void:
 
 ## Shareable, versioned deck code (the compact format lives in DeckCode).
 func _make_deck_code() -> String:
-	return DeckCode.encode(_deck_name.strip_edges(), _leader, _incarnation_id, _cards)
+	return DeckCode.encode(_deck_name.strip_edges(), _leader, _incarnation_id, _cards, _domain_anchor_id)
 
 func _decode_deck_code(code: String) -> Dictionary:
 	var decoded := DeckCode.decode(code)
@@ -1434,6 +1441,7 @@ func _decode_deck_code(code: String) -> Dictionary:
 			"description": String(parsed.get("description", "")),
 			"leader": leader,
 			"incarnation_id": incarnation,
+			"domain_anchor_id": DeckDB.neutral_domain_anchor(leader, cards, String(parsed.get("domain_anchor_id", "")), incarnation),
 			"cards": cards,
 			"problems": [],
 		}
@@ -1552,8 +1560,10 @@ func _build_meters() -> Control:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
 	for definition in [["total", "Cartas", "Cartas que você compra: exatamente %d (sem a Encarnação)." % DeckDB.DECK_SIZE],
-			["elite", "Campeãs", "Máximo de %d Campeãs, incluindo a Encarnação. Uma cópia de cada." % DeckDB.MAX_ELITE_CARDS],
-			["domains", "Domínios", "Neutras entram em qualquer deck. As outras cartas precisam compartilhar pelo menos um domínio com o Líder."],
+			["elite", "Campeãs", "Máximo de %d Campeãs, incluindo a Encarnação. Uma cópia de cada." % DeckDB.MAX_ELITE_CARDS
+				+ (" As tribos da passiva do Líder não contam para esse limite." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
+			["domains", "Domínios", "Neutras entram em qualquer deck. As demais precisam compartilhar um domínio com o Líder. Se ele for neutro, a primeira carta não neutra define os domínios do deck."
+				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1627,9 +1637,18 @@ func _draw_curve() -> void:
 
 # ---------------------------------------------------------------- editing
 
+func _outside_deck_domain(card_id: String) -> bool:
+	return DeckDB.is_outside_leader_domain(_leader, card_id, _cards, _domain_anchor_id, _incarnation_id)
+
+func _sync_domain_anchor() -> bool:
+	var before := _domain_anchor_id
+	_domain_anchor_id = DeckDB.neutral_domain_anchor(_leader, _cards, _domain_anchor_id, _incarnation_id)
+	return before != _domain_anchor_id
+
 func _add_card(card_id: String) -> void:
-	if DeckDB.is_outside_leader_domain(_leader, card_id):
-		_toast("Esta carta não compartilha domínio com o Líder.", BAD)
+	if _outside_deck_domain(card_id):
+		_toast("Esta carta não compartilha domínio com a carta que define o deck." if DeckDB.is_neutral_leader(_leader)
+			else "Esta carta não compartilha domínio com o Líder.", BAD)
 		return
 	if DeckDB.is_card_banned(card_id):
 		_toast(BANNED_CARD_MESSAGE, BAD)
@@ -1659,7 +1678,10 @@ func _remove_card(card_id: String) -> void:
 
 func _cards_changed(card_id: String) -> void:
 	_mark_dirty()
-	_refresh_tile(card_id)
+	if _sync_domain_anchor():
+		_render_cards()
+	else:
+		_refresh_tile(card_id)
 	_refresh_deck_panel()
 
 func _ask_clear() -> void:
@@ -1680,8 +1702,9 @@ func _autofill_deck() -> void:
 	var profile := _assistant_profile if _assistant_enabled else "unsure"
 	var focus := _assistant_focus if _assistant_enabled else ""
 	var allowed_pool: Array = _pool.filter(func(card_id: String) -> bool: return not DeckDB.is_card_banned(card_id))
-	var filled := DeckAutofill.complete(_leader, _incarnation_id, _cards, allowed_pool, profile, focus)
+	var filled := DeckAutofill.complete(_leader, _incarnation_id, _cards, allowed_pool, profile, focus, _domain_anchor_id)
 	_cards = filled["cards"]
+	_domain_anchor_id = filled["domain_anchor_id"]
 	_mark_dirty()
 	_render_cards()
 	_refresh_deck_panel()
@@ -1702,7 +1725,7 @@ func _save() -> void:
 		return
 	_saving = true
 	_update_save_state()
-	store.save_deck(_deck_id, _deck_name, _leader, _cards, _description, _incarnation_id)
+	store.save_deck(_deck_id, _deck_name, _leader, _cards, _description, _incarnation_id, _domain_anchor_id)
 
 func _update_save_state() -> void:
 	if _save_button == null or not is_instance_valid(_save_button):
@@ -1724,14 +1747,17 @@ func _refresh_deck_panel() -> void:
 	if _list_box == null or not is_instance_valid(_list_box) or _view != "edit":
 		return
 	_refresh_catalog_if_changed()
-	var totals := DeckDB.stats(_leader, _cards, _incarnation_id)
+	var totals := DeckDB.stats(_leader, _cards, _incarnation_id, _domain_anchor_id)
+	var domains := DeckDB.allowed_domains(_leader, _cards, _domain_anchor_id, _incarnation_id)
 	var total: int = totals["total"]
 	_set_meter("total", total, DeckDB.DECK_SIZE, GOOD if total == DeckDB.DECK_SIZE else (WARN if total < DeckDB.DECK_SIZE else BAD))
-	_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD)
+	var exempt: int = totals["elite_exempt"]
+	var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
+	_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
 	var outside: int = totals["incompatible_copies"]
 	_set_meter("domains", 1, 1, GOOD if outside == 0 else BAD,
-		"OK" if outside == 0 else "%d fora" % outside)
-	_set_meter_badges("domains", CardDB.leader_essences(CardDB.leader(_leader)))
+		("A definir" if domains.is_empty() else "OK") if outside == 0 else "%d fora" % outside)
+	_set_meter_badges("domains", domains)
 	_set_meter("inc", totals["incarnation"], 1, GOOD if totals["incarnation"] == 1 else BAD)
 
 	_curve_counts = []
@@ -1756,7 +1782,7 @@ func _refresh_deck_panel() -> void:
 	_curve.queue_redraw()
 
 	_refresh_incarnation_label()
-	_refresh_warnings(DeckDB.validate_cards(_leader, _cards, _incarnation_id), totals)
+	_refresh_warnings(DeckDB.validate_cards(_leader, _cards, _incarnation_id, _domain_anchor_id), totals)
 	_refresh_list(incarnation)
 	_update_save_state()
 
@@ -2138,7 +2164,7 @@ func _refresh_list(incarnation: String) -> void:
 		row.queue_redraw()
 		if entry.has("plus"):
 			(entry["plus"] as Button).disabled = (row.copies >= DeckDB.copy_limit(card_id) or card_id == incarnation
-				or DeckDB.is_outside_leader_domain(_leader, card_id))
+				or _outside_deck_domain(card_id))
 			(entry["minus"] as Button).disabled = row.copies <= (1 if card_id == incarnation else 0)
 		_list_box.move_child(entry["wrap"], index)
 

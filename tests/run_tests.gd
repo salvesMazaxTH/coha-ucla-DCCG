@@ -401,14 +401,14 @@ func _test_deck_code() -> void:
 		var incarnation_id := String(deck.get("incarnation_id", ""))
 		var code := DeckCode.encode("Deck é ção", deck["leader"], incarnation_id, deck["cards"])
 		# more than 4 copies of a card (the Fragmento deck) does not fit the compact format, so it is written as CSA1
-		var fits_compact := true
+		var fits_compact := DeckDB.neutral_domain_anchor(deck["leader"], deck["cards"], "", incarnation_id).is_empty()
 		for copies in deck["cards"].values():
 			if int(copies) > DeckCode.MAX_COPIES_IN_CODE:
 				fits_compact = false
 		if fits_compact:
 			check(code.begins_with(DeckCode.PREFIX_V3), "deckCode: %s sai no formato compacto" % deck_id)
 		else:
-			check(code.begins_with(DeckCode.PREFIX_V1), "deckCode: %s com mais de 4 cópias sai em CSA1" % deck_id)
+			check(code.begins_with(DeckCode.PREFIX_V1), "deckCode: %s com metadados ou contagens extras sai em CSA1" % deck_id)
 		var decoded := DeckCode.decode(code)
 		check(decoded.has("payload"), "deckCode: %s decodifica (%s)" % [deck_id, decoded.get("error", "")])
 		if not decoded.has("payload"):
@@ -3938,7 +3938,9 @@ func _test_domain_rules() -> void:
 	check(DeckDB.domain_check("drex", {storm_card: 1})["mode"] == "invalid", "Líder dual não libera terceiro domínio")
 	for neutral_leader in ["vael", "saraya_kovan", "eryon", "mali_magarc"]:
 		check(DeckDB.domain_check(neutral_leader, {neutral_card: 29})["mode"] == "ok", "Líder neutro aceita neutras")
-		check(DeckDB.domain_check(neutral_leader, {fire_card: 1})["mode"] == "invalid", "Líder neutro não aceita Fúria")
+		check(DeckDB.domain_check(neutral_leader, {fire_card: 1})["mode"] == "ok", "a primeira carta não neutra define Fúria")
+		check(DeckDB.domain_check(neutral_leader, {fire_card: 1, water_card: 1}, fire_card)["mode"] == "invalid",
+			"depois de fixar Fúria, o deck neutro não abre Fluxo")
 	var broken := DeckDB.get_deck("fogo")["cards"].duplicate() as Dictionary
 	broken[water_card] = 2
 	var domain_stats := DeckDB.stats(fire_leader, broken)
@@ -5126,12 +5128,12 @@ func _board_has(g: GameState, p: int, card_id: String) -> bool:
 
 ## A temporary Armor ability: the AI only spends mana if the bonus saves an ally.
 func _test_ai_armor_ability() -> void:
-	_tcard("t_armor_ally", 2, 3, [])
-	_tcard("t_armor_hit3", 3, 4, [])
 	var leader := CardDB.leader("tharox")
 	var real_ability: Dictionary = leader["ability"]
 	leader["ability"] = {"cost": 1, "once_per_turn": true, "speed": "instantaneo",
 		"effects": [{"action": "buff", "target": "ally_unit", "armor_temp": 1}]}
+	_tcard("t_armor_ally", 2, 3, [])
+	_tcard("t_armor_hit3", 3, 4, [])
 	_tcard("t_armor_hit5", 5, 4, [])
 
 	# 1. no enemy unit on the table: the bonus would be wasted
@@ -5186,9 +5188,9 @@ func _test_ai_armor_ability() -> void:
 		and threatened.armor_of(threatened.find_unit(safe_ally.uid)) == 0,
 		"IA: a Armadura vai para a unidade ameaçada",
 	)
-
-
 	leader["ability"] = real_ability
+
+
 ## A taxed Encarnação (already cast once) is a fallback after worthwhile hand plays, not an automatic first action.
 func _test_ai_incarnation_priority() -> void:
 	_tcard("t_ai_incarnation_alternative", 2, 2, [])

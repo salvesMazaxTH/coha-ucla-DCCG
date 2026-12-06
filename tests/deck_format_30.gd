@@ -111,7 +111,8 @@ func _check_domains() -> void:
 	_check(DeckDB.check_incoming(deck).errors.any(func(e): return "não compartilha domínio" in e),
 		"online rejects a single outside-domain card at legal deck size")
 	_check(DeckDB.domain_check("vael", {neutral_id: 1}).mode == "ok" and
-		DeckDB.domain_check("vael", {matchable[0]: 1}).mode == "invalid", "neutral Leader accepts only neutral cards")
+		DeckDB.domain_check("vael", {matchable[0]: 1}).mode == "ok", "neutral Leader accepts an initial non-neutral card")
+	_check_neutral_builder(neutral_pool, neutral_id)
 	var builder = load("res://scripts/ui/deck_builder.gd").new()
 	builder.local_deck_path = "user://deck_domains_test.json"
 	root.add_child(builder)
@@ -129,3 +130,50 @@ func _check_domains() -> void:
 	builder._remove_card(outside)
 	_check(builder._meters.domains.value.text == "OK", "removing a stale card restores the compatibility meter")
 	builder.queue_free()
+
+func _check_neutral_builder(neutral_pool: Array, neutral_id: String) -> void:
+	var leader := "vael"
+	var inc := DeckDB.resolved_incarnation_id(leader)
+	var anchor := "ysolde_estocada" # Fúria / Tormenta
+	var bridge := "giripoca" # Fúria / Fluxo, does not grant Fluxo to this deck
+	var foreign := "azkharon" # Natureza / Fluxo
+	var builder = load("res://scripts/ui/deck_builder.gd").new()
+	builder.local_deck_path = "user://neutral_deck_domains_test.json"
+	root.add_child(builder)
+	builder._open_editor({"id": "", "name": "Vael", "leader": leader, "cards": {}, "problems": []})
+	builder._add_card(neutral_id)
+	_check(builder._domain_anchor_id == "" and builder._meters.domains.value.text == "A definir",
+		"only neutral cards leaves all domains available")
+	builder._add_card(anchor)
+	builder._add_card(bridge)
+	builder._add_card(foreign)
+	_check(builder._domain_anchor_id == anchor and builder._cards.has(bridge) and not builder._cards.has(foreign)
+		and foreign not in builder._legally_addable([foreign, bridge, neutral_id]), "first dual card locks both domains without chaining")
+	_check(DeckDB.domains_in(leader, builder._cards, inc, anchor) == ["furia", "tormenta"],
+		"deck summaries display the anchor domains, not the guest domains")
+	builder._remove_card(anchor)
+	_check(builder._domain_anchor_id == bridge and foreign in builder._legally_addable([foreign, bridge, neutral_id]),
+		"removing the anchor promotes a remaining non-neutral card")
+	builder._remove_card(bridge)
+	_check(builder._domain_anchor_id == "" and foreign in builder._legally_addable([foreign]), "last non-neutral removal reopens the catalog")
+	builder.queue_free()
+
+	var filled := DeckAutofill.complete(leader, inc, {inc: 1, bridge: 1, anchor: 1}, neutral_pool + [foreign], "aggro", "", anchor)
+	_check(filled.get("domain_anchor_id") == anchor and not filled.cards.has(foreign), "autofill respects an explicit anchor")
+	var open_fill := DeckAutofill.complete(leader, inc, {inc: 1}, [anchor, foreign] + neutral_pool, "aggro", "")
+	_check(DeckDB.validate_cards(leader, open_fill.cards, inc, open_fill.domain_anchor_id).is_empty(),
+		"autofill starting unbound never mixes incompatible domains")
+	var content := DeckStore.to_content(leader, filled.cards, "", inc, anchor)
+	var saved := DeckStore.normalize({"content": JSON.parse_string(JSON.stringify(content))}, false)
+	_check(saved.domain_anchor_id == anchor and DeckDB.validate_cards(leader, saved.cards, inc, saved.domain_anchor_id).is_empty(),
+		"save and reload preserve the explicit anchor despite sorted JSON")
+	var code := DeckCode.encode("Vael", leader, inc, filled.cards, anchor)
+	var decoded := DeckCode.decode(code)
+	_check(decoded.get("payload", {}).get("domain_anchor_id", "") == anchor, "deck code roundtrip preserves the chosen anchor")
+	var key := DeckDB.PLAYER_PREFIX + "neutral_domains_test"
+	DeckDB.register_custom(key, "Vael", "", leader, filled.cards, inc, anchor)
+	var wire: Dictionary = JSON.parse_string(JSON.stringify(NetClient.deck_payload(key)))
+	_check(wire.domain_anchor_id == anchor and DeckDB.check_incoming(wire).errors.is_empty(), "online validates the same anchor as the editor")
+	wire.domain_anchor_id = foreign
+	_check(not DeckDB.check_incoming(wire).errors.is_empty(), "server rejects an anchor outside the submitted deck")
+	DeckDB.clear_custom(key)

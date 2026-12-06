@@ -214,17 +214,20 @@ static func complete(
 	candidates: Array,
 	profile: String,
 	focus: String,
+	domain_anchor_id := "",
 ) -> Dictionary:
 	var result_cards: Dictionary = cards.duplicate()
+	var anchor := DeckDB.neutral_domain_anchor(leader_id, result_cards, domain_anchor_id, incarnation_id)
+	var domains := DeckDB.allowed_domains(leader_id, result_cards, anchor, incarnation_id)
 	var goals := _goals(profile, focus)
 	var ideal_curve := _ideal_curve(profile)
 	var pursued_tribe := ""
 	if profile == "combo" and focus == "tribal":
-		pursued_tribe = _choose_pursued_tribe(leader_id, incarnation_id, result_cards, candidates)
+		pursued_tribe = _choose_pursued_tribe(incarnation_id, candidates, domains, leader_id)
 	var descriptions: Dictionary = {}
 	for candidate in candidates:
 		var candidate_id := String(candidate)
-		if candidate_id != incarnation_id and not DeckDB.is_outside_leader_domain(leader_id, candidate_id):
+		if candidate_id != incarnation_id and DeckDB.card_fits_domains(candidate_id, domains, leader_id):
 			descriptions[candidate_id] = _describe(candidate_id, leader_id, pursued_tribe)
 	var state := _state_of(result_cards, incarnation_id, leader_id, pursued_tribe)
 	var champions: int = DeckDB.stats(leader_id, result_cards, incarnation_id)["elite"]
@@ -235,10 +238,12 @@ static func complete(
 		var current_deficit := _deficit(state, goals, ideal_curve)
 		var leading_tribe := _leading_tribe(state)
 		for card_id in descriptions:
+			if not DeckDB.card_fits_domains(card_id, domains, leader_id):
+				continue
 			var description: Dictionary = descriptions[card_id]
 			if int(result_cards.get(card_id, 0)) >= int(description["limit"]):
 				continue
-			if description["is_champion"] and champions >= DeckDB.MAX_ELITE_CARDS:
+			if description["counts_toward_elite_limit"] and champions >= DeckDB.MAX_ELITE_CARDS:
 				continue
 			_apply(state, description, 1)
 			var improvement := current_deficit - _deficit(state, goals, ideal_curve)
@@ -254,17 +259,19 @@ static func complete(
 			break # nothing legal is left to add
 		_apply(state, descriptions[best_id], 1)
 		result_cards[best_id] = int(result_cards.get(best_id, 0)) + 1
-		if descriptions[best_id]["is_champion"]:
+		if domains.is_empty():
+			anchor = DeckDB.neutral_domain_anchor(leader_id, result_cards, best_id, incarnation_id)
+			domains = DeckDB.allowed_domains(leader_id, result_cards, anchor, incarnation_id)
+		if descriptions[best_id]["counts_toward_elite_limit"]:
 			champions += 1
 		added += 1
-	return {"cards": result_cards, "added": added}
+	return {"cards": result_cards, "added": added, "domain_anchor_id": anchor}
 
 ## Everything the fill needs to know about one candidate card, worked out once.
 static func _describe(card_id: String, leader_id: String, pursued_tribe: String) -> Dictionary:
 	var card: Dictionary = CardDB.card(card_id)
 	var cost := int(card.get("cost", 0))
 	var card_type := String(card.get("type", ""))
-	var rarity := String(card.get("rarity", ""))
 	var is_unit := card_type == "unit"
 	var traits := traits_of(card)
 	var tribes: Array = []
@@ -299,7 +306,7 @@ static func _describe(card_id: String, leader_id: String, pursued_tribe: String)
 		"bucket": mini(cost, CURVE_BUCKETS - 1),
 		"metrics": metrics,
 		"tribes": tribes,
-		"is_champion": rarity == "champion",
+		"counts_toward_elite_limit": DeckDB.counts_toward_elite_limit(leader_id, card_id),
 		"limit": DeckDB.copy_limit(card_id),
 		"fit": fit,
 		"quality": _quality(card),
@@ -402,11 +409,11 @@ static func _leading_tribe(state: Dictionary) -> String:
 
 ## For the tribal combo: the tribe that can reach the most cards in this deck, counting the copies
 ## already in it and those still available to add from the Leader's own domains (or neutral).
-static func _choose_pursued_tribe(leader_id: String, incarnation_id: String, cards: Dictionary, candidates: Array) -> String:
+static func _choose_pursued_tribe(incarnation_id: String, candidates: Array, domains: Array, leader_id: String) -> String:
 	var reachable: Dictionary = {}
 	for candidate in candidates:
 		var candidate_id := String(candidate)
-		if candidate_id == incarnation_id or DeckDB.is_outside_leader_domain(leader_id, candidate_id):
+		if candidate_id == incarnation_id or not DeckDB.card_fits_domains(candidate_id, domains, leader_id):
 			continue
 		var room := DeckDB.copy_limit(candidate_id)
 		for tribe_id in CardDB.card(candidate_id).get("tribe", []):
