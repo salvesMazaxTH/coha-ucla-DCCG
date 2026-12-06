@@ -1,0 +1,31 @@
+{
+  "name": "Raízes do Trovão",
+  "description": "Acelere os orbes de Natureza e Tormenta para convocar as grandes criaturas e fechar com Voltexz.",
+  "order": 3,
+  "ai_profile": "midrange",
+  "leader": "naira",
+  "incarnation_id": "naira_raiz_do_trovao",
+  "cards": {
+    "carga_acumulada": 1,
+    "fio_desencapado": 1,
+    "raizes_profundas": 2,
+    "fagulha_bocejante": 2,
+    "naja_cobradora": 2,
+    "espirito_carregado": 2,
+    "tox_vipranna": 1,
+    "varkhess_o_implacavel": 1,
+    "eletroad": 2,
+    "carneiro_das_copas": 2,
+    "despota_da_chacina": 1,
+    "naira_raiz_do_trovao": 1,
+    "primevo_colossal": 2,
+    "beemote_da_cratera_de_jade": 1,
+    "verme_vharzulico": 2,
+    "sylvar_cerne_andante": 1,
+    "anciao_do_primeiro_bosque": 2,
+    "gigante_eletrico": 1,
+    "vermiforme_da_espinha_do_mundo": 1,
+    "fulgurvoltz": 1,
+    "voltexz": 1
+  }
+}

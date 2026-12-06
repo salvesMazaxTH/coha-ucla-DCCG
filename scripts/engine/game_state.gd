@@ -1688,6 +1688,8 @@ func gain_empty_mana_orbs(p: int, amount: int) -> int:
 	if gained > 0:
 		_sync_mana(p)
 		emit_event({"type": "momentum", "player": p})
+	if gained > 0:
+		_queue_leader_orb_milestone(p, sources.size() - gained)
 	return gained
 
 func refill_mana_orbs(p: int, amount: int) -> int:
@@ -5933,6 +5935,25 @@ func _fire_leader_passive(p: int, trigger: String, trigger_unit_uid := 0) -> voi
 	queue_trigger(PendingTrigger.new(null, passive_effects, passive_context))
 
 
+## Checks permanent orb growth only, regardless of its source or whose turn it is.
+func _queue_leader_orb_milestone(p: int, previous_orbs: int) -> void:
+	var player: Dictionary = players[p]
+	var current_orbs := mana_orb_count(p)
+	if player.get("orb_milestone_reached", false) or previous_orbs >= current_orbs:
+		return
+	var ability: Dictionary = CardDB.leader(player["leader_id"]).get("ability", {})
+	var rule: Dictionary = ability.get("orb_milestone", {})
+	if not ability.get("passive", false) or rule.is_empty():
+		return
+	var threshold := int(rule["count"])
+	if not (previous_orbs < threshold and current_orbs >= threshold):
+		return
+	player["orb_milestone_reached"] = true
+	emit_event({"type": "passive", "player": p})
+	queue_trigger(PendingTrigger.new(null, EffectRegistry.parse_list(rule["effects"]),
+		EffectContext.new(self, p, "")))
+
+
 ## True when every effect of the passive is a random ally pick with no candidate, so firing it would
 ## only announce "ativou ..." and burn one of its uses for nothing.
 func _passive_has_nobody_to_target(effects: Array, context: EffectContext) -> bool:
@@ -6119,6 +6140,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	# Starting pools are already present during mulligan. Each later own turn adds one.
 	var first_own_turn := int(pl["own_turns_started"]) == 1
 	var sources: Array = pl["mana_sources"]
+	var previous_orbs := sources.size()
 	var unspent := sources.count(true) if not first_own_turn else 0
 	pl["unspent"] = unspent
 	pl["saved_momentum"] = unspent
@@ -6188,6 +6210,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	_resolve_board_fragments(p)
 	_resolve_condemned()
 	bus().emit(GameEvent.new("turn_started", p))
+	_queue_leader_orb_milestone(p, previous_orbs)
 	_fire_leader_passive(p, "on_turn_start")
 	for c in pl["board"].duplicate():
 		# A unit killed by its own periodic damage no longer gets a turn-start trigger.

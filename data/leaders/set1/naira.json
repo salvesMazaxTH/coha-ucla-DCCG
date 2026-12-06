@@ -1,0 +1,60 @@
+{
+  "name": "Naira",
+  "set": 1,
+  "hp": 30,
+  "art": "natureza/naira_lider.webp",
+  "incarnation": "naira_raiz_do_trovao",
+  "essences": [
+    "natureza",
+    "tormenta"
+  ],
+  "ability": {
+    "name": "Raízes Condutoras",
+    "passive": true,
+    "trigger": "on_turn_start",
+    "cost": 0,
+    "effects": [
+      {
+        "action": "gain_empty_mana_orbs",
+        "target": "none",
+        "amount": 1,
+        "if": {
+          "any": [
+            {
+              "compare": {
+                "stat": "mana_orbs",
+                "op": "==",
+                "value": 3
+              }
+            },
+            {
+              "compare": {
+                "stat": "mana_orbs",
+                "op": "==",
+                "value": 5
+              }
+            },
+            {
+              "compare": {
+                "stat": "mana_orbs",
+                "op": "==",
+                "value": 9
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "orb_milestone": {
+      "count": 10,
+      "effects": [
+        {
+          "action": "draw",
+          "target": "own_leader",
+          "amount": 1
+        }
+      ]
+    },
+    "text": "Na sua Manutenção, após ganhar o orbe do turno: se tiver exatamente 3, 5 ou 9 orbes de mana, ganhe 1 orbe de mana vazio.\nAo chegar a 10 orbes de mana pela primeira vez: compre 1 carta."
+  }
+}

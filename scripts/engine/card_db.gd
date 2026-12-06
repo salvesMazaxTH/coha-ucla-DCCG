@@ -344,6 +344,19 @@ static func _validate_leader(lid: String, ld: Dictionary) -> void:
 			)
 		if int(graveyard_cost.get("amount", 0)) < 1:
 			err.call("ability.graveyard_cost.amount precisa ser >= 1")
+	if ab.has("orb_milestone"):
+		var milestone: Variant = ab["orb_milestone"]
+		if not ab.get("passive", false) or not milestone is Dictionary:
+			err.call("ability.orb_milestone exige uma passiva e um objeto")
+		else:
+			var count := int(milestone.get("count", 0))
+			if count < 1 or count > GameState.MAX_MANA_ORBS:
+				err.call("ability.orb_milestone.count fora do limite de orbes")
+			var milestone_effects: Variant = milestone.get("effects", [])
+			if not milestone_effects is Array or milestone_effects.is_empty():
+				err.call("ability.orb_milestone exige effects")
+			else:
+				_validate_effects(err, milestone_effects)
 	_validate_effects(err, ab.get("effects", []))
 
 
