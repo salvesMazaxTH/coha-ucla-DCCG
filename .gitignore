@@ -5,3 +5,6 @@
 tools/cert/
 card_renders/
 data/build_info.json
+
+/android/build/
+/android/.build_version

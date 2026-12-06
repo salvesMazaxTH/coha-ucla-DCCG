@@ -67,6 +67,7 @@ const FIRST_CHOICES := ["random", "me", "ai"] ## who takes turn 1 against the AI
 const FIRST_CHOICE_LABELS := { "random": "ALEATÓRIO", "me": "VOCÊ", "ai": "A IA" }
 var first_choice := "random" ## the pick above; it survives between matches
 
+var _updater_pruned := false
 var _menu_cover: Array[String] = []
 var host
 
@@ -140,6 +141,19 @@ func show_menu() -> void:
 		_add_menu_mode_buttons()
 	else:
 		_add_entry_buttons()
+	if OS.has_feature("android"):
+		if not _updater_pruned:
+			_updater_pruned = true
+			preload("res://scripts/ui/android_updater.gd").prune_cache()
+		var updater: Button = host.make_button("ATUALIZAR JOGO", func():
+			var dialog = preload("res://scripts/ui/android_updater.gd").new()
+			host.layer.add_child(dialog)
+			dialog.open(host)
+		)
+		updater.position = Vector2(host.stage_w - 300, 28)
+		updater.size = Vector2(276, 55)
+		updater.tooltip_text = "Verifica se há uma versão nova no PC."
+		host.layer.add_child(updater)
 	var lt: Button = host.make_toggle_button(
 		"MODO LEVE",
 		host.is_light_mode_on(),

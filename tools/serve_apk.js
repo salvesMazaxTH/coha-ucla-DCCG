@@ -1,25 +1,101 @@
-// Serves build/android/csa.apk on the home Wi-Fi so a phone can download it.
-// Usage: node tools/serve_apk.js [port]   (default 8070)
-const http = require("http");
-const fs = require("fs");
-const path = require("path");
+// UCLA Android distribution on the home Wi-Fi. The browser route remains for first installs only.
+"use strict";
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const { createHash } = require("node:crypto");
+const { pipeline } = require("node:stream");
 
-const port = Number(process.argv[2] || 8070);
-const apkPath = path.join(__dirname, "..", "build", "android", "csa.apk");
+const dir = path.resolve(process.env.UCLA_APK_DIR || path.join(__dirname, "..", "build", "android"));
+const apkPath = path.join(dir, "csa.apk");
+const manifestPath = path.join(dir, "csa.update.json");
+const packageName = "com.csa.cardgame";
 
-http.createServer((request, response) => {
-	if (request.url !== "/csa.apk") {
-		response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-		return response.end('<meta name=viewport content="width=device-width"><a style="font-size:40px" href="/csa.apk">Baixar csa.apk</a>');
+async function writeManifest(code) {
+	if (!Number.isSafeInteger(code) || code < 1 || code > 100000) throw new Error("Invalid Android version code.");
+	const apk = await fs.promises.open(apkPath, "r");
+	try {
+		const before = await apk.stat();
+		const hash = createHash("sha256");
+		for await (const chunk of apk.createReadStream({ autoClose: false })) hash.update(chunk);
+		const after = await fs.promises.stat(apkPath);
+		if (before.size !== after.size || before.mtimeMs !== after.mtimeMs || before.ino !== after.ino) {
+			throw new Error("The APK changed while generating update metadata.");
+		}
+		const record = {
+			package: packageName, version_code: code, version: "0." + code,
+			bytes: before.size, sha256: hash.digest("hex"), mtime_ms: before.mtimeMs,
+		};
+		const temporary = manifestPath + "." + process.pid + ".tmp";
+		await fs.promises.writeFile(temporary, JSON.stringify(record) + "\n", { flag: "wx" });
+		await fs.promises.rename(temporary, manifestPath);
+		console.log("Update metadata ready: " + record.version + " (" + record.bytes + " bytes)");
+	} finally {
+		await apk.close();
 	}
-	if (!fs.existsSync(apkPath)) {
-		response.writeHead(404);
-		return response.end("APK ainda nao foi gerado.");
+}
+
+async function readManifest(stat) {
+	try {
+		const m = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
+		if (m.package !== packageName || m.bytes !== stat.size || m.mtime_ms !== stat.mtimeMs ||
+			!Number.isSafeInteger(m.version_code) || m.version_code < 1 || m.version_code > 100000 ||
+			m.version !== "0." + m.version_code || !/^[a-f0-9]{64}$/.test(m.sha256)) return null;
+		return { package: m.package, version_code: m.version_code, version: m.version, bytes: m.bytes, sha256: m.sha256 };
+	} catch {
+		return null;
 	}
-	response.writeHead(200, {
-		"Content-Type": "application/vnd.android.package-archive",
-		"Content-Length": fs.statSync(apkPath).size,
-		"Content-Disposition": "attachment; filename=csa.apk",
-	});
-	fs.createReadStream(apkPath).pipe(response);
-}).listen(port, "0.0.0.0", () => console.log("APK em http://<IP do PC>:" + port));
+}
+
+function send(response, status, body, type = "text/plain; charset=utf-8") {
+	response.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
+	response.end(body);
+}
+
+async function serve(request, response) {
+	if (request.method !== "GET" && request.method !== "HEAD") return send(response, 405, "Método não suportado.");
+	const url = new URL(request.url, "http://127.0.0.1");
+	if (url.pathname === "/") {
+		return send(response, 200, '<meta name="viewport" content="width=device-width"><a style="font-size:40px" href="/csa.apk">Baixar csa.apk</a>', "text/html; charset=utf-8");
+	}
+	if (url.pathname !== "/csa.apk" && url.pathname !== "/update.json") return send(response, 404, "Não encontrado.");
+	const apk = await fs.promises.open(apkPath, "r").catch(() => null);
+	if (!apk) return send(response, 503, "APK ainda não foi publicado.");
+	let streaming = false;
+	try {
+		const stat = await apk.stat();
+		const manifest = await readManifest(stat);
+		if (url.pathname === "/update.json") {
+			return manifest ? send(response, 200, JSON.stringify(manifest), "application/json") :
+				send(response, 503, "Dados da versão ausentes ou desatualizados.");
+		}
+		const wanted = url.searchParams.get("sha256");
+		if (wanted !== null && (!manifest || manifest.sha256 !== wanted)) {
+			return send(response, 409, "O APK mudou. Consulte a versão novamente.");
+		}
+		response.writeHead(200, {
+			"Content-Type": "application/vnd.android.package-archive",
+			"Content-Length": stat.size,
+			"Content-Disposition": "attachment; filename=csa.apk",
+			"Cache-Control": "no-store",
+		});
+		if (request.method === "HEAD") return response.end();
+		const stream = apk.createReadStream();
+		streaming = true;
+		pipeline(stream, response, () => {});
+	} finally {
+		if (!streaming) await apk.close();
+	}
+}
+
+if (process.argv[2] === "--manifest") {
+	writeManifest(Number(process.argv[3])).catch((err) => { console.error(err.message); process.exitCode = 1; });
+} else {
+	const port = Number(process.argv[2] || 8070);
+	http.createServer((req, res) => {
+		serve(req, res).catch(() => {
+			if (!res.headersSent) send(res, 500, "Falha ao abrir a atualização.");
+			else res.destroy();
+		});
+	}).listen(port, "0.0.0.0", () => console.log("APK em http://<IP do PC>:" + port));
+}
