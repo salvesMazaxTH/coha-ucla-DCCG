@@ -18,7 +18,7 @@ func _run() -> void:
 	var keywords: Dictionary = CardDB.data()["keywords"]
 	_check(keywords.get("salvaguarda", {}).get("name") == "Salvaguarda" and not keywords.has("inalcancavel"), "canonical keyword and display name")
 	_check(CardDB.card("viktor_rex").get("text", "").contains("Salvaguarda"), "conditional card text uses the new wording")
-	var expected := {"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã"}
+	var expected := {"common": "Incomum", "epic": "Épica", "mythic": "Mítica", "champion": "Campeã"}
 	for id in expected:
 		_check(CardView.rarity_name(id) == expected[id] and CardCatalog.facet_label("rarity", id) == expected[id], "rarity label %s" % id)
 	var game := GameState.new("fogo", "agua", 42)

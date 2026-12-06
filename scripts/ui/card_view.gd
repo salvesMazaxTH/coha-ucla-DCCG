@@ -34,7 +34,7 @@ const STYLES := {
 	"neutra": {"top": "#7b7a78", "bot": "#1f1f20", "trim": "#b49b72", "glow": "#dcd8d0"}, ## colourless dark grey with a bronze trim
 	# Free hue for a future domain: periwinkle lilac, the only violet frame
 	# "vento": {"top": "#c4bdf2", "bot": "#37336a", "trim": "#f2f0ff", "glow": "#cfc8ff"},
-	"legendary": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold frame; the ruby rarity gem is independent
+	"mythic": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold frame; the ruby rarity gem is independent
 	"back": {"top": "#2e2658", "bot": "#100c22", "trim": "#c9a24e", "glow": "#9d86ff"},
 }
 const MAX_SHOWN_DOMAINS := 4 ## a card with more domains than this only shows the first ones in its frame and badge
@@ -268,7 +268,7 @@ var fatigue := 0## > 0: not a real card but the Fadiga pseudo-card, showing this
 ## so a non-unit permanent reads differently from a unit at a glance. Only the big frame corners are cut.
 var _chamfer_frame := false
 const FRAME_CORNER_MIN := 5.0 ## corner radius (in base px) from which _chamfer_frame applies; small panels stay rounded
-const RARITY_LABELS := {"common": "Incomum", "epic": "Épica", "legendary": "Mítica", "champion": "Campeã"}
+const RARITY_LABELS := {"common": "Incomum", "epic": "Épica", "mythic": "Mítica", "champion": "Campeã"}
 const SAFEGUARD_SHADER := preload("res://scripts/ui/shaders/safeguard_veil.gdshader")
 var _safeguard_veil: ColorRect
 var _champion_gem_layer: ChampionGemLayer
@@ -624,7 +624,7 @@ func _process(delta: float) -> void:
 ## line width, first ring alpha, alpha lost per ring, pulse wave]; sizes in base pixels.
 func _place_card_glow(face_origin: Vector2, pop: float, s: float, look: Dictionary) -> void:
 	var glow: Color = look["glow"]
-	var legendary: bool = not face_down and look["cd"].get("rarity", "") in ["champion", "legendary"]
+	var legendary: bool = not face_down and look["cd"].get("rarity", "") in ["champion", "mythic"]
 	var stun_stars: bool = not face_down and inst.has("stunned")
 	var drowsy: bool = not face_down and inst.get("summoning_sick", false)
 	var highlight_wave := Vector4(0.825, 0.175, 4.0, 0.0)
@@ -1971,8 +1971,8 @@ func _draw_fatigue(r: Rect2, s: float, rad: float) -> void:
 
 ## Frame styles in domain order: one per domain of the card (up to MAX_SHOWN_DOMAINS).
 func _style_keys(cd: Dictionary) -> Array:
-	if cd["rarity"] == "legendary":
-		return ["legendary"]
+	if cd["rarity"] == "mythic":
+		return ["mythic"]
 	var out: Array = []
 	for e in CardDB.essences_of(cd):
 		if STYLES.has(e) and not out.has(e):
@@ -3191,7 +3191,7 @@ static func draw_rarity_gem(canvas: CanvasItem, c: Vector2, r: float, rarity: St
 	var col := Color("#2f5fd0") # Incomum: cobalt blue
 	if rarity == "epic":
 		col = Color("#9b4fd6")
-	elif rarity in ["legendary", "mythic"]:
+	elif rarity in ["mythic"]:
 		col = Color("#d0103a") # Mítica: ruby red
 	var pts := PackedVector2Array()
 	for p in [[0, -1.0], [0.85, -0.3], [0.85, 0.3], [0, 1.0], [-0.85, 0.3], [-0.85, -0.3]]:

@@ -42,7 +42,7 @@ func _check_boundaries() -> void:
 	for i in range(16):
 		all_cards["test_deck_champion_%d" % i] = {"rarity": "champion", "essence": "furia"}
 	for i in range(8):
-		all_cards["test_deck_regular_%d" % i] = {"rarity": "legendary" if i == 0 else "common", "essence": "furia"}
+		all_cards["test_deck_regular_%d" % i] = {"rarity": "mythic" if i == 0 else "common", "essence": "furia"}
 		if i < 7:
 			cards["test_deck_regular_%d" % i] = 2
 	for i in range(15):

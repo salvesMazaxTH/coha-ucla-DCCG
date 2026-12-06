@@ -20,7 +20,7 @@ var home_owner := -1 ## set only while the unit is under borrowed control ("take
 var over: Dictionary = {} ## per-instance overrides of the card data (atk, hp, keywords, effects, text...)
 
 # board state
-var incarnation := false ## the Leader's Encarnação (from the Santuário), NOT the "legendary" rarity; it keeps the flag while it sits in a hand
+var incarnation := false ## the Leader's Encarnação (from the Santuário), NOT the "mythic" rarity; it keeps the flag while it sits in a hand
 var atk := 0
 var hp := 0
 var intrinsic_atk := 0 ## dynamic base stats from the unit's own ability, not a buff or bonus

@@ -3,7 +3,7 @@
   "set": 1,
   "type": "artifact",
   "subtypes": ["equipment"],
-  "rarity": "legendary",
+  "rarity": "mythic",
   "essence": "furia",
   "cost": 5,
   "durability": 2,

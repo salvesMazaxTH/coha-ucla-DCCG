@@ -2,7 +2,7 @@
   "name": "Fragmento de Rai'Emofitir",
   "set": 2,
   "type": "spell",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "essence": ["trevas", "devocao"],
   "cost": 3,
   "speed": "rapido",

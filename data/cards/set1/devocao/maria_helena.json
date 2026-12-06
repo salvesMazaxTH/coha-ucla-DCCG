@@ -2,7 +2,7 @@
   "name": "Santa Maria Helena",
   "set": 1,
   "type": "unit",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "tribe": ["santo"],
   "essence": "devocao",
   "cost": 5,

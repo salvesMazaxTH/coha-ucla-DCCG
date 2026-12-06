@@ -416,7 +416,7 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 					or int(count) < 1 or float(count) != int(count)
 				):
 					err.call("summon_random.count precisa ser um inteiro >= 1")
-			var valid_rarities := ["common", "epic", "champion", "legendary"]
+			var valid_rarities := ["common", "epic", "champion", "mythic"]
 			if (
 				e.has("rarity")
 				and (not e["rarity"] is String or not valid_rarities.has(String(e["rarity"])))
@@ -582,7 +582,7 @@ static func is_incarnation_option(leader_id: String, card_id: String) -> bool:
 	var cd: Dictionary = card(card_id)
 	if (
 		String(cd.get("type", "")) != "unit"
-		or not ["champion", "legendary"].has(String(cd.get("rarity", "")))
+		or not ["champion", "mythic"].has(String(cd.get("rarity", "")))
 	):
 		return false
 	var leader_name := String(data()["leaders"][leader_id].get("name", "")).strip_edges().to_lower()

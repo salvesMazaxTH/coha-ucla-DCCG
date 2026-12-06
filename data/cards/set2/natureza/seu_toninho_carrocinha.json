@@ -2,7 +2,7 @@
   "name": "Seu Toninho Carrocinha",
   "set": 2,
   "type": "unit",
-  "rarity": "legendary",
+  "rarity": "mythic",
   "tribe": [
     "nuliterrano"
   ],
@@ -20,7 +20,7 @@
       "tribe": "fera",
       "rarity_any": [
         "epic",
-        "legendary"
+        "mythic"
       ],
       "min_cost": 4,
       "per_graveyard": {

@@ -6,7 +6,7 @@ extends RefCounted
 ##   essence, element        the card has this essence / element
 ##   max_cost, min_cost       printed cost limits (inclusive)
 ##   type, types_any          the card type, or one of several types (a unit-artifact passes as "unit" and as "artifact")
-##   rarity                   "common" | "epic" | "champion" | "legendary"
+##   rarity                   "common" | "epic" | "champion" | "mythic"
 ##   rarity_any               one of several rarities
 ##   tribe                  the card has this tribe
 ##   tribe_any              the card has at least one of these tribe

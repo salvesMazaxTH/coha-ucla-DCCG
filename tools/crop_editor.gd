@@ -9,7 +9,7 @@ extends SceneTree
 ##   Godot --path . -s tools/crop_editor.gd -- --all --missing      (only cards without an art_crop yet)
 ##
 ## Options: --all             every card that has art
-##          --rarity=a,b      only these rarities (common, epic, legendary, champion)
+##          --rarity=a,b      only these rarities (common, epic, mythic, champion)
 ##          --type=unit       only this card type
 ##          --missing         skip cards that already have an art_crop
 ##

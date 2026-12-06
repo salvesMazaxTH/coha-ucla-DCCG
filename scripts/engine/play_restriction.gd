@@ -5,7 +5,7 @@ extends RefCounted
 
 const MODES := ["only", "forbid"]
 const MATCH_FIELDS := ["essence", "rarity", "card_type", "subtype", "cost"]
-const RARITIES := ["common", "epic", "champion", "legendary"]
+const RARITIES := ["common", "epic", "champion", "mythic"]
 const CARD_TYPES := ["unit", "spell", "artifact"]
 const SUBTYPES := ["equipment", "local"]
 const COST_OPERATORS := ["==", "!=", "<", "<=", ">", ">="]

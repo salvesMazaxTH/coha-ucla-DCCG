@@ -4,7 +4,7 @@ extends SceneTree
 ## Godot --headless --path . -s tools/generate_card_index.gd
 
 const OUTPUT_PATH := "res://docs/INDICE_CARTAS.md"
-const RARITY_LABELS := {"common": "Comum", "epic": "Épica", "champion": "Campeã", "legendary": "Lendária"}
+const RARITY_LABELS := {"common": "Comum", "epic": "Épica", "champion": "Campeã", "mythic": "Mítica"}
 const TYPE_LABELS := {"unit": "Unidade", "spell": "Feitiço", "artifact": "Artefato"}
 
 func _init() -> void:

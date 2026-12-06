@@ -18,7 +18,7 @@
     "exhaust": true,
     "effects": [
       { "action": "buff", "target": "ally_unit", "atk": 1, "per": "own_artifacts", "temp": true },
-      { "action": "buff", "target": "ally_unit", "keywords": ["ataque_duplo"], "temp": true, "only_rarity": ["legendary"] },
+      { "action": "buff", "target": "ally_unit", "keywords": ["ataque_duplo"], "temp": true, "only_rarity": ["mythic"] },
       { "action": "ready", "target": "ally_unit" }
     ]
   },

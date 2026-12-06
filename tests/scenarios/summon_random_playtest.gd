@@ -24,7 +24,7 @@ static func setup(g: GameState) -> void:
 		"target": "none",
 		"domain": "all",
 		"include_tokens": false,
-		"rarity_any": ["epic", "legendary"],
+		"rarity_any": ["epic", "mythic"],
 		"min_cost": 4,
 		"per_graveyard_spell": true,
 	}]

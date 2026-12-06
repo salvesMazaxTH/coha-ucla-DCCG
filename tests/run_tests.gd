@@ -1654,20 +1654,20 @@ func _test_summon_random() -> void:
 		"scenario_summon_random_playtest",
 	]
 	_tunit("t_sr_epic_4", "epic", 4, "neutra")
-	_tunit("t_sr_legendary_5", "legendary", 5, "furia")
+	_tunit("t_sr_legendary_5", "mythic", 5, "furia")
 	_tunit("t_sr_epic_3", "epic", 3, "neutra")
 	_tunit("t_sr_epic_8", "epic", 8, "neutra")
 	_tunit("t_sr_common_5", "common", 5, "neutra")
 	_tunit("t_sr_champion_5", "champion", 5, "neutra")
 	_tunit("t_sr_token", "epic", 4, "neutra", { "token": true })
-	_tunit("t_sr_transform", "legendary", 5, "neutra", { "transform_only": true })
-	_tunit("t_sr_undraftable", "legendary", 5, "neutra", { "undraftable": true })
+	_tunit("t_sr_transform", "mythic", 5, "neutra", { "transform_only": true })
+	_tunit("t_sr_undraftable", "mythic", 5, "neutra", { "undraftable": true })
 
 	_tsummon_random(
 		"t_sr_source_count",
 		{
 			"domain": "all",
-			"rarity_any": ["epic", "legendary"],
+			"rarity_any": ["epic", "mythic"],
 			"min_cost": 4,
 			"max_cost": 5,
 			"per_graveyard_spell": true,
@@ -1702,11 +1702,11 @@ func _test_summon_random() -> void:
 		"summon_random: aplica raridade, custo, fichas e exclusões obrigatórias",
 	)
 	check(
-		CardFilter.matches("t_sr_legendary_5", { "rarity_any": ["epic", "legendary"], "min_cost": 4, "max_cost": 5 }),
+		CardFilter.matches("t_sr_legendary_5", { "rarity_any": ["epic", "mythic"], "min_cost": 4, "max_cost": 5 }),
 		"summon_random: rarity_any aceita uma das raridades e custos inclusivos",
 	)
 	check(
-		not CardFilter.matches("t_sr_epic_3", { "rarity_any": ["epic", "legendary"], "min_cost": 4 }),
+		not CardFilter.matches("t_sr_epic_3", { "rarity_any": ["epic", "mythic"], "min_cost": 4 }),
 		"summon_random: min_cost elimina unidades abaixo do custo",
 	)
 
@@ -1754,7 +1754,7 @@ func _test_summon_random() -> void:
 		"summon_random: transform_only e undraftable nunca entram, mesmo com include_tokens",
 	)
 
-	_tsummon_random("t_sr_source_rarity_reject", { "rarity_any": ["legendary"], "card_ids": ["t_sr_epic_4"] })
+	_tsummon_random("t_sr_source_rarity_reject", { "rarity_any": ["mythic"], "card_ids": ["t_sr_epic_4"] })
 	var rarity_reject := _new_game()
 	rarity_reject.players[0]["graveyard"].append(Card.new(rarity_reject._uid(), "bola_de_fogo", 0, "graveyard"))
 	_put(rarity_reject, 0, "t_sr_source_rarity_reject")
@@ -13070,7 +13070,7 @@ func _test_nicolas_effect_choice() -> void:
 	CardDB.data()["cards"]["t_nicolas_fire"]["element"] = "fogo"
 	var data := CardDB.card("nicolas")
 	check(
-		data["cost"] == 3 and data["atk"] == 4 and data["hp"] == 3 and data["rarity"] == "legendary",
+		data["cost"] == 3 and data["atk"] == 4 and data["hp"] == 3 and data["rarity"] == "mythic",
 		"Nicolas: custo, atributos e raridade",
 	)
 	var g := _new_game()
@@ -13655,7 +13655,7 @@ func _test_elite_limits() -> void:
 	check(DeckDB.validate_cards(leader, champions).any(func(e): return "t_elite_limit_0: mais de 1" in e), "Campeãs são 1-of")
 	champions["t_elite_limit_0"] = 1
 	_tcard("t_lenda", 1, 1, [])
-	CardDB.card("t_lenda")["rarity"] = "legendary"
+	CardDB.card("t_lenda")["rarity"] = "mythic"
 	champions["t_lenda"] = 2
 	check(DeckDB.stats(leader, champions)["elite"] == 16, "Míticas não contam como Campeãs")
 	check(not DeckDB.validate_cards(leader, champions).any(func(e): return "t_lenda: mais de" in e), "2 Míticas respeitam o limite")
