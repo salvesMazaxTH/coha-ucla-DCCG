@@ -10,13 +10,29 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 5,
-  "atk": 4,
+  "atk": 5,
   "hp": 5,
   "keywords": [
     "voo"
   ],
   "art": "furia/vaelor_valkaitor.webp",
   "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "buff",
+      "target": "other_ally_units",
+      "unit_filter": {
+        "tribe_any": [
+          "dragao",
+          "dragonoide",
+          "dragao_primordial"
+        ]
+      },
+      "atk": 1,
+      "keywords_this_turn": [
+        "escudo"
+      ]
+    },
     {
       "trigger": "on_attack",
       "action": "buff",
@@ -25,13 +41,14 @@
         "tribe_any": [
           "dragao",
           "dragonoide",
-          "dragao_primordial",
-          "dragoes_negros"
+          "dragao_primordial"
         ]
       },
       "atk": 1,
-      "temp": true
+      "keywords_this_turn": [
+        "escudo"
+      ]
     }
   ],
-  "text": "Ao Atacar: seus outros Dragões, Dragonoides, Dragões Primordiais e Dragões Negros ganham +1 de Ataque até o fim do turno."
+  "text": "Ao Entrar e Ao Atacar: seus outros Dragões, Dragonoides e Dragões Primordiais ganham +1 de Ataque permanente e recebem Escudo até o fim do turno."
 }

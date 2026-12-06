@@ -37,7 +37,11 @@ var temp_rapidez := 0 ## extra Rapidez that is ADDED on top and lasts until the 
 var keywords_until_next_turn: Array = [] ## keywords granted only until this unit's owner's next turn starts (Cortina de Fumaça Barata); they leave then
 var keywords_until_owner_turn_end: Array = [] ## keywords granted only until the end of the turn this unit's owner plays next (Jurema Falamansa's Pacifista on an enemy)
 var lost_keywords: Array = [] ## keywords taken away only until the end of this turn (Saltador de Cerca); they come back then
-var shield := false
+var shield_until_end_turn := false ## True only for an unspent, temporary Escudo.
+var shield := false:
+	set(value):
+		shield = value
+		shield_until_end_turn = false
 var temp_armor := 0 ## extra Armadura that ends when its owner's next turn starts
 var turn_armor := 0 ## extra Armadura that ends with the current turn ("temp": true on a buff)
 var temp_atk_until_next_turn := 0 ## extra Ataque that also ends when its owner's next turn starts ("atk_temp", e.g. Morakhan)
@@ -318,7 +322,7 @@ func capture_permanent_buffs() -> void:
 			added_keywords.append(keyword)
 	if not added_keywords.is_empty():
 		upgrades["keywords"] = added_keywords
-	if shield and not printed_keywords.has("escudo"):
+	if shield and not shield_until_end_turn and not printed_keywords.has("escudo"):
 		upgrades["shield"] = true
 	if magic_shield and not printed_keywords.has("escudo_magico"):
 		upgrades["magic_shield"] = true
@@ -447,6 +451,14 @@ func keep_alive_with_one_hp() -> void:
 
 ## Escudo Supremo granted by an effect. `expires` is "" (until used), "next_turn" or "end_turn". A longer protection
 ## is never shortened by a later, shorter grant.
+## A temporary Escudo never shortens an Escudo that is already active.
+func grant_shield(only_this_turn := false) -> void:
+	if shield and only_this_turn:
+		return
+	shield = true
+	shield_until_end_turn = only_this_turn
+
+
 func grant_supreme_shield(expires := "") -> void:
 	if supreme_shield and SUPREME_SHIELD_LENGTH[supreme_shield_expires] >= SUPREME_SHIELD_LENGTH[expires]:
 		return
@@ -615,6 +627,8 @@ func to_dict() -> Dictionary:
 		d["turn_armor"] = turn_armor
 	if temp_atk_until_next_turn > 0:
 		d["temp_atk_until_next_turn"] = temp_atk_until_next_turn
+	if shield_until_end_turn:
+		d["shield_until_end_turn"] = true
 	if magic_shield_until_next_turn:
 		d["magic_shield_until_next_turn"] = true
 	if magic_shield_until_end_turn:
@@ -774,6 +788,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.temp_critico = int(d.get("temp_critico", 0))
 	c.attacks_made = int(d.get("attacks_made", 0))
 	c.shield = bool(d["shield"])
+	c.shield_until_end_turn = c.shield and bool(d.get("shield_until_end_turn", false))
 	c.magic_shield = bool(d["magic_shield"])
 	c.exhausted = bool(d["exhausted"])
 	c.sick = bool(d["sick"])

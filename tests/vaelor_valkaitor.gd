@@ -83,19 +83,56 @@ func _check_attack() -> void:
 	var game := GameState.new("fogo", "fogo", 121)
 	game.choose_opening_hand(0, false)
 	game.choose_opening_hand(1, false)
-	var source := _place(game, VAELOR, 0)
-	var primordial := _place(game, PRIMORDIAL, 0)
-	var black_dragon := _place(game, DRACONIC_ALLY, 0)
-	var other := _place(game, "torren", 0)
-	var enemy := _place(game, PRIMORDIAL, 1)
+	var p := game.active
+	var foe := game.opponent(p)
+	var primordial := _place(game, PRIMORDIAL, p)
+	var dragon := _place(game, "brontharax", p)
+	var dragonoid := _place(game, "ronan_alado", p)
+	var gang_member := _place(game, DRACONIC_ALLY, p)
+	var other := _place(game, "torren", p)
+	var enemy := _place(game, PRIMORDIAL, foe)
+	dragon.grant_shield()
+	var eligible: Array[Card] = [primordial, dragon, dragonoid]
+	var ineligible: Array[Card] = [gang_member, other, enemy]
+	var starting := {}
+	for card in eligible + ineligible:
+		starting[card.uid] = card.atk
+	var source := Card.new(game._uid(), VAELOR, p)
+	game._summon(p, source, false, 0)
+	_settle(game)
+	_check(int(source.data().get("cost", 0)) == 5 and source.atk == 5 and source.hp == 5 and source.has_kw("voo"),
+		"Vaelor Champion is 5 mana, 5/5, Voo")
+	_check(eligible.all(func(card): return card.atk == starting[card.uid] + 1 and card.has_kw("escudo")),
+		"entering grants permanent Attack and Escudo to other allied dragons")
+	_check(not dragon.shield_until_end_turn and primordial.shield_until_end_turn and dragonoid.shield_until_end_turn,
+		"temporary Escudo never shortens a permanent one")
+	var network_copy := Card.from_dict(primordial.to_dict(), "board", p)
+	_check(network_copy.shield and network_copy.shield_until_end_turn, "temporary Escudo survives snapshot roundtrip with expiry")
+	primordial.capture_permanent_buffs()
+	_check(not primordial.permanent_buffs.get("shield", false), "temporary Escudo is not carried as a permanent buff")
+	game.deal_damage(primordial.uid, 3, enemy)
+	_check(not primordial.shield and not primordial.shield_until_end_turn and primordial.damage == 0,
+		"damage consumes an ordinary temporary Escudo")
 	game.fire_trigger(source, "on_attack")
+	_settle(game)
+	_check(eligible.all(func(card): return card.atk == starting[card.uid] + 2 and card.temp_atk == 0 and card.shield),
+		"attacking adds another permanent point of Attack and can renew a spent Escudo")
+	_check(ineligible.all(func(card): return card.atk == starting[card.uid] and not card.shield_until_end_turn)
+		and source.atk == 5 and not source.shield_until_end_turn,
+		"Dragões Negros membership, non-dragons, enemy dragons and Vaelor himself are excluded")
+	game._finish_turn()
+	_check(primordial.atk == starting[primordial.uid] + 2 and not primordial.shield and not dragonoid.shield and dragon.shield,
+		"end of turn removes only temporary Escudos and keeps the Attack")
+
+
+func _settle(game: GameState) -> void:
 	game.stack_system().settle()
-	for i in 8:
+	for i in 20:
 		if game.stack.is_empty():
 			break
 		game.pass_priority(game.priority)
-	_check(primordial.temp_atk == 1 and black_dragon.temp_atk == 1 and source.temp_atk == 0 and other.temp_atk == 0 and enemy.temp_atk == 0,
-		"on attack grants temporary +1 only to other allied dragons, including Black Dragons")
+	game.flush_events()
+
 
 func _place(game: GameState, id: String, player: int) -> Card:
 	var card := Card.new(game._uid(), id, player)

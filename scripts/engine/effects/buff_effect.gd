@@ -304,7 +304,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 ## Gives the unit one keyword; with `only_this_turn` it ends with the turn (shields and plain keywords alike).
 func _grant_keyword(unit: Card, keyword: String, only_this_turn: bool) -> void:
 	if keyword == "escudo":
-		unit.shield = true
+		unit.grant_shield(only_this_turn)
 	elif keyword == "escudo_supremo":
 		unit.grant_supreme_shield("end_turn" if only_this_turn else "")
 	elif keyword == "escudo_magico":

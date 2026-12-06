@@ -3124,7 +3124,8 @@ func transform_into(c: Card, into_id: String) -> void:
 	c.trigger_counts = { }
 	c.atk = int(cd["atk"]) + maxi(0, carried_atk) # the stat_sources notes stay: they still explain the carried part
 	c.hp = int(cd["hp"]) + maxi(0, carried_hp)
-	c.shield = c.shield or kws.has("escudo")
+	if kws.has("escudo"):
+		c.shield = true
 	c.magic_shield = c.magic_shield or kws.has("escudo_magico")
 	if kws.has("escudo_supremo"):
 		c.grant_supreme_shield()
@@ -6109,6 +6110,8 @@ func _finish_turn() -> void:
 				for kw in c.keywords_until_owner_turn_end:
 					c.keywords.erase(kw)
 				c.keywords_until_owner_turn_end.clear()
+			if c.shield_until_end_turn:
+				c.shield = false
 			if c.magic_shield_until_end_turn:
 				c.magic_shield = false
 				c.magic_shield_until_end_turn = false

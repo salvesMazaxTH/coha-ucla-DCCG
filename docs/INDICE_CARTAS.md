@@ -450,9 +450,9 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `zaza_fuzue` | Zazá Fuzuê | Lendária | Unidade | 4 |
 | `zeladora_shhh` | Zeladora Shhh | Incomum | Unidade | 4 |
 
-## Set 2: Nuliterra (2026) (58 cartas)
+## Set 2: Nuliterra (2026) (60 cartas)
 
-### Fúria (19)
+### Fúria (21)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -463,6 +463,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `cuspa_rubi` | Cuspa-Rubi | Épica | Unidade | 6 |
 | `diana_quase_chama` | Diana Quase-Chama | Épica | Unidade | 4 |
 | `dona_rescaldina` | Dona Rescaldina | Épica | Unidade | 6 |
+| `dragao_filhote` | Dragão Filhote | Incomum | Unidade | 2 |
 | `gunnar_escamaferro` | Gunnar Escamaferro | Épica | Unidade | 4 |
 | `jardim_do_avo` | Jardim do Avô | Épica | Artefato | 3 |
 | `kyle_fumacinha` | Kyle Fumacinha | Incomum | Unidade | 2 |
@@ -475,6 +476,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `seu_odorico_cinzento` | Seu Odorico Cinzento | Épica | Unidade | 5 |
 | `sopra_brasas` | Sopra-Brasas | Incomum | Unidade | 3 |
 | `tullio_chamarisco` | Tullio Chamarisco | Incomum | Unidade | 1 |
+| `vaelor_valkaitor` | Vaelor Valkaitor | Campeã | Unidade | 5 |
 
 ### Fluxo (1)
 
