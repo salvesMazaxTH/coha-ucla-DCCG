@@ -2,6 +2,7 @@
   "name": "Capitã Boné-de-Lado",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "furia",
   "cost": 3,

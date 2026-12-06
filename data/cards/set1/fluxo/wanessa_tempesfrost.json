@@ -2,6 +2,7 @@
   "name": "Wanessa Tempesfrost",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "transform_only": true,
   "essence": "fluxo",

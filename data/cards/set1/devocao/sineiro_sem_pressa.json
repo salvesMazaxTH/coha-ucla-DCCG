@@ -2,6 +2,7 @@
   "name": "Sineiro Sem Pressa",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "devocao",
   "cost": 2,

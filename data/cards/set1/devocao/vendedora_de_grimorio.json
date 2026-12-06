@@ -2,6 +2,7 @@
   "name": "Clarice, Vendedora de Grimório",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "devocao",
   "cost": 3,

@@ -2,6 +2,7 @@
   "name": "Condutor da Tempestade",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "tormenta",
   "element": "raio",

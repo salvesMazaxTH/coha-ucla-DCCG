@@ -2,6 +2,7 @@
   "name": "Seymour",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "devocao",
   "element": "luz",

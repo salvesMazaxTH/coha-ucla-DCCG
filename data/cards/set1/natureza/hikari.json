@@ -2,6 +2,7 @@
   "name": "Hikari",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "natureza",
   "element": "veneno",

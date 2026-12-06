@@ -310,7 +310,8 @@ func _test_card_sets() -> void:
 	var sets: Dictionary = CardDB.data()["sets"]
 	check(sets.has("1") and sets.has("2"), "sets: os sets 1 e 2 cadastrados (por número) em data/cards.json")
 	check(CardDB.set_full_name(2) == "Nuliterra (2026)", "sets: o nome completo do set 2 vem do registro")
-	check(CardDB.set_numbers() == [1, 2], "sets: set_numbers lista os números em ordem")
+	check(CardDB.set_numbers() == [1, 2, 3], "sets: set_numbers lista os números em ordem")
+	check(CardCatalog.facet_label("set", "3") == "Atecra Ato II", "sets: nome de Atecra Ato II no filtro")
 	check(
 		CardDB.set_abbreviation(1) == "ORI" and CardDB.set_abbreviation(2) == "NUL",
 		"sets: a abreviação usa as três primeiras letras do nome",

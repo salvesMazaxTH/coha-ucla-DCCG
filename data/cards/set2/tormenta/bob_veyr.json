@@ -3,7 +3,7 @@
   "set": 2,
   "type": "unit",
   "rarity": "champion",
-  "tribe": ["nuliterrano"],
+  "tribe": ["humano", "nuliterrano"],
   "essence": "tormenta",
   "element": "raio",
   "fx_from_element": true,

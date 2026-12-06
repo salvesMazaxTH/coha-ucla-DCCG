@@ -2,6 +2,7 @@
   "name": "Cruzada Pé-de-Chumbo",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "devocao",
   "art": "devocao/cruzada_pe_de_chumbo.webp",

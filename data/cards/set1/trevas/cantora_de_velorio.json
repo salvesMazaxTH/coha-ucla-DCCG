@@ -2,6 +2,7 @@
   "name": "Cantora de Velório",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "trevas",
   "element": "sombra",

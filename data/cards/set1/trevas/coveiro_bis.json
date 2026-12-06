@@ -2,6 +2,7 @@
   "name": "Coveiro Bis",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "epic",
   "essence": "trevas",
   "cost": 4,

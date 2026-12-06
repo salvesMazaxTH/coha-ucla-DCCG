@@ -4,6 +4,7 @@
   "type": "unit",
   "rarity": "champion",
   "tribe": [
+    "humano",
     "nuliterrano"
   ],
   "essence": "tormenta",

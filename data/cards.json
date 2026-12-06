@@ -1,7 +1,8 @@
 {
   "sets": {
     "1": {"name": "Origem"},
-    "2": {"name": "Nuliterra (2026)"}
+    "2": {"name": "Nuliterra (2026)"},
+    "3": {"name": "Atecra Ato II"}
   },
   "essences": {
     "furia": {
@@ -165,6 +166,7 @@
     }
   },
   "tribe": {
+    "humano": { "name": "Humano" },
     "nuliterrano": { "name": "Nuliterrano" },
     "maginaciano": { "name": "Maginaciano" },
     "dragoes_negros": { "name": "Dragões Negros" },

@@ -2,6 +2,7 @@
   "name": "Sacoleiro Tobias Bolso-Fundo",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "epic",
   "essence": "montanha",
   "cost": 4,

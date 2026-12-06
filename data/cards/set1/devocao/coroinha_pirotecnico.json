@@ -2,6 +2,7 @@
   "name": "Coroinha Pirotécnico",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "devocao",
   "art": "devocao/coroinha_pirotecnico.webp",

@@ -2,6 +2,7 @@
   "name": "Grã-Montadora Nina",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "mythic",
   "essence": "montanha",
   "element": "metal",

@@ -2,6 +2,7 @@
   "name": "Vael",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "neutra",
   "cost": 2,

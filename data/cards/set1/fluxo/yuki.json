@@ -2,6 +2,7 @@
   "name": "Yuki",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "fluxo",
   "element": "agua",

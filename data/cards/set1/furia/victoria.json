@@ -2,6 +2,7 @@
   "name": "Victoria",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "furia",
   "element": "fogo",

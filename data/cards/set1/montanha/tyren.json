@@ -2,6 +2,7 @@
   "name": "Tyren",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "champion",
   "essence": "montanha",
   "element": "metal",

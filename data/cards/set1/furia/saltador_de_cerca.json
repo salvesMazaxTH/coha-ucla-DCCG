@@ -2,6 +2,7 @@
   "name": "Saltador de Cerca",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "furia",
   "cost": 4,

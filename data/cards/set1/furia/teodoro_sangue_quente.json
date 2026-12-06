@@ -2,6 +2,7 @@
   "name": "Teodoro Sangue-Quente",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "epic",
   "essence": "furia",
   "element": "sangue",

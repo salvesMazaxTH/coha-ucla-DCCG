@@ -2,6 +2,7 @@
   "name": "Tia Zefa Não-Passa",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "devocao",
   "element": "luz",

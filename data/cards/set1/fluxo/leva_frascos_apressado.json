@@ -2,6 +2,7 @@
   "name": "Leva-Frascos Apressado",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "fluxo",
   "element": "agua",

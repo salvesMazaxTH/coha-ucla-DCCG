@@ -2,6 +2,7 @@
   "name": "Sentinela Dorminhoca",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "neutra",
   "cost": 3,

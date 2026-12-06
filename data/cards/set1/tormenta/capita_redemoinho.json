@@ -2,6 +2,7 @@
   "name": "Capitã Redemoinho",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "epic",
   "essence": "tormenta",
   "element": "vento",

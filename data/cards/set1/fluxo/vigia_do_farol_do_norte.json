@@ -2,6 +2,7 @@
   "name": "Vigia do Farol do Norte",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "fluxo",
   "cost": 2,

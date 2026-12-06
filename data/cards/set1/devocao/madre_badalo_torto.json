@@ -2,6 +2,7 @@
   "name": "Madre Badalo-Torto",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "epic",
   "essence": "devocao",
   "element": "luz",

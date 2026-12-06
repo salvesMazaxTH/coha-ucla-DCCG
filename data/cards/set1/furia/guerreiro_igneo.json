@@ -2,6 +2,7 @@
   "name": "Guerreiro Ígneo",
   "set": 1,
   "type": "unit",
+  "tribe": ["humano"],
   "rarity": "common",
   "essence": "furia",
   "element": "fogo",
