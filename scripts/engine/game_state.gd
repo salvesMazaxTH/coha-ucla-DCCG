@@ -230,6 +230,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"unspent_turns": 0,
 		"next_momentum": 0,
 		"play_restrictions": [],
+		"entry_interdictions": [], # public, consumed in cast order when an eligible event would resolve
 		"attack_ban_turns": [], # turn numbers in which this player's units cannot attack
 		"unspent": 0,
 		"saved_momentum": 0,
@@ -3602,6 +3603,8 @@ func choose_search(p: int, card_uid: int) -> Array:
 		return flush_events()
 	if pending_search.get("scry", false):
 		return [] # a scry is answered by resolve_scry
+	if pending_search.has("enemy_grave_banish"):
+		return _finish_enemy_grave_banish(p, card_uid)
 	if pending_search.get("summon_from", false):
 		return _finish_summon_from(p, card_uid)
 	if card_uid == 0 and pending_search.get("hand_summon", false):
@@ -4001,6 +4004,12 @@ func _summon(
 	var card_id := c.card_id
 	var came_from_stack := c.zone == "stack"
 	c.owner = p
+	if consume_entry_interdiction(p, c.card_id, uid, "summon"):
+		c.remove_meta("eletroad_paid_temporary")
+		c.incarnation = incarnation or c.incarnation
+		players[p]["graveyard"].append(c)
+		_move(c, "graveyard", {"summon_interdicted": true})
+		return # never occupied the board: no unit_entered, Ao Entrar, or Ao Morrer
 	c.enter_board(incarnation or c.incarnation, over) # an Encarnação played back from the hand is still the Encarnação
 	var cd := c.data()
 	if card_id == "eletroad" and not respond and not came_from_stack:
@@ -4056,6 +4065,8 @@ func _begin_enter(p: int, c: Card, target: int, ask: bool, respond: bool) -> voi
 		return
 	var uid := c.uid
 	var cd := c.data()
+	if _has_enter_effects(cd.get("effects", [])) and consume_entry_interdiction(p, c.card_id, uid, "enter"):
+		return
 	var spec := enter_spec(cd)
 	var enter_options: Array = affordable_aims(p, valid_targets(p, spec, uid, false, cd.get("effects", [])), 0, false) if spec != "" else []
 	if _enter_pick_is_moot(p, cd.get("effects", [])):
@@ -4111,6 +4122,34 @@ func _trigger_enter(p: int, c: Card, effects: Array, target: int, respond: bool,
 		return
 	_announce(c, effects, "on_enter")
 	run_enter_effects(_enter_context(p, c.uid, target, second_target), effects)
+
+
+## Each spell arms its own one-use ward. These are public player state, so snapshots
+## and previews keep the same number and ordering. No turn limit.
+func arm_entry_interdiction(p: int, maximum: int) -> void:
+	var wards: Array = players[p].get("entry_interdictions", [])
+	wards.append(maxi(0, maximum))
+	players[p]["entry_interdictions"] = wards
+	emit_event({"type": "entry_interdiction_armed", "player": p, "left": wards.size(), "maximum": maximum})
+
+
+## Cost means printed cost, not the amount paid (or zero for invocations by effects).
+func consume_entry_interdiction(enemy: int, card_id: String, uid: int, kind: String) -> bool:
+	var p := opponent(enemy)
+	var wards: Array = players[p].get("entry_interdictions", [])
+	if wards.is_empty():
+		return false
+	var card := CardDB.card(card_id)
+	if card.get("type", "") != "unit":
+		return false
+	for i in wards.size():
+		if int(card.get("cost", 0)) > int(wards[i]):
+			continue
+		wards.remove_at(i)
+		emit_event({"type": "entry_interdiction_spent", "player": p, "opponent": enemy,
+			"left": wards.size(), "card_id": card_id, "uid": uid, "kind": kind})
+		return true
+	return false
 
 
 ## Runs a unit's Ao Entrar effects; a second time when its controller has a "double_enter" unit (Arauto Repeteco)
@@ -4769,6 +4808,58 @@ func _begin_grave_copy_to_hand(p: int, e: Dictionary, source_uid: int) -> void:
 	emit_event({ "type": "search_reveal", "player": p, "source_uid": source_uid, "cards": options })
 
 
+## The opponent's graveyard is public. Collect the choices before moving any cards.
+func _begin_enemy_grave_banish(p: int, source_uid: int, amount: int, leader_heal: int) -> void:
+	if phase == "search" or amount <= 0:
+		return
+	var options := _grave_copy_options(opponent(p), {})
+	if options.is_empty():
+		return
+	pending_search = {
+		"player": p, "source_uid": source_uid, "cards": options,
+		"enemy_grave_banish": mini(amount, options.size()), "leader_heal": leader_heal,
+		"picked_uids": [],
+	}
+	search_return = phase
+	phase = "search"
+	emit_event({"type": "search_reveal", "player": p, "source_uid": source_uid, "cards": options.duplicate()})
+
+
+func _finish_enemy_grave_banish(p: int, card_uid: int) -> Array:
+	var options: Array = pending_search["cards"]
+	var index := options.find_custom(func(option: Dictionary) -> bool: return int(option["uid"]) == card_uid)
+	if index < 0:
+		return []
+	var picked: Array = pending_search["picked_uids"]
+	picked.append(card_uid)
+	options.remove_at(index)
+	var remaining := int(pending_search["enemy_grave_banish"]) - 1
+	if remaining > 0 and not options.is_empty():
+		pending_search["enemy_grave_banish"] = remaining
+		# The local table and the server both require an event to publish the new selection state.
+		emit_event({"type": "grave_banish_pick", "player": p, "uid": card_uid})
+		return flush_events()
+
+	var enemy := opponent(p)
+	var leader_heal := int(pending_search["leader_heal"])
+	var source := find_card(int(pending_search["source_uid"]))
+	pending_search.clear()
+	phase = search_return
+	var targets: Array[Card] = []
+	for c: Card in players[enemy]["graveyard"]:
+		if picked.has(c.uid):
+			targets.append(c)
+	for c: Card in targets:
+		players[enemy]["graveyard"].erase(c)
+		players[enemy]["banished"].append(c)
+		_move(c, "banished")
+		_emit_banish(c, c.owner, 0)
+	if not targets.is_empty() and leader_heal > 0:
+		_heal_leader(enemy, leader_heal, "", source)
+	check_state()
+	stack_system().after_search()
+	stack_system().settle()
+	return flush_events()
 ## Offers the cards just milled (public: they are in the graveyard); one goes to the hand.
 func _begin_grave_pick(p: int, milled: Array, source_uid: int) -> void:
 	if phase == "search":

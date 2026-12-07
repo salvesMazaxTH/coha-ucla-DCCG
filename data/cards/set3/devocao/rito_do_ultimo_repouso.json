@@ -1,0 +1,23 @@
+{
+  "name": "Rito do Último Repouso",
+  "set": 3,
+  "type": "spell",
+  "rarity": "uncommon",
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 1,
+  "speed": "lento",
+  "art": "devocao/rito_do_ultimo_repouso.webp",
+  "play_condition": {"compare": {"stat": "graveyard", "who": "enemy", "op": ">=", "value": 1}},
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "enemy_grave_banish",
+      "target": "none",
+      "amount": 2,
+      "leader_heal": 3
+    }
+  ],
+  "text": "Bane duas cartas do cemitério do oponente (ou a única, se só houver uma). O Líder inimigo recupera 3 de Vida.",
+  "flavor": "Que os mortos descansem e os vivos tenham consolo."
+}

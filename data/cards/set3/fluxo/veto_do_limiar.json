@@ -1,0 +1,20 @@
+{
+  "name": "Veto do Limiar",
+  "set": 3,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "fluxo",
+  "cost": 5,
+  "speed": "instantaneo",
+  "art": "fluxo/veto_do_limiar.webp",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "arm_entry_interdiction",
+      "target": "none",
+      "max_cost": 7
+    }
+  ],
+  "text": "Anula a primeira destas ações do oponente envolvendo uma criatura de custo 7 ou menos: invocá-la sob o controle dele ou resolver seu Ao Entrar. Uma criatura cuja invocação é anulada vai direto para o cemitério.",
+  "flavor": "Ele deu o último passo três vezes. Em nenhuma delas chegou."
+}

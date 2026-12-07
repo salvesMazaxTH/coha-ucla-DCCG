@@ -248,6 +248,11 @@ func log_event(e: Dictionary) -> void:
 			if e["tapped"]:
 				var tapped_unit := g.find_unit(e["uid"])
 				add_line("%s entrou exaurida (Provocação)" % ("Uma criatura" if tapped_unit == null else _cname(tapped_unit.card_id)))
+		"entry_interdiction_armed":
+			add_line("%s armou um Veto do Limiar" % _pname(e["player"]))
+		"entry_interdiction_spent":
+			var action := "a invocação" if e["kind"] == "summon" else "o Ao Entrar"
+			add_line("Veto do Limiar anulou %s de %s" % [action, _cname(e["card_id"])])
 		"plunder":
 			var names: PackedStringArray = []
 			for id in e.get("cards", []):

@@ -29,6 +29,8 @@ extends Effect
 ## "grave_to_hand" (Rebobinar): the player may pick ONE card from their own graveyard that passes the card filter (any
 ##   CardFilter key: type, types_any, tribe_any, element, max_cost, any_of...; no filter = any card) and takes it to the
 ##   hand, or takes none. `cost_increase` (default 0) makes that copy cost that much more from now on. The card is not banished.
+## "enemy_grave_banish": choose up to `amount` (default 2) distinct cards from the opponent's graveyard, then banish
+##   them together. Once at least one card has been banished, the opposing leader recovers `leader_heal` Vida (default 0).
 ## "grave_copy_to_hand": the player picks a card from their graveyard that passes the card filter; a fresh copy goes to
 ##   their hand and costs 0 for the rest of the current turn. The original card stays in the graveyard.
 ## "enemy_hand_bottom" (Bob Veyr): the player may pick ONE card from the OPPONENT'S hand (only the player sees it) and it goes to the
@@ -84,6 +86,8 @@ func open_choice(context: EffectContext) -> void:
 		context.game._begin_grave_retrieve(context.controller, wanted_ids, context.self_uid)
 	elif action == "grave_to_hand":
 		context.game._begin_grave_to_hand(context.controller, raw, context.self_uid)
+	elif action == "enemy_grave_banish":
+		context.game._begin_enemy_grave_banish(context.controller, context.self_uid, int(raw.get("amount", 2)), int(raw.get("leader_heal", 0)))
 	elif action == "grave_copy_to_hand":
 		context.game._begin_grave_copy_to_hand(context.controller, raw, context.self_uid)
 	elif action == "enemy_hand_bottom":

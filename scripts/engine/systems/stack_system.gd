@@ -171,6 +171,10 @@ func resolve_stack() -> void:
 		if item["kind"] == "card" and CardDB.is_equipment(CardDB.card(item["card_id"])) and equip_target != null:
 			stats_before_equip = unit_stats(equip_target)
 		var is_enter: bool = item["kind"] == "enter_trigger"
+		if is_enter and game.consume_entry_interdiction(p, String(item["card_id"]), int(item["uid"]), "enter"):
+			game.check_state()
+			_finish_resolution_priority(lower_stack_sids)
+			return
 		# an Ao Entrar never fizzles: a target that left is simply skipped by the effect itself
 		var spec := "" if is_enter else game.target_spec(effects)
 		var gone := spec != "" and not game.valid_targets(p, spec).has(int(item["target"]))

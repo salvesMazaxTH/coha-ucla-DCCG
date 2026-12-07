@@ -967,6 +967,7 @@ func render_search_reveal() -> void:
 	var sacrifice_pick: bool = host.g.pending_search.get("sacrifice_pick", false) # Censo de Baixas: a public pick among units on the board
 	var scry: bool = host.g.pending_search.get("scry", false) # Vislumbrar / Garimpar: keep or send away, then order the rest
 	var scry_to_graveyard: bool = host.g.pending_search.get("send_to", "bottom") == "graveyard"
+	var enemy_grave_banish: int = int(host.g.pending_search.get("enemy_grave_banish", 0))
 	var scry_interactive: bool = scry and host.viewer_can_act()
 	var title := "BUSCA NO DECK"
 	if vision:
@@ -987,6 +988,8 @@ func render_search_reveal() -> void:
 		title = "FUNDO DO DECK"
 	elif discard_hand:
 		title = "DESCARTAR DA MÃO"
+	elif enemy_grave_banish > 0:
+		title = "CEMITÉRIO DO OPONENTE"
 	elif host.g.pending_search.get("grave", false):
 		title = "CEMITÉRIO"
 	elif look:
@@ -1052,6 +1055,11 @@ func render_search_reveal() -> void:
 			sub = "Você revelou estas cartas do topo do deck, na ordem; a que brilha pode ser invocada de graça"
 		elif host.g.pending_search.has("looked_cards"):
 			sub = "%s está revelando as cartas do topo do deck" % host.player_name(owner)
+	if enemy_grave_banish > 0:
+		if host.viewer_can_act():
+			sub = "Escolha %d cartas para banir" % enemy_grave_banish if enemy_grave_banish > 1 else "Escolha uma carta para banir"
+		else:
+			sub = "%s escolhe cartas do seu cemitério para banir" % host.player_name(owner)
 	box.add_child(host.make_label(sub, 20, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	var shown_options: Array = [] if secret_search else host.g.pending_search["cards"]
 	# a top-N look and a whole-deck search show every card looked at: the eligible ones glow and can be picked, the others are dimmed
@@ -1120,7 +1128,7 @@ func render_search_reveal() -> void:
 		var card_uid: int = option["uid"]
 		var eligible: bool = eligible_uids.has(card_uid)
 		var zone := String(option.get("vision_zone", ""))
-		var shown_owner := 1 - owner if vision and zone != "own_top" else owner
+		var shown_owner := 1 - owner if enemy_grave_banish > 0 or (vision and zone != "own_top") else owner
 		var cv := CardView.new().setup(
 			option["card_id"],
 			host.display_instance_for_id(String(option["card_id"]), shown_owner, card_uid),
@@ -1204,6 +1212,8 @@ func render_search_reveal() -> void:
 		)
 	elif summoning:
 		hint = summon_hint
+	elif enemy_grave_banish > 0:
+		hint = "Depois do banimento, o Líder inimigo recupera %d de Vida." % int(host.g.pending_search["leader_heal"])
 	elif grave_optional:
 		hint = "Clique em uma carta para levá-la à sua mão, ou escolha não pegar nenhuma; as outras ficam no cemitério."
 	elif hand_summon:

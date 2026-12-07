@@ -827,6 +827,20 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 						plunder_draw_sources[int(uid)] = int(e["from"])
 					cursor += 0.18
 				Sfx.play_in("card_draw", cursor)
+			"entry_interdiction_armed", "entry_interdiction_spent":
+				var p := int(e["player"])
+				var portrait: LeaderView = views.get(GameState.LEADER_UID[p])
+				var armed: bool = e["type"] == "entry_interdiction_armed"
+				if is_instance_valid(portrait):
+					_ward_at(portrait, cursor, host.set_entry_interdiction_badge.bind(p, int(e["left"])))
+					var who: Control = actors.get(e.get("uid", 0), portrait)
+					if not is_instance_valid(who):
+						who = portrait
+					var msg := "Veto armado" if armed else ("Invocação anulada" if e["kind"] == "summon" else "Ao Entrar anulado")
+					fx_library.hit_impact(who, msg, Color("#8bdaf5"), cursor, false)
+				if not armed:
+					Sfx.play_in("banish", cursor)
+				cursor += 0.3
 			"search_reveal", "look_top":
 				cursor += 0.35
 			"sofi_forecast_revealed":

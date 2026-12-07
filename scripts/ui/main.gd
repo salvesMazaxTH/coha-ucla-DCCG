@@ -114,6 +114,7 @@ const MAX_LOCK_SOUNDS := 4 ## a full hand locking at once plays at most this man
 var hand_uids := { } ## viewer's hand cards in the current render
 var enemy_hand_backs := {} ## uid -> anonymous card back, kept apart from targetable views
 var enemy_hand_count: Label
+var entry_interdiction_badges := {} ## player -> public ward counter in the current render
 const HandLimitWarningScript = preload("res://scripts/ui/hand_limit_warning.gd")
 var _hand_limit_warning: Control
 var _hand_limit_display_count := 0
@@ -640,7 +641,9 @@ func _play_events(events: Array) -> void:
 	for uid in GameState.LEADER_UID:
 		var leader: LeaderView = views.get(uid)
 		if is_instance_valid(leader):
-			previous_wards[uid] = [leader.serene_ward.until_turn, leader.serene_ward.shown_turns]
+			var badge: Control = entry_interdiction_badges.get(GameState.LEADER_UID.find(uid))
+			var count := int(badge.get_meta(&"charges", 0)) if is_instance_valid(badge) else 0
+			previous_wards[uid] = [leader.serene_ward.until_turn, leader.serene_ward.shown_turns, count]
 	leader_ko_time = -1.0
 	_over_from = -1
 	# Start from the displayed state, not engine state ahead of the replay. Apply it only once.
@@ -727,6 +730,7 @@ func clear_table() -> void:
 	# The arrow pool belongs to the persistent FX layer, not the rebuilt table.
 	hand_uids.clear()
 	enemy_hand_backs.clear()
+	entry_interdiction_badges.clear()
 	enemy_hand_count = null
 	_hand_limit_warning = null
 
@@ -1249,6 +1253,7 @@ func _render_leader(p: int, pos: Vector2, mana_pos: Vector2, previous_wards: Dic
 	lv.fatigue = g.fatigue_next(p)
 	lv.grave = pl["graveyard"].size()
 	views[uid] = lv
+	_render_entry_interdiction_badge(p, pos, previous_wards.get(uid, []))
 	if lv.target_selected:
 		_add_target_badges(lv, _target_selection_numbers(uid))
 	var sources: Array = pl.get("mana_sources", [])
@@ -1266,6 +1271,36 @@ func _render_leader(p: int, pos: Vector2, mana_pos: Vector2, previous_wards: Dic
 
 
 ## A kept Leader plate goes back to how a new one starts, in case an animation faded, shook or raised it.
+## Public pending Interdições: stays by the Leader, does not cover either play row.
+func _render_entry_interdiction_badge(p: int, anchor: Vector2, previous: Array) -> void:
+	var piece := "entry_interdiction%d" % p
+	var panel: PanelContainer = _kept_piece(piece, [])
+	if panel == null:
+		panel = PanelContainer.new()
+		panel.name = &"EntryInterdiction"
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var rim := UITheme.box(Color("#122331"), 8, Color("#437d91"), 1, 3)
+		rim.set_content_margin_all(6.0)
+		panel.add_theme_stylebox_override("panel", rim)
+		panel.add_child(make_label("", 14, Color("#bfefff"), HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+		table_keeper.keep(layer, piece, panel, [])
+	panel.position = anchor + Vector2(200.0, 84.0)
+	entry_interdiction_badges[p] = panel
+	var count := int(previous[2]) if previous.size() > 2 else (g.players[p].get("entry_interdictions", []) as Array).size()
+	set_entry_interdiction_badge(p, count)
+
+
+func set_entry_interdiction_badge(p: int, count: int) -> void:
+	var panel: PanelContainer = entry_interdiction_badges.get(p)
+	if not is_instance_valid(panel):
+		return
+	panel.set_meta(&"charges", count)
+	panel.visible = count > 0
+	if count > 0:
+		panel.get_child(0).text = "VETO ARMADO · %d" % count
+		panel.reset_size()
+
+
 func _leader_back_to_rest(leader_view: LeaderView) -> void:
 	if leader_view.modulate != Color.WHITE:
 		leader_view.modulate = Color.WHITE
