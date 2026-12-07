@@ -3,6 +3,7 @@ extends VBoxContainer
 ## uniform scale so ten orbs fit beside the Sanctuary on both desktop and phone.
 const Orb := preload("res://scripts/ui/mana_orb.gd")
 const MAX_PIPS_PER_ROW := 10
+const MAX_INDIVIDUAL_ORBS := 12
 const ORB_SIDE := 22.0
 const ORB_GAP := 1
 const FRAME_WIDTH := MAX_PIPS_PER_ROW * ORB_SIDE + (MAX_PIPS_PER_ROW - 1) * ORB_GAP
@@ -24,8 +25,11 @@ func setup(sources: Array, temporary: int, battery: int, battery_cap: int) -> vo
 		var filled := bool(source)
 		filled_count += int(filled)
 		_add_orb(row, filled, false, "Orbe de Momentum cheio" if filled else "Orbe de Momentum vazio: enche no início do próximo turno")
-	for _index in range(temporary):
-		_add_orb(row, true, true, "Orbe de Momentum temporário cheio: desaparece no fim do turno")
+	if temporary > 1 and sources.size() + temporary > MAX_INDIVIDUAL_ORBS:
+		_add_orb(row, true, true, "%d orbes de Momentum temporários: desaparecem no fim do turno." % temporary, temporary)
+	else:
+		for _index in range(temporary):
+			_add_orb(row, true, true, "Orbe de Momentum temporário cheio: desaparece no fim do turno")
 	var count := Label.new()
 	count.text = "%d/%d" % [filled_count, sources.size()]
 	if temporary > 0:
@@ -110,11 +114,12 @@ static func _shell(r: Rect2) -> PackedVector2Array:
 		Vector2(a.x, b.y - 5), a + Vector2(0, 8),
 	])
 
-func _add_orb(row: GridContainer, filled: bool, temporary: bool, tip: String) -> void:
+func _add_orb(row: GridContainer, filled: bool, temporary: bool, tip: String, stack_count := 1) -> void:
 	var token := Orb.new()
 	token.custom_minimum_size = Vector2.ONE * ORB_SIDE
 	token.filled = filled
 	token.temporary = temporary
+	token.stack_count = stack_count
 	token.tooltip_text = tip
 	row.add_child(token)
 

@@ -25,6 +25,33 @@ func _check() -> void:
 			and not grid.get_child(9).temporary and grid.get_child(10).filled and grid.get_child(11).temporary
 			and battery_meter.current == 1 and battery_meter.capacity == 3 and battery_meter.tooltip_text.contains("habilidades"))
 	mana_hud.queue_free()
+	ok = _check_overflow(10, 2, 2) and ok
+	ok = _check_overflow(10, 3, 1) and ok
+	ok = _check_overflow(8, 4, 4) and ok
+	ok = _check_overflow(8, 5, 1) and ok
+	ok = _check_overflow(9, 100, 1) and ok
+	ok = _check_overflow(10, 100, 1) and ok
 	print("UCLA 1: orbs, temporary counts battery and sidebar footprint " + ("OK" if ok else "FAILED"))
 	quit(0 if ok else 1)
+
+func _check_overflow(permanent: int, temporary: int, expected_temp: int) -> bool:
+	var hud := ManaHud.new()
+	var sources: Array = []
+	sources.resize(permanent)
+	sources.fill(true)
+	hud.setup(sources, temporary, 1, 3)
+	root.add_child(hud)
+	var grid := hud.get_child(0) as GridContainer
+	var count := hud.get_child(1) as Label
+	var last = grid.get_child(grid.get_child_count() - 1)
+	var grouped := expected_temp == 1
+	var ok: bool = (grid.get_child_count() == permanent + expected_temp
+		and grid.get_combined_minimum_size().y <= 46.0
+		and count.text == "%d/%d +%d" % [permanent, permanent, temporary]
+		and last.temporary and last.stack_count == (temporary if grouped else 1))
+	if grouped:
+		ok = ok and last.tooltip_text.begins_with(str(temporary))
+	print(("PASS " if ok else "FAIL ") + "Momentum %d + %d: %d temporary badge(s)" % [permanent, temporary, expected_temp])
+	hud.queue_free()
+	return ok
 
