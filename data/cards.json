@@ -154,11 +154,11 @@
     },
     "on_activate": {
       "name": "Ao Ativar",
-      "text": "Habilidade ativável da criatura: o dono escolhe quando usar, pagando o custo em mana indicado. Se a habilidade for Rápida ou Instantânea, gasta primeiro a Bateria. Vai para a pilha como um feitiço da velocidade indicada, então pode ser respondida e anulada."
+      "text": "Habilidade ativável da criatura: o dono escolhe quando usar, pagando o custo em Momentum indicado. Se a habilidade for Rápida ou Instantânea, gasta primeiro a Bateria. Vai para a pilha como um feitiço da velocidade indicada, então pode ser respondida e anulada."
     },
     "transform": {
       "name": "Transformar",
-      "text": "Ativável na própria Fase Principal com a pilha vazia, pagando o custo em mana indicado: a criatura vira outra carta no mesmo lugar (mantém dano e equipamento) e o Ao Entrar da nova forma dispara. Não usa a pilha, então não pode ser anulada."
+      "text": "Ativável na própria Fase Principal com a pilha vazia, pagando o custo em Momentum indicado: a criatura vira outra carta no mesmo lugar (mantém dano e equipamento) e o Ao Entrar da nova forma dispara. Não usa a pilha, então não pode ser anulada."
     },
     "constante": {
       "name": "Constante",
@@ -346,7 +346,7 @@
     },
     "preparar": {
       "name": "Preparar",
-      "text": "Na sua Fase Principal, com a pilha vazia, pague o custo de Preparar e bana esta carta da mão com a face para cima. Em um turno seu posterior, você pode jogá-la de lá sem pagar o custo de mana. Preparar não vai para a pilha."
+      "text": "Na sua Fase Principal, com a pilha vazia, pague o custo de Preparar e bana esta carta da mão com a face para cima. Em um turno seu posterior, você pode jogá-la de lá sem pagar o custo de Momentum. Preparar não vai para a pilha."
     },
     "maestria": {
       "name": "Maestria",
@@ -354,7 +354,7 @@
     },
     "repulsao": {
       "name": "Repulsão",
-      "text": "O adversário paga o valor de Repulsão em mana adicional para escolher esta criatura como alvo de um feitiço ou habilidade. Efeitos em área, aleatórios ou escolhas feitas durante a resolução não pagam."
+      "text": "O adversário paga o valor de Repulsão em Momentum adicional para escolher esta criatura como alvo de um feitiço ou habilidade. Efeitos em área, aleatórios ou escolhas feitas durante a resolução não pagam."
     },
     "salvaguarda": {
       "name": "Salvaguarda",

@@ -31,7 +31,7 @@ func apply_to(context: EffectContext, target_uid: int) -> void:
 	game.begin_effect_choice(context, {
 		"chooser": "opponent",
 		"options": [
-			{"title": "Pagar %d de mana" % payment, "detail": "O item permanece na pilha.",
+			{"title": "Pagar %d de Momentum" % payment, "detail": "O item permanece na pilha.",
 				"effects": [{"action": "resolve_counter_payment", "target": "none", "pay": payment, "accept": true}]},
 			{"title": "Não pagar", "detail": "O item é anulado.",
 				"effects": [{"action": "resolve_counter_payment", "target": "none", "pay": payment}]},

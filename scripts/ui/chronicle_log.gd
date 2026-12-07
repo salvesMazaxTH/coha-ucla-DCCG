@@ -278,7 +278,7 @@ func log_event(e: Dictionary) -> void:
 			host.conceded = e["player"]
 			add_line("%s desistiu da partida" % _pname(e["player"]))
 		"repulsao_paid":
-			add_line("%s pagou %d de mana extra por Repulsão" % [_pname(e["player"]), int(e["amount"])])
+			add_line("%s pagou %d de Momentum extra por Repulsão" % [_pname(e["player"]), int(e["amount"])])
 		"fatigue":
 			add_line("%s: fadiga %d" % [_pname(e["player"]), e["amount"]])
 		"start_turn":

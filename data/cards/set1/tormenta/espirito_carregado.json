@@ -30,6 +30,6 @@
       "if": { "compare": { "stat": "mana_orbs", "who": "self", "op": "<=", "vs": "enemy" } }
     }
   ],
-  "text": "Ao Entrar: se não tiver mais orbes de mana que o oponente, ganhe 1 orbe de mana vazio.",
+  "text": "Ao Entrar: se não tiver mais orbes de Momentum que o oponente, ganhe 1 orbe de Momentum vazio.",
   "flavor": ""
 }

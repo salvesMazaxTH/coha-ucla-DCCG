@@ -159,7 +159,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		if instance.has("stored_momentum"):
 			body += "
 
-[b]Mana guardada: %d/%d[/b]" % [int(instance["stored_momentum"]), int(cd["momentum_store"])]
+[b]Momentum guardado: %d/%d[/b]" % [int(instance["stored_momentum"]), int(cd["momentum_store"])]
 		# Constantes wiped by a nullifier (Operador Abinésio Ferreira): the lines come out struck through, under a red notice
 		if bool(instance.get("over", {}).get("constants_nullified", false)):
 			var shown_lines: Array = []
@@ -173,7 +173,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 			body = "[color=#9fe8ff][b]Congelada:[/b] não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente.[/color]\n" + body
 		txt += "[font_size=32]%s[/font_size]\n\n" % CardView.colorize_rules(body, 32)
 	if instance.has("prepared_turn"):
-		txt += "[font_size=26][color=#d9b6ff][b]Preparada:[/b] no exílio. Joga-se sem pagar o custo de mana em uma fase principal de um turno seu posterior.[/color][/font_size]\n\n"
+		txt += "[font_size=26][color=#d9b6ff][b]Preparada:[/b] no exílio. Joga-se sem pagar o custo de Momentum em uma fase principal de um turno seu posterior.[/color][/font_size]\n\n"
 	var counters := int(instance.get("counters", 0))
 	if counters != 0:
 		var sign := "+1/+1" if counters > 0 else "−1/−1"

@@ -18,7 +18,7 @@
         "amount": 1
       }
     ],
-    "text": "Passiva. No início do seu turno, se sobraram pelo menos 3 pontos de mana no turno anterior, ganhe 1 de mana temporária."
+    "text": "Passiva. No início do seu turno, se sobraram pelo menos 3 pontos de Momentum no turno anterior, ganhe 1 orbe de Momentum temporário."
   },
   "essences": [
     "tormenta"

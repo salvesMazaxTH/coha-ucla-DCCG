@@ -18,7 +18,7 @@ const GEM_RADIUS := 13.0
 ## How far (in pixels) a press may travel and still count as a tap.
 const TAP_SLOP := 14.0
 
-const COST_COLOR := Color("#2f6fd0")
+const COST_COLOR := UITheme.MOMENTUM
 const ENCARNATION_TAG := "ENCARNAÇÃO"
 const KIND_NAMES := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}
 

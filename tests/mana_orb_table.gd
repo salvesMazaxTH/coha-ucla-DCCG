@@ -30,10 +30,10 @@ func _check() -> void:
 	if main.has_method("_render_reservoir") or main.table_overlays.has_method("maybe_show_reservoir_choice"):
 		printerr("Legacy resource UI still reachable")
 		ok = false
-	if load("res://scripts/ui/card_view.gd").COST_COL != Color("#55aaff"):
-		printerr("Cost orb is not blue")
+	if load("res://scripts/ui/card_view.gd").COST_COL != UITheme.MOMENTUM or load("res://scripts/ui/decklist_row.gd").COST_COLOR != UITheme.MOMENTUM:
+		printerr("Cost orb or deck list is not Momentum yellow")
 		ok = false
-	print("UCLA 1: live HUD shows two orb displays, batteries, blue cost and no reservoir UI " + ("OK" if ok else "FAILED"))
+	print("UCLA 1: live HUD shows two orb displays, batteries, yellow cost and no reservoir UI " + ("OK" if ok else "FAILED"))
 	main.queue_free()
 	await process_frame
 	quit(0 if ok else 1)

@@ -1717,7 +1717,7 @@ func _decorate_unit(v: CardView, unit: Card, p: int) -> void:
 			var first := int(targeting.get("first", 0))
 			var extra := g.repulsao_tax(viewer, [first, unit.uid]) - g.repulsao_tax(viewer, [first])
 			if extra > 0:
-				_tag(v, "+%d MANA · REPULSÃO" % extra, Color("#8fc8ff"))
+				_tag(v, "+%d MOMENTUM · REPULSÃO" % extra, UITheme.MOMENTUM)
 	elif targeting.get("kind") == "block" and targeting["uid"] == unit.uid:
 		outline = SEL # the blocker being aimed right now
 	elif g.combat_system().in_attacks_window(viewer) and g.combat_system().selected_attackers.has(unit.uid):

@@ -14,6 +14,9 @@ func _check() -> void:
 	var battery_meter := mana_hud.get_child(2)
 	var ok: bool = (grid.get_child_count() == 12 and grid.columns == 10
 			and grid.get_combined_minimum_size().x <= 210.0 and result.text == "5/10 +2"
+			and grid.get_child(0).tooltip_text.contains("Orbe de Momentum vazio")
+			and grid.get_child(11).tooltip_text.contains("Orbe de Momentum temporário")
+			and result.get_theme_color("font_color") == UITheme.MOMENTUM
 			and not grid.get_child(0).filled and grid.get_child(1).filled
 			and not grid.get_child(9).temporary and grid.get_child(10).filled and grid.get_child(11).temporary
 			and battery_meter.current == 1 and battery_meter.capacity == 3 and battery_meter.tooltip_text.contains("habilidades"))

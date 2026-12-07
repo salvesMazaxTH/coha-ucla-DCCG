@@ -709,7 +709,7 @@ static func ability_panel(ab: Dictionary, col: Color, uses_spent := -1, life_cos
 	box.add_child(rule)
 
 	var body: String = ab["text"]
-	for lead in [r"^(Lenta|Rápida|Instantânea|Passiva)\.\s*", r"^\d+ (?:Momentum|orbes?(?: de mana)?), uma vez por turno:\s*", r"^\d+ (?:Momentum|orbes?(?: de mana)?):\s*", r"^Paga [^:]*, uma vez por turno:\s*", r"^Uma vez por turno:\s*"]:
+	for lead in [r"^(Lenta|Rápida|Instantânea|Passiva)\.\s*", r"^\d+ (?:de Momentum|Momentum|orbes?(?: de (?:Momentum|mana))?), uma vez por turno:\s*", r"^\d+ (?:de Momentum|Momentum|orbes?(?: de (?:Momentum|mana))?):\s*", r"^Paga [^:]*, uma vez por turno:\s*", r"^Uma vez por turno:\s*"]:
 		body = RegEx.create_from_string(lead).sub(body, "")
 	if body != "":
 		body = body.substr(0, 1).to_upper() + body.substr(1)
@@ -990,12 +990,12 @@ class DeckPile extends Control:
 			var fee := int(watch.get("fee", 0))
 			var status := "Esperando: a condição ainda não foi cumprida neste turno."
 			match String(watch.get("state", "waiting")):
-				"ready": status = "Vai entrar em campo no fim do turno. Custo em orbes de mana: %d." % fee
+				"ready": status = "Vai entrar em campo no fim do turno. Custo em orbes de Momentum: %d." % fee
 				"blocked":
 					if String(watch.get("missing", "")) == "room":
 						status = "Condição cumprida, mas não há espaço no campo: libere uma casa."
 					else:
-						status = "Condição cumprida, mas faltam orbes de mana para pagar o custo de %d." % fee
+						status = "Condição cumprida, mas faltam orbes de Momentum para pagar o custo de %d." % fee
 			return "%s\n%s\n\n%s" % [card.get("name", ""), card.get("text", ""), status]
 
 		func _draw() -> void:

@@ -1,5 +1,5 @@
 extends VBoxContainer
-## Authoritative mana HUD. Keep the UCLA 3 glass orb artwork at a compact,
+## Authoritative Momentum HUD. Keep the UCLA 3 glass orb artwork at a compact,
 ## uniform scale so ten orbs fit beside the Sanctuary on both desktop and phone.
 const Orb := preload("res://scripts/ui/mana_orb.gd")
 const MAX_PIPS_PER_ROW := 10
@@ -18,21 +18,21 @@ func setup(sources: Array, temporary: int, battery: int, battery_cap: int) -> vo
 	for source in sources:
 		var filled := bool(source)
 		filled_count += int(filled)
-		_add_orb(row, filled, false, "Orbe cheio" if filled else "Orbe vazio: enche no início do próximo turno")
+		_add_orb(row, filled, false, "Orbe de Momentum cheio" if filled else "Orbe de Momentum vazio: enche no início do próximo turno")
 	for _index in range(temporary):
-		_add_orb(row, true, true, "Orbe temporário cheio: desaparece no fim do turno")
+		_add_orb(row, true, true, "Orbe de Momentum temporário cheio: desaparece no fim do turno")
 	var count := Label.new()
 	count.text = "%d/%d" % [filled_count, sources.size()]
 	if temporary > 0:
 		count.text += " +%d" % temporary
 	count.add_theme_font_override("font", UITheme.font("heavy"))
 	count.add_theme_font_size_override("font_size", 18)
-	count.add_theme_color_override("font_color", UITheme.TEXT)
+	count.add_theme_color_override("font_color", UITheme.MOMENTUM)
 	count.add_theme_color_override("font_shadow_color", Color("#0b0e1a"))
 	count.add_theme_constant_override("shadow_offset_y", 1)
 	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	count.mouse_filter = Control.MOUSE_FILTER_PASS
-	count.tooltip_text = "Orbes disponíveis / total de orbes; +N indica orbes temporários disponíveis."
+	count.tooltip_text = "Orbes de Momentum disponíveis / total; +N indica orbes de Momentum temporários disponíveis."
 	add_child(count)
 	var battery_meter := BatteryMeter.new()
 	battery_meter.setup(battery, battery_cap)

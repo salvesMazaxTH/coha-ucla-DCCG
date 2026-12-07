@@ -1,6 +1,6 @@
 {
   "name": "Trovão Emprestado",
-  "description": "Ajudante de Gambiarra e Cobrador de Pedágio Torto adiantam mana temporária. Foguista Exagerado e Barão Estrondoso se fortalecem com 11 de mana disponível; a Encarnação de Eryon sacrifica um aliado para atingir esse patamar e transforma a mana em uma rajada de dano.",
+  "description": "Ajudante de Gambiarra e Cobrador de Pedágio Torto adiantam orbes de Momentum temporários. Foguista Exagerado e Barão Estrondoso se fortalecem com 11 de Momentum disponível; a Encarnação de Eryon sacrifica um aliado para atingir esse patamar e transforma o Momentum em uma rajada de dano.",
   "order": 16,
   "leader": "eryon",
   "ai_profile": "control",

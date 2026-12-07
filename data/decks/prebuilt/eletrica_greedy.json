@@ -1,6 +1,6 @@
 {
   "name": "Tormenta Voraz",
-  "description": "Orbes extras e mana temporária aceleram Fulgurvoltz. Use compra e limpeza de campo para ganhar tempo e mantenha mana sobrando entre turnos para reduzir o custo dele.",
+  "description": "Orbes extras e orbes de Momentum temporários aceleram Fulgurvoltz. Use compra e limpeza de campo para ganhar tempo e mantenha Momentum sobrando entre turnos para reduzir o custo dele.",
   "order": 6,
   "leader": "voltexz",
   "ai_profile": "control",
