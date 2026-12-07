@@ -597,7 +597,7 @@ func _classify(leader: String, cards: Dictionary, incarnation_id := "", domain_s
 	var total: int = DeckDB.stats(leader, cards, incarnation_id, domain_selection)["total"]
 	var hard := errors.filter(func(message: String) -> bool:
 		var size_problem := message.begins_with("deck tem ") and total < DeckDB.DECK_SIZE
-		return not size_problem and not message.begins_with("o deck precisa de exatamente 1 Encarnação") and message != "Escolha os 2 domínios do deck")
+		return not size_problem and not message.begins_with("o deck precisa de exatamente 1 Encarnação") and message != DeckDB.DECK_DOMAIN_REQUIRED)
 	var status := "legal"
 	if not hard.is_empty():
 		status = "illegal"
@@ -1590,7 +1590,7 @@ func _refresh_domain_pickers() -> void:
 			selector.disabled = true
 			selector.tooltip_text = "Domínio fixo do Líder"
 			continue
-		selector.add_item("Escolher domínio")
+		selector.add_item("Escolher domínio" if slot == 0 else "Sem segundo domínio")
 		selector.set_item_metadata(0, "")
 		for domain in DeckDB.domain_options():
 			if _deck_domains.has(domain) and domain != selected:
@@ -1600,7 +1600,7 @@ func _refresh_domain_pickers() -> void:
 			if domain == selected:
 				selector.select(selector.item_count - 1)
 		selector.disabled = slot > _deck_domains.size()
-		selector.tooltip_text = "Escolha um domínio para este deck. Trocar não remove cartas."
+		selector.tooltip_text = ("Escolha o primeiro domínio do deck." if slot == 0 else "O segundo domínio é opcional.") + " Trocar não remove cartas."
 		selector.item_selected.connect(func(index: int):
 			_select_deck_domain(slot, String(selector.get_item_metadata(index))))
 
@@ -1630,7 +1630,7 @@ func _build_meters() -> Control:
 	for definition in [["total", "Cartas", "Cartas que você compra: exatamente %d (sem a Encarnação)." % DeckDB.DECK_SIZE],
 			["elite", "Campeãs", "Máximo de %d Campeãs, incluindo a Encarnação. Uma cópia de cada." % DeckDB.MAX_ELITE_CARDS
 				+ (" As tribos da passiva do Líder não contam para esse limite." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
-			["domains", "Domínios", "Neutras entram em qualquer deck. As demais precisam compartilhar pelo menos um dos dois domínios declarados."
+			["domains", "Domínios", "Neutras entram em qualquer deck. As demais precisam compartilhar pelo menos um dos domínios declarados."
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]:
 		var cell := VBoxContainer.new()
@@ -1710,7 +1710,7 @@ func _outside_deck_domain(card_id: String) -> bool:
 
 func _add_card(card_id: String) -> void:
 	if _outside_deck_domain(card_id):
-		_toast("Escolha os dois domínios do deck primeiro." if _deck_domains.size() < DeckDB.DECK_DOMAIN_COUNT
+		_toast("Escolha o primeiro domínio do deck." if _deck_domains.is_empty()
 			else "Esta carta não compartilha domínio com o deck.", BAD)
 		return
 	if DeckDB.is_card_banned(card_id):
@@ -1755,8 +1755,8 @@ func _ask_clear() -> void:
 ## "COMPLETAR": fills the rest of the deck following the plan chosen in the Deck Assistant (a balanced
 ## deck when the assistant is off). Only the missing cards are added; the cards already chosen stay.
 func _autofill_deck() -> void:
-	if _deck_domains.size() < DeckDB.DECK_DOMAIN_COUNT:
-		_toast("Escolha os dois domínios antes de completar o deck.", WARN)
+	if _deck_domains.is_empty():
+		_toast("Escolha o primeiro domínio antes de completar o deck.", WARN)
 		return
 	var missing_cards := DeckDB.DECK_SIZE - int(DeckDB.stats(_leader, _cards, _incarnation_id)["total"])
 	if missing_cards <= 0:
@@ -1817,8 +1817,8 @@ func _refresh_deck_panel() -> void:
 	var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
 	_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
 	var outside: int = totals["incompatible_copies"]
-	_set_meter("domains", domains.size(), DeckDB.DECK_DOMAIN_COUNT, BAD if outside > 0 else (WARN if domains.size() < DeckDB.DECK_DOMAIN_COUNT else GOOD),
-		"%d fora" % outside if outside > 0 else "%d/%d" % [domains.size(), DeckDB.DECK_DOMAIN_COUNT])
+	_set_meter("domains", domains.size(), maxi(1, domains.size()), BAD if outside > 0 else (WARN if domains.is_empty() else GOOD),
+		"%d fora" % outside if outside > 0 else str(domains.size()))
 	_set_meter_badges("domains", domains)
 	_set_meter("inc", totals["incarnation"], 1, GOOD if totals["incarnation"] == 1 else BAD)
 
@@ -1855,7 +1855,7 @@ func _refresh_warnings(errors: Array[String], totals: Dictionary) -> void:
 	if errors.is_empty():
 		_warnings_box.add_child(_note("Deck legal: pronto para jogar.", GOOD, "LEGAL"))
 	for message in errors:
-		var size_problem := message.begins_with("deck tem ") or message.begins_with("o deck precisa de exatamente 1 Encarnação") or message == "Escolha os 2 domínios do deck"
+		var size_problem := message.begins_with("deck tem ") or message.begins_with("o deck precisa de exatamente 1 Encarnação") or message == DeckDB.DECK_DOMAIN_REQUIRED
 		_warnings_box.add_child(
 			_note(
 				_humanize(message),
@@ -1887,6 +1887,9 @@ func _coach_notes() -> Array[Dictionary]:
 	var unrestricted_targeted_removal := 0
 	var unrestricted_global_removal := 0
 	var card_selection := 0
+	var control_draw := 0
+	var control_point := 0
+	var control_area := 0
 	var soft_removal := 0
 	var sustain := 0
 	var repeatable_sustain := 0
@@ -1927,6 +1930,12 @@ func _coach_notes() -> Array[Dictionary]:
 			unrestricted_targeted_removal += copies
 		if card_traits["global_removal"]:
 			unrestricted_global_removal += copies
+		if card_traits["control_draw"]:
+			control_draw += copies
+		if card_traits["control_point"]:
+			control_point += copies
+		if card_traits["control_area"]:
+			control_area += copies
 		if card_traits["burn"]:
 			burn += copies
 		if card_traits["soft_removal"]:
@@ -1965,14 +1974,14 @@ func _coach_notes() -> Array[Dictionary]:
 			"color": WARN,
 			"tag": "MÉDIO",
 		})
-	if unrestricted_global_removal < 1:
+	if _assistant_profile != "control" and unrestricted_global_removal < 1:
 		notes.append({
 			"text": "Normalmente, recomenda-se ter pelo menos 1 cópia de remoção global irrestrita; o deck tem %d."
 			% unrestricted_global_removal,
 			"color": WARN,
 			"tag": "MÉDIO",
 		})
-	if card_selection < 1 and not value_midrange:
+	if _assistant_profile != "control" and card_selection < 1 and not value_midrange:
 		notes.append({
 			"text": ("Normalmente, recomenda-se ter pelo menos 1 forma de comprar ou selecionar uma carta do deck "
 				+ "para a mão; o deck tem %d.") % card_selection,
@@ -2069,20 +2078,17 @@ func _coach_notes() -> Array[Dictionary]:
 						"tag": "MÉDIO",
 					})
 		"control":
-			if unrestricted_targeted_removal < 2:
-				notes.append({
-					"text": ("Control precisa de respostas pontuais confiáveis: há %d remoções diretas irrestritas. "
-						+ "Normalmente, pelo menos 2 cópias são recomendáveis.") % unrestricted_targeted_removal,
-					"color": BAD,
-					"tag": "GRAVE",
-				})
-			elif unrestricted_targeted_removal < 4:
-				notes.append({
-					"text": ("O deck já tem respostas pontuais, mas %d cópias ainda podem ser pouco para um plano "
-						+ "control consistente.") % unrestricted_targeted_removal,
-					"color": WARN,
-					"tag": "MÉDIO",
-				})
+			for role in [
+				[control_draw, DeckAutofill.CONTROL_DRAW_GOAL, "compra de cartas"],
+				[control_point, DeckAutofill.CONTROL_POINT_GOAL, "remoção pontual"],
+				[control_area, DeckAutofill.CONTROL_AREA_GOAL, "remoção em área"],
+			]:
+				if int(role[0]) < int(role[1]):
+					notes.append({
+						"text": "Control: %s (%d/%d cartas recomendadas)." % [role[2], role[0], role[1]],
+						"color": WARN,
+						"tag": "MÉDIO",
+					})
 			if soft_removal < 3:
 				notes.append({
 					"text": ("Controle também se beneficia de respostas flexíveis: há só %d efeitos de dano, "
@@ -2099,12 +2105,6 @@ func _coach_notes() -> Array[Dictionary]:
 			if repeatable_sustain < 1:
 				notes.append({
 					"text": "Considere uma fonte recorrente de cura ou proteção para sustentar o plano de desgaste.",
-					"color": WARN,
-					"tag": "MÉDIO",
-				})
-			if card_selection > 0 and card_selection < 3:
-				notes.append({
-					"text": "Control ganha consistência com mais formas de comprar ou selecionar cartas; há só %d." % card_selection,
 					"color": WARN,
 					"tag": "MÉDIO",
 				})

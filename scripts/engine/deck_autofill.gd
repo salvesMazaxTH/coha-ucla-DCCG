@@ -21,6 +21,9 @@ const GRAVE_WEIGHT := 8.0 # below the level the assistant calls "grave"
 const MEDIUM_WEIGHT := 3.0 # below the level the assistant calls "médio"
 const CURVE_SHORTAGE_WEIGHT := 1.0 # a slot of the ideal curve that is still empty
 const CURVE_EXCESS_WEIGHT := 0.5 # a card beyond the ideal curve of its cost
+const CONTROL_DRAW_GOAL := 3
+const CONTROL_POINT_GOAL := 3
+const CONTROL_AREA_GOAL := 1
 const LEADER_DOMAIN_BONUS := 0.5
 const NEUTRAL_BONUS := 0.2
 const SAME_TRIBE_BONUS := 0.25 # small push toward a deck whose cards share a tribe
@@ -72,7 +75,12 @@ static func traits_of(card: Dictionary) -> Dictionary:
 	for effect in activated.get("effects", []):
 		if _is_sustain_effect(effect):
 			has_repeatable_sustain = true
+	var control := {"control_draw": false, "control_point": false, "control_area": false}
+	_control_traits(effects, control)
 	return {
+		"control_draw": control["control_draw"],
+		"control_point": control["control_point"],
+		"control_area": control["control_area"],
 		"burn": has_burn,
 		"targeted_removal": has_targeted_removal,
 		"global_removal": has_global_removal,
@@ -81,6 +89,46 @@ static func traits_of(card: Dictionary) -> Dictionary:
 		"sustain": has_sustain,
 		"repeatable_sustain": has_repeatable_sustain,
 	}
+
+## Control needs actual draw and ways to remove opposing creatures, not just looking
+## at the top, damaging a Leader, or delaying a creature with a status effect.
+static func _control_traits(effects: Array, out: Dictionary, picked_target := "") -> void:
+	for effect: Dictionary in effects:
+		var action := String(effect.get("action", ""))
+		var target := String(effect.get("target", ""))
+		if target == "picked_unit":
+			target = picked_target
+		if action == "choose_effect":
+			# The opponent can pick the branch that denies the answer/draw.
+			if effect.get("chooser", "self") != "opponent":
+				for option: Dictionary in effect.get("options", []):
+					_control_traits(option.get("effects", []), out, target)
+			continue
+		if effect.has("then"):
+			_control_traits(effect.get("then", []), out, target)
+		if action == "draw_discounted" or (action == "draw" and int(effect.get("amount", 0)) > 0
+				and target in ["", "none", "own_leader"]):
+			out["control_draw"] = true
+		var sweep := target in ["all_enemy_units", "all_enemy_occupants", "all_units", "other_units"]
+		if target in ["random_enemy_units", "strongest_enemy_units"] and int(effect.get("count", 1)) >= 2:
+			sweep = not effect.get("include_leader", false)
+		var point := target in ["enemy_unit", "enemy_unit_or_leader", "any_unit", "any", "weak_enemy_unit",
+			"enemy_flying_unit", "enemy_taunt_unit", "random_enemy_unit", "most_wounded_enemy_unit"]
+		var removal := action in ["destroy", "banish", "take_control", "shuffle_into_deck", "condemn"]
+		if action == "enemy_sacrifice_pick":
+			out["control_point"] = true
+		if action == "damage":
+			var amount := int(effect.get("amount", 0))
+			removal = amount >= (2 if sweep else 3)
+			if (point and int(effect.get("adjacent_amount", 0)) >= 2) \
+					or (target == "random_enemy_and_adjacent" and amount >= 2):
+				out["control_area"] = true
+		if removal and point:
+			out["control_point"] = true
+		if removal and sweep and String(effect.get("unit_state", "")).is_empty() \
+				and effect.get("unit_state_any", []).is_empty():
+			out["control_area"] = true
+
 
 static func _effects_of(card: Dictionary) -> Array:
 	var effects: Array = card.get("effects", []).duplicate()
@@ -124,11 +172,17 @@ static func _goals(profile: String, focus: String) -> Array[Dictionary]:
 	var deck_size := DeckDB.DECK_SIZE
 	# every plan benefits from some answers and some card selection
 	var value_midrange := profile == "midrange" and focus == "value"
-	var selection_goal := 3 if (profile == "control" or (profile == "combo" and focus == "spells") or value_midrange) else 1
-	var targeted_removal_goal := 4 if profile == "control" else (3 if value_midrange else 2)
-	goals.append({"metric": "targeted_removal", "grave": 2 if profile == "control" else 0, "goal": targeted_removal_goal})
-	goals.append({"metric": "global_removal", "grave": 0, "goal": 1})
-	goals.append({"metric": "card_selection", "grave": 0, "goal": selection_goal})
+	var selection_goal := 3 if ((profile == "combo" and focus == "spells") or value_midrange) else 1
+	var targeted_removal_goal := 3 if value_midrange else 2
+	if profile == "control":
+		# Secure one of each role before chasing duplicates or the ideal curve.
+		goals.append({"metric": "control_draw", "grave": 1, "goal": CONTROL_DRAW_GOAL, "soft_max": CONTROL_DRAW_GOAL + 1})
+		goals.append({"metric": "control_point", "grave": 1, "goal": CONTROL_POINT_GOAL, "soft_max": CONTROL_POINT_GOAL + 1})
+		goals.append({"metric": "control_area", "grave": 1, "goal": CONTROL_AREA_GOAL, "soft_max": CONTROL_AREA_GOAL + 1})
+	else:
+		goals.append({"metric": "targeted_removal", "grave": 0, "goal": targeted_removal_goal})
+		goals.append({"metric": "global_removal", "grave": 0, "goal": 1})
+		goals.append({"metric": "card_selection", "grave": 0, "goal": selection_goal})
 	match profile:
 		"aggro":
 			var cheap_metric := "cheap_unit" if focus == "board" else "cheap"
@@ -218,7 +272,7 @@ static func complete(
 ) -> Dictionary:
 	var result_cards: Dictionary = cards.duplicate()
 	var domains := DeckDB.allowed_domains(leader_id, result_cards, selection, incarnation_id)
-	if domains.size() != DeckDB.DECK_DOMAIN_COUNT:
+	if not DeckDB.domain_selection_error(leader_id, selection if selection is Array else domains).is_empty():
 		return {"cards": result_cards, "added": 0, "domains": domains}
 	var goals := _goals(profile, focus)
 	var ideal_curve := _ideal_curve(profile)
@@ -386,6 +440,8 @@ static func _deficit(state: Dictionary, goals: Array[Dictionary], ideal_curve: A
 		var have := int(state["counts"].get(String(goal["metric"]), 0))
 		deficit += GRAVE_WEIGHT * maxi(0, int(goal["grave"]) - have)
 		deficit += MEDIUM_WEIGHT * maxi(0, int(goal["goal"]) - have)
+		if goal.has("soft_max"): # Do not stuff every remaining slot with the same kind of answer.
+			deficit += 0.75 * maxi(0, have - int(goal["soft_max"]))
 	for bucket in CURVE_BUCKETS:
 		var difference: int = int(state["buckets"][bucket]) - ideal_curve[bucket]
 		if difference < 0:

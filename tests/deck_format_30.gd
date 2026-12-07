@@ -32,6 +32,7 @@ func _run() -> void:
 	_check_boundaries()
 	_check_domains()
 	_check_builder()
+	_check_mono_domain()
 	quit(1 if failures else 0)
 
 func _check_boundaries() -> void:
@@ -115,7 +116,7 @@ func _check_domains() -> void:
 		"server rejects outsiders even at legal deck size")
 	deck.cards.erase(outside)
 	deck.cards[bridge] = 1
-	for invalid in [["furia"], ["furia", "furia"], ["furia", "neutra"], ["furia", "unknown"],
+	for invalid in [[], ["furia", "furia"], ["furia", "neutra"], ["furia", "unknown"],
 			["furia", 3], ["tormenta", "fluxo"], ["furia", "fluxo", "tormenta"], null]:
 		deck.domains = invalid
 		_check(not DeckDB.check_incoming(deck).errors.is_empty(), "rejects invalid declared pair %s" % [invalid])
@@ -129,7 +130,7 @@ func _check_domains() -> void:
 	builder.local_deck_path = "user://deck_domains_test.json"
 	root.add_child(builder)
 	builder._open_editor({"id": "", "name": "Domínios", "leader": leader, "domains": ["furia"], "cards": {}})
-	_check(builder._deck_domains == ["furia"] and builder._meters.domains.value.text == "1/2" and
+	_check(builder._deck_domains == ["furia"] and builder._meters.domains.value.text == "1" and
 		builder._domain_picker_row.get_child(0).disabled and not builder._domain_picker_row.get_child(1).disabled,
 		"mono deck builder exposes exactly one selector")
 	builder._select_deck_domain(1, "tormenta")
@@ -143,7 +144,7 @@ func _check_domains() -> void:
 	_check(builder._cards.has(outside) and builder._meters.domains.value.text == "1 fora",
 		"changing domains flags existing cards without deleting them")
 	builder._remove_card(outside)
-	_check(builder._meters.domains.value.text == "2/2", "removing last incompatible card restores the domain meter")
+	_check(builder._meters.domains.value.text == "2", "removing last incompatible card restores the domain meter")
 
 	builder._open_editor({"id": "", "name": "Vael", "leader": "vael", "domains": [], "cards": {}})
 	builder._add_card(bridge)
@@ -192,3 +193,49 @@ func _check_roundtrip(neutral_pool: Array) -> void:
 	var checked := DeckDB.check_incoming(wire)
 	_check(wire.domains == pair and checked.errors.is_empty() and checked.deck.domains == pair, "online payload and server validation preserve the same declared pair")
 	DeckDB.clear_custom(key)
+
+func _check_mono_domain() -> void:
+	var leader := String(DeckDB.get_deck("fogo").leader)
+	var incarnation := DeckDB.resolved_incarnation_id(leader)
+	var mono := DeckDB.fixed_domains(leader)
+	var pool: Array = CardDB.data()["cards"].keys().filter(func(id):
+		return DeckDB.is_deckable(id, leader) and DeckDB.is_card_visible(id) and not DeckDB.is_card_banned(id))
+	var filled := DeckAutofill.complete(leader, incarnation, {incarnation: 1}, pool, "aggro", "", mono)
+	var cards: Dictionary = filled.cards
+	_check(mono == ["furia"] and filled.domains == mono and filled.added == 29 and
+		cards.keys().all(func(id): return DeckDB.card_fits_domains(id, mono, leader)),
+		"mono autofill adds 29 legal cards and never chooses a second domain")
+	var builder = load("res://scripts/ui/deck_builder.gd").new()
+	root.add_child(builder)
+	builder._open_editor({"id": "", "name": "Mono", "leader": leader, "domains": mono, "cards": cards})
+	_check(builder._classify(leader, cards, incarnation, mono).status == "legal", "mono deck is complete in the editor and deck list")
+	_check(builder._domain_picker_row.get_child(1).get_item_metadata(0) == "" and
+		builder._domain_picker_row.get_child(1).get_item_text(0) == "Sem segundo domínio", "builder makes the optional slot explicit")
+	builder._select_deck_domain(1, "tormenta")
+	builder._select_deck_domain(1, "")
+	_check(builder._deck_domains == mono and builder._classify(leader, cards, incarnation, builder._deck_domains).status == "legal",
+		"clearing the second domain leaves a legal mono deck when its cards fit")
+	var code := DeckCode.encode("Mono", leader, incarnation, cards, mono)
+	var parsed := DeckCode.decode(code)
+	var imported: Dictionary = builder._decode_deck_code(code)
+	_check(parsed.payload.domains == mono and imported.get("deck", {}).get("domains", []) == mono, "CSA4 import/export preserves only one domain")
+	builder.queue_free()
+	var content := DeckStore.to_content(leader, cards, "", incarnation, mono)
+	var row := {"id": "mono_domain_test", "content": JSON.parse_string(JSON.stringify(content))}
+	var local := DeckStore.normalize(row, false)
+	var cloud := DeckStore.normalize(row, true)
+	_check(local.domains == mono and cloud.domains == mono and local.problems.is_empty() and cloud.problems.is_empty(),
+		"local and account saves both preserve the mono selection")
+	var key := DeckDB.PLAYER_PREFIX + "mono_domain_test"
+	DeckDB.register_custom(key, "Mono", "", leader, local.cards, incarnation, local.domains)
+	var match_game := GameState.new(key, "fogo", 42)
+	_check(DeckDB.validate(key).is_empty() and match_game.players[0].deck.size() + match_game.players[0].hand.size() == 29,
+		"a saved mono deck starts a local match with 29 draw cards")
+	var wire: Dictionary = JSON.parse_string(JSON.stringify(NetClient.deck_payload(key)))
+	var incoming := DeckDB.check_incoming(wire)
+	_check(wire.domains == mono and incoming.deck.domains == mono and incoming.errors.is_empty(), "online gate accepts the same mono deck")
+	DeckDB.clear_custom(key)
+	_check(DeckDB.domain_selection_error("vael", ["furia"]).is_empty() and
+		DeckDB.domain_selection_error("vael", []) == DeckDB.DECK_DOMAIN_REQUIRED and
+		not DeckDB.domain_selection_error("drake", ["tormenta"]).is_empty(),
+		"neutral leader needs one choice, and a dual leader still requires both fixed domains")

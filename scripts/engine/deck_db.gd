@@ -321,6 +321,7 @@ static func neutral_domain_anchor(leader_id: String, cards: Dictionary, requeste
 	return candidates[0] if not candidates.is_empty() else ""
 
 const DECK_DOMAIN_COUNT := 2
+const DECK_DOMAIN_REQUIRED := "Escolha pelo menos 1 domínio do deck"
 
 static func domain_selection_in(deck: Dictionary) -> Variant:
 	return deck.get("domains", deck.get("domain_anchor_id", ""))
@@ -335,10 +336,10 @@ static func fixed_domains(leader_id: String) -> Array[String]:
 			func(domain): return domain_options().has(domain)))
 	return fixed
 
-## Empty error means the explicit selection is well formed. Partial selections are only for saved drafts.
+## A playable deck declares one or two domains; an empty choice is only a neutral Leader's draft.
 static func domain_selection_error(leader_id: String, selection: Variant, allow_partial := false) -> String:
 	if not selection is Array or selection.size() > DECK_DOMAIN_COUNT:
-		return "O deck precisa declarar exatamente 2 domínios distintos"
+		return "O deck pode declarar até 2 domínios distintos"
 	var fixed := fixed_domains(leader_id)
 	var seen: Array[String] = []
 	var options := domain_options()
@@ -348,8 +349,8 @@ static func domain_selection_error(leader_id: String, selection: Variant, allow_
 		seen.append(domain)
 	if not fixed.all(func(domain): return seen.has(domain)):
 		return "Os domínios do Líder são obrigatórios"
-	if not allow_partial and seen.size() != DECK_DOMAIN_COUNT:
-		return "Escolha os 2 domínios do deck"
+	if not allow_partial and seen.is_empty():
+		return DECK_DOMAIN_REQUIRED
 	return ""
 
 static func resolve_deck_domains(leader_id: String, cards: Dictionary, selection: Variant = null, incarnation_id := "") -> Array[String]:
