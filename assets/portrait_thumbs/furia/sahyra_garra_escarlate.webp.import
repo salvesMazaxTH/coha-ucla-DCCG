@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bigfodrcwtn41"
-path="res://.godot/imported/sahrya_garra_escarlate.webp-c09097200f3cae20458de71674d50da7.ctex"
+uid="uid://c4lw1o1k6mqjl"
+path="res://.godot/imported/sahyra_garra_escarlate.webp-ae156eb5b129e9b85a2c1624f30bc160.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/portraits/furia/sahrya_garra_escarlate.webp"
-dest_files=["res://.godot/imported/sahrya_garra_escarlate.webp-c09097200f3cae20458de71674d50da7.ctex"]
+source_file="res://assets/portrait_thumbs/furia/sahyra_garra_escarlate.webp"
+dest_files=["res://.godot/imported/sahyra_garra_escarlate.webp-ae156eb5b129e9b85a2c1624f30bc160.ctex"]
 
 [params]
 

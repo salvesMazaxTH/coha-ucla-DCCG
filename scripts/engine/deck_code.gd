@@ -56,7 +56,21 @@ static func _build_maps() -> void:
 		return
 	_collisions.clear()
 	_fill_map(_card_by_index, CardDB.data()["cards"], "carta")
+	_register_legacy_card_indexes()
 	_fill_map(_leader_by_index, CardDB.data()["leaders"], "Líder")
+
+static func _register_legacy_card_indexes() -> void:
+	for old_id: String in CardDB.LEGACY_CARD_IDS:
+		var number := index_of(old_id)
+		var canonical := CardDB.canonical_card_id(old_id)
+		if not CardDB.data()["cards"].has(canonical):
+			continue
+		if _card_by_index.has(number) and _card_by_index[number] != canonical:
+			_collisions.append("legacy card hash collision: %s" % old_id)
+			_card_by_index[number] = ""
+		else:
+			_card_by_index[number] = canonical
+
 
 static func _fill_map(map: Dictionary, ids: Dictionary, kind: String) -> void:
 	var first_owner: Dictionary = {}
@@ -150,6 +164,15 @@ static func decode(code: String) -> Dictionary:
 	var parsed: Variant = JSON.parse_string(bytes.get_string_from_utf8())
 	if not parsed is Dictionary:
 		return {"error": "Conteúdo do deckCode inválido."}
+	var raw_cards: Variant = parsed.get("cards", {})
+	if raw_cards is Dictionary:
+		for old_id: String in CardDB.LEGACY_CARD_IDS:
+			if raw_cards.has(old_id):
+				var id := CardDB.canonical_card_id(old_id)
+				if raw_cards.has(id):
+					return {"error": "DeckCode com a mesma carta em dois identificadores."}
+				raw_cards[id] = raw_cards[old_id]
+				raw_cards.erase(old_id)
 	return {"payload": parsed}
 
 static func _from_base64url(text: String) -> PackedByteArray:
@@ -211,6 +234,8 @@ static func _decode_compact(bytes: PackedByteArray, copy_groups: int, has_domain
 			position += INDEX_BYTES
 			if card_id == "":
 				return {"error": "O deckCode contém uma carta desconhecida."}
+			if cards.has(card_id):
+				return {"error": "DeckCode com a mesma carta em dois identificadores."}
 			cards[card_id] = copies
 	payload["cards"] = cards
 	var text := bytes.slice(position)

@@ -18,6 +18,14 @@ const SPEEDS := ["lento", "rapido", "instantaneo"]
 const DEFAULT_LEADER_HP := 25
 
 
+## Old identifiers are accepted only when reading persisted decks or deck codes.
+const LEGACY_CARD_IDS := {"sahrya_garra_escarlate": "sahyra_garra_escarlate"}
+
+
+static func canonical_card_id(id: String) -> String:
+	return String(LEGACY_CARD_IDS.get(id, id))
+
+
 static func data() -> Dictionary:
 	if _data.is_empty():
 		_load()

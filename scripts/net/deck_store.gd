@@ -124,10 +124,11 @@ static func normalize(row: Dictionary, cloud: bool) -> Dictionary:
 		var copies := clampi(int(raw_cards[card_id]), 0, MAX_CARD_COPIES)
 		if copies <= 0:
 			continue
-		if not CardDB.data()["cards"].has(card_id):
+		var id := CardDB.canonical_card_id(String(card_id))
+		if not CardDB.data()["cards"].has(id):
 			dropped += copies
 			continue
-		cards[String(card_id)] = copies
+		cards[id] = mini(int(cards.get(id, 0)) + copies, MAX_CARD_COPIES)
 	if dropped > 0:
 		problems.append("%d carta%s que não existe%s mais foi%s removida%s." % [dropped, "" if dropped == 1 else "s", "" if dropped == 1 else "m", "" if dropped == 1 else "ram", "" if dropped == 1 else "s"])
 	var leader := String(content.get("leader", ""))

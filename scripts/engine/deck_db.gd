@@ -199,8 +199,11 @@ static func check_incoming(raw: Variant) -> Dictionary:
 		errors.append("%s não pode ser a Encarnação deste Líder" % requested_incarnation)
 	var incarnation_id := resolved_incarnation_id(leader_id, requested_incarnation)
 	for card_id in raw_cards:
-		var id := String(card_id)
+		var id := CardDB.canonical_card_id(String(card_id))
 		var copies_value: Variant = raw_cards[card_id]
+		if cards.has(id):
+			errors.append("%s: carta duplicada" % id)
+			continue
 		if not (copies_value is int or copies_value is float):
 			errors.append("%s: quantidade inválida" % id)
 			continue

@@ -64,11 +64,11 @@ func _run() -> void:
 		g.pass_priority(g.priority)
 	main._animation_busy_until_ms = 0
 	main._render_now()
-	var sahrya := Card.new(g._uid(), "sahrya_garra_escarlate", p, "board")
-	sahrya.enter_board(false)
-	g.players[p].board.append(sahrya)
+	var sahyra := Card.new(g._uid(), "sahyra_garra_escarlate", p, "board")
+	sahyra.enter_board(false)
+	g.players[p].board.append(sahyra)
 	main._render_now()
-	view = CardView.new().setup(sahrya.card_id, sahrya.to_dict()) # independent of table redraws while testing the tween
+	view = CardView.new().setup(sahyra.card_id, sahyra.to_dict()) # independent of table redraws while testing the tween
 	root.add_child(view)
 	var fx_nodes: int = main.fx.get_child_count()
 	main.fx_library.fx_scale = 1.0
