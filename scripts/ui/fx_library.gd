@@ -106,8 +106,8 @@ const DRAW_FLIGHT_TIME := 0.62
 const DRAW_ARC_HEIGHT := 90.0 ## how high the card lifts above the straight line from deck to hand
 const DRAW_TILT_DEGREES := -10.0 ## the card leans a little while it travels, like one tossed by hand
 
-func draw_from_deck(v: CardView, to: Dictionary, t0: float) -> void:
-	var from: Dictionary = host._deck_top_pose(viewer)
+func draw_from_deck(v: CardView, to: Dictionary, t0: float, on_arrival := Callable(), deck_owner := -1) -> void:
+	var from: Dictionary = host._deck_top_pose(viewer if deck_owner < 0 else deck_owner)
 	apply_pose(v, from)
 	v.face_down = true
 	v.visible = false
@@ -130,6 +130,36 @@ func draw_from_deck(v: CardView, to: Dictionary, t0: float) -> void:
 		v.scale.x *= maxf(0.04, absf(cos(PI * turn))),
 		0.0, 1.0, DRAW_FLIGHT_TIME)
 	flight.tween_callback(func(): v.z_index = 0)
+	if on_arrival.is_valid():
+		flight.tween_callback(on_arrival)
+
+## An opponent's draw uses only a card back (including in network play). The real fan
+## card replaces it on arrival, so there is no duplicate in the hand and no face flip.
+func draw_to_enemy_hand(player: int, fan_card: CardView, t0: float) -> float:
+	var from: Dictionary = host._deck_top_pose(player)
+	var to: Dictionary
+	if is_instance_valid(fan_card):
+		to = pose_of(fan_card)
+	else:
+		# Drawn and moved again in the same batch: there is no resting card in the final fan.
+		var card_size: Vector2 = CardView.BASE * host.ENEMY_HAND_SCALE
+		var offset := maxf(float(host.enemy_hand_backs.size() - 1), 0.0) / 2.0
+		to = {"c": Vector2(lane_cx + host.EHAND_DX + offset * 30.0,
+			host._screen_top() - card_size.y * (0.5 - host.ENEMY_HAND_SHOWN)),
+			"rot": PI, "w": card_size.x}
+	var back := make_ghost("", {}, from, host.ENEMY_HAND_SCALE)
+	back.face_down = true
+	back.z_index = 25
+	back.set_meta(&"enemy_draw_flight", true)
+	var flight := fly_card(back, from, to, t0, DRAW_FLIGHT_TIME, 40.0, true)
+	flight.tween_callback(func():
+		if is_instance_valid(fan_card) and not fan_card.is_queued_for_deletion():
+			fan_card.remove_meta(&"draw_pending")
+			fan_card.show()
+			host.sync_enemy_hand_count()
+		back.queue_free())
+	return t0 + DRAW_FLIGHT_TIME
+
 
 ## A unit sent back to the opponent's hand (a bounce) is not a death: the card lifts off its slot, turns
 ## face down while it travels (the viewer must not read the opponent's hand) and slides into the fan along
@@ -779,9 +809,9 @@ func freeze_fx(target: Control, t: float) -> void:
 	if not target is CardView:
 		return
 	var cv: CardView = target
-	cv.frost_grow = 0.0
 	var spread := cv.create_tween()
 	spread.tween_interval(t)
+	spread.tween_callback(func(): cv.frost_grow = 0.0)
 	spread.tween_property(cv, "frost_grow", 1.0, 0.45).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	var burst := cv.create_tween()
 	burst.tween_interval(t)

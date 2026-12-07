@@ -112,6 +112,11 @@ var _locked_hand_uids := { } ## hand card uid -> true if it was chained (play re
 const LOCK_STAGGER_SECONDS := 0.07 ## delay between the chain lock-ins of cards locked at the same moment
 const MAX_LOCK_SOUNDS := 4 ## a full hand locking at once plays at most this many clanks
 var hand_uids := { } ## viewer's hand cards in the current render
+var enemy_hand_backs := {} ## uid -> anonymous card back, kept apart from targetable views
+var enemy_hand_count: Label
+const HandLimitWarningScript = preload("res://scripts/ui/hand_limit_warning.gd")
+var _hand_limit_warning: Control
+var _hand_limit_display_count := 0
 var hint_text := "" ## the tip pill fades out after a few seconds and returns when the player seems lost
 var hint_since := 0
 var hint_until := 0
@@ -640,7 +645,7 @@ func _play_events(events: Array) -> void:
 	_over_from = -1
 	# Start from the displayed state, not engine state ahead of the replay. Apply it only once.
 	_render_now(previous_wards if not pending_pass and fx != null else {})
-	var end := table_animator.animate(events, old)
+	var end := table_animator.animate(events, old, _waiting_event_batches)
 	_animation_busy_until_ms = Time.get_ticks_msec() + int(end * 1000.0)
 	_settle_timer.start(maxf(end, 0.05))
 	# the Victory/Defeat screen waits for the killing blow to land instead of spoiling it
@@ -721,6 +726,9 @@ func clear_table() -> void:
 	views.clear()
 	# The arrow pool belongs to the persistent FX layer, not the rebuilt table.
 	hand_uids.clear()
+	enemy_hand_backs.clear()
+	enemy_hand_count = null
+	_hand_limit_warning = null
 
 
 ## Frees the persistent match-table panels (Chronicle): a new match or a screen without them.
@@ -874,6 +882,7 @@ func _render_now(previous_wards: Dictionary = {}) -> void:
 	_render_command(me, Vector2(SANCTUARY_X + 1, SANCTUARY_Y_ME + 6.0))
 	_render_enemy_hand(op)
 	_render_hand(me)
+	_render_hand_limit_warning()
 	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), Vector2(20, SANCTUARY_Y_OP - 62.0), previous_wards)
 	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), Vector2(20, SANCTUARY_Y_ME + 272.0), previous_wards)
 	_render_board(op, board_lane_y(op))
@@ -1399,6 +1408,9 @@ func _render_enemy_hand(p: int) -> void:
 			v = CardView.new().setup("", { }, ENEMY_HAND_SCALE)
 			v.face_down = true
 			table_keeper.keep(layer, card_back_piece, v, card_back_signature)
+		enemy_hand_backs[g.players[p]["hand"][i].uid] = v
+		v.show()
+		v.remove_meta(&"draw_pending")
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_center_pivot(v)
 		v.rotation = PI - deg_to_rad(k * 4.0) # upside down, as if held facing the opponent
@@ -1413,7 +1425,20 @@ func _render_enemy_hand(p: int) -> void:
 			cnt = make_label(count_signature[0], 15, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "heavy", 5)
 			cnt.size = Vector2(30, 20)
 			table_keeper.keep(layer, "enemy_hand_count", cnt, count_signature)
-		cnt.position = Vector2(lane_cx + EHAND_DX + (n - 1) / 2.0 * 30 + 52, _screen_top() + 18.0)
+		enemy_hand_count = cnt
+		sync_enemy_hand_count()
+
+
+func sync_enemy_hand_count() -> void:
+	if not is_instance_valid(enemy_hand_count):
+		return
+	var n := 0
+	for v: CardView in enemy_hand_backs.values():
+		if not v.has_meta(&"draw_pending"):
+			n += 1
+	enemy_hand_count.visible = n > 0
+	enemy_hand_count.text = str(n)
+	enemy_hand_count.position = Vector2(lane_cx + EHAND_DX + (n - 1) / 2.0 * 30 + 52, _screen_top() + 18.0)
 
 
 ## Horizontal cell of the unit at `index` in a lane holding `count` units: x = left edge, y = width.
@@ -1772,6 +1797,40 @@ func _hand_scale(n: int) -> float:
 	return lerpf(HAND_SCALE, HAND_SCALE_MIN, t)
 
 
+## The cleanup preview is separate from the action hints and never intercepts card input.
+func _render_hand_limit_warning() -> void:
+	if g.phase in ["mulligan", "discard", "over"] or g.pending_search.get("discard_hand", false):
+		return # Actual discard instructions take over, including discard forced by another effect.
+	var n: int = g.players[viewer]["hand"].size() # Preparar cards are shown alongside the fan, not in hand.
+	var limit := GameState.HAND_LIMIT
+	if n <= limit:
+		return
+	var signature := [limit]
+	var warning: Control = _kept_piece("hand_limit_warning", signature)
+	if warning == null:
+		warning = HandLimitWarningScript.new()
+		warning.setup()
+		table_keeper.keep(layer, "hand_limit_warning", warning, signature)
+	_hand_limit_warning = warning
+	warning.position = Vector2(maxf(SANCTUARY_X, -position.x + 12.0), minf(782.0, _screen_bottom() - warning.size.y - 18.0))
+	_show_hand_limit_count(n)
+
+
+func _show_hand_limit_count(count: int) -> void:
+	_hand_limit_display_count = count
+	if is_instance_valid(_hand_limit_warning):
+		_hand_limit_warning.set_count(count, GameState.HAND_LIMIT)
+
+func _stage_hand_limit_arrivals(arrivals: int) -> void:
+	if is_instance_valid(_hand_limit_warning) and arrivals > 0:
+		_show_hand_limit_count(_hand_limit_display_count - arrivals)
+
+
+func _hand_limit_card_landed() -> void:
+	if is_instance_valid(_hand_limit_warning):
+		_show_hand_limit_count(_hand_limit_display_count + 1)
+
+
 const HAND_EXILE_GAP := 0.9 ## prepared cards sit apart from the playable hand fan.
 
 
@@ -1919,7 +1978,14 @@ func _mark_prepared_card(v: CardView, ready: bool) -> void:
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var caption := "PREPARADA · 0" if ready else "PREPARADA"
-	pc.add_child(make_label(caption, 12, Color(0.93, 0.86, 1.0), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 3))
+	var ink := Color(0.93, 0.86, 1.0)
+	if v.inst.has("plunder_until"):
+		caption = "PILHADA" if int(v.inst["plunder_until"]) > g.turn else "PILHADA · ÚLTIMO TURNO"
+		v.modulate = Color.WHITE
+		sb.bg_color = Color("#2b2220")
+		sb.border_color = Color("#bb855d")
+		ink = Color("#ffe1b5")
+	pc.add_child(make_label(caption, 12, ink, HORIZONTAL_ALIGNMENT_CENTER, "heavy", 3))
 	pc.set_meta(TABLE_DECORATION, true)
 	v.add_child(pc)
 	pc.reset_size()
@@ -2752,8 +2818,11 @@ func _stack_punishment(card_data: Dictionary, sid: int) -> int:
 
 ## Contextual hint in a pill on the central divider.
 func _render_hint() -> void:
+	hint_pill = null
 	var t := _hint()
 	if t == "" or g.phase == "over":
+		hint_text = ""
+		hint_until = 0
 		return
 	var combat_choice := g.phase == "combat" and g.window in ["attacks", "blockers", "block_order", "damage_assignment"]
 	var pc := PanelContainer.new()
@@ -2774,10 +2843,12 @@ func _render_hint() -> void:
 	if t != hint_text:
 		hint_text = t
 		hint_since = now
+		hint_until = 0
 	hint_pill = pc
 	if not targeting.is_empty() or g.phase in ["search", "discard", "enter_tapped", "effect_choice"]:
 		return # choices in progress keep their instructions on screen
-	var left := maxi(hint_since + HINT_MS, hint_until) - now
+	var duration := BLOCK_HINT_MS if _has_block_hint() else HINT_MS
+	var left := maxi(hint_since + duration, hint_until) - now
 	if left <= 0:
 		pc.modulate.a = 0.0
 	else:
@@ -2785,6 +2856,11 @@ func _render_hint() -> void:
 
 
 const HINT_MS := 3500
+const BLOCK_HINT_MS := 2200
+
+
+func _has_block_hint() -> bool:
+	return g.phase == "combat" and g.window == "blockers" and targeting.is_empty()
 
 
 func _hint_fade(pc: Control, hold: float) -> void:
@@ -2798,8 +2874,9 @@ func _hint_fade(pc: Control, hold: float) -> void:
 func _hint_nudge() -> void:
 	if not is_instance_valid(hint_pill) or hint_pill.modulate.a > 0.01 or not viewer_can_act():
 		return
-	hint_until = Time.get_ticks_msec() + 5000
-	_hint_fade(hint_pill, 5.0)
+	var hold := BLOCK_HINT_MS if _has_block_hint() else 5000
+	hint_until = Time.get_ticks_msec() + hold
+	_hint_fade(hint_pill, hold / 1000.0)
 
 
 func _process(dt: float) -> void:
@@ -2934,6 +3011,8 @@ func _hint() -> String:
 				"blockers":
 					if viewer == g.active:
 						return "O oponente está escolhendo os bloqueadores."
+					if not g.combat_system().block_assignments.is_empty():
+						return ""
 					return "Clique numa criatura sua pronta e depois no atacante que ela bloqueia · CONFIRMAR BLOQUEIOS quando acabar."
 				"block_order":
 					if viewer != g.active:
@@ -3540,7 +3619,7 @@ func _on_hand_click(v: CardView) -> void:
 		"mulligan":
 			table_overlays.show_overlay(v)
 		"discard":
-			if not v.inst.has("prepared_turn"):
+			if not v.inst.has("prepared_turn") and not v.inst.has("plunder_until"):
 				_toggle_pick(v.uid, g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
 		"main", "combat":
 			table_overlays.show_overlay(v) # a click/tap only inspects; playing is drag & drop (no misclicks)

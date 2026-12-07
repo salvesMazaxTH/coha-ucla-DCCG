@@ -1,0 +1,28 @@
+extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	print(("PASS " if ok else "FAIL ") + label)
+	if not ok:
+		failures += 1
+
+func _run() -> void:
+	var color := "[b][color=#%s]" % CardView.TRIGGER_COL.to_html(false)
+	const END := "[/color][/b]"
+	var vaelor := CardOverlay.describe("vaelor_valkaitor", {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+	_check(vaelor.contains(color + "Ao Entrar" + END + " e " + color + "Ao Atacar:" + END), "Vaelor overlay styles both triggers")
+	var grouped := CardView.colorize_rules("Ao Entrar, Ao Atacar e Ao Morrer: faça algo.")
+	_check(grouped.begins_with(color + "Ao Entrar" + END + ", " + color + "Ao Atacar" + END + " e " + color + "Ao Morrer:" + END), "commas and conjunction stay plain")
+	_check(CardView.colorize_rules("Ao Entrar, e Ao Atacar: algo.").count(color) == 2, "optional comma before conjunction preserves two distinct triggers")
+	var qualifiers := CardView.colorize_rules("Ao Ativar (1) {lento} (1x por turno): faça algo.", 32)
+	_check(qualifiers.contains(color + "Ao Ativar (1)" + END) and qualifiers.contains("speed_lento.png") and qualifiers.contains(color + " (1x por turno):" + END), "cost, speed icon and limit remain formatted")
+	var repeated := CardView.colorize_rules("Ao Entrar e Ao Atacar: primeira.\nAo Entrar e Ao Atacar: segunda.")
+	_check(repeated.count(color) == 4 and repeated.count(END) == 4, "repeated headers not double styled")
+	var long_name := "No Início da Manutenção do Oponente"
+	_check(CardView.colorize_rules(long_name + " e Ao Morrer: algo.").begins_with(color + long_name + END + " e "), "long names match as a unit")
+	_check(CardView.colorize_rules("Se um efeito Ao Entrar acontecer, compre.").count(color) == 0, "mentions in plain rules text are not headers")
+	quit(1 if failures else 0)

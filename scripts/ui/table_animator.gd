@@ -240,7 +240,7 @@ func show_handoff_forecasts() -> void:
 
 
 ## Returns the time (s) at which everything has settled.
-func animate(events: Array, old: Dictionary) -> float:
+func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float:
 	if pending_pass:
 		for entry in events:
 			if entry.get("type") == "sofi_forecast_revealed":
@@ -321,9 +321,25 @@ func animate(events: Array, old: Dictionary) -> float:
 		short_lived[e["uid"]] = short_ghost
 		ghosts.append(short_ghost)
 		ghost_exiled.append(false)
+	var statuses := preload("res://scripts/ui/replay_card_status.gd").new()
+	statuses.begin(events, later_batches, actors, old, views)
 	var cursor := 0.0
 	var handled := { }
 	var appear := { }
+	var plunder_draw_sources := {}
+	var enemy_draw_end := 0.0
+	# The snapshot can already include later queued draws. Keep those card backs out
+	# of the fan until the batch that actually plays them.
+	var enemy_backs: Dictionary = host.enemy_hand_backs
+	for batch: Array in [events] + later_batches:
+		for entry: Dictionary in batch:
+			if entry.get("type") != "draw" or int(entry["player"]) == viewer:
+				continue
+			var back: CardView = enemy_backs.get(int(entry["uid"]))
+			if is_instance_valid(back):
+				back.hide()
+				back.set_meta(&"draw_pending", true)
+	host.sync_enemy_hand_count()
 	var placed_uids := { } ## units whose "card placed" sound already played with their "play" event
 	var in_combat := false
 	var last_src := 0
@@ -454,6 +470,8 @@ func animate(events: Array, old: Dictionary) -> float:
 				and not (et == "enter_from_deck" and views.get(e["uid"]) is CardView) \
 				and not (et == "mulligan" and int(e.get("count", 0)) == 0):
 			Sfx.play_event(e, cursor, in_combat)
+		if e.has("uid") and et not in ["silence", "shield_break"]:
+			statuses.at(e, actors.get(e["uid"]), cursor)
 		match et:
 			"trigger":
 				if actors.has(e["uid"]):
@@ -711,14 +729,7 @@ func animate(events: Array, old: Dictionary) -> float:
 			"silence":
 				var muted: Control = actors.get(e["uid"])
 				if is_instance_valid(muted):
-					if muted is CardView:
-						muted.silence_badge_hidden = true
-						var badge := muted.create_tween()
-						badge.tween_interval(cursor + 0.35)
-						badge.tween_callback(func():
-							muted.silence_badge_hidden = false
-							muted.queue_redraw()
-						)
+					statuses.at(e, muted, cursor + 0.35)
 					fx_library.silence_fx(muted, cursor)
 					cursor += 0.64
 			"transform":
@@ -765,7 +776,14 @@ func animate(events: Array, old: Dictionary) -> float:
 				cursor += 0.5
 			"fragments_consumed":
 				ritual_active = true
-			"summon", "draw", "search_take":
+			"draw":
+				if int(e["player"]) == viewer:
+					appear[e["uid"]] = cursor
+					cursor += 0.1
+				else:
+					enemy_draw_end = maxf(enemy_draw_end, fx_library.draw_to_enemy_hand(int(e["player"]), enemy_backs.get(int(e["uid"])), cursor))
+					cursor += 0.18
+			"summon", "search_take":
 				appear[e["uid"]] = cursor
 				cursor += 0.1
 				var summon_style := String(CardDB.card(String(e.get("card_id", ""))).get("summon_style", "")) if e["type"] == "summon" else ""
@@ -802,6 +820,13 @@ func animate(events: Array, old: Dictionary) -> float:
 				if e["type"] == "search_take" and int(e["player"]) != viewer:
 					host.show_toast("%s pegou %s do deck" % [host.player_name(e["player"]), host.card_name(e["card_id"])])
 					cursor += 0.5
+			"plunder":
+				if int(e["player"]) == viewer:
+					for uid in e.get("uids", []):
+						appear[int(uid)] = cursor
+						plunder_draw_sources[int(uid)] = int(e["from"])
+					cursor += 0.18
+				Sfx.play_in("card_draw", cursor)
 			"search_reveal", "look_top":
 				cursor += 0.35
 			"sofi_forecast_revealed":
@@ -1071,6 +1096,8 @@ func animate(events: Array, old: Dictionary) -> float:
 						cursor += FxLibraryScript.LUNGE_TOTAL_TIME
 				else:
 					cursor += 0.12
+				if et == "shield_break":
+					statuses.at(e, actors.get(dst), t)
 				Sfx.play_event(e, t, in_combat)
 				if leader_hp.has(dst) and e["type"] in ["damage", "heal"]:
 					leader_hp[dst] += -e["amount"] if e["type"] == "damage" else e["amount"]
@@ -1113,6 +1140,7 @@ func animate(events: Array, old: Dictionary) -> float:
 						"shield_break":
 							fx_library.hit_impact(actors[dst], "Escudo!", Color("#9fe3ff"), t, false)
 	var settle := cursor + 0.1
+	statuses.finish(actors, settle)
 	var board_t := settle + (0.4 if not ghosts.is_empty() else 0.0)
 	for i in ghosts.size():
 		var gh: CardView = ghosts[i]
@@ -1128,6 +1156,11 @@ func animate(events: Array, old: Dictionary) -> float:
 		fx_library.spawn_embers(fx_library.center_of(gh), settle + i * 0.06 + 0.1, col)
 		Sfx.play_in("death", settle + i * 0.06)
 	var deck_n := 0
+	var hand_warning_arrivals := 0
+	var actual_hand := {}
+	if is_instance_valid(host._hand_limit_warning):
+		for card: Card in g.players[viewer]["hand"]:
+			actual_hand[card.uid] = true
 	var board_end := board_t + 0.3 ## when the last card has finished moving into place
 	# A lane that gains a unit in this batch (and loses none) slides its cards apart right away, so the
 	# newcomer never lands on top of a card still standing in its slot. A lane that lost a unit waits
@@ -1158,7 +1191,11 @@ func animate(events: Array, old: Dictionary) -> float:
 				var makes_room := lanes_with_newcomer.has(lane_owner) and not lanes_with_ghost.has(lane_owner)
 				fx_library.fly_card(v, from, to, 0.0 if hand_uids.has(k) or makes_room else board_t, 0.28)
 		elif hand_uids.has(k):
-			fx_library.draw_from_deck(v, to, appear.get(k, 0.0) + 0.18 * deck_n)
+			var on_arrival := Callable()
+			if actual_hand.has(k):
+				hand_warning_arrivals += 1
+				on_arrival = host._hand_limit_card_landed
+			fx_library.draw_from_deck(v, to, appear.get(k, 0.0) + 0.18 * deck_n, on_arrival, plunder_draw_sources.get(k, viewer))
 			deck_n += 1
 		else:
 			var resting_scale: Vector2 = v.scale # a tapped unit rests smaller (see _render_board)
@@ -1166,4 +1203,5 @@ func animate(events: Array, old: Dictionary) -> float:
 			var tw: Tween = v.create_tween()
 			tw.tween_interval(appear.get(k, settle))
 			tw.tween_property(v, "scale", resting_scale, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	return max(settle + 0.8, board_end)
+	host._stage_hand_limit_arrivals(hand_warning_arrivals)
+	return maxf(maxf(settle + 0.8, board_end), enemy_draw_end)

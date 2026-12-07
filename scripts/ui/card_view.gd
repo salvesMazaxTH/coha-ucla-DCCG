@@ -990,22 +990,44 @@ static func keyword_ranges(text: String) -> Array:
 		out.append([m.get_start(1), end])
 	return out
 
-## Trigger names (and any "(...)" qualifiers before the colon, e.g. "Aliado Morre (uma vez por
-## turno):") in bold orange. "Name (cost) {speed} (limits):" -> bold orange, with "{speed}"
-## (lento/rapido/instantaneo) drawn as the spell speed seal (assets/ui/speed_<speed>.png, see
-## tools/render_speed_badges.gd).
+## Like UCLA 2: each trigger in a shared header is orange and bold, but the joiners stay plain.
+## Parenthetical notes and speed emblems keep the same formatting as single-trigger headers.
+static var _trigger_label_regex: RegEx
+static var _trigger_joiner_regex: RegEx
+
 static func _colorize_triggers(body: String, line_px: int) -> String:
+	if _trigger_label_regex == null:
+		var names: Array[String] = []
+		for trigger: Dictionary in CardDB.data()["triggers"].values():
+			var name := String(trigger["name"])
+			if not name.is_empty() and not names.has(name):
+				names.append(name)
+		names.sort_custom(func(a, b): return a.length() > b.length())
+		for i in names.size():
+			var escaped := ""
+			for character in names[i]:
+				if character in r"\.^$|?*+()[]{}":
+					escaped += "\\"
+				escaped += character
+			names[i] = escaped
+		var any_name := "(?:" + "|".join(names) + ")"
+		var one_trigger := any_name + r"(?:[ \t]+\([^\r\n)]*\))*"
+		var joiner := r"(?:,[ \t]*(?:e[ \t]+)?|[ \t]+e[ \t]+)"
+		_trigger_label_regex = RegEx.create_from_string(r"(?i)(?<!\p{L})(" + one_trigger + "(?:" + joiner + one_trigger + r")*)(?:[ \t]+\{(lento|rapido|instantaneo)\})?((?:[ \t]+\([^\r\n)]*\))*):")
+		_trigger_joiner_regex = RegEx.create_from_string("(?i)(" + joiner + ")(?=" + any_name + ")")
 	var open := "[b][color=#%s]" % TRIGGER_COL.to_html(false)
-	for tid in CardDB.data()["triggers"]:
-		var tn: String = CardDB.data()["triggers"][tid]["name"]
-		# any number of "(...)" groups may sit before and after the speed ("Ao Ativar (1) {lento} (1x por turno) (como custo ...):")
-		var re := RegEx.create_from_string(r"(%s(?: \([^)]*\))*)(?: \{(lento|rapido|instantaneo)\})?((?: \([^)]*\))*):" % tn)
-		for m in re.search_all(body):
-			var out := open + m.get_string(1) + "[/color][/b]"
-			if m.get_string(2) != "":
-				out += " [img height=%d]res://assets/ui/speed_%s.png[/img]" % [int(line_px * 0.95), m.get_string(2)]
-			out += open + m.get_string(3) + ":[/color][/b]"
-			body = body.replace(m.get_string(0), out)
+	var close := "[/color][/b]"
+	var matches := _trigger_label_regex.search_all(body)
+	# Replace by the captured positions so two identical headers do not double-wrap one another.
+	for index in range(matches.size() - 1, -1, -1):
+		var m := matches[index]
+		var label := _trigger_joiner_regex.sub(m.get_string(1), close + "$1" + open, true)
+		var speed := m.get_string(2).to_lower()
+		var out := open + label
+		if not speed.is_empty():
+			out += close + " [img height=%d]res://assets/ui/speed_%s.png[/img]" % [int(line_px * 0.95), speed] + open
+		out += m.get_string(3) + ":" + close
+		body = body.substr(0, m.get_start()) + out + body.substr(m.get_end())
 	return body
 
 ## A small copy of the art (made by tools/make_art_thumbnails.py), or the full art if there is none.

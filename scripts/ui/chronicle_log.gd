@@ -209,7 +209,7 @@ func log_event(e: Dictionary) -> void:
 				var caster_unit := g.find_unit(int(e["source_uid"]))
 				add_line("%s lançou %s%s" % [_pname(e["player"]), _cname(e["card_id"]), "" if caster_unit == null else " com " + _cname(caster_unit.card_id)])
 			else:
-				var play_note := " (Réquiem)" if e.get("requiem", false) else (" (Preparada)" if e.get("prepared", false) else "")
+				var play_note := " (Réquiem)" if e.get("requiem", false) else (" (Preparada)" if e.get("prepared", false) else (" (Pilhada)" if e.get("plundered", false) else ""))
 				add_line("%s jogou %s%s" % [_pname(e["player"]), _cname(e["card_id"]), play_note])
 		"prepare":
 			add_line("%s preparou %s" % [_pname(e["player"]), _cname(e["card_id"])])
@@ -248,6 +248,12 @@ func log_event(e: Dictionary) -> void:
 			if e["tapped"]:
 				var tapped_unit := g.find_unit(e["uid"])
 				add_line("%s entrou exaurida (Provocação)" % ("Uma criatura" if tapped_unit == null else _cname(tapped_unit.card_id)))
+		"plunder":
+			var names: PackedStringArray = []
+			for id in e.get("cards", []):
+				names.append(_cname(String(id)))
+			if not names.is_empty():
+				add_line("%s pilhou %s" % [_pname(e["player"]), ", ".join(names)])
 		"draw":
 			# the normal draw of the turn start is not listed; only draws caused by cards/effects (never shows which card)
 			if not e.get("routine", false):
@@ -356,6 +362,9 @@ func log_event(e: Dictionary) -> void:
 		"destroy":
 			var destroyed := g.find_unit(e["uid"])
 			add_line("%s foi destruída" % ("Uma criatura" if destroyed == null else _cname(destroyed.card_id)))
+		"creature_seal":
+			var keeper := _cname(String(e.get("card_id", "")))
+			add_line("%s rompeu o selo da Vazia." % keeper if e.get("opened", false) else "%s selou as criaturas na Vazia." % keeper)
 		"banish":
 			add_line("%s foi banida" % _cname(e["card_id"]))
 

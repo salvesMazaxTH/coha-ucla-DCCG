@@ -242,6 +242,9 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		_add_changes(permanent_changes, {"armor": minimum_armor - unit.armor})
 		unit.armor = minimum_armor
 		armor_raised_to = minimum_armor
+	var shield_before := unit.shield
+	var magic_shield_before := unit.magic_shield
+	var supreme_shield_before := unit.supreme_shield
 	if magic_shield_until_next_turn_end and not unit.magic_shield:
 		unit.magic_shield = true
 		unit.magic_shield_until_next_turn = false
@@ -299,6 +302,15 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	unit.record_stat_change(context.source_id(), "", permanent_changes)
 	unit.record_stat_change(context.source_id(), "end_turn", end_of_turn_changes)
 	unit.record_stat_change(context.source_id(), "next_turn", until_next_turn_changes)
+	var shield_visual := {}
+	if shield_before != unit.shield:
+		shield_visual["shield"] = unit.shield
+	if magic_shield_before != unit.magic_shield:
+		shield_visual["magic_shield"] = unit.magic_shield
+	if supreme_shield_before != unit.supreme_shield:
+		shield_visual["supreme_shield"] = unit.supreme_shield
+	if not shield_visual.is_empty():
+		buff_event["shield_visual"] = shield_visual
 	game.emit_event(buff_event)
 
 ## Gives the unit one keyword; with `only_this_turn` it ends with the turn (shields and plain keywords alike).
