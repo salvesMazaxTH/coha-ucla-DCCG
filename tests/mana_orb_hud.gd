@@ -13,7 +13,11 @@ func _check() -> void:
 	var result := mana_hud.get_child(1) as Label
 	var battery_meter := mana_hud.get_child(2)
 	var ok: bool = (grid.get_child_count() == 12 and grid.columns == 10
-			and grid.get_combined_minimum_size().x <= 210.0 and result.text == "5/10 +2"
+			and grid.get_combined_minimum_size() == Vector2(229, 46) and result.text == "5/10 +2"
+			and grid.get_child(0).size == Vector2(22, 22) and grid.get_child(11).size == Vector2(22, 22)
+			and result.get_theme_font_size("font_size") == 23
+			and result.horizontal_alignment == HORIZONTAL_ALIGNMENT_LEFT
+			and is_equal_approx(result.global_position.x, grid.get_child(0).global_position.x)
 			and grid.get_child(0).tooltip_text.contains("Orbe de Momentum vazio")
 			and grid.get_child(11).tooltip_text.contains("Orbe de Momentum temporário")
 			and result.get_theme_color("font_color") == UITheme.MOMENTUM

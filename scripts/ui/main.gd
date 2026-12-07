@@ -887,8 +887,8 @@ func _render_now(previous_wards: Dictionary = {}) -> void:
 	_render_enemy_hand(op)
 	_render_hand(me)
 	_render_hand_limit_warning()
-	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), Vector2(20, SANCTUARY_Y_OP - 62.0), previous_wards)
-	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), Vector2(20, SANCTUARY_Y_ME + 272.0), previous_wards)
+	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), previous_wards)
+	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), previous_wards)
 	_render_board(op, board_lane_y(op))
 	_render_board(me, board_lane_y(me))
 	_place_combat_units()
@@ -1181,7 +1181,7 @@ func _render_pass() -> void:
 	center_in_screen.call_deferred(pc)
 
 
-func _render_leader(p: int, pos: Vector2, mana_pos: Vector2, previous_wards: Dictionary = {}) -> void:
+func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> void:
 	var pl: Dictionary = g.players[p]
 	var uid: int = GameState.LEADER_UID[p]
 	var hp: int = pl["leader_hp"]
@@ -1267,7 +1267,13 @@ func _render_leader(p: int, pos: Vector2, mana_pos: Vector2, previous_wards: Dic
 		mana_hud = ManaOrbHudScript.new()
 		mana_hud.setup(sources, temporary, battery, battery_cap)
 		table_keeper.keep(layer, mana_piece, mana_hud, mana_signature)
-	mana_hud.position = mana_pos
+	# Keep both players' resources by their Leader, off the lane and clear of the ability label.
+	var hud_min := mana_hud.get_combined_minimum_size()
+	var hud_x := pos.x - hud_min.x - 39.0
+	var hud_y := TableView.MY_LANE.end.y + 13.0
+	if p != viewer:
+		hud_y = maxf(10.0, minf(pos.y + 62.0 - hud_min.y * 0.5, TableView.ENEMY_LANE.position.y - hud_min.y - 12.0))
+	mana_hud.position = Vector2(hud_x, hud_y)
 
 
 ## A kept Leader plate goes back to how a new one starts, in case an animation faded, shook or raised it.
@@ -1320,7 +1326,7 @@ const ENEMY_HAND_SHOWN := 0.3 ## share of an (upside-down) enemy card that peeks
 const HAND_SHRINK_FROM := 7 ## the hand keeps its full size up to this many cards
 const HAND_SHRINK_TO := 10
 const SANCTUARY_SCALE := 1.48 ## Incarnation card in the Sanctuary
-## The Sanctuaries sit in the left margin, each beside its own lane, with the mana orbs next to them
+## The Sanctuaries sit in the left margin, each beside its own lane.
 const SANCTUARY_X := 20.0
 const SANCTUARY_Y_OP := 132.0
 const SANCTUARY_Y_ME := 440.0
