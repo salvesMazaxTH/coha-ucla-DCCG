@@ -2255,7 +2255,7 @@ static func dot_marker_count_of_view(instance: Dictionary, dot_id: String) -> in
 	return (1 if amount > 0 else 0) if dot_id == "queimadura" else amount
 
 
-## The live badge uses the engine forecast instead of displaying the Queimadura flag as a stack count.
+## The inspection overlay can explain the next damage without numbering the status medallion.
 static func burn_damage_of_view(instance: Dictionary) -> int:
 	return maxi(0, int(instance.get("burn_damage", 0)))
 
@@ -2286,7 +2286,7 @@ static func dot_badge_color(dot_id: String) -> Color:
 static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_edge: float, top: float, bottom: float, radius_by_count: Array, scale: float, time: float, pulse := 0.5, text_scale := 1.0) -> void:
 	var active_ids: Array = []
 	for dot_id in STATUS_ORDER:
-		if int(amounts.get(dot_id, 0)) > 0 or (dot_id == "queimadura" and amounts.has(dot_id)):
+		if int(amounts.get(dot_id, 0)) > 0:
 			active_ids.append(dot_id)
 	if active_ids.is_empty():
 		return
@@ -2349,7 +2349,7 @@ static func _draw_turn_ring(target: CanvasItem, center: Vector2, ring_radius: fl
 ## Shared live-marker badge used by unit cards and LeaderView. The icon and count deliberately sit in
 ## the same medallion, so a marker never becomes invisible just because the target is a unit or Leader.
 static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, scale: float, dot_id: String, amount: int, pulse := 0.5, text_scale := 1.0) -> void:
-	if target == null or amount < 0 or (amount == 0 and dot_id != "queimadura"):
+	if target == null or amount <= 0:
 		return
 	var col := dot_badge_color(dot_id)
 	var deep: Color = {"silenciada": Color("#171728"), "veneno": Color("#241332"), "sangramento": Color("#5d1723"), "atordoada": Color("#4a3200"), "sem_cura": Color("#4a1024"), "fragmento": Color("#2a0a4a")}.get(dot_id, Color("#7d2114"))
@@ -2395,7 +2395,9 @@ static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, s
 			target.draw_line(center + corner * reach, center - corner * reach, col.lightened(0.25), 2.2 * scale, true)
 	else:
 		_draw_flame(target, center, radius, scale)
-	if not icon.is_empty(): # the drops and the flame draw themselves above
+		if dot_id == "queimadura":
+			return # Queimadura is a status, not a numbered stack.
+	if not icon.is_empty(): # the drops draw themselves above
 		target.draw_colored_polygon(icon, col.lightened(0.2))
 		target.draw_polyline(icon + PackedVector2Array([icon[0]]), Color(1, 1, 1, 0.35), 0.65 * scale, true)
 	var font := UITheme.font("heavy")
@@ -2519,7 +2521,7 @@ func _status_amounts() -> Dictionary:
 		elif status_id == "sem_cura":
 			amount = heal_block_turns_left_of_view(inst)
 		if amount > 0:
-			amounts[status_id] = burn_damage_of_view(inst) if status_id == "queimadura" else amount
+			amounts[status_id] = amount
 	return amounts
 
 ## Draw the status medallions as a column hanging off the right edge of the card, like a display
@@ -2884,7 +2886,7 @@ func _panel_lines(cd: Dictionary) -> Array:
 	for dot_id in ["queimadura", "veneno", "sangramento", "congelar"]: # TEMP "congelar": pseudo 4th marker for the status-badge scenario
 		var dot_amount := dot_marker_count_of_view(inst, dot_id)
 		if dot_amount > 0:
-			var caption := "Queimadura (%d de dano)" % burn_damage_of_view(inst) if dot_id == "queimadura" else "%s %d" % [CardDB.keyword(dot_id)["name"], dot_amount]
+			var caption := "Queimadura" if dot_id == "queimadura" else "%s %d" % [CardDB.keyword(dot_id)["name"], dot_amount]
 			tags.append([caption, dot_badge_color(dot_id).lightened(0.18)])
 	var heal_block_turns := heal_block_turns_left_of_view(inst)
 	if heal_block_turns > 0:

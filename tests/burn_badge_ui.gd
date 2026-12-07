@@ -34,7 +34,7 @@ func _run() -> void:
 	main._render_now()
 	var view: CardView = main.views[unit.uid]
 	var amounts: Dictionary = view._status_amounts()
-	check(amounts.get("queimadura", -1) == 2, "5 remaining Vida displays burn forecast 2")
+	check(amounts.get("queimadura", -1) == 1, "5 remaining Vida presents a binary burn badge, not damage forecast 2")
 	check(amounts.get("veneno", -1) == 3 and amounts.get("sangramento", -1) == 2, "other badges show marker counts")
 	var leader: LeaderView = main.views[GameState.LEADER_UID[p]]
 	check(not leader.dot_markers.has("queimadura") and leader.dot_markers.get("veneno", 0) == 3,
@@ -43,10 +43,10 @@ func _run() -> void:
 	main._render_now()
 	view = main.views[unit.uid]
 	amounts = view._status_amounts()
-	check(amounts.has("queimadura") and amounts["queimadura"] == 0, "1 remaining Vida still shows burning at zero")
+	check(amounts.get("queimadura", -1) == 1, "1 remaining Vida presents the same burn badge")
 	var overlay = load("res://scripts/ui/card_overlay.gd")
 	var keyword := CardDB.keyword("queimadura")
-	check(overlay.keyword_text(unit.data(), "queimadura", keyword, view.inst).ends_with("Dano previsto agora: 0."),
+	check(overlay.keyword_text(unit.data(), "queimadura", keyword, view.inst).ends_with("Dano previsto agora: 1."),
 		"inspect text exposes the current burn forecast")
 	unit.dot_markers.erase("queimadura")
 	main._render_now()

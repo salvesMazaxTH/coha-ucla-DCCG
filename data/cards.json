@@ -472,7 +472,7 @@
     },
     "queimadura": {
       "name": "Queimadura",
-      "text": "No início de cada turno, esta criatura sofre dano igual à metade da Vida restante, arredondada para baixo. Queimadura não acumula e permanece até ser removida ou a criatura sair do campo. Ignora Armadura, Escudo e Escudo Mágico; Indestrutível impede o dano. Não afeta Líderes."
+      "text": "No início de cada turno, esta criatura sofre dano igual à metade da Vida restante, arredondada para baixo (mínimo 1). Queimadura não acumula e permanece até ser removida ou a criatura sair do campo. Ignora Armadura, Escudo e Escudo Mágico; Indestrutível impede o dano. Não afeta Líderes."
     },
     "veneno": {
       "name": "Veneno",

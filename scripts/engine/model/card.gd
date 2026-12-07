@@ -822,8 +822,11 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.unripe_dot_markers = d.get("unripe_dot_markers", {}).duplicate()
 	c.fragments = int(d.get("fragments", 0))
 	# Compatibility with snapshots produced before periodic markers became generic.
-	if d.has("burn") and int(d["burn"]) > 0:
-		c.dot_markers["queimadura"] = int(d["burn"])
+	if int(d.get("burn", 0)) > 0 or int(c.dot_markers.get("queimadura", 0)) > 0:
+		c.dot_markers["queimadura"] = 1
+	else:
+		c.dot_markers.erase("queimadura")
+	c.unripe_dot_markers.erase("queimadura")
 	c.tide_mark = bool(d.get("tide_mark", false))
 	if d.has("armor_spent"):
 		c.armor_spent_since_turn_start = bool(d["armor_spent"][0])

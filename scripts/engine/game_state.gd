@@ -5659,13 +5659,14 @@ func _destroy_consumed_bearer(unit: Card) -> void:
 
 ## Records a persistent Queimadura or accumulating markers for a unit.
 func add_dot_markers(unit: Card, dot_id: String, amount: int, ignores_immunity := false) -> void:
+	if dot_id == "queimadura" and (amount <= 0 or int(unit.dot_markers.get(dot_id, 0)) > 0):
+		return # No refresh, extra markers, or application event.
 	if not ignores_immunity and unit_is_immune_to_dot(unit, dot_id):
 		emit_event({ "type": "dot_immune", "uid": unit.uid, "dot": dot_id })
 		return
 	if dot_id == "queimadura":
-		if amount > 0 and int(unit.dot_markers.get(dot_id, 0)) <= 0:
-			unit.dot_markers[dot_id] = 1
-			emit_event({"type": "dot", "uid": unit.uid, "dot": dot_id, "amount": 1, "total": 1})
+		unit.dot_markers[dot_id] = 1
+		emit_event({"type": "dot", "uid": unit.uid, "dot": dot_id, "amount": 1, "total": 1})
 		return
 	unit.dot_markers[dot_id] = int(unit.dot_markers.get(dot_id, 0)) + amount
 	if players[active]["board"].has(unit):
@@ -6905,7 +6906,10 @@ func dot_damage(dot_id: String, unit: Card, markers: int, tick_turn := -1) -> in
 	if unit == null or markers <= 0 or has_kw(unit, "inabalavel"):
 		return 0
 	if dot_id == "queimadura":
-		return floori(maxi(0, hp_left(unit)) * 0.5)
+		var life := hp_left(unit)
+		if life <= 0 or has_kw(unit, "indestrutivel"):
+			return 0
+		return maxi(1, floori(life * 0.5))
 	if DOT_RULES.get(dot_id, "flat") != "poison":
 		return markers
 	var normal_damage := markers * VENENO_DAMAGE_PER_MARKER

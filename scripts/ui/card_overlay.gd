@@ -248,7 +248,10 @@ static func keyword_text(cd: Dictionary, kw: String, k: Dictionary, instance: Di
 			temporary_note = " (+%d até o fim do turno)" % int(instance["temp_critico"])
 		return "%s Esta criatura: Crítico %d%s = %d%% de chance." % [k["text"], critico_level, temporary_note, CardView.critico_chance_percent(critico_level)]
 	if kw == "queimadura" and CardView.dot_marker_count_of_view(instance, kw) > 0:
-		return "%s Dano previsto agora: %d." % [k["text"], CardView.burn_damage_of_view(instance)]
+		if not instance.has("burn_damage"):
+			return k["text"]
+		var forecast := CardView.burn_damage_of_view(instance)
+		return "%s Dano impedido." % k["text"] if forecast == 0 else "%s Dano previsto agora: %d." % [k["text"], forecast]
 	if kw == "ataque_duplo" and instance.has("damage"):
 		# on the board: how many of the two attacks this turn are already spent
 		return "%s Ataques neste turno: %d de 2." % [k["text"], int(instance.get("attacks_made", 0))]

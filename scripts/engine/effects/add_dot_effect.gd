@@ -20,6 +20,14 @@ func _read_parameters(data: Dictionary) -> void:
 	amount_from = String(data.get("amount_from", ""))
 	leader_gets_half = bool(data.get("leader_gets_half", false))
 
+func apply_to(context: EffectContext, target_uid: int) -> void:
+	# A redundant burn does not hit the creature or consume magical protection.
+	if dot == "queimadura" and target_uid > 0:
+		var unit := context.game.find_unit(target_uid)
+		if unit != null and is_already_applied_to(unit):
+			return
+	super.apply_to(context, target_uid)
+
 func apply(context: EffectContext, target_uid: int) -> void:
 	var markers := amount
 	if amount_from == "event_amount" and context.event != null:

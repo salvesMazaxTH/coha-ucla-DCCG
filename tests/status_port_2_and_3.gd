@@ -32,7 +32,17 @@ func _run() -> void:
 	unit.shield = true
 	unit.magic_shield = true
 	g.add_dot_markers(unit, "queimadura", 2)
+	g.flush_events()
 	g.add_dot_markers(unit, "queimadura", 3)
+	var repeat_burn := {"action": "add_dot", "dot": "queimadura", "target": "enemy_unit", "amount": 3}
+	g._apply_effect(1, repeat_burn, unit.uid)
+	_check(g.flush_events().is_empty() and unit.magic_shield, "repeat burn emits no application or shield event and leaves magic shield intact")
+	_check(SimpleAI._dot_is_pointless_on(g, unit.uid, [repeat_burn]), "AI sees repeat burn as pointless")
+	var legacy := unit.to_dict()
+	legacy["dot_markers"] = {"queimadura": 3, "veneno": 2}
+	legacy["burn"] = 5
+	var restored := Card.from_dict(legacy, "board", unit.owner)
+	_check(restored.dot_markers == {"queimadura": 1, "veneno": 2}, "legacy snapshot normalizes burn without changing poison")
 	g.add_dot_markers(foe, "queimadura", 2)
 	g.add_leader_dot_markers(0, "queimadura", 1)
 	_check(int(unit.dot_markers.get("queimadura", 0)) == 1, "burn is binary, even with magnitude and repeat")
@@ -48,10 +58,14 @@ func _run() -> void:
 	unit.keywords.append("indestrutivel")
 	g._start_turn(1, false)
 	_check(g.hp_left(unit) == 2 and g.hp_left(foe) == 1 and unit.dot_markers.has("queimadura"), "indestructible blocks damage, not the burn state")
+	_check(g.dot_damage("queimadura", foe, 1) == 1, "minimum burn damage at one Vida is one")
+	_check(g.dot_damage("queimadura", unit, 1) == 0, "indestructible still prevents burn damage")
 	g._start_turn(0, false)
-	_check(g.hp_left(foe) == 1 and foe.dot_markers.has("queimadura"), "one Vida takes zero but stays burned")
-	g.cleanse_unit_markers(foe)
-	_check(not foe.dot_markers.has("queimadura"), "purification clears burning")
+	_check(g.find_unit(foe.uid) == null and g.hp_left(foe) <= 0, "burn kills a creature with one Vida on the next tick")
+	g.cleanse_unit_markers(unit)
+	_check(not unit.dot_markers.has("queimadura"), "purification clears burning")
+	g.add_dot_markers(unit, "queimadura", 3)
+	_check(unit.dot_markers.get("queimadura", 0) == 1, "purified creature can be burned again")
 
 	g = _game()
 	unit = _put(g, g.active, "labareda", {"atk": 2, "hp": 20})

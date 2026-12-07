@@ -1097,16 +1097,24 @@ const DOT_COMPANION_ACTIONS := ["grow_shared_x"]
 
 
 ## Putting markers on this target changes nothing: the markers it holds already kill it at its next tick
-## (GameState reads 2 per Veneno/Sangramento, 1 per Queimadura), or it is immune to every marker
+## (GameState reads 2 per Veneno/Sangramento), or it cannot gain any of the statuses
 ## the effects bring. `dot_effects` are the add_dot effects aimed at it.
 static func _dot_is_pointless_on(g: GameState, target_uid: int, dot_effects: Array) -> bool:
-	if target_uid < 0: # a Leader: never immune to a marker
-		return g.dots_already_kill_leader(GameState.LEADER_UID.find(target_uid))
+	if target_uid < 0:
+		if g.dots_already_kill_leader(GameState.LEADER_UID.find(target_uid)):
+			return true
+		for effect in dot_effects:
+			if String(effect.get("dot", "queimadura")) != "queimadura":
+				return false
+		return true
 	var unit := g.find_unit(target_uid)
 	if unit == null or g.dots_already_kill_unit(unit):
 		return true
 	for effect in dot_effects:
-		if (bool(effect.get("ignores_immunity", false)) or not g.unit_is_immune_to_dot(unit, String(effect.get("dot", "queimadura")))):
+		var dot_id := String(effect.get("dot", "queimadura"))
+		if dot_id == "queimadura" and int(unit.dot_markers.get(dot_id, 0)) > 0:
+			continue
+		if bool(effect.get("ignores_immunity", false)) or not g.unit_is_immune_to_dot(unit, dot_id):
 			return false
 	return true
 
