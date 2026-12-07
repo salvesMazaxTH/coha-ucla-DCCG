@@ -2550,8 +2550,9 @@ func _has_playable_with_discount(p: int, effect: GrantPlayDiscountEffect) -> boo
 
 
 ## Ao Ativar on a unit or free-standing artifact (`activated`: cost, speed, effects, once_per_turn, exhaust):
-## paid like an ability (the Bateria counts) and put on the stack, so it can be answered and countered.
-## "once_per_turn" limits either kind of card. "exhaust" is unit-only: the unit must be ready and
+## paid like an ability (the Bateria counts). Ordinary activations use the stack.
+## "once_per_cycle" recharges on the controller’s next own turn; "once_per_turn" recharges each turn.
+## "exhaust" is unit-only: the unit must be ready and
 ## cannot pay that cost while summoning sick unless it has Rompante.
 func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 	var c := _activatable_card(uid)
@@ -2566,6 +2567,8 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 	if ab.get("exhaust", false) and is_unit:
 		if c.exhausted or has_kw(c, "inerte") or (c.sick and not has_kw(c, "rompante")):
 			return false
+	if ab.get("once_per_cycle", false) and c.activated_turn >= 0:
+		return false
 	if ab.get("once_per_turn", false) and c.activated_turn == turn:
 		return false
 	if ab.get("once_per_zone", false) and c.activated_zone_used:
@@ -3100,9 +3103,12 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	# but the ability already on the stack still resolves
 	var wore_out := spend_durability(c, int(ab.get("durability_cost", 0)))
 	var paid_fields := { "armor_paid": armor_paid } if armor_paid > 0 else { }
-	if is_mana_ability(ab, spec):
+	var is_unit_mana := find_unit(uid) != null and _is_temporary_orb_ability(ab["effects"])
+	if is_unit_mana or is_mana_ability(ab, spec):
 		var mana_context := EffectContext.new(self, p, "")
 		mana_context.self_uid = uid
+		mana_context.chosen_target = target
+		mana_context.paid_armor = armor_paid
 		_run_effects(mana_context, ab["effects"])
 		check_state()
 	else:
@@ -4098,9 +4104,9 @@ func _enter_pick_is_moot(p: int, effects: Array) -> bool:
 	return true
 
 
-## Runs the unit's Ao Entrar `effects`, or (respond) puts them on the stack so the opponent can answer first.
+## A temporary-orb Ao Entrar resolves directly; other Ao Entrar use their normal response window.
 func _trigger_enter(p: int, c: Card, effects: Array, target: int, respond: bool, second_target := 0) -> void:
-	if respond and _has_enter_effects(effects):
+	if respond and _has_enter_effects(effects) and not _is_temporary_orb_ability(effects, "on_enter"):
 		stack_system().push(p, "enter_trigger", c.uid, c.card_id, target, "instantaneo", second_target)
 		return
 	_announce(c, effects, "on_enter")
@@ -6489,6 +6495,10 @@ func _start_turn(p: int, draw: bool) -> void:
 	blocks_this_turn = 0
 	pl["played_two"] = false
 	pl["ice_spell_discount_used"] = false
+	# Only the active player’s cards recharge, even when activated on the opponent’s turn.
+	for c: Card in pl["board"] + pl["relics"]:
+		if c.activated_turn >= 0 and card_of(c).get("activated", {}).get("once_per_cycle", false):
+			c.activated_turn = -1
 	for c in pl["board"]:
 		if c.temp_hp_until_next_turn > 0:
 			c.damage = maxi(0, c.damage - c.temp_hp_until_next_turn)
@@ -7143,7 +7153,53 @@ func _has_trigger_effect(effects: Array, trigger: String) -> bool:
 			return true
 	return false
 
-## An activated, untargeted ability that only produces immediate mana resolves without the stack.
+## Classify the whole ability, not the entire card: a source can have unrelated
+## triggers. An effect that does more than produce mana keeps its normal stack window.
+func _is_temporary_orb_ability(effects: Array, trigger := "") -> bool:
+	var relevant := effects if trigger.is_empty() else effects.filter(
+		func(e): return String(e.get("trigger", "")) == trigger,
+	)
+	return _temporary_orb_payload(relevant) == 1
+
+
+## 1 = generates or schedules temporary orbs, 0 = no effect, -1 = non-mana.
+## Recognize a controller's optional gain (Eletroad) and a sacrifice whose sole
+## payoff is mana (Eryon). A draw, opposing target or non-mana choice disqualifies it.
+func _temporary_orb_payload(effects: Array) -> int:
+	var produces := false
+	for e: Dictionary in effects:
+		var act := String(e.get("action", ""))
+		var target := String(e.get("target", ""))
+		if act == "sacrifice" and target in ["ally_unit", "other_ally_unit"]:
+			if _temporary_orb_payload(e.get("then", [])) != 1:
+				return -1
+			produces = true
+			continue
+		if target not in ["", "none", "self", "own_leader"]:
+			return -1
+		match act:
+			"gain_momentum":
+				if e.get("refresh", false) or (int(e.get("amount", 0)) <= 0 and e.get("amount_from", "") != "sacrificed_cost"):
+					return -1
+				produces = true # next_turn schedules the gain now; it does not advance its payout.
+			"gain_eletroad_mana":
+				produces = true # its built-in play restriction stays part of the gain.
+			"choose_effect":
+				if e.get("chooser", "self") == "opponent":
+					return -1
+				for option: Dictionary in e.get("options", []):
+					var kind := _temporary_orb_payload(option.get("effects", []))
+					if kind < 0:
+						return -1
+					produces = produces or kind == 1
+			"shout":
+				pass
+			_:
+				return -1
+	return 1 if produces else 0
+
+
+## Legacy untargeted immediate resource activations (including the Bateria) still bypass the stack.
 func is_mana_ability(ab: Dictionary, spec: String) -> bool:
 	if spec != "" or ab.has("extra_cost") or ab["effects"].is_empty():
 		return false
