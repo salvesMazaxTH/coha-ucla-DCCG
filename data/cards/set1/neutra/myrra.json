@@ -22,7 +22,7 @@
     }
   ],
   "activated": {
-    "cost": 1,
+    "cost": 2,
     "speed": "rapido",
     "once_per_turn": true,
     "effects": [
@@ -35,7 +35,7 @@
       }
     ]
   },
-  "text": "Ao Entrar: você pode conceder +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (1) {rapido} (1x por turno): concede Escudo e, só neste turno, +1 nível de Crítico (mesmo que não tenha Crítico) a uma criatura aliada à sua escolha. Se for o Vael, concede também +1/+1 permanente.\nSe esta criatura morrer, Vael não perdoa.",
+  "text": "Ao Entrar: você pode conceder +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (2) {rapido} (1x por turno): concede Escudo e, só neste turno, +1 nível de Crítico (mesmo que não tenha Crítico) a uma criatura aliada à sua escolha. Se for o Vael, concede também +1/+1 permanente.\nSe esta criatura morrer, Vael não perdoa.",
   "flavor": [
     "Volte inteiro. Isso não é um pedido."
   ]

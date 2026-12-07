@@ -1,0 +1,91 @@
+extends SceneTree
+
+var failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, label: String) -> void:
+	print(("PASS " if ok else "FAIL ") + label)
+	if not ok:
+		failures += 1
+
+func _unit(g: GameState, p: int, id: String) -> Card:
+	var unit := Card.new(g._uid(), id, p, "board")
+	unit.enter_board(false)
+	unit.sick = false
+	g.players[p]["board"].append(unit)
+	return unit
+
+func _game() -> GameState:
+	var g := GameState.new("drake", "agua", 42)
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	for p in 2:
+		g.players[p]["hand"].clear()
+		g.players[p]["mana_sources"] = []
+		g.players[p]["battery"] = 0
+		g._sync_mana(p)
+	g.active = 0
+	g.priority = 0
+	g.stack.clear()
+	g.phase = "combat"
+	g.step = "attacks"
+	g.window = "attacks"
+	return g
+
+func _drake(own_hp: int, enemy_hp: int, strike: int, should_attack: bool, label: String, flying := false) -> GameState:
+	var g := _game()
+	g.players[0]["leader_hp"] = own_hp
+	g.players[1]["leader_hp"] = enemy_hp
+	var drake := _unit(g, 0, "drake")
+	var rival := _unit(g, 1, "serene")
+	rival.atk = strike
+	rival.exhausted = true
+	if flying:
+		rival.keywords.append("voo")
+	g.refresh_scaling()
+	_check(SimpleAI._guaranteed_face_damage(g, 0, [drake]) == 6, label + ": predicts all 6 unblocked damage")
+	SimpleAI.step(g, 0)
+	_check(g.combat_system().declared_attackers.has(drake.uid) == should_attack, label + ": declaration")
+	return g
+
+func _run() -> void:
+	var fight := _drake(25, 25, 2, true, "small counterattack")
+	for i in 24:
+		if fight.phase != "combat":
+			break
+		SimpleAI.step(fight, fight.decider())
+	_check(int(fight.players[1]["leader_hp"]) == 19, "engine resolves 3 + 3 to the Leader")
+	_drake(2, 25, 2, false, "Drake can prevent lethal")
+	_drake(2, 6, 2, true, "race ends this turn even when the return is lethal")
+	_drake(25, 25, 8, false, "Drake would stop more damage than he deals")
+	_drake(25, 25, 8, true, "ground Drake cannot block the flying counterattack", true)
+	var g := _game()
+	var drake := _unit(g, 0, "drake")
+	var defender := _unit(g, 1, "serene")
+	g.refresh_scaling()
+	_check(SimpleAI._guaranteed_face_damage(g, 0, [drake]) == 0, "both strikes are blocked by a legal blocker")
+	defender.stunned = 1
+	_check(SimpleAI._guaranteed_face_damage(g, 0, [drake]) == 6 and SimpleAI._next_combat_attackers(g, 1).is_empty(), "stunned opponent cannot block or attack next turn")
+	g = _game()
+	g.phase = "main"
+	g.step = "main1"
+	g.window = ""
+	var myrra := _unit(g, 0, "myrra")
+	var vael := _unit(g, 0, "vael")
+	var prior_atk := vael.atk
+	g.players[0]["mana_sources"] = [true]
+	g._sync_mana(0)
+	_check(not g.can_activate(0, myrra.uid), "Myrra cannot activate with one orb and no Battery")
+	g.players[0]["mana_sources"] = [true, true]
+	g._sync_mana(0)
+	_check(g.can_activate(0, myrra.uid), "Myrra can activate with two orbs")
+	g.activate(0, myrra.uid, vael.uid)
+	for i in 12:
+		if g.stack.is_empty():
+			break
+		g.pass_priority(g.priority)
+	_check(g.budget(0, true) == 0 and vael.shield and vael.atk == prior_atk + 1, "Myrra pays two and keeps the existing Vael effect")
+	_check(String(CardDB.card("myrra").get("text", "")).contains("Ao Ativar (2)"), "Myrra inspection says two")
+	quit(1 if failures else 0)

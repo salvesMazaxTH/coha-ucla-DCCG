@@ -16961,7 +16961,7 @@ func _test_myrra_activate() -> void:
 			ally.atk == base_attack + expected_bonus and ally.hp == base_health + expected_bonus,
 			"Myrra (%s): +1/+1 permanente só para o Vael" % target_card,
 		)
-		check(int(g.players[0]["momentum"]) == 4 and not g.can_activate(0, myrra.uid), "Myrra: custa 1 e é 1x por turno")
+		check(int(g.players[0]["momentum"]) == 3 and not g.can_activate(0, myrra.uid), "Myrra: custa 2 e é 1x por turno")
 
 
 ## Hoje Ninguém Erra: every ally that has Crítico goes to Crítico 4 this turn, whatever level it had; the others are untouched.
