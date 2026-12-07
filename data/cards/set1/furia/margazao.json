@@ -1,0 +1,25 @@
+{
+  "name": "Margazão, o Ferrabrás",
+  "set": 1,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": ["dragao", "pirata"],
+  "essence": ["furia", "tormenta"],
+  "element": ["fogo", "raio"],
+  "cost": 5,
+  "atk": 4,
+  "hp": 4,
+  "keywords": ["voo"],
+  "art": "furia/margazao.webp",
+  "effects": [
+    {
+      "trigger": "on_hit_leader",
+      "action": "pilhagem",
+      "target": "none",
+      "amount": 1,
+      "once_per_turn": true
+    }
+  ],
+  "text": "Voo.\nAo Atingir o Líder (1x por turno): Pilhagem 1.",
+  "flavor": "Primeiro vem a borrasca. Depois, o que ela deixa no convés."
+}

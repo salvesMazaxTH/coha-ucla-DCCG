@@ -68,6 +68,9 @@ var surge_keywords: Array = [] ## keywords given while the owner has 11+ Momentu
 var aura_keywords: Array = [] ## keywords an ally's "keyword_aura" Constante gives this unit right now; recomputed by refresh_scaling
 var surge_critico := 0 ## Crítico level given by the same surge (the higher of it and the unit's own wins)
 var surge_active := false ## the surge was on at the last refresh: Escudo is granted only when it turns on, not on every refresh
+var plunder_until := -1 ## Last turn of a face-up Pilhagem offer.
+var plunder_group := 0 ## Playing one card closes the other offers in its group.
+var plunder_home := -1 ## Real owner, separate from temporary on-board control.
 var prepared_turn := -1 ## When this public banished card was prepared; -1 if not prepared.
 var counters := 0 ## Marcadores +1/+1; entram em atk/hp, mas não são bônus que sobrevivem à volta para a mão.
 var frozen := 0 ## marcadores de Congelamento (perde 1 no fim do próprio turno)
@@ -105,6 +108,7 @@ var capped_heal_locked := false ## later triggers stay off after this instance r
 var heal_blocked_until := -1 ## while game turn <= this, this unit cannot recover Vida (block_healing); -1 = not blocked
 var leader_damage_guard_turn := -1 ## turn in which this card reduced the first damage to its Leader
 var death_ward_armed := false ## a free-standing artifact is ready to prevent one allied unit death
+var sealed_by_uid := 0 ## A temporary, public exile bound to this exact board instance.
 var banish_on_death := false ## its lethal damage came from a "banish_what_it_kills" unit: when it dies it is banished instead (see GameState._move_dead_units)
 var sacrificed := false ## its lethal damage is a sacrifice: the Aliado Morre it causes is told so ("dying_sacrificed", Inspetora Orna Lutuosa); read and cleared in GameState._move_dead_units
 var durability_used := 0 ## Durability points this artifact has lost so far (see durability_left)
@@ -119,7 +123,7 @@ var stored_momentum := 0 ## Momentum held by an artifact with "momentum_store": 
 ## Fields copy_modifiers_from leaves alone: who the card is and where it is, what only matters in other zones, and
 ## what a unit DID (not what was done to it).
 const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnation", "equipped_cards", "worn_grant",
-		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "home_owner",
+		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "home_owner", "plunder_until", "plunder_group", "plunder_home",
 		"intrinsic_atk", "intrinsic_hp",
 		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
@@ -142,7 +146,7 @@ func _init(card_uid: int, id: String, owner_player: int, in_zone: String = "") -
 ## The player this card really belongs to: its owner, unless it is under borrowed control ("take_control"),
 ## in which case `owner` is the temporary controller and `home_owner` is the real one.
 func rightful_owner() -> int:
-	return home_owner if home_owner >= 0 else owner
+	return plunder_home if plunder_home >= 0 else (home_owner if home_owner >= 0 else owner)
 
 ## Durability this artifact has left (-1 when the card has none: units, spells and "local" artifacts).
 ## Every artifact that is not "local" has "durability": N in its data; it loses points only as the card's own
@@ -580,8 +584,15 @@ func to_dict() -> Dictionary:
 		d["exhausted"] = exhausted
 		d["reservoir_revealed_turn"] = reservoir_revealed_turn
 		return d
+	if zone == "banished" and sealed_by_uid != 0:
+		d["sealed_by_uid"] = sealed_by_uid
 	if zone == "banished" and prepared_turn >= 0:
 		d["prepared_turn"] = prepared_turn
+	if zone == "banished" and plunder_until >= 0:
+		d["plunder_until"] = plunder_until
+		d["plunder_group"] = plunder_group
+	if plunder_home >= 0:
+		d["plunder_home"] = plunder_home
 	if zone == "hand" and discount != 0: # negative = a tax (Cornélia, Rex Farejador); dropping it hid the higher cost from the client
 		d["discount"] = discount
 	if zone == "hand" and turn_discount != 0:
@@ -754,6 +765,10 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.supreme_shield_expires = String(d.get("supreme_shield_expires", ""))
 	c.over = d.get("over", {})
 	c.prepared_turn = int(d.get("prepared_turn", -1))
+	c.plunder_until = int(d.get("plunder_until", -1))
+	c.plunder_group = int(d.get("plunder_group", 0))
+	c.plunder_home = int(d.get("plunder_home", -1))
+	c.sealed_by_uid = int(d.get("sealed_by_uid", 0))
 	if in_zone == "reservoir":
 		c.exhausted = bool(d.get("exhausted", false))
 		c.reservoir_revealed_turn = int(d.get("reservoir_revealed_turn", -1))

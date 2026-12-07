@@ -662,6 +662,9 @@ func shuffle_into_deck(c: Card) -> bool:
 ## `extra_data` is added to the card_moved event ("unit_died": true tells that an equipment fell because its unit died).
 func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	var from_zone := c.zone
+	if c.plunder_home >= 0 and to_zone in ["graveyard", "hand", "deck", "banished"]:
+		if not (from_zone == "deck" and to_zone == "banished" and c.plunder_until >= turn):
+			_redirect_plunder_to_owner(c, to_zone)
 	c.face_up_in_deck = false
 	if from_zone == "reservoir":
 		return # cards deposited there are permanent and cannot be moved by effects
@@ -684,7 +687,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	if to_zone != "graveyard":
 		c.pending_self_revive_turn = 0 # a delayed return only makes sense while waiting in the graveyard
 	if (
-		c.incarnation and to_zone in ["graveyard", "banished"]
+		c.incarnation and c.sealed_by_uid == 0 and to_zone in ["graveyard", "banished"]
 		and not (to_zone == "graveyard" and extra_data.get("incarnation_revives", false))
 	):
 		# The Encarnação never rests in the graveyard or among the banished, wherever it was headed
@@ -695,7 +698,10 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		c.incarnation = false # this copy is gone; the Santuário makes a fresh one on the next cast
 		_incarnation_leaves(c.owner)
 	if to_zone != "banished":
+		c.plunder_until = -1
+		c.plunder_group = 0
 		c.prepared_turn = -1
+		c.sealed_by_uid = 0
 	c.zone = to_zone
 	if to_zone != "hand":
 		c.discount = 0
@@ -720,6 +726,8 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	moved.data = { "from": from_zone, "to": to_zone, "returns_to_hand": false }
 	moved.data.merge(extra_data, true)
 	bus().emit(moved)
+	if from_zone == "board" and to_zone != "board":
+		release_creature_seal(c)
 
 
 ## A "critico_growth" card (Vael) landed a critical: its Crítico goes up one level (max 4) for EVERY copy
@@ -1460,7 +1468,7 @@ func is_frozen(c: Card) -> bool:
 func can_attack(c: Card) -> bool:
 	# one declaration per combat: a tapped unit has already acted
 	return (
-		not c.exhausted and not is_attack_banned(c.owner)
+		not c.exhausted and not is_attack_banned(c.owner) and not has_creature_seal(c.uid)
 		and (not has_kw(c, "inerte") or inert_combat_override_active(c))
 		and not c.is_frozen() and not c.is_stunned()
 		and (not c.sick or has_kw(c, "rompante"))
@@ -2346,7 +2354,7 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 	if inst == null:
 		return false
 	var cd := CardDB.card(inst.card_id)
-	if inst.zone == "banished" and not _sorcery_time(p):
+	if inst.zone == "banished" and inst.prepared_turn >= 0 and not _sorcery_time(p):
 		return false # prepared cards are always cast at sorcery timing
 	if is_play_restricted(p, cd) or not play_condition_met(p, cd):
 		return false
@@ -2792,7 +2800,7 @@ func _castable_card(p: int, uid: int) -> Card:
 		if c.uid == uid and is_requiem(c):
 			return c
 	for c: Card in players[p]["banished"]:
-		if c.uid == uid and is_prepared_ready(p, c):
+		if c.uid == uid and (is_prepared_ready(p, c) or is_plunder_ready(p, c)):
 			return c
 	return null
 
@@ -2878,7 +2886,9 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		return []
 	var inst := _castable_card(p, hand_uid)
 	var from_graveyard := inst.zone == "graveyard" # Réquiem
-	var from_prepared := inst.zone == "banished"
+	var from_exile := inst.zone == "banished"
+	var from_prepared := from_exile and inst.prepared_turn >= 0
+	var plunder_group := inst.plunder_group if from_exile else 0
 	var cd := CardDB.card(inst.card_id)
 	var as_subito := is_subito_play(p, cd)
 	var must_banish := takes_field_slot(cd, as_subito) and not has_free_slot(p)
@@ -2919,7 +2929,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		# each amulet whose discount was used loses its Durability cost (its own "durability_cost" in the spell_discount rule)
 		for amulet: Card in discount_amulets:
 			lose_durability(amulet, int(amulet.data()["spell_discount"].get("durability_cost", 0)))
-	pl["banished" if from_prepared else ("graveyard" if from_graveyard else "hand")].erase(inst)
+	pl["banished" if from_exile else ("graveyard" if from_graveyard else "hand")].erase(inst)
 	_note_card_played_for_rusco(p, cd)
 	_move(inst, "")
 	var play_event := { "type": "play", "player": p, "uid": hand_uid, "card_id": inst.card_id, "cost": paid_cost }
@@ -2931,6 +2941,9 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		play_event["requiem"] = true
 	if from_prepared:
 		play_event["prepared"] = true
+	if plunder_group != 0:
+		_end_plunder_offer(p, plunder_group)
+		play_event["plundered"] = true
 	emit_event(play_event)
 	if cd.has("extra_cost"):
 		_pay_extra_cost(cd["extra_cost"], target2)
@@ -3278,14 +3291,18 @@ func _return_borrowed_unit(c: Card) -> void:
 ## Exiles a unit from the board: it never dies (no Ao Morrer) and never reaches the graveyard;
 ## its equipment does. A banished ficha just vanishes. A banished Encarnação goes back to the
 ## Santuário (or retires) exactly as if it had died, so a single banish never costs a deck its Encarnação.
-func banish_unit(exiled: Card, visual_group := 0) -> void:
+func banish_unit(exiled: Card, visual_group := 0, seal_uid := 0) -> void:
 	if _save_unit_with_survival_ward(exiled, "banish"):
 		return
 	players[exiled.owner]["board"].erase(exiled)
 	_end_borrowed_control(exiled)
 	var owner_player: int = exiled.owner
 	_release_equipment(exiled)
-	if exiled.incarnation:
+	if seal_uid != 0:
+		exiled.sealed_by_uid = seal_uid
+		players[owner_player]["banished"].append(exiled)
+		_move(exiled, "banished")
+	elif exiled.incarnation:
 		_move(exiled, "")
 		_incarnation_leaves(owner_player)
 	elif exiled.data().get("token", false):
@@ -3294,6 +3311,58 @@ func banish_unit(exiled: Card, visual_group := 0) -> void:
 		players[owner_player]["banished"].append(exiled)
 		_move(exiled, "banished")
 	_emit_banish(exiled, owner_player, visual_group)
+
+
+## Cards already banished by another effect are never picked up by this seal.
+func sealed_creatures(source_uid: int) -> Array[Card]:
+	var held: Array[Card] = []
+	if source_uid <= 0:
+		return held
+	for pl in players:
+		for unit: Card in pl["banished"]:
+			if unit.sealed_by_uid == source_uid:
+				held.append(unit)
+	return held
+
+
+func has_creature_seal(source_uid: int) -> bool:
+	if source_uid <= 0:
+		return false
+	for pl in players:
+		for unit: Card in pl["banished"]:
+			if unit.sealed_by_uid == source_uid:
+				return true
+	return false
+
+
+func seal_other_creatures(source: Card) -> void:
+	var units: Array = players[source.owner]["board"].duplicate()
+	units.append_array(players[opponent(source.owner)]["board"])
+	_banish_visual_serial += 1
+	for unit: Card in units:
+		if unit != source and unit.zone == "board":
+			banish_unit(unit, _banish_visual_serial, source.uid)
+	if has_creature_seal(source.uid):
+		emit_event({"type": "creature_seal", "player": source.owner, "uid": source.uid, "card_id": source.card_id, "opened": false})
+
+
+func release_creature_seal(source: Card) -> void:
+	var held := sealed_creatures(source.uid)
+	if held.is_empty():
+		return
+	emit_event({"type": "creature_seal", "player": source.owner, "uid": source.uid, "card_id": source.card_id, "opened": true})
+	for unit in held:
+		var owner := unit.owner
+		players[owner]["banished"].erase(unit)
+		unit.sealed_by_uid = 0
+		if has_free_slot(owner):
+			_summon(owner, unit, unit.incarnation, 0)
+		elif bool(unit.data().get("token", false)):
+			_move(unit, "")
+		else:
+			players[owner]["hand"].append(unit)
+			_move(unit, "hand")
+			emit_event({"type": "return_to_hand", "player": owner, "uid": unit.uid, "card_id": unit.card_id})
 
 
 func _emit_banish(card: Card, player: int, visual_group: int, relic := false) -> void:
@@ -3331,7 +3400,7 @@ func return_to_hand(c: Card, cost_increase := 0) -> bool:
 	c.cost_mod += cost_increase
 	players[owner_player]["hand"].append(c)
 	_move(c, "hand")
-	emit_event({ "type": "return_to_hand", "uid": c.uid, "player": owner_player, "card_id": c.card_id })
+	emit_event({ "type": "return_to_hand", "uid": c.uid, "player": c.owner, "card_id": c.card_id })
 	return true
 
 
@@ -4246,6 +4315,8 @@ func _deck_effect_condition_holds(p: int, deck_effect: Dictionary, trigger: Stri
 func deck_summon_watches(p: int) -> Array:
 	var watches: Array = []
 	for c in players[p]["deck"]:
+		if c.card_id.is_empty(): # Network snapshots hide the deck.
+			continue
 		for e in CardDB.card(c.card_id).get("deck_effects", []):
 			if e.get("trigger", "") != "on_turn_end" or e.get("action", "") != "summon_self":
 				continue
@@ -6368,6 +6439,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	_summon_pending = false
 	skip_rest_of_turn = [false, false]
 	turn += 1
+	_expire_plunder_offers()
 	phase = "main"
 	var pl: Dictionary = players[p]
 	pl["own_turns_started"] += 1
@@ -7175,10 +7247,74 @@ func is_prepared_ready(p: int, c: Card) -> bool:
 	return c != null and c.zone == "banished" and c.owner == p and c.prepared_turn >= 0 and c.prepared_turn < turn
 
 
+## A Pilhagem offer is distinct from Preparar: a plundered card is never free.
+func is_plunder_ready(p: int, c: Card) -> bool:
+	return c.zone == "banished" and c.owner == p and c.plunder_until >= turn
+
+
+## Move the temporary play permission to the original owner's zone, never to their hand
+## merely because the offer ended. The card is still in exile in that case.
+func _redirect_plunder_to_owner(c: Card, zone: String) -> void:
+	var home := c.plunder_home
+	if c.owner != home:
+		players[c.owner][zone].erase(c)
+		var destination: Array = players[home][zone]
+		if zone == "deck":
+			destination.insert(rng.randi_range(0, destination.size()), c)
+		else:
+			destination.append(c)
+	c.owner = home
+	c.plunder_home = -1
+	c.plunder_until = -1
+	c.plunder_group = 0
+
+
+func _end_plunder_offer(p: int, group: int) -> void:
+	for c: Card in (players[p]["banished"] as Array).duplicate():
+		if c.plunder_group == group and c.plunder_home >= 0:
+			_redirect_plunder_to_owner(c, "banished")
+
+
+func _expire_plunder_offers() -> void:
+	for p in players:
+		for c: Card in (p["banished"] as Array).duplicate():
+			if c.plunder_home >= 0 and c.plunder_until < turn:
+				_redirect_plunder_to_owner(c, "banished")
+
+
+## Pilhagem X: exile the top X face up, with permission to play one until the
+## end of your next turn. An empty deck simply has nothing to plunder.
+func plunder(p: int, amount: int) -> Array:
+	var victim := opponent(p)
+	var deck: Array = players[victim]["deck"]
+	var taken: Array[Card] = []
+	var group := 0
+	var until := turn + (2 if active == p else 1)
+	for i in mini(amount, deck.size()):
+		var c: Card = deck.pop_back()
+		if group == 0:
+			group = c.uid
+		c.owner = p
+		c.plunder_home = victim
+		c.plunder_until = until
+		c.plunder_group = group
+		players[p]["banished"].append(c)
+		_move(c, "banished")
+		taken.append(c)
+	if not taken.is_empty():
+		emit_event({
+			"type": "plunder", "player": p, "from": victim,
+			"uids": taken.map(func(c: Card) -> int: return c.uid),
+			"cards": taken.map(func(c: Card) -> String: return c.card_id),
+		})
+	return taken
+
+
+## Cards in the extra fan waiting for Preparar or an open Pilhagem offer.
 func prepared_cards(p: int) -> Array:
 	var out: Array = []
 	for c: Card in players[p]["banished"]:
-		if c.prepared_turn >= 0 and c.owner == p:
+		if c.owner == p and (c.prepared_turn >= 0 or is_plunder_ready(p, c)):
 			out.append(c)
 	return out
 
@@ -7186,7 +7322,7 @@ func prepared_cards(p: int) -> Array:
 func playable_prepared_cards(p: int) -> Array:
 	var out: Array = []
 	for c: Card in prepared_cards(p):
-		if is_prepared_ready(p, c) and can_play(p, c.uid):
+		if (is_prepared_ready(p, c) or is_plunder_ready(p, c)) and can_play(p, c.uid):
 			out.append(c)
 	out.reverse()
 	return out

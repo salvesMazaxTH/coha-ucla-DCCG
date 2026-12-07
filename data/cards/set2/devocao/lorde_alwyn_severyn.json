@@ -1,0 +1,58 @@
+{
+  "name": "Lorde Alwyn Severyn",
+  "set": 2,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "divindade"
+  ],
+  "essence": "devocao",
+  "cost": 10,
+  "atk": 10,
+  "hp": 12,
+  "keywords": [
+    "indestrutivel"
+  ],
+  "art": "devocao/lorde_alwyn_severyn.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "seal_other_creatures",
+      "target": "none"
+    },
+    {
+      "trigger": "on_turn_start",
+      "action": "choose_effect",
+      "target": "none",
+      "if": "source_has_seal",
+      "options": [
+        {
+          "title": "Romper o selo",
+          "detail": "Devolve as criaturas seladas. Alwyn volta a poder atacar.",
+          "effects": [
+            {
+              "action": "release_creature_seal",
+              "target": "none"
+            }
+          ]
+        },
+        {
+          "title": "Manter o selo",
+          "detail": "As criaturas continuam banidas, e Alwyn não pode atacar.",
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Indestrutível.\nAo Entrar: bane todas as outras criaturas até deixar o campo.\nNo Início da Sua Manutenção: você pode devolver todas as criaturas banidas por este efeito.\nCondicional: não pode atacar enquanto mantiver uma criatura banida.",
+  "flavor": [
+    "Ele sustenta a Vazia pela palavra do seu poder. Só ele sabe o peso de se calar.",
+    "As correntes nunca o prenderam. Foi ele quem as segurou.",
+    "Sofi lhe mostrou mil futuros. Em todos os que ainda tinham um amanhã, o trono continuava ocupado."
+  ]
+}

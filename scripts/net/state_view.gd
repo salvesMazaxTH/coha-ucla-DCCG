@@ -51,7 +51,9 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 		if i != seat:
 			var banished_view: Array = []
 			for card_data: Dictionary in player["banished"]:
-				if int(card_data.get("prepared_turn", -1)) >= 0:
+				if (int(card_data.get("prepared_turn", -1)) >= 0
+					or int(card_data.get("sealed_by_uid", 0)) > 0
+					or int(card_data.get("plunder_until", -1)) >= 0):
 					banished_view.append(card_data) # Preparar exiles face up.
 				else:
 					banished_view.append({"uid": int(card_data["uid"]), "card_id": HIDDEN})

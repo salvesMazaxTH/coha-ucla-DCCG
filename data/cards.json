@@ -176,6 +176,7 @@
     "dragoes_negros": { "name": "Dragões Negros" },
     "dragonoide": { "name": "Dragonoide" },
     "dragao": { "name": "Dragão" },
+    "pirata": { "name": "Pirata" },
     "dragao_primordial": { "name": "Dragão Primordial" },
     "merfolk": { "name": "Merfolk" },
     "leviatao": { "name": "Leviatã" },
@@ -305,6 +306,11 @@
     "voo": {
       "name": "Voo",
       "text": "Só pode ser bloqueada por criaturas com Voo ou Longo Alcance."
+    },
+    "pilhagem": {
+      "name": "Pilhagem",
+      "text": "Pilhagem X: exila as X cartas do topo do deck inimigo, viradas para cima. Até o fim do seu próximo turno, você pode jogar uma delas pagando o custo normalmente. As demais continuam exiladas. As cartas ainda pertencem ao oponente.",
+      "category": "action"
     },
     "longo_alcance": {
       "name": "Longo Alcance",

@@ -25,6 +25,8 @@ const ConfiscateArmorEffectScript = preload("res://scripts/engine/effects/confis
 static var ACTIONS: Dictionary = {
 	"damage": DamageEffect,
 	"choose_effect": ChooseEffectScript,
+	"seal_other_creatures": preload("res://scripts/engine/effects/creature_seal_effect.gd"),
+	"release_creature_seal": preload("res://scripts/engine/effects/creature_seal_effect.gd"),
 	"sofi_vision": preload("res://scripts/engine/effects/sofi_vision_effect.gd"),
 	"sofi_forecast": Effect, # offered in the turn's opening checkpoint before upkeep actions
 
@@ -87,6 +89,7 @@ static var ACTIONS: Dictionary = {
 	"confiscate_armor": ConfiscateArmorEffectScript,
 	"decoy": DecoyEffect,
 	"mill": MillEffect,
+	"pilhagem": preload("res://scripts/engine/effects/plunder_effect.gd"),
 	"fatigue_burn": FatigueBurnEffect,
 	"mill_pick": MillEffect,
 	"revive": ReviveEffect,
