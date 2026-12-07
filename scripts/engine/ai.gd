@@ -1551,12 +1551,13 @@ static func _next_combat_attackers(g: GameState, enemy: int) -> Array[Card]:
 	return ready
 
 
-static func _projected_counterattack(g: GameState, p: int, reply: Array[Card], tapped: Array) -> int:
+static func _projected_counterattack(g: GameState, p: int, reply: Array[Card], chosen_attackers: Array) -> int:
 	if reply.is_empty():
 		return 0
 	var blockers: Array[Card] = []
 	for blocker: Card in g.players[p]["board"]:
-		if not blocker.exhausted and not tapped.has(blocker.uid) and g.combat_system().unit_can_block(blocker):
+		var taps_on_attack := chosen_attackers.has(blocker.uid) and not g.has_kw(blocker, "prontidao")
+		if not blocker.exhausted and not taps_on_attack and g.combat_system().unit_can_block(blocker):
 			blockers.append(blocker)
 	return _face_after_blocks(g, reply, blockers, true)
 

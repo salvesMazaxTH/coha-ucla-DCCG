@@ -259,7 +259,9 @@ func declare_attackers(player: int) -> bool:
 	var player_uid: int = GameState.LEADER_UID[game.opponent(player)]
 	for chosen_uid in chosen:
 		var attacker := game.find_unit(chosen_uid)
-		attacker.exhausted = true
+		# Prontidao only prevents the tap caused by declaring an attack.
+		if not game.has_kw(attacker, "prontidao"):
+			attacker.exhausted = true
 		attacker.attacks_made += 1
 		game.emit_event({
 			"type": "attack", "player": player, "attacker": chosen_uid, "target": player_uid,

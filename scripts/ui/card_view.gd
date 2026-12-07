@@ -2763,7 +2763,7 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 			draw_arc(c, g * 0.86, 0, TAU, 28, col, 1.3 * s, true)
 			draw_colored_polygon(_unit_pts(c, g, [[-0.48, -0.42], [0.48, -0.42], [0.48, 0.0], [0, 0.5], [-0.48, 0.0]]), lit)
 			draw_line(c + Vector2(0, -0.3) * g, c + Vector2(0, 0.3) * g, col.darkened(0.85), 1.3 * s, true)
-		"prontidao": # a shield with a lightning bolt: it jumps in to block at any moment
+		"prontidao": # a shield with a lightning bolt: stays ready after attacking
 			draw_colored_polygon(_unit_pts(c, g, [[-0.6, -0.62], [0.6, -0.62], [0.6, 0.05], [0, 0.78], [-0.6, 0.05]]), lit)
 			draw_colored_polygon(_unit_pts(c, g, [[0.12, -0.5], [-0.26, 0.08], [0.0, 0.08], [-0.12, 0.56], [0.28, -0.06],
 				[0.02, -0.06]]), col.darkened(0.85))

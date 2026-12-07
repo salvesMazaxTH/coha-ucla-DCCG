@@ -10,10 +10,11 @@
   "element": "luz",
   "art": "devocao/iruvael_o_setimo_clarim.webp",
   "cost": 7,
-  "atk": 5,
+  "atk": 4,
   "hp": 7,
   "keywords": [
-    "voo"
+    "voo",
+    "prontidao"
   ],
   "effects": [
     {
