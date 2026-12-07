@@ -5,11 +5,13 @@ extends RefCounted
 
 const FxLibraryScript = preload("res://scripts/ui/fx_library.gd")
 const ICE := FxLibraryScript.ICE
+const SofiForecastReveal = preload("res://scripts/ui/sofi_forecast_reveal.gd")
 
 var host
 var fx_library: FxLibrary
 var fx_shots: FxShots
 var fx_casts: FxCasts
+var handoff_forecasts: Array[Dictionary] = []
 
 ## Read-only mirrors of Main's state, so the code below reads as it did inside Main.
 var g:
@@ -221,9 +223,30 @@ func _banish_group(group: Array, actors: Dictionary, old: Dictionary, ghosts: Ar
 	return impact + 0.35
 
 
+func show_forecast_reveal(entry: Dictionary, delay: float = 0.0) -> void:
+	if not is_instance_valid(fx):
+		return
+	var banner := SofiForecastReveal.new()
+	banner.present(fx, Vector2(lane_cx, TableView.DIVIDER_Y - 28.0), entry, delay)
+
+
+# The device handoff hides the replay entirely. Preserve only the public result.
+func show_handoff_forecasts() -> void:
+	var delay := 0.0
+	for entry in handoff_forecasts:
+		show_forecast_reveal(entry, delay)
+		delay += SofiForecastReveal.lifetime(bool(entry.get("hit", false)))
+	handoff_forecasts.clear()
+
+
 ## Returns the time (s) at which everything has settled.
 func animate(events: Array, old: Dictionary) -> float:
-	if pending_pass or fx == null:
+	if pending_pass:
+		for entry in events:
+			if entry.get("type") == "sofi_forecast_revealed":
+				handoff_forecasts.append(entry)
+		return 0.0
+	if fx == null:
 		return 0.0
 	var bursts := 0
 	for e in events:
@@ -781,6 +804,10 @@ func animate(events: Array, old: Dictionary) -> float:
 					cursor += 0.5
 			"search_reveal", "look_top":
 				cursor += 0.35
+			"sofi_forecast_revealed":
+				show_forecast_reveal(e, cursor)
+				# The later draw events use this cursor for both flights and sounds.
+				cursor += SofiForecastReveal.HIT_LEAD if e.get("hit", false) else SofiForecastReveal.MISS_LEAD
 			"mill":
 				cursor += fx_library.mill_fx(int(e["player"]), e["cards"], cursor)
 			"destroy":

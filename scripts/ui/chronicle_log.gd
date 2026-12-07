@@ -87,7 +87,7 @@ func _chronicle_accent(kind: String, dot_id := "") -> Color:
 		"damage": Color("#ff5d5d"), "heal": Color("#62e58d"), "death": Color("#b8aabf"),
 		"destroy": Color("#b8aabf"), "death_ward_armed": Color("#72e7ff"), "death_prevented": Color("#72e7ff"),
 		"countered": Color("#c9a8ff"), "fizzle": Color("#c9a8ff"),
-		"start_turn": Color("#d9b86d"), "transform": Color("#74d7ff")
+		"start_turn": Color("#d9b86d"), "transform": Color("#74d7ff"), "sofi_forecast_revealed": Color("#92e5e9")
 	}.get(kind, Color("#8d849c"))
 
 ## The short title a Chronicle row shows above its sentence.
@@ -103,7 +103,7 @@ func _chronicle_label(kind: String) -> String:
 		"silence": "SILÊNCIO", "exhaust": "EXAUSTÃO", "stun": "ATORDOADA", "constants_nullified": "CONSTANTE ANULADA", "stun_end": "ATORDOADA", "shrink": "ENCOLHIMENTO", "dodge": "ESQUIVA", "reflect": "REFLEXO", "condemn": "CONDENADA", "heal_block": "SEM CURA", "heal_prevented": "SEM CURA",
 		"doom": "SENTENÇA", "doom_resisted": "RESISTIU", "fatigue": "FADIGA", "ban": "BANIMENTO",
 		"concede": "DESISTÊNCIA", "enter_tapped": "PROVOCAÇÃO", "death_ward_armed": "BALUARTE",
-		"death_prevented": "BALUARTE", "block": "BLOQUEIO"
+		"death_prevented": "BALUARTE", "block": "BLOQUEIO", "sofi_forecast_revealed": "PREVISÃO"
 	}.get(kind, "EVENTO")
 
 ## Which player did the event (-1 when it can't be told): the event says it, or the card behind it belongs to someone.
@@ -129,7 +129,7 @@ func _chronicle_icon(kind: String) -> String:
 		"play": "play", "resolve": "spark", "ability": "spark", "passive": "spark", "trigger": "bolt",
 		"attack": "attack", "damage": "minus", "heal": "plus", "death": "cross", "destroy": "cross",
 		"dot": "bullet", "start_turn": "clock", "transform": "cycle", "countered": "forbidden", "fizzle": "forbidden",
-		"death_ward_armed": "diamond", "death_prevented": "diamond", "block": "diamond"
+		"death_ward_armed": "diamond", "death_prevented": "diamond", "block": "diamond", "sofi_forecast_revealed": "diamond"
 	}.get(kind, "dot")
 
 ## Converts a raw engine event into the visual relationship shown by ChronicleRow.
@@ -159,7 +159,7 @@ func _chronicle_visual_for_event(e: Dictionary) -> Dictionary:
 		"ability", "passive":
 			out["source_card_id"] = _chronicle_leader_card_id(int(e.get("player", 0)))
 			_chronicle_add_target(out, int(e.get("target", 0)))
-		"trigger":
+		"trigger", "sofi_forecast_revealed":
 			out["source_card_id"] = String(e.get("card_id", ""))
 			_chronicle_add_target(out, int(e.get("target", 0)))
 		"attack":
@@ -304,6 +304,12 @@ func log_event(e: Dictionary) -> void:
 				add_line("%s olhou as %d cartas do topo do deck" % [_pname(e["player"]), e["cards"].size()])
 		"look_bottom":
 			add_line("%s colocou as outras no fundo do deck" % _pname(e["player"]))
+		"sofi_forecast_revealed":
+			var labels := ["morte de criatura primeiro", "dano ao Líder primeiro", "nenhum dos dois"]
+			var option := int(e.get("option", -1))
+			if option >= 0 and option < labels.size():
+				var result := "acertou" if e.get("hit", false) else "errou"
+				add_line("Previsão de Sofi: %s (%s)" % [labels[option], result])
 		"scry_done":
 			var scry_verb := "garimpou" if e["send_to"] == "graveyard" else "vislumbrou"
 			var scry_place := "ao cemitério" if e["send_to"] == "graveyard" else "ao fundo do deck"

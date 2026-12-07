@@ -953,6 +953,7 @@ func render_search_reveal() -> void:
 		return
 	var owner: int = host.g.decider()
 	var look: bool = host.g.pending_search.get("look", false)
+	var vision: bool = host.g.pending_search.get("sofi_vision", false)
 	# a private look is face up only for its owner (online, the server already masks the cards)
 	var discard_hand: bool = host.g.pending_search.get("discard_hand", false)
 	var hand_summon: bool = host.g.pending_search.get("hand_summon", false)
@@ -968,7 +969,11 @@ func render_search_reveal() -> void:
 	var scry_to_graveyard: bool = host.g.pending_search.get("send_to", "bottom") == "graveyard"
 	var scry_interactive: bool = scry and host.viewer_can_act()
 	var title := "BUSCA NO DECK"
-	if scry:
+	if vision:
+		title = "VISÃO DE SOFI"
+		if not host.viewer_can_act():
+			return # the other seat never opens the private vision or sees its cards
+	elif scry:
 		title = "GARIMPAR" if scry_to_graveyard else "VISLUMBRAR"
 	elif sacrifice_pick:
 		title = "SACRIFÍCIO"
@@ -1032,6 +1037,8 @@ func render_search_reveal() -> void:
 			sub = "Você pode escolher uma destas cartas do fundo do deck; ela vai para a sua mão"
 		else:
 			sub = "%s está olhando cartas do fundo do deck" % host.player_name(owner)
+	elif vision:
+		sub = "Só você vê estas cartas. A mão e os decks não mudam."
 	elif scry and host.viewer_can_act():
 		sub = "Você olhou as %d cartas do topo do deck" % host.g.pending_search["cards"].size()
 	elif look:
@@ -1070,7 +1077,7 @@ func render_search_reveal() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var scrollbar_height := SEARCH_SCROLLBAR_HEIGHT if row_overflows else 0.0
-	var scry_controls_height := SCRY_CONTROLS_HEIGHT if scry_interactive else 0.0
+	var scry_controls_height := SCRY_CONTROLS_HEIGHT if scry_interactive else (34.0 if vision else 0.0)
 	var window_size := Vector2(
 		minf(row_width, room_for_row),
 		card_size.y + 2.0 * SEARCH_ROW_MARGIN + scrollbar_height + scry_controls_height,
@@ -1097,7 +1104,7 @@ func render_search_reveal() -> void:
 	box.add_child(scroll_stage)
 	var eligible_flags: Array[bool] = []
 	for option in shown_options:
-		eligible_flags.append(eligible_uids.has(int(option["uid"])) and host.viewer_can_act())
+		eligible_flags.append((vision or eligible_uids.has(int(option["uid"]))) and host.viewer_can_act())
 	if row_overflows and eligible_flags.has(true):
 		_add_search_scroll_guides(
 			box,
@@ -1112,24 +1119,26 @@ func render_search_reveal() -> void:
 	for option in shown_options:
 		var card_uid: int = option["uid"]
 		var eligible: bool = eligible_uids.has(card_uid)
+		var zone := String(option.get("vision_zone", ""))
+		var shown_owner := 1 - owner if vision and zone != "own_top" else owner
 		var cv := CardView.new().setup(
 			option["card_id"],
-			host.display_instance_for_id(String(option["card_id"]), owner, card_uid),
+			host.display_instance_for_id(String(option["card_id"]), shown_owner, card_uid),
 			card_scale,
 		)
 		cv.face_down = hidden or String(option["card_id"]) == ""
 		if not cv.face_down:
-			cv.text_suffix = scale_suffix(owner, CardDB.card(option["card_id"]), option["card_id"])
-			cv.snowball_level = int(host.g.players[owner]["snowball"])
+			cv.text_suffix = scale_suffix(shown_owner, CardDB.card(option["card_id"]), option["card_id"])
+			cv.snowball_level = int(host.g.players[shown_owner]["snowball"])
 		# every card can be inspected (right click / long press), picked or not: some rules texts
 		# only make sense in the full-screen view. Only the eligible ones can be chosen.
-		var can_pick: bool = eligible and host.viewer_can_act()
+		var can_pick: bool = eligible and host.viewer_can_act() and not vision
 		var card_is_away := scry_interactive and scry_away.has(card_uid)
 		if card_is_away:
 			cv.modulate = Color(1, 1, 1, 0.4)
 		elif can_pick:
 			cv.highlight = host.OK # a glow marks what can be clicked, for every kind of choice
-		elif not eligible:
+		elif not eligible and not vision:
 			cv.modulate = Color(1, 1, 1, 0.4)
 		# a swipe along the strip is not a tap nor a long-press: a pick can't be undone
 		cv.right_clicked.connect(
@@ -1137,6 +1146,23 @@ func render_search_reveal() -> void:
 				if not _search_just_scrolled():
 					show_overlay(view),
 		)
+		if vision:
+			var cell := VBoxContainer.new()
+			cell.add_theme_constant_override("separation", 6)
+			var zone_label := {
+				"own_top": "TOPO · SEU DECK",
+				"enemy_top": "TOPO · DECK RIVAL",
+				"enemy_hand": "MÃO DO OPONENTE",
+			}
+			cell.add_child(host.make_label(String(zone_label.get(zone, "")), 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+			cell.add_child(cv)
+			card_row.add_child(cell)
+			cv.left_clicked.connect(
+				func(view):
+					if not _search_just_scrolled():
+						show_overlay(view),
+			)
+			continue
 		if scry_interactive:
 			cv.left_clicked.connect(
 				func(_v):
@@ -1210,6 +1236,8 @@ func render_search_reveal() -> void:
 		hint = "Clique em uma carta para descartá-la (ela vai para o cemitério)."
 	elif grave:
 		hint = "Clique em uma carta para adicioná-la à sua mão; as outras ficam no cemitério."
+	elif vision:
+		hint = "Toque numa carta para inspecionar."
 	elif scry:
 		var scry_place := "o cemitério" if scry_to_graveyard else "o fundo do deck"
 		hint = "Toque nas cartas que vão para %s; as outras voltam ao topo, na ordem das setas (a da esquerda fica por cima)." % scry_place
@@ -1276,6 +1304,11 @@ func render_search_reveal() -> void:
 		skip_button.custom_minimum_size = Vector2(360, 52)
 		skip_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(skip_button)
+	if vision:
+		var continue_button: Button = host.make_button("CONTINUAR", host.on_search_choice.bind(0), true)
+		continue_button.custom_minimum_size = Vector2(360, 52)
+		continue_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(continue_button)
 	if scry_interactive:
 		var confirm_button: Button = host.make_button(
 			"CONFIRMAR",

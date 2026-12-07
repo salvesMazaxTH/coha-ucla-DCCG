@@ -676,12 +676,16 @@ func confirm_damage_assignments(player: int) -> bool:
 	game.combat_damage = true
 	_resolve_legacy_bonus_attacks()
 	for step in STRIKE_STEPS:
+		game.begin_forecast_batch()
 		_strike_at(step)
 		game.check_state()
+		game.end_forecast_batch()
 	# Ataque Duplo: a second full exchange, again in Rapidez order, for the fights that have one
 	for step in STRIKE_STEPS:
+		game.begin_forecast_batch()
 		_strike_at(step, true)
 		game.check_state()
+		game.end_forecast_batch()
 	# a player that drops to 0 still takes the remaining strikes (overkill); the result is decided
 	# once, here
 	game.combat_damage = false

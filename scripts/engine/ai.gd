@@ -34,6 +34,8 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			var waiting_unit := g.find_unit(int(g.pending_tap[0]))
 			return g.choose_enter_tapped(p, _wants_enter_tapped(g, p, waiting_unit))
 		"search":
+			if g.pending_search.get("sofi_vision", false):
+				return g.choose_search(p, 0)
 			if g.pending_search.get("scry", false):
 				return _resolve_scry(g, p)
 			return g.choose_search(p, _choose_search(g))
@@ -148,7 +150,23 @@ static func _discount_unlocks_dearer_unit(g: GameState, p: int, discount: GrantP
 	return best_unlocked_cost > best_playable_cost
 
 
+# Uses the public board only: don't let the AI read a hidden hand or deck.
+static func _predict_opening_event(g: GameState, p: int) -> int:
+	var defenders: Array = g.players[p]["board"]
+	var sees_attacker := false
+	for attacker: Card in g.players[g.active]["board"]:
+		if attacker.is_stunned() or attacker.is_frozen() or g.strike_power_of(attacker) <= 0:
+			continue
+		sees_attacker = true
+		for defender: Card in defenders:
+			if g.strike_power_of(attacker) >= g.hp_left(defender) or g.strike_power_of(defender) >= g.hp_left(attacker):
+				return 0
+	return 1 if sees_attacker else 2
+
+
 static func _choose_effect_option(g: GameState, p: int) -> Array:
+	if g.pending_effect_choice.get("sofi_forecast", false):
+		return g.choose_effect_option(p, _predict_opening_event(g, p))
 	var options: Array = g.pending_effect_choice.get("options", [])
 	var best_index := -1
 	var best_target := 0

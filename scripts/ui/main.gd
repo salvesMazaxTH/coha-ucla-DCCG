@@ -16,6 +16,8 @@ const FxCastsScript = preload("res://scripts/ui/fx_casts.gd")
 const ChronicleLogScript = preload("res://scripts/ui/chronicle_log.gd")
 const TableAnimatorScript = preload("res://scripts/ui/table_animator.gd")
 const TableOverlaysScript = preload("res://scripts/ui/table_overlays.gd")
+const IllustratedChoicePrompt = preload("res://scripts/ui/illustrated_choice_prompt.gd")
+const OptionalEffectPrompt = preload("res://scripts/ui/optional_effect_prompt.gd")
 const MenuScreensScript = preload("res://scripts/ui/menu_screens.gd")
 const DevToolsPanelScript = preload("res://scripts/ui/dev_tools_panel.gd")
 
@@ -754,6 +756,8 @@ func _center_pivot(piece: Control) -> void:
 
 
 func reset_animation_state() -> void:
+	if table_animator != null:
+		table_animator.handoff_forecasts.clear()
 	# a new screen or match: nothing from the previous one should still be waiting to play or stay on the table
 	drop_table_panels()
 	_layer_is_match_table = false # the next match starts on a fresh table, with no piece of this one
@@ -914,8 +918,8 @@ func center_in_screen(pc: Control) -> void:
 
 ## Opens the generic "choose one" window. `options` is an Array of {"title", "detail", "enabled", "reason", "callback"};
 ## a disabled option is greyed out and its `reason` is shown in the subtitle. Future "Escolha um..." effects reuse it.
-func _open_option_prompt(title: String, options: Array) -> void:
-	option_prompt = { "title": title, "options": options }
+func _open_option_prompt(title: String, options: Array, card_id := "") -> void:
+	option_prompt = { "title": title, "options": options, "card_id": card_id }
 	render_table()
 
 
@@ -944,7 +948,40 @@ func _close_option_prompt() -> void:
 	render_table()
 
 
-## Draws the "choose one" window: one big clickable block per option. Rebuilt on every render from option_prompt.
+func _commit_prompt_option(index: int) -> void:
+	var options: Array = option_prompt.get("options", [])
+	if index < 0 or index >= options.size() or not bool(options[index].get("enabled", true)):
+		return
+	var callback: Callable = options[index]["callback"]
+	option_prompt = {}
+	Sfx.play("ui_click")
+	callback.call()
+
+
+## Detect permission to run one effect, not a choice between two distinct effects.
+## An empty (or blank presentation-only) branch is a skip. Targeted effects keep
+## their existing target UI; you must never confirm anything just to reveal a target.
+func _optional_effect_indices(raw_modes: Array) -> Dictionary:
+	if raw_modes.size() != 2 or g.pending_effect_choice.has("chooser"):
+		return {}
+	var yes := -1
+	var skip := -1
+	for i in raw_modes.size():
+		var effects: Array = raw_modes[i].get("effects", [])
+		if g.target_spec(effects) != "":
+			return {}
+		var empty := true
+		for effect in effects:
+			if effect.get("action", "") != "shout" or not String(effect.get("shout", "")).is_empty():
+				empty = false
+		if empty:
+			skip = i
+		else:
+			yes = i
+	return {"yes": yes, "skip": skip} if yes >= 0 and skip >= 0 else {}
+
+
+## Draws the action choice using either a binary invitation or illustrated paths.
 func _render_option_prompt() -> void:
 	if option_prompt.is_empty():
 		return
@@ -952,7 +989,29 @@ func _render_option_prompt() -> void:
 		option_prompt = { } # the game moved on (or it is no longer this player's turn to decide)
 		return
 	var options: Array = option_prompt["options"]
+	var source := String(option_prompt.get("card_id", ""))
+	var binary: Dictionary = option_prompt.get("optional_effect", {})
 	var pc := make_veil(0.84)
+	if not source.is_empty() and not binary.is_empty():
+		var yes := int(binary["yes"])
+		var skip := int(binary["skip"])
+		var active: Dictionary = options[yes]
+		var detail := String(active.get("detail", ""))
+		if detail.is_empty():
+			detail = String(active.get("title", ""))
+		var view := OptionalEffectPrompt.new()
+		pc.add_child(view.setup(source, detail,
+			func(accepted: bool): _commit_prompt_option(yes if accepted else skip),
+			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true))))
+		center_in_screen.call_deferred(pc)
+		return
+	if not source.is_empty() and options.size() in [2, 3, 4]:
+		var back := Callable() if option_prompt.get("mandatory", false) else _close_option_prompt
+		var view := IllustratedChoicePrompt.new()
+		pc.add_child(view.setup(source, String(option_prompt["title"]),
+			String(option_prompt.get("subtitle", "Escolha uma das opções.")), options, _commit_prompt_option, back))
+		center_in_screen.call_deferred(pc)
+		return
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
 	pc.add_child(box)
@@ -962,7 +1021,7 @@ func _render_option_prompt() -> void:
 	for option: Dictionary in options:
 		if not bool(option.get("enabled", true)) and String(option.get("reason", "")) != "":
 			reasons.append("%s: %s" % [option["title"], option["reason"]])
-	var subtitle_text := "Escolha uma das opções." if reasons.is_empty() else "\n".join(reasons)
+	var subtitle_text := String(option_prompt.get("subtitle", "Escolha uma das opções.")) if reasons.is_empty() else "\n".join(reasons)
 	var subtitle := make_label(
 		subtitle_text,
 		18,
@@ -1009,10 +1068,17 @@ func _sync_effect_choice_prompt() -> void:
 		return
 	if not targeting.is_empty() or option_prompt.get("effect_choice", false):
 		return
-	var options := _choice_prompt_options(g.pending_effect_choice.get("options", []), g.effect_choice_available, _select_effect_option)
+	var raw_modes: Array = g.pending_effect_choice.get("options", [])
+	var options := _choice_prompt_options(raw_modes, g.effect_choice_available, _select_effect_option)
 	var forced_by_opponent: bool = g.pending_effect_choice.has("chooser")
 	var title := "O OPONENTE EXIGE UMA ESCOLHA" if forced_by_opponent else "ESCOLHA UM EFEITO"
-	option_prompt = { "title": title, "options": options, "mandatory": true, "effect_choice": true }
+	option_prompt = { "title": title, "options": options, "mandatory": true, "effect_choice": true,
+		"card_id": String(g.pending_effect_choice.get("card_id", "")) }
+	if g.pending_effect_choice.get("sofi_forecast", false):
+		option_prompt["title"] = "PREVISÃO DE SOFI"
+		option_prompt["subtitle"] = "Sua previsão fica em segredo até o fim do turno."
+	else:
+		option_prompt["optional_effect"] = _optional_effect_indices(raw_modes)
 
 
 func _select_effect_option(index: int) -> void:
@@ -1042,7 +1108,10 @@ func open_activation_cost_prompt(ability_uid: int) -> void:
 			return g.activation_cost_option_available(viewer, ability_uid, index),
 		_select_activation_cost_option.bind(ability_uid),
 	)
-	_open_option_prompt("PAGUE O CUSTO ADICIONAL", options)
+	var source := g.find_unit(ability_uid)
+	if source == null:
+		source = g.find_relic(ability_uid)
+	_open_option_prompt("PAGUE O CUSTO ADICIONAL", options, source.card_id if source != null else "")
 
 
 func _select_activation_cost_option(index: int, ability_uid: int) -> void:
@@ -1086,7 +1155,8 @@ func _render_pass() -> void:
 		"ESTOU PRONTO",
 		func():
 			pending_pass = false
-			render_table(),
+			render_table()
+			table_animator.show_handoff_forecasts(),
 		true,
 	)
 	b.pressed.connect(
@@ -2756,8 +2826,12 @@ func _hint() -> String:
 	if targeting.get("kind") == "effect_choice":
 		return "Escolha um alvo para o efeito · botão direito/Esc volta às opções."
 	if g.phase == "effect_choice":
+		if g.pending_effect_choice.get("sofi_forecast", false):
+			return "Escolha sua previsão." if viewer_can_act() else "O oponente está fazendo uma previsão secreta."
 		return "Escolha um efeito." if viewer_can_act() else "O oponente está escolhendo um efeito."
 	if g.phase == "search":
+		if g.pending_search.get("sofi_vision", false):
+			return "Veja os topos dos decks e a mão do oponente." if viewer_can_act() else "O oponente está vendo a visão de Sofi."
 		if g.pending_search.get("summon_from", false):
 			return "Escolha uma carta para invocar de graça, ou não invoque nenhuma."
 		if g.pending_search.get("hand_summon", false):

@@ -1,0 +1,31 @@
+{
+  "name": "Sofi'Awikgnos",
+  "set": 2,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "celestial",
+    "divindade",
+    "precursor"
+  ],
+  "essence": [
+    "devocao",
+    "fluxo"
+  ],
+  "cost": 5,
+  "atk": 3,
+  "hp": 5,
+  "keywords": [],
+  "art": "devocao/sofi_awikgnos.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "sofi_vision", "target": "none"
+    },
+    {
+      "trigger": "on_opp_forecast",
+      "action": "sofi_forecast", "target": "none"
+    }
+  ],
+  "text": "Ao Entrar: Você olha a mão do oponente e a carta do topo de cada deck.\nNo Início da Manutenção do Oponente: Entre uma criatura morrer e um Líder sofrer dano, você prevê em segredo o que acontece primeiro, ou se nenhum dos dois acontece neste turno. No fim do turno, revele sua previsão. Se acertar, compre 2 cartas."
+}

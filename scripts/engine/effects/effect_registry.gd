@@ -25,6 +25,9 @@ const ConfiscateArmorEffectScript = preload("res://scripts/engine/effects/confis
 static var ACTIONS: Dictionary = {
 	"damage": DamageEffect,
 	"choose_effect": ChooseEffectScript,
+	"sofi_vision": preload("res://scripts/engine/effects/sofi_vision_effect.gd"),
+	"sofi_forecast": Effect, # offered in the turn's opening checkpoint before upkeep actions
+
 	"heal_leader": HealEffect,
 	"leader_max_up": HealEffect,
 	"set_leader_max_hp": HealEffect,

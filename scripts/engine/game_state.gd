@@ -71,6 +71,16 @@ var pending_search: Dictionary = { }
 var pending_enter: Dictionary = { }
 ## Public choice data is serialized for the online client; effect contexts remain on the server.
 var pending_effect_choice: Dictionary = { }
+# Forecasts are authoritative state, never part of a player's network snapshot.
+var _forecast_sources: Array[int] = []
+var _forecasts: Array[Dictionary] = []
+var _forecast_outcome := 0
+var _forecast_batch := 0
+var _forecast_batch_depth := 0
+var _forecast_previous_orbs := 0
+const FORECAST_DEATH := 1
+const FORECAST_LEADER_DAMAGE := 2
+
 var _effect_choice_context: EffectContext = null
 var _effect_choice_continuations: Array = []
 var _effect_choice_spell_resolving := false
@@ -306,6 +316,96 @@ func _shuffle(arr: Array) -> void:
 
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
+	if _forecasts.is_empty() or _forecast_outcome != 0:
+		return
+	var kind: String = e.get("type", "")
+	if kind == "death":
+		_record_forecast_event(FORECAST_DEATH)
+	elif kind == "damage" and int(e.get("uid", 0)) in LEADER_UID and int(e.get("amount", 0)) > 0:
+		_record_forecast_event(FORECAST_LEADER_DAMAGE)
+
+
+func _record_forecast_event(outcome: int) -> void:
+	if _forecast_batch_depth > 0:
+		_forecast_batch |= outcome
+	else:
+		_forecast_outcome = outcome
+
+
+# One combat speed/exchange is simultaneous even though its events are emitted in order.
+func begin_forecast_batch() -> void:
+	_forecast_batch_depth += 1
+
+
+func end_forecast_batch() -> void:
+	_forecast_batch_depth -= 1
+	if _forecast_batch_depth == 0:
+		if _forecast_outcome == 0:
+			_forecast_outcome = _forecast_batch
+		_forecast_batch = 0
+
+
+func _offer_opening_forecast() -> void:
+	while not _forecast_sources.is_empty():
+		var unit := find_unit(_forecast_sources.pop_front())
+		if unit == null or unit.owner == active or unit.is_silenced():
+			continue
+		var owner := unit.owner
+		pending_effect_choice = {
+			"player": owner, "uid": unit.uid, "card_id": unit.card_id,
+			"sofi_forecast": true, "return_phase": "main", "opposed": 0,
+			"options": [
+				{"title": "Uma criatura morre", "detail": "Antes de um Líder sofrer dano.", "effects": []},
+				{"title": "Um Líder sofre dano", "detail": "Antes de uma criatura morrer.", "effects": []},
+				{"title": "Nenhum dos dois", "detail": "Nem morte, nem dano a um Líder até o fim do turno.", "effects": []},
+			],
+		}
+		phase = "effect_choice"
+		emit_event({"type": "effect_choice", "player": owner, "chooser": owner, "uid": unit.uid, "card_id": unit.card_id})
+		return
+	_continue_upkeep(_forecast_previous_orbs)
+
+
+func _choose_opening_forecast(p: int, index: int) -> Array:
+	_forecasts.append({
+		"player": p, "uid": pending_effect_choice["uid"],
+		"card_id": pending_effect_choice["card_id"], "option": index,
+	})
+	pending_effect_choice.clear()
+	phase = "main"
+	_offer_opening_forecast()
+	return flush_events()
+
+
+func _reveal_forecasts() -> void:
+	var sealed := _forecasts
+	_forecasts = []
+	var outcome := _forecast_outcome
+	for prediction in sealed:
+		var option: int = prediction["option"]
+		var hit := outcome == 0 if option == 2 else (outcome & (1 << option)) != 0
+		var reveal := prediction.duplicate()
+		reveal["type"] = "sofi_forecast_revealed"
+		reveal["outcome"] = outcome
+		reveal["hit"] = hit
+		emit_event(reveal)
+		if hit and not _chain_stopped():
+			_draw(prediction["player"], 2)
+
+
+func open_sofi_vision(p: int, source_uid: int) -> void:
+	var cards: Array = []
+	for pair in [[p, "own_top"], [opponent(p), "enemy_top"]]:
+		var deck: Array = players[pair[0]]["deck"]
+		if not deck.is_empty():
+			var top: Card = deck.back()
+			cards.append({"uid": top.uid, "card_id": top.card_id, "vision_zone": pair[1]})
+	for card: Card in players[opponent(p)]["hand"]:
+		cards.append({"uid": card.uid, "card_id": card.card_id, "vision_zone": "enemy_hand"})
+	search_return = phase
+	pending_search = {"player": p, "source_uid": source_uid, "look": true, "sofi_vision": true, "cards": cards}
+	phase = "search"
+
 
 
 ## Triggers and effects stop resolving once a Leader is down (combat strikes still land, so the overkill shows,
@@ -1990,6 +2090,8 @@ func choose_effect_option(p: int, index: int, target: int = 0) -> Array:
 	var spec := target_spec(effects)
 	if (spec != "" and not effect_choice_targets(index).has(target)) or (spec == "" and target != 0):
 		return []
+	if pending_effect_choice.get("sofi_forecast", false):
+		return _choose_opening_forecast(p, index)
 	var parent_context := _effect_choice_context
 	var context := parent_context.for_choice_effects(target if spec != "" else parent_context.chosen_target)
 	var uid := int(pending_effect_choice["uid"])
@@ -3413,6 +3515,16 @@ func choose_enter_tapped(p: int, tapped: bool) -> Array:
 func choose_search(p: int, card_uid: int) -> Array:
 	if phase != "search" or p != decider():
 		return []
+	if pending_search.get("sofi_vision", false):
+		if card_uid != 0:
+			return []
+		pending_search.clear()
+		phase = search_return
+		emit_event({"type": "sofi_vision_closed", "player": p})
+		check_state()
+		stack_system().after_search()
+		stack_system().settle()
+		return flush_events()
 	if pending_search.get("scry", false):
 		return [] # a scry is answered by resolve_scry
 	if pending_search.get("summon_from", false):
@@ -6329,6 +6441,18 @@ func _start_turn(p: int, draw: bool) -> void:
 		c.attacks_made = 0
 	emit_event({ "type": "start_turn", "player": p, "turn": turn })
 	emit_event({"type": "turn_step", "step": "upkeep", "player": p})
+	_forecast_outcome = 0
+	_forecast_sources.clear()
+	_forecast_previous_orbs = previous_orbs
+	for unit: Card in players[opponent(p)]["board"]:
+		if _has_trigger_effect(unit.effect_list(), "on_opp_forecast"):
+			_forecast_sources.append(unit.uid)
+	_offer_opening_forecast()
+
+
+func _continue_upkeep(previous_orbs: int) -> void:
+	var p := active
+	var pl: Dictionary = players[p]
 	var upkeep_began := GameEvent.new("step_began", active)
 	upkeep_began.data["step"] = "upkeep"
 	bus().emit(upkeep_began)
@@ -6794,6 +6918,11 @@ func _complete_end_turn_request() -> void:
 func _complete_end_step() -> void:
 	if phase == "over":
 		return
+	if not _forecasts.is_empty():
+		_reveal_forecasts()
+		check_state()
+		if phase != "main" or not stack.is_empty():
+			return # any rewards' triggers resolve in the existing final-step window
 	step = "cleanup"
 	window = ""
 	emit_event({ "type": "turn_step", "step": "cleanup", "player": active })

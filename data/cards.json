@@ -120,6 +120,10 @@
       "name": "No Início da Sua Manutenção",
       "text": "Dispara na sua Manutenção, antes da Compra."
     },
+    "on_opp_forecast": {
+      "name": "No Início da Manutenção do Oponente",
+      "text": "Antes dos efeitos de Manutenção do oponente."
+    },
     "on_opp_upkeep": {
       "name": "No Início da Manutenção do Oponente",
       "text": "Dispara no começo da Manutenção do oponente, antes da Compra."

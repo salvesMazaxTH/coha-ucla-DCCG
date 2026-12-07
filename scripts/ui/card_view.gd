@@ -1707,12 +1707,13 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		var tag_font_size := 13.0 * s
 		var tag_line_height := 13.5 * s
 		var ly := panel.get_center().y + 4.0 * s - (lines.size() - 1) * tag_line_height / 2.0
-		for ln in lines:
-			var room := panel.size.x - 12 * s
-			if cd["type"] == "unit" and ly > 142 * s:
-				room = _face_size.x - 2 * 29 * s # lines low in the panel sit between the atk/hp gems
-			_text_segments(bf, ln, Vector2(_face_size.x / 2, ly), tag_font_size, room)
-			ly += tag_line_height
+		if not (full_art and cd["type"] == "unit" and _draw_compact_long_tag_pair(bf, lines, panel, s)):
+			for ln in lines:
+				var room := panel.size.x - 12 * s
+				if cd["type"] == "unit" and ly > 142 * s:
+					room = _face_size.x - 2 * 29 * s # lines low in the panel sit between the atk/hp gems
+				_text_segments(bf, ln, Vector2(_face_size.x / 2, ly), tag_font_size, room)
+				ly += tag_line_height
 
 	# rarity or token seal on the bottom edge, crest on the top edge
 	if is_token:
@@ -1762,6 +1763,57 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 	elif cd.has("durability"):
 		# the points left on the field (equipment included), the total everywhere else
 		_durability_icon(Vector2(_face_size.x - 14 * s, _face_size.y - 15 * s), 12.5 * s, s, int(inst.get("durability_left", cd["durability"])), JSON.stringify(cd).contains("durability_cost"))
+
+## A short first tag and an unusually long second tag can use three close, optically
+## aligned lines. The upper half of the long tag can use the width above the gems.
+func _draw_compact_long_tag_pair(font: Font, lines: Array, panel: Rect2, s: float) -> bool:
+	if lines.size() != 2 or lines[1].size() != 1:
+		return false
+	var lower_room := _face_size.x - 58.0 * s
+	var label: String = lines[1][0][0]
+	var words := label.split(" ", false)
+	if words.size() < 4 or _tag_width(font, label, int(7.5 * s)) <= lower_room:
+		return false
+	var upper_room := panel.size.x - 10.0 * s
+	var first := " · ".join(lines[0].map(func(segment): return segment[0]))
+	if _tag_width(font, first, int(10.0 * s)) > upper_room:
+		return false
+	var chosen_upper := ""
+	var chosen_lower := ""
+	var chosen_size := 0
+	for px in range(int(10.0 * s), maxi(6, int(7.5 * s)) - 1, -1):
+		var best_balance := INF
+		for split_at in range(2, words.size() - 1):
+			var upper := " ".join(words.slice(0, split_at))
+			var lower := " ".join(words.slice(split_at))
+			var upper_width := _tag_width(font, upper, px)
+			var lower_width := _tag_width(font, lower, px)
+			if upper_width > upper_room or lower_width > lower_room:
+				continue
+			var balance := absf(upper_width / upper_room - lower_width / lower_room)
+			if balance < best_balance:
+				best_balance = balance
+				chosen_upper = upper
+				chosen_lower = lower
+				chosen_size = px
+		if chosen_size > 0:
+			break
+	if chosen_size == 0:
+		return false
+	var center_x := _face_size.x * 0.5
+	var first_y := panel.position.y + 6.0 * s
+	var upper_y := panel.position.y + 14.0 * s
+	var lower_y := upper_y + maxf(9.0 * s, chosen_size * 1.11)
+	var col: Color = lines[1][0][1]
+	_text_segments(font, lines[0], Vector2(center_x, first_y), 10.0 * s, upper_room)
+	_text_segments(font, [[chosen_upper, col]], Vector2(center_x, upper_y), chosen_size, upper_room)
+	_text_segments(font, [[chosen_lower, col]], Vector2(center_x, lower_y), chosen_size, lower_room)
+	return true
+
+
+func _tag_width(font: Font, label: String, px: int) -> float:
+	return font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, maxi(1, px)).x
+
 
 ## Name plate across the top of the art (right above the art window): as wide as it, name small at the left.
 ## The cost orb overlaps its right end (room is kept for it).
