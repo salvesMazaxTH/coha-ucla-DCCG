@@ -1,0 +1,27 @@
+{
+  "name": "Corcel do Fim",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "fera",
+    "morto_vivo"
+  ],
+  "essence": "trevas",
+  "cost": 4,
+  "atk": 2,
+  "hp": 3,
+  "keywords": ["toque_letal"],
+  "art": "trevas/corcel_do_fim.webp",
+  "effects": [
+    {
+      "trigger": "on_death",
+      "action": "grave_to_hand",
+      "target": "none",
+      "type": "unit",
+      "max_cost": 3
+    }
+  ],
+  "text": "Ao Morrer: você pode escolher uma criatura de custo (3) ou menos do seu cemitério e levá-la à sua mão.",
+  "flavor": "As pegadas voltavam do cemitério. Havia dois pares."
+}

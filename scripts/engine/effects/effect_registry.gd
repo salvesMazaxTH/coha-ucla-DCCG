@@ -69,6 +69,7 @@ static var ACTIONS: Dictionary = {
 	"discard_hand_pick": DeckEffect,
 	"discard_if_over": DeckEffect,
 	"discard_hand_all": DiscardHandEffect,
+	"discard_hand_random": DiscardHandEffect,
 	"enemy_sacrifice_pick": DeckEffect,
 	"summon_hand_pick": DeckEffect,
 	"fight": FightEffect,

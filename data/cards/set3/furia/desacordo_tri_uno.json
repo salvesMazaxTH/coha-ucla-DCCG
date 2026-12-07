@@ -1,0 +1,28 @@
+{
+  "name": "Desacordo Tri-uno",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "gigante"
+  ],
+  "essence": "furia",
+  "cost": 8,
+  "atk": 6,
+  "hp": 5,
+  "keywords": [
+    "rompante"
+  ],
+  "art": "furia/desacordo_tri_uno.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "damage",
+      "target": "random_enemy_units",
+      "count": 3,
+      "amount": 3
+    }
+  ],
+  "text": "Ao Atacar: causa 3 de dano a até 3 criaturas inimigas aleatórias diferentes.",
+  "flavor": "Três vontades. Nenhuma pediu que parasse."
+}

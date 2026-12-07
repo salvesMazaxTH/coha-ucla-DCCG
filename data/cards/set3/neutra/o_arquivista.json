@@ -1,0 +1,52 @@
+{
+  "name": "O Arquivista",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "neutra",
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [],
+  "art": "neutra/o_arquivista.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "discard_hand_random",
+      "who": "both",
+      "target": "none",
+      "amount": 1
+    },
+    {
+      "trigger": "on_enter",
+      "action": "mill",
+      "who": "self",
+      "target": "none",
+      "amount": 1
+    },
+    {
+      "trigger": "on_enter",
+      "action": "mill",
+      "who": "enemy",
+      "target": "none",
+      "amount": 1
+    },
+    {
+      "listen": "deck_or_hand_loss",
+      "scope": "any",
+      "zones": [
+        "board"
+      ],
+      "every_n_events": 6,
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "hp": 1
+    }
+  ],
+  "text": "Ao Entrar: cada jogador descarta 1 carta aleatória e mói 1 carta do próprio deck.\nCondicional: a cada 6 cartas moídas ou descartadas pelos jogadores, esta criatura ganha +1/+1 permanente.",
+  "flavor": "Cada página perdida passa a fazer parte do Arquivista."
+}

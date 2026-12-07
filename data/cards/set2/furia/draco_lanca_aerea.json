@@ -1,0 +1,33 @@
+{
+  "name": "Draco Lança-Aérea",
+  "set": 2,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "dragao"
+  ],
+  "essence": [
+    "furia",
+    "tormenta"
+  ],
+  "element": "vento",
+  "cost": 3,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [
+    "voo",
+    "rapidez:1"
+  ],
+  "art": "furia/draco_lanca_aerea.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "gain_momentum",
+      "target": "none",
+      "amount": 1,
+      "once_per_turn": true
+    }
+  ],
+  "text": "Ao Atacar (1x por turno): você ganha 1 orbe de Momentum temporário.",
+  "flavor": "Recolhe as asas. O resto é queda livre."
+}

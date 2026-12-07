@@ -1,0 +1,28 @@
+{
+  "name": "Rosácea do Avesso",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "elemental"
+  ],
+  "essence": "fluxo",
+  "element": "agua",
+  "cost": 7,
+  "atk": 4,
+  "hp": 6,
+  "keywords": [],
+  "art": "fluxo/rosacea_do_avesso.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "return_to_hand",
+      "target": "other_units",
+      "unit_filter": {
+        "min_cost": 5
+      }
+    }
+  ],
+  "text": "Ao Entrar: devolve às mãos de seus donos todas as outras criaturas de custo (5) ou mais.",
+  "flavor": "Quando a maré baixou, suas dobras continuaram se movendo."
+}

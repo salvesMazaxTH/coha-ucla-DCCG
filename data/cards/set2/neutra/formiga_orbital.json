@@ -1,0 +1,22 @@
+{
+  "name": "Formiga Orbital",
+  "set": 2,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "fera"
+  ],
+  "essence": "neutra",
+  "cost": 2,
+  "atk": 2,
+  "hp": 1,
+  "keywords": [
+    "rompante",
+    "rapidez:1",
+    "esquiva"
+  ],
+  "art": "neutra/formiga_orbital.webp",
+  "effects": [],
+  "text": "",
+  "flavor": "A primeira passada é o ataque. A segunda é só o vento."
+}

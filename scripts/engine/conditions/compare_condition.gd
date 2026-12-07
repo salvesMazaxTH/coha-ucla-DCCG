@@ -11,7 +11,7 @@ extends Condition
 ## {"stat": "units", "op": ">", "vs": "enemy"} = "you have more units than the opponent" (Magni's play_condition).
 
 const UNIT_STATS := ["source_hp", "source_armor", "source_x"]
-const STATS := ["leader_hp", "momentum", "mana_orbs", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x"]
+const STATS := ["leader_hp", "momentum", "mana_orbs", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x", "milled_this_turn"]
 const OPERATORS := ["<", "<=", "==", "!=", ">=", ">"]
 
 var stat := ""
@@ -82,6 +82,7 @@ func _read_stat(game: GameState, player_index: int) -> int:
 		"hand": return player["hand"].size()
 		"deck": return player["deck"].size()
 		"graveyard": return player["graveyard"].size()
+		"milled_this_turn": return game.cards_milled_this_turn(player_index)
 	return 0
 
 ## The Armadura each unit on the board really has (temporary + permanent, with the cap), added up.

@@ -1,0 +1,37 @@
+{
+  "name": "Eco de Índice",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "elemental"
+  ],
+  "essence": [
+    "trevas",
+    "montanha"
+  ],
+  "cost": 2,
+  "atk": 1,
+  "hp": 3,
+  "keywords": [],
+  "art": "trevas/eco_de_indice.webp",
+  "effects": [
+    {
+      "trigger": "on_turn_end",
+      "if": {
+        "compare": {
+          "stat": "milled_this_turn",
+          "who": "enemy",
+          "op": ">=",
+          "value": 1
+        }
+      },
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "cap_atk": 3
+    }
+  ],
+  "text": "No Fim do Seu Turno: se ao menos 1 carta foi moída do deck do oponente neste turno, esta criatura ganha +1 de Ataque permanente, até +3.",
+  "flavor": "Cada registro apagado deixa uma ressonância mais forte."
+}

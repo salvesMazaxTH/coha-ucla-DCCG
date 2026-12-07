@@ -317,13 +317,36 @@ func _shuffle(arr: Array) -> void:
 
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
+	var kind: String = e.get("type", "")
+	if kind in ["mill", "discard"]:
+		_broadcast_deck_or_hand_loss(e, kind)
 	if _forecasts.is_empty() or _forecast_outcome != 0:
 		return
-	var kind: String = e.get("type", "")
 	if kind == "death":
 		_record_forecast_event(FORECAST_DEATH)
 	elif kind == "damage" and int(e.get("uid", 0)) in LEADER_UID and int(e.get("amount", 0)) > 0:
 		_record_forecast_event(FORECAST_LEADER_DAMAGE)
+
+
+## Routes actual mill/discard results to listeners once per card, never for an empty deck or hand.
+func _broadcast_deck_or_hand_loss(result: Dictionary, kind: String) -> void:
+	var p := int(result.get("player", -1))
+	if p < 0 or p >= players.size():
+		return
+	var count: int = (result.get("cards", []) as Array).size() if kind == "mill" else 1
+	if kind == "mill" and count > 0:
+		var total := cards_milled_this_turn(p) + count
+		players[p]["milled_turn"] = turn
+		players[p]["milled_count"] = total
+	for i in count:
+		var event := GameEvent.new("deck_or_hand_loss", p)
+		event.amount = 1
+		event.data["kind"] = kind
+		bus().emit(event)
+
+
+func cards_milled_this_turn(p: int) -> int:
+	return int(players[p].get("milled_count", 0)) if int(players[p].get("milled_turn", -1)) == turn else 0
 
 
 func _record_forecast_event(outcome: int) -> void:
