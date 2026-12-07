@@ -42,3 +42,20 @@ $properties = Join-Path $target 'gradle.properties'
 $config = [IO.File]::ReadAllText($properties)
 $config = [regex]::Replace($config, '(?m)^org\.gradle\.daemon\s*=.*\r?\n?', '')
 [IO.File]::WriteAllText($properties, $config.TrimEnd() + [Environment]::NewLine + 'org.gradle.daemon=false' + [Environment]::NewLine)
+# Keep Gradle outputs outside a synchronized project directory on Windows.
+$gradle = Join-Path $target 'build.gradle'
+$gradleText = [IO.File]::ReadAllText($gradle)
+$marker = '// ucla-local-gradle-output'
+if (-not $gradleText.Contains($marker)) {
+    $anchor = "apply from: 'config.gradle'"
+    if (-not $gradleText.Contains($anchor)) { throw 'Template Gradle inesperado; nao foi possivel configurar a pasta local de compilacao.' }
+    $localOutput = @(
+        $marker
+        'def uclaLocalAppData = System.getenv("LOCALAPPDATA")'
+        'if (uclaLocalAppData) {'
+        '    def uclaProjectKey = java.security.MessageDigest.getInstance("SHA-256").digest(projectDir.absolutePath.getBytes("UTF-8")).encodeHex().toString().take(16)'
+        '    layout.buildDirectory.set(new File(uclaLocalAppData, "UCLA/AndroidBuild/$uclaProjectKey"))'
+        '}'
+    ) -join [Environment]::NewLine
+    [IO.File]::WriteAllText($gradle, $gradleText.Replace($anchor, $anchor + [Environment]::NewLine + $localOutput))
+}

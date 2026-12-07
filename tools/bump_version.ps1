@@ -1,10 +1,13 @@
+param([switch]$KeepNumber)
+
 # Sobe a versão do jogo em um (0.6 -> 0.7) e grava data/build_info.json para o menu mostrar.
 # O Android só instala por cima se version/code crescer; version/name e config/version acompanham: code 7 = 0.7.
 $presets = 'export_presets.cfg'
 $project = 'project.godot'
 
 $presetsText = [IO.File]::ReadAllText($presets)
-$newCode = [int]([regex]::Match($presetsText, 'version/code=(\d+)').Groups[1].Value) + 1
+$newCode = [int]([regex]::Match($presetsText, 'version/code=(\d+)').Groups[1].Value)
+if (-not $KeepNumber) { $newCode++ }
 $newVersion = "0.$newCode"
 
 $presetsText = [regex]::Replace($presetsText, 'version/code=\d+', "version/code=$newCode")

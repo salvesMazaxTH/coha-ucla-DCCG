@@ -14,16 +14,42 @@ $signer = Join-Path $tools.FullName 'apksigner.bat'
 $build = Join-Path (Get-Location).Path 'build\android'
 [IO.Directory]::CreateDirectory($build) | Out-Null
 $live = Join-Path $build 'csa.apk'
-if (-not $UseCurrentVersion) { & (Join-Path $PSScriptRoot 'bump_version.ps1') }
+$bump = Join-Path $PSScriptRoot 'bump_version.ps1'
+$package = 'com.csa.cardgame'
+if ($UseCurrentVersion) {
+	& $bump -KeepNumber
+} else {
+	$currentPreset = Get-Content -LiteralPath 'export_presets.cfg' -Raw
+	$currentCode = [int]([regex]::Match($currentPreset, '(?m)^version/code=(\d+)').Groups[1].Value)
+	$pending = $false
+	if (Test-Path -LiteralPath $live) {
+		$liveMeta = & $aapt dump badging $live | Select-String '^package:' | Select-Object -First 1 -ExpandProperty Line
+		$liveVersion = [regex]::Match([string]$liveMeta, "name='$([regex]::Escape($package))' versionCode='(\d+)'")
+		$pending = $liveVersion.Success -and $currentCode -gt [int]$liveVersion.Groups[1].Value
+	}
+	if ($pending) { & $bump -KeepNumber } else { & $bump }
+}
 $preset = Get-Content -LiteralPath 'export_presets.cfg' -Raw
 $code = [int]([regex]::Match($preset, '(?m)^version/code=(\d+)').Groups[1].Value)
 if ($code -lt 1) { throw 'Version code invalido.' }
 $stage = Join-Path $build ('ucla-next-' + [Guid]::NewGuid().ToString('N') + '.apk')
-$log = Join-Path $env:TEMP ('ucla-android-export-' + $code + '.log')
-& $godot --headless --path . --import *> $log
-if ($LASTEXITCODE) { Get-Content -LiteralPath $log -Tail 20; throw 'A importacao falhou.' }
-& $godot --headless --path . --export-debug Android $stage *>> $log
-if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $stage)) { throw "Exportacao falhou. Veja o log: $log" }
+function Invoke-GodotBuild([string]$Phase, [string[]]$Arguments) {
+	$stdout = Join-Path $env:TEMP "ucla-android-$Phase-$code.out.log"
+	$stderr = Join-Path $env:TEMP "ucla-android-$Phase-$code.err.log"
+	# Keep native stderr out of the PowerShell 5.1 error stream until the process exits.
+	$process = Start-Process -FilePath $godot -ArgumentList $Arguments -WorkingDirectory (Get-Location).Path -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden -PassThru -Wait
+	if ($process.ExitCode -ne 0) {
+		Get-Content -LiteralPath $stdout -Tail 60
+		Get-Content -LiteralPath $stderr -Tail 30
+		throw "Falha em $Phase (codigo $($process.ExitCode)). Logs: $stdout e $stderr"
+	}
+}
+Write-Host '[1/3] Importando os recursos do projeto...'
+Invoke-GodotBuild -Phase 'import' -Arguments @('--headless', '--path', '.', '--import')
+Write-Host '[2/3] Gerando o APK Android...'
+Invoke-GodotBuild -Phase 'build' -Arguments @('--headless', '--path', '.', '--verbose', '--export-debug', 'Android', ('"' + $stage + '"'))
+if (-not (Test-Path -LiteralPath $stage)) { throw "O Godot terminou sem gerar o APK: $stage" }
+Write-Host '[3/3] Verificando a assinatura e publicando a atualizacao...'
 
 function Read-Metadata($apk) {
 	& $aapt dump badging $apk | Select-String '^package:' | Select-Object -First 1 -ExpandProperty Line
@@ -35,7 +61,6 @@ function Signing-Fingerprint($apk) {
 	if (-not $digests) { throw 'O APK nao tem certificado verificavel.' }
 	$digests -join ','
 }
-$package = 'com.csa.cardgame'
 $expected = "name='$([regex]::Escape($package))' versionCode='$code' versionName='0\.$code'"
 if ((Read-Metadata $stage) -notmatch $expected) { throw 'Pacote ou versao nao corresponde ao projeto.' }
 $manifestTree = & $aapt dump xmltree $stage --file AndroidManifest.xml
