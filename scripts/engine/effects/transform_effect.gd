@@ -10,6 +10,8 @@ func _read_parameters(data: Dictionary) -> void:
 	into_card_id = String(data.get("into", ""))
 
 func apply(context: EffectContext, target_uid: int) -> void:
+	if raw.get("instead_of_death", false):
+		return # GameState applies this replacement before removing a dying unit.
 	var unit := context.game.find_unit(target_uid)
 	if unit == null or unit.card_id == into_card_id:
 		return

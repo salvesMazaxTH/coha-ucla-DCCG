@@ -12501,7 +12501,7 @@ func _test_censo_and_queima() -> void:
 	)
 
 
-## Lucian Mortasa: on death his Primordial enters free, hits the enemy Leader for 3 and every enemy unit for 1.
+## Lucian Mortasa: replaces death by transforming in place, hitting the enemy Leader for 3 and each enemy unit for 1.
 ## Soren: each player holding more than 4 cards discards 1 (controller first), the challenged unit loses its Armadura (not its Escudo), the other Dragões Negros get +1 Vida.
 func _test_lucian_soren() -> void:
 	_tcard("t_ls_filler", 1, 5, [])
@@ -12513,13 +12513,13 @@ func _test_lucian_soren() -> void:
 	var p: int = g.active
 	var o: int = 1 - p
 
-	# Lucian dies -> the Primordial enters for free, and its Ao Entrar deals 3 to the enemy Leader
+	# Lucian transforms rather than dying; the new form uses the normal transformation Ao Entrar.
 	var lucian := _put(g, p, "lucian_mortasa")
 	var enemy_unit := _put(g, o, "t_ls_foe")
 	var leader_before: int = g.players[o]["leader_hp"]
 	_kill(g, lucian)
 	_resolve_stack(g)
-	check(_count(g, p, "lucian_mortasa_primordial") == 1, "Lucian: ao morrer o Primordial entra em campo")
+	check(g.find_unit(lucian.uid) == lucian and lucian.card_id == "lucian_mortasa_primordial", "Lucian: vira o Primordial sem deixar o campo")
 	check(
 		g.players[o]["leader_hp"] == leader_before - 3,
 		"Lucian Primordial: Ao Entrar causa 3 ao Líder inimigo (%d -> %d)" % [leader_before, g.players[o]["leader_hp"]],

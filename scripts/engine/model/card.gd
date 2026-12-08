@@ -363,6 +363,37 @@ func forget_stat_sources(stat_name: String) -> void:
 		source_entry.erase(stat_name)
 	stat_sources = stat_sources.filter(func(source_entry: Dictionary) -> bool: return source_entry.size() > 2)
 
+## Keep buffs and their original durations, but undo penalties before changing the printed base.
+func lift_transform_debuffs() -> void:
+	var fields := {
+		"": {"atk": "atk", "hp": "hp", "armor": "armor", "critico": "critico", "rapidez": "rapidez"},
+		"end_turn": {"atk": "temp_atk", "hp": "temp_hp", "armor": "turn_armor", "critico": "temp_critico", "rapidez": "temp_rapidez"},
+		"next_turn": {"atk": "temp_atk_until_next_turn", "hp": "temp_hp_until_next_turn", "armor": "temp_armor"},
+	}
+	for change: Dictionary in stat_sources:
+		var affected: Dictionary = fields.get(change.get("until", ""), {})
+		for key: String in affected:
+			var penalty := int(change.get(key, 0))
+			if penalty < 0:
+				var field := String(affected[key])
+				set(field, int(get(field)) - penalty)
+				change.erase(key)
+	stat_sources = stat_sources.filter(func(change: Dictionary) -> bool: return change.size() > 2)
+	temp_atk = maxi(0, temp_atk)
+	temp_hp = maxi(0, temp_hp)
+	temp_atk_until_next_turn = maxi(0, temp_atk_until_next_turn)
+	temp_hp_until_next_turn = maxi(0, temp_hp_until_next_turn)
+	for keyword in lost_keywords:
+		if not keywords.has(keyword):
+			keywords.append(keyword)
+	lost_keywords.clear()
+	for keyword in ["pacifista", "prudencia", "inerte"]:
+		keywords.erase(keyword)
+		temp_keywords.erase(keyword)
+		keywords_until_next_turn.erase(keyword)
+		keywords_until_owner_turn_end.erase(keyword)
+
+
 ## Silenciada: the unit lost every keyword and effect (see silence()).
 func is_silenced() -> bool:
 	return bool(over.get("silenced", false))

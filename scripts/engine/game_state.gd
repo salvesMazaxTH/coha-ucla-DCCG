@@ -6121,6 +6121,9 @@ func _move_dead_units() -> void:
 						banish_unit(c)
 						changed = true
 						continue
+					if _replace_death_with_transform(c):
+						changed = true
+						continue
 					var dead_uid: int = c.uid # a revive_self below gives c a new uid
 					var dying_is_token: bool = c.data().get("token", false) # "not_token" effects ignore a token dying
 					var dying_card_id: String = c.card_id # "dying_card" effects only hear this card (Luto: Myrra)
@@ -6260,6 +6263,34 @@ func _consume_death_ward(victim: Card, source_uid := 0) -> bool:
 
 
 ## Fallback for deaths from effects not intercepted at their damage/removal point.
+## A death replacement changes the existing board object rather than queueing Ao Morrer.
+## No unit died, so death listeners (including Coveiro Bis) never see this event.
+func _replace_death_with_transform(unit: Card) -> bool:
+	for effect: Effect in unit.effect_list():
+		if effect.trigger != "on_death" or effect.action != "transform_self" or not effect.raw.get("instead_of_death", false):
+			continue
+		var next_form := String(effect.raw.get("into", ""))
+		if next_form == unit.card_id or CardDB.card(next_form).get("type", "") != "unit":
+			continue
+		cleanse_unit_markers(unit)
+		unit.unripe_dot_markers.clear()
+		unit.damage = 0
+		unit.frozen = 0
+		unit.stunned = 0
+		unit.condemned_turn = 0
+		unit.heal_blocked_until = -1
+		unit.sacrificed = false
+		unit.lift_transform_debuffs()
+		# If a temporary gift is also printed on the new form, its expiry must not strip that printed keyword.
+		for keyword in CardDB.card(next_form).get("keywords", []):
+			unit.temp_keywords.erase(keyword)
+			unit.keywords_until_next_turn.erase(keyword)
+			unit.keywords_until_owner_turn_end.erase(keyword)
+		transform_into(unit, next_form)
+		return true
+	return false
+
+
 func _prevent_unit_death(victim: Card) -> bool:
 	if not _consume_death_ward(victim):
 		return _save_unit_with_survival_ward(victim, "death")
