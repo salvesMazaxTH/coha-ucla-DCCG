@@ -13,7 +13,7 @@
   "effects": [
     { "trigger": "on_death", "action": "transform_self", "target": "self", "into": "lucian_mortasa_primordial", "instead_of_death": true }
   ],
-  "text": "Se fosse morrer, transforma-se em Lucian Mortasa Primordial, recupera toda a Vida e remove os efeitos negativos. Mantém seus fortalecimentos.",
+  "text": "Condicional: se fosse morrer, transforma-se em Lucian Mortasa Primordial, recupera toda a Vida e remove os efeitos negativos. Mantém seus fortalecimentos.",
   "flavor": [
     "Fundei o Conclave com estas mãos. Sou o mais velho daqui, e o mais perigoso.",
     "Me arrependo de ter aberto a porta. Por isso fico do lado de dentro, segurando o que ficou lá.",

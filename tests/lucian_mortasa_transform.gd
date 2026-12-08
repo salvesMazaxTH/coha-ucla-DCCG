@@ -31,7 +31,71 @@ func _put(g: GameState, p: int, id: String) -> Card:
 	g.players[p]["board"].append(unit)
 	return unit
 
+func _face_labels(cd: Dictionary) -> Array[String]:
+	var view := CardView.new()
+	var labels: Array[String] = []
+	for line in view._panel_lines(cd):
+		for label in line:
+			labels.append(String(label[0]))
+	view.free()
+	return labels
+
+
+func _check_transform_sickness() -> void:
+	for started_sick in [false, true]:
+		var g := _game()
+		g.gain_momentum(0, 10)
+		var mali := _put(g, 0, "mali_magarc")
+		mali.sick = started_sick
+		g.transform(0, mali.uid)
+		_check(mali.card_id == "mali_magarc_primordial" and mali.sick == started_sick,
+			"paid Transformar preserves sickness: %s" % started_sick)
+		_check(g.can_attack(mali) != started_sick, "transformed Mali attack eligibility matches sickness")
+		_check(g.can_activate(0, mali.uid) != started_sick, "transformed Mali exhaust eligibility matches sickness")
+		if not started_sick:
+			g.activate(0, mali.uid)
+			_check(mali.exhausted, "ready Mali can actually activate and exhaust")
+
+		g = _game()
+		var lucian := _put(g, 0, BASE)
+		lucian.sick = started_sick
+		lucian.damage = lucian.hp
+		g.check_state()
+		_check(lucian.card_id == FORM and lucian.sick == started_sick and g.can_attack(lucian) != started_sick,
+			"death-replacement transform preserves sickness and attack eligibility: %s" % started_sick)
+
+	var g := _game()
+	var wanessa := _put(g, 0, "princesa_wanessa")
+	_check(wanessa.sick and not g.can_attack(wanessa), "fresh Princesa Wanessa cannot attack before transforming")
+	g.set_snowball_level(0, GameState.SNOWBALL_GRANDE_AT)
+	g.settle_state()
+	g.stack_system().settle()
+	for _pass in 8:
+		if wanessa.card_id == "wanessa_tempesfrost":
+			break
+		g.pass_priority(g.decider())
+	_check(wanessa.card_id == "wanessa_tempesfrost" and wanessa.sick and g.has_kw(wanessa, "rompante") and g.can_attack(wanessa),
+		"Snowball-triggered Wanessa can attack thanks to printed Rompante despite still being fresh")
+	wanessa.exhausted = true
+	_check(not g.can_attack(wanessa), "Rompante does not override exhaustion")
+	for id in ["cassian_garras", FORM, "tony_raiturus_primordial"]:
+		_check(not CardDB.card(id)["keywords"].has("rompante"), "%s no longer has Rompante in its transformed form" % id)
+	_check(CardDB.card("tony_raiturus")["keywords"].has("rompante"), "ordinary Tony keeps printed Rompante")
+
+
 func _run() -> void:
+	_check_transform_sickness()
+	var printed: Dictionary = CardDB.card(BASE)
+	var tags := _face_labels(printed)
+	_check(tags.has("Condicional") and not tags.has("Ao Morrer"), "Lucian face labels the death replacement Condicional")
+	var normal_tags := _face_labels(CardDB.card("diabrete_eletrico"))
+	_check(normal_tags.has("Ao Morrer") and not normal_tags.has("Condicional"), "normal death trigger retains Ao Morrer")
+	var mixed := printed.duplicate(true)
+	mixed["effects"].append({"trigger": "on_death", "action": "draw", "count": 1})
+	var mixed_tags := _face_labels(mixed)
+	_check(mixed_tags.has("Condicional") and mixed_tags.has("Ao Morrer"), "card with both rules shows both distinct face tags")
+	var rules: String = printed["text"]
+	_check(rules.begins_with("Condicional:") and "[b]" in CardView.colorize_rules(rules), "overlay rules prefix is present and highlighted")
 	for filled in [false, true]:
 		var g := _game()
 		_put(g, 0, "coveiro_bis")

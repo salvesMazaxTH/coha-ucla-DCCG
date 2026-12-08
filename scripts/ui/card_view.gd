@@ -2889,12 +2889,17 @@ static func _has_always_on_rule(cd: Dictionary) -> bool:
 			return true
 	return false
 
+## The engine hooks this before a creature dies; the printed rule is not an Ao Morrer trigger.
+static func _is_death_replacement_rule(e: Dictionary) -> bool:
+	return e.get("trigger", "") == "on_death" and bool(e.get("instead_of_death", false))
+
+
 ## True when the card has an automatic effect that waits for a condition (see the Condicional tag).
 static func _has_conditional_rule(cd: Dictionary) -> bool:
 	if cd.has("lethal_ward") or cd.has("death_ward") or cd.has("banish_what_it_kills"):
 		return true
 	for e in cd.get("effects", []):
-		if e.has("listen") or (not e.has("trigger") and e.get("action", "") == "cost_reduction"):
+		if _is_death_replacement_rule(e) or e.has("listen") or (not e.has("trigger") and e.get("action", "") == "cost_reduction"):
 			return true
 	return false
 
@@ -2972,7 +2977,7 @@ func _panel_lines(cd: Dictionary) -> Array:
 	var seen := {}
 	for e in cd.get("effects", []):
 		# A shout is presentation only; its timing hook is not a printed ability.
-		if e.get("action", "") == "shout":
+		if e.get("action", "") == "shout" or _is_death_replacement_rule(e):
 			continue
 		var trg: String = e.get("trigger", "")
 		if trg == "" or trg == "on_play" or seen.has(trg):

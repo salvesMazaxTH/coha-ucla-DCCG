@@ -1045,14 +1045,15 @@ class DeckPile extends Control:
 		func _tooltip() -> String:
 			var card := CardDB.card(String(watch.get("card_id", "")))
 			var fee := int(watch.get("fee", 0))
+			var resources := "Bateria primeiro, depois orbes de Momentum" if bool(watch.get("battery_first", false)) else "orbes de Momentum"
 			var status := "Esperando: a condição ainda não foi cumprida neste turno."
 			match String(watch.get("state", "waiting")):
-				"ready": status = "Vai entrar em campo no fim do turno. Custo em orbes de Momentum: %d." % fee
+				"ready": status = "Vai entrar em campo no fim do turno. Custo: %d (%s)." % [fee, resources]
 				"blocked":
 					if String(watch.get("missing", "")) == "room":
 						status = "Condição cumprida, mas não há espaço no campo: libere uma casa."
 					else:
-						status = "Condição cumprida, mas faltam orbes de Momentum para pagar o custo de %d." % fee
+						status = "Condição cumprida, mas não há recursos para pagar o custo de %d (%s)." % [fee, resources]
 			return "%s\n%s\n\n%s" % [card.get("name", ""), CommanderWording.render(String(card.get("text", "")), commander_rules), status]
 
 		func _draw() -> void:

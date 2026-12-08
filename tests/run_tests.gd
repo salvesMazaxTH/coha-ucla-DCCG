@@ -13236,15 +13236,18 @@ func _test_rusco() -> void:
 			"rusco: carta '%s' -> entra em campo = %s" % [case[0], case[1]],
 		)
 	# the 2 Momentum is paid like an ability: Bateria first, then Momentum
-	for case in [[2, 0, true], [0, 2, true], [1, 1, true], [1, 0, false], [0, 1, false]]:
+	for case in [[2, 0, true], [0, 2, true], [1, 1, true], [2, 2, true], [1, 0, false], [0, 1, false]]:
 		var gp := _new_game()
 		var pa := gp.active
 		var rup := Card.new(gp._uid(), "rusco", pa, "deck")
 		gp.players[pa]["deck"].push_front(rup)
 		gp.players[pa]["played_two"] = true
-		gp.players[pa]["momentum"] = case[0]
+		gp.players[pa]["mana_sources"] = []
+		gp.players[pa]["mana_sources"].resize(case[0])
+		gp.players[pa]["mana_sources"].fill(true)
+		gp._sync_mana(pa)
 		gp.players[pa]["battery"] = case[1]
-		gp._finish_turn()
+		gp._begin_end_step()
 		var came: bool = gp.players[pa]["board"].any(
 			func(u: Card):
 				return u.uid == rup.uid,
@@ -13259,6 +13262,8 @@ func _test_rusco() -> void:
 				and gp.players[pa]["battery"] == maxi(0, case[1] - 2),
 				"rusco: paga 2, Bateria primeiro",
 			)
+		else:
+			check(gp.players[pa]["momentum"] == case[0] and gp.players[pa]["battery"] == case[1], "rusco: não cobra se faltar recurso")
 	# a Rusco played from the hand does not come back by himself
 	var g2 := _new_game()
 	var b := g2.active
@@ -13317,6 +13322,8 @@ func _test_deck_summon_watches() -> void:
 		["sem carta 2", false, 10, 0, "waiting", ""],
 		["pronto", true, 10, 0, "ready", ""],
 		["pronto só com Bateria", true, 0, 2, "ready", ""],
+		["pronto com Bateria e orbe", true, 1, 1, "ready", ""],
+		["falta recurso mesmo com Bateria", true, 0, 1, "blocked", "momentum"],
 		["falta Momentum", true, 1, 0, "blocked", "momentum"],
 		["campo cheio", true, 10, 0, "blocked", "room"],
 	]:
@@ -13329,14 +13336,17 @@ func _test_deck_summon_watches() -> void:
 		var ru := Card.new(g._uid(), "rusco", a, "deck")
 		g.players[a]["deck"].push_front(ru)
 		g.players[a]["played_two"] = case[1]
-		g.players[a]["momentum"] = case[2]
+		g.players[a]["mana_sources"] = []
+		g.players[a]["mana_sources"].resize(case[2])
+		g.players[a]["mana_sources"].fill(true)
+		g._sync_mana(a)
 		g.players[a]["battery"] = case[3]
 		if case[0] == "campo cheio":
 			while g.has_free_slot(a):
 				g.players[a]["board"].append(Card.new(g._uid(), "t_one", a, "board"))
 		var watches := g.deck_summon_watches(a)
 		check(
-			watches.size() == 1 and watches[0]["uid"] == ru.uid and watches[0]["fee"] == 2,
+			watches.size() == 1 and watches[0]["uid"] == ru.uid and watches[0]["fee"] == 2 and watches[0]["battery_first"],
 			"vigia do deck (%s): uma entrada para o Rusco, custo 2" % case[0],
 		)
 		check(
@@ -13345,7 +13355,7 @@ func _test_deck_summon_watches() -> void:
 		)
 		# the promise matches the real thing
 		var will_enter: bool = watches[0]["state"] == "ready"
-		g._finish_turn()
+		g._begin_end_step()
 		var came: bool = g.players[a]["board"].any(
 			func(u: Card):
 				return u.uid == ru.uid,
@@ -14144,7 +14154,7 @@ func _test_intimidacao() -> void:
 	strong_taunt.exhausted = true
 	_open_attacks(g)
 	check(g.attack_targets(scary) == [strong_taunt.uid], "intimidação: Provocação com ATK 3 ainda obriga o atacante")
-	# Raiturus: Transformar (8) vira o Primordial 9/9 Intimidacao + Ímpeto sem usar a pilha
+	# Raiturus: Transformar (8) vira o Primordial 8/8 com Intimidação e Voo sem usar a pilha
 	g = _eletrica_game()
 	var rt := _put(g, g.active, "tony_raiturus")
 	g.players[g.active]["momentum"] = 8
@@ -14153,12 +14163,12 @@ func _test_intimidacao() -> void:
 	g.transform(g.active, rt.uid)
 	g.flush_events()
 	check(
-		rt.card_id == "tony_raiturus_primordial" and g.atk_of(rt) == 9 and rt.hp == 9
-		and g.has_kw(rt, "intimidacao") and g.has_kw(rt, "impeto") and g.has_kw(rt, "voo") and g.stack.is_empty(),
-		"raiturus vira o Primordial 9/9 Intimidacao + Ímpeto + Voo",
+		rt.card_id == "tony_raiturus_primordial" and g.atk_of(rt) == 8 and rt.hp == 8
+		and g.has_kw(rt, "intimidacao") and not g.has_kw(rt, "rompante") and g.has_kw(rt, "voo") and g.stack.is_empty(),
+		"Raiturus vira o Primordial 8/8 com Intimidação e Voo, sem Rompante",
 	)
 	check(not g.can_transform(g.active, rt.uid), "o Primordial não transforma de novo")
-	# a unit transformed the turn it entered is not summoning sick
+	# Transforming a fresh unit does not remove its summoning sickness
 	g = _eletrica_game()
 	var fresh := _put(g, g.active, "tony_raiturus", false)
 	g.players[g.active]["momentum"] = 8
@@ -14166,7 +14176,7 @@ func _test_intimidacao() -> void:
 	check(fresh.sick, "raiturus recém-jogado está com enjoo de invocação")
 	g.transform(g.active, fresh.uid)
 	g.flush_events()
-	check(not fresh.sick and g.can_attack(fresh), "unidade transformada não tem enjoo de invocação")
+	check(fresh.sick and not g.can_attack(fresh), "unidade transformada ainda tem enjoo de invocação")
 
 
 func atk_ok(g: GameState, c: Card, atk: int, hp: int) -> bool:
@@ -16393,7 +16403,7 @@ func _test_gertrudes() -> void:
 	check(int(g.players[a]["momentum"]) == 6, "Gertrudes: só o custo dela foi pago (10 - 4), a Wanessa entrou de graça")
 	_cast_and_resolve(g, a, "ladeira_abaixo_e_sem_freio")
 	check(
-		wanessa.card_id == "wanessa_tempesfrost" and not wanessa.sick,
+		wanessa.card_id == "wanessa_tempesfrost" and g.has_kw(wanessa, "rompante") and g.can_attack(wanessa),
 		"Gertrudes: a Ladeira cruza para Grande e a Wanessa já ataca no mesmo turno",
 	)
 	check(wanessa.banish_at_turn_end, "Gertrudes: transformar não tira a marca de banimento")
@@ -16973,7 +16983,7 @@ func _test_glacial_combo() -> void:
 				"combo (%s): a segunda Ladeira leva o nível a Grande (%d)" % [label, int(g.players[a]["snowball"])],
 			)
 			check(
-				princess.card_id == "wanessa_tempesfrost" and not princess.sick,
+				princess.card_id == "wanessa_tempesfrost" and g.has_kw(princess, "rompante") and g.can_attack(princess),
 				"combo (%s): Wanessa vira Tempesfrost ao nível virar Grande e já pode atacar" % label,
 			)
 			check(

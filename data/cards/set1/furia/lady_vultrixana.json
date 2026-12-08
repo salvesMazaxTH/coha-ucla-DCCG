@@ -18,7 +18,6 @@
   "keywords": [
     "rapidez:2"
   ],
-  "conditional_uses_per_turn": 1,
   "art": "furia/lady_vultrixana.webp",
   "effects": [
     {
@@ -38,7 +37,6 @@
       "scope": "ally",
       "zones": ["board"],
       "when": {"element_fogo": true},
-      "own_turn_only": true,
       "action": "damage",
       "target": "random_enemy",
       "amount": 1
@@ -47,13 +45,12 @@
       "listen": "spell_cast",
       "scope": "ally",
       "zones": ["board"],
-      "when": {"element_raio": true},
-      "own_turn_only": true,
+      "when": {"element_raio": true, "element_fogo": null},
       "action": "damage",
       "target": "random_enemy",
       "amount": 1
     }
   ],
-  "text": "Ao Entrar: você recarrega 1 orbe de Momentum. Além disso, você pode escolher uma criatura inimiga; ela sofre 2 de dano.\nCondicional: uma vez por turno, ao lançar seu primeiro feitiço de Fogo ou de Raio no seu turno, causa 1 de dano a um inimigo aleatório, incluindo o Líder.",
+  "text": "Ao Entrar: você recarrega 1 orbe de Momentum. Além disso, você pode escolher uma criatura inimiga; ela sofre 2 de dano.\nCondicional: sempre que você lança um feitiço de Fogo ou de Raio, causa 1 de dano a um inimigo aleatório, incluindo o Líder.",
   "flavor": ""
 }

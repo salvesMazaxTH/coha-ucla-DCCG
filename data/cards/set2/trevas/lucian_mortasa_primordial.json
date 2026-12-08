@@ -9,7 +9,7 @@
   "cost": 6,
   "atk": 5,
   "hp": 5,
-  "keywords": ["voo", "intimidacao", "rompante", "roubo_de_vida"],
+  "keywords": ["voo", "intimidacao", "roubo_de_vida"],
   "art": "trevas/lucian_mortasa_primordial.webp",
   "effects": [
     { "trigger": "on_enter", "action": "damage", "target": "enemy_leader", "amount": 3 },

@@ -3303,8 +3303,8 @@ func transform(p: int, uid: int) -> Array:
 	return flush_events()
 
 
-## The unit becomes card `into_id` in place (same uid, keeps damage, exhaustion and equipment; base
-## stats and keywords come from the new card), then its Ao Entrar fires. Used by the paid
+## The unit becomes card `into_id` in place (same uid, keeps damage, exhaustion, summoning sickness and
+## equipment; base stats and keywords come from the new card), then its Ao Entrar fires. Used by the paid
 ## Transformar and by the "transform_self" effect.
 func transform_into(c: Card, into_id: String) -> void:
 	var uid := c.uid
@@ -3355,7 +3355,6 @@ func transform_into(c: Card, into_id: String) -> void:
 		for keyword in worn.worn_grant.get("keywords", []):
 			if not c.keywords.has(keyword):
 				c.keywords.append(keyword)
-	c.sick = false # a transformed unit is not summoning sick: it can act right away
 	emit_event({ "type": "transform", "player": p, "uid": uid, "from": from, "card_id": into_id })
 	_announce(c, cd["effects"], "on_enter")
 	var target := uid if target_spec(cd["effects"]) == "ally_unit" else 0
@@ -4429,8 +4428,8 @@ func choice_is_due(effect: Effect) -> bool:
 
 ## Effects a card has while it sits in the deck ("deck_effects": [{trigger, if, action}]).
 ## "summon_self": that copy leaves the deck and enters its owner's board (no shuffle, nothing is
-## drawn). Optional "cost": paid on the way in like an ability (the Bateria first, then Momentum); if it
-## can't be paid, or the board is full, the copy stays in the deck.
+## drawn). Optional "cost" is paid on entry; "battery_first" allows Bateria before orbs.
+## If the fee cannot be paid, or the board is full, the copy stays in the deck.
 func _fire_deck_effects(p: int, trigger: String) -> void:
 	for c in players[p]["deck"].duplicate():
 		for e in CardDB.card(c.card_id).get("deck_effects", []):
@@ -4439,8 +4438,9 @@ func _fire_deck_effects(p: int, trigger: String) -> void:
 			if not _deck_effect_condition_holds(p, e, trigger):
 				continue
 			var fee := int(e.get("cost", 0))
-			if e.get("action", "") == "summon_self" and players[p]["deck"].has(c) and has_free_slot(p) and budget(p, false) >= fee:
-				_pay(p, fee, false)
+			var battery_first := bool(e.get("battery_first", false))
+			if e.get("action", "") == "summon_self" and players[p]["deck"].has(c) and has_free_slot(p) and budget(p, battery_first) >= fee:
+				_pay(p, fee, battery_first)
 				players[p]["deck"].erase(c)
 				emit_event({ "type": "enter_from_deck", "player": p, "uid": c.uid, "card_id": c.card_id })
 				_summon(p, c, false, 0)
@@ -4452,7 +4452,7 @@ func _deck_effect_condition_holds(p: int, deck_effect: Dictionary, trigger: Stri
 
 
 ## What the "summon_self" cards sitting in p's deck are about to do at the end of p's turn, for the deck pile
-## to show (Rusco). One entry per such card: {"uid", "card_id", "fee", "state", "missing"}.
+## to show (Rusco). One entry per such card: {"uid", "card_id", "fee", "battery_first", "state", "missing"}.
 ## state: "waiting" (the condition isn't met yet, or it isn't p's turn), "ready" (it enters when the turn ends)
 ## or "blocked" (the condition is met but the entry can't happen right now; "missing" says why: "momentum" or "room").
 ## Reads the same rules as _fire_deck_effects, so what the player sees is what will happen.
@@ -4465,10 +4465,11 @@ func deck_summon_watches(p: int) -> Array:
 			if e.get("trigger", "") != "on_turn_end" or e.get("action", "") != "summon_self":
 				continue
 			var fee := int(e.get("cost", 0))
+			var battery_first := bool(e.get("battery_first", false))
 			var state := "waiting"
 			var missing := ""
 			if p == active and phase != "over" and _deck_effect_condition_holds(p, e, "on_turn_end"):
-				if budget(p, false) < fee:
+				if budget(p, battery_first) < fee:
 					state = "blocked"
 					missing = "momentum"
 				elif not has_free_slot(p):
@@ -4476,7 +4477,7 @@ func deck_summon_watches(p: int) -> Array:
 					missing = "room"
 				else:
 					state = "ready"
-			watches.append({ "uid": c.uid, "card_id": c.card_id, "fee": fee, "state": state, "missing": missing })
+			watches.append({ "uid": c.uid, "card_id": c.card_id, "fee": fee, "battery_first": battery_first, "state": state, "missing": missing })
 	return watches
 
 
