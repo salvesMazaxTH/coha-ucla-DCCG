@@ -97,7 +97,7 @@ func _chronicle_label(kind: String) -> String:
 		"trigger": "GATILHO", "attack": "ATAQUE", "damage": "DANO", "heal": "CURA", "death": "MORTE",
 		"destroy": "DESTRUIÇÃO", "dot": "STATUS", "countered": "ANULADA", "fizzle": "SEM EFEITO",
 		"start_turn": "TURNO", "transform": "TRANSFORMAÇÃO", "summon": "INVOCAÇÃO", "enter_from_deck": "INVOCAÇÃO",
-		"relic_enter": "RELÍQUIA", "revive": "RETORNO", "return_to_hand": "DE VOLTA À MÃO",
+		"relic_enter": "RELÍQUIA", "enchantment_enter": "ENCANTAMENTO", "revive": "RETORNO", "return_to_hand": "DE VOLTA À MÃO",
 		"card_created": "CRIAÇÃO", "search_take": "BUSCA", "leader_executed": "EXECUÇÃO",
 		"shield_break": "ESCUDO", "magic_shield_break": "ESCUDO", "supreme_shield_break": "ESCUDO", "freeze": "CONGELADA", "thaw": "DEGELO",
 		"silence": "SILÊNCIO", "exhaust": "EXAUSTÃO", "stun": "ATORDOADA", "constants_nullified": "CONSTANTE ANULADA", "stun_end": "ATORDOADA", "shrink": "ENCOLHIMENTO", "dodge": "ESQUIVA", "reflect": "REFLEXO", "condemn": "CONDENADA", "heal_block": "SEM CURA", "heal_prevented": "SEM CURA",
@@ -195,7 +195,7 @@ func _chronicle_visual_for_event(e: Dictionary) -> Dictionary:
 			out["source_card_id"] = String(e.get("ward_card_id", ""))
 			if String(e.get("card_id", "")) != "":
 				out["target_card_ids"].append(String(e["card_id"]))
-		"summon", "relic_enter", "enter_from_deck", "revive", "return_to_hand", "card_created", "search_take":
+		"summon", "relic_enter", "enchantment_enter", "enter_from_deck", "revive", "return_to_hand", "card_created", "search_take":
 			out["source_card_id"] = String(e.get("card_id", ""))
 	return out
 
@@ -339,7 +339,7 @@ func log_event(e: Dictionary) -> void:
 			add_line("%s reviveu %s" % [_pname(e["player"]), _cname(e["card_id"])])
 		"return_to_hand":
 			add_line("%s voltou para a mão de %s" % [_cname(e["card_id"]), _pname(e["player"])])
-		"relic_enter":
+		"relic_enter", "enchantment_enter":
 			add_line("%s colocou %s em campo" % [_pname(e["player"]), _cname(e["card_id"])])
 		"summon":
 			add_line("%s invocou %s" % [_pname(e["player"]), _cname(e["card_id"])])
@@ -348,7 +348,7 @@ func log_event(e: Dictionary) -> void:
 		"survival_ward_saved":
 			var survivor := _cname(e["card_id"]) if int(e["uid"]) > 0 else ("o Líder de " + _pname(e["player"]))
 			add_line("Serene salvou %s com 1 de Vida." % survivor)
-		"relic_destroyed":
+		"relic_destroyed", "enchantment_destroyed":
 			add_line("%s foi destruído" % _cname(e["card_id"]))
 		"durability_lost":
 			add_line("%s perdeu 1 de Durabilidade (restam %d)" % [_cname(e["card_id"]), int(e["left"])])

@@ -38,7 +38,7 @@ func apply_snapshot(snap: Dictionary) -> void:
 		var player: Dictionary = players[player_index]
 		for zone in StateView.CARD_ZONES:
 			var cards: Array = []
-			for card_dict: Dictionary in player[zone]:
+			for card_dict: Dictionary in player.get(zone, []):
 				cards.append(Card.from_dict(card_dict, zone, player_index))
 			player[zone] = cards
 	active = s["active"]

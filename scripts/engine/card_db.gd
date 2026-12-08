@@ -13,7 +13,7 @@ static var _set_number_of_leader: Dictionary = { } ## Leader id -> number of its
 ## The effect vocabulary lives in EffectRegistry, TargetRegistry and ConditionRegistry; a typo is
 ## checked on load so it is an error, not a silent no-op.
 const DECK_ACTIONS := ["summon_self"]
-const TYPES := ["unit", "spell", "artifact"]
+const TYPES := ["unit", "spell", "artifact", "enchantment"]
 const SPEEDS := ["lento", "rapido", "instantaneo"]
 const DEFAULT_LEADER_HP := 25
 
@@ -607,6 +607,10 @@ static func leader_starting_hp(leader_data: Dictionary) -> int:
 ## Artifacts are a card type of their own; equipment is an artifact subtype.
 static func is_artifact(cd: Dictionary) -> bool:
 	return cd.get("type", "") == "artifact"
+
+
+static func is_enchantment(cd: Dictionary) -> bool:
+	return cd.get("type", "") == "enchantment"
 
 
 ## A unit that also counts as an artifact ("counts_as_artifact").

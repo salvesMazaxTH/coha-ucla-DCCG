@@ -5,7 +5,7 @@ extends RefCounted
 
 const HIDDEN := ""
 
-const CARD_ZONES := ["deck", "hand", "board", "relics", "graveyard", "banished", "reservoir"]
+const CARD_ZONES := ["deck", "hand", "board", "relics", "enchantments", "graveyard", "banished", "reservoir"]
 
 ## Hides which cards these are: keeps only the uid. Accepts Card objects or card dicts.
 static func _mask(cards: Array) -> Array:

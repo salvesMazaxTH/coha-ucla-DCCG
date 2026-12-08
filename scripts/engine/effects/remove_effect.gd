@@ -61,7 +61,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		_banish(context, target_uid)
 	elif action == "kill_leader":
 		_kill_leader(context, target_uid)
-	elif action == "destroy_artifact":
+	elif action == "destroy_enchantment" or (action == "destroy_artifact_or_enchantment" and context.game.find_enchantment(target_uid) != null):
+		var enchantment := context.game.find_enchantment(target_uid)
+		if enchantment != null and not enchantment.has_kw("indestrutivel") 				and not CardDB.has_essence(enchantment.data(), String(raw.get("exclude_domain", ""))):
+			context.game.destroy_enchantment(enchantment)
+	elif action in ["destroy_artifact", "destroy_artifact_or_enchantment"]:
 		var artifact := context.game.find_equip_artifact(target_uid)
 		if artifact != null and (required_subtype == "" or artifact.data().get("subtypes", []).has(required_subtype)):
 			if not artifact.has_kw("indestrutivel"):

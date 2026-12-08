@@ -9,7 +9,7 @@ extends TargetSelector
 ## "unit_state_any": a list of states (see unit_has_state); a unit stays if it matches at least one (Fulgurvoltz).
 ## all_enemy_occupants: every enemy field slot taken, the units plus the free-standing artifacts; it takes no unit filters.
 
-const NAMES := ["all_enemy_units", "all_units", "other_units", "all_ally_units", "other_ally_units", "adjacent_ally_units", "center_enemy_units", "all_enemy_tokens", "all_enemy_occupants"]
+const NAMES := ["all_enemy_units", "all_units", "other_units", "all_ally_units", "other_ally_units", "adjacent_ally_units", "center_enemy_units", "all_enemy_tokens", "all_enemy_occupants", "all_enchantments"]
 
 func resolve(context: EffectContext, effect: Effect) -> Array:
 	var players: Array = context.game.players
@@ -17,6 +17,12 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 	var enemy_board: Array = players[context.opponent()]["board"]
 	var uids: Array = []
 	match name:
+		"all_enchantments":
+			for seat in [context.controller, context.opponent()]:
+				for enchantment: Card in players[seat]["enchantments"]:
+					if not CardDB.has_essence(enchantment.data(), String(effect.raw.get("exclude_domain", ""))):
+						uids.append(enchantment.uid)
+			return uids
 		"all_enemy_units":
 			for unit: Card in enemy_board: uids.append(unit.uid)
 		"all_enemy_occupants":

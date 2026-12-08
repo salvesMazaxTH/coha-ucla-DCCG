@@ -164,6 +164,10 @@ func apply_to(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
 	var hit_unit: Card = game.find_unit(target_uid) if target_uid > 0 else null
 	var held_card: Card = hit_unit if hit_unit != null else (game.find_relic(target_uid) if target_uid > 0 else null)
+	if held_card == null and target_uid > 0 and action in ["destroy_enchantment", "destroy_artifact_or_enchantment"]:
+		held_card = game.find_enchantment(target_uid)
+		if held_card == null and action == "destroy_artifact_or_enchantment":
+			held_card = game.find_equip_artifact(target_uid)
 	# an enemy effect AIMS at this unit (a chosen target): tell the listeners (Sino), even if a shield then stops the effect
 	if hit_unit != null and hit_unit.owner != context.controller and target.needs_choice():
 		var targeted := GameEvent.new("unit_targeted", hit_unit.owner, hit_unit)

@@ -5,7 +5,7 @@ extends TargetSelector
 ## the opponent's side, on your own side, or on either side; an effect may narrow them with "subtype").
 ## The pick is checked again on resolution (it may have died or left meanwhile).
 
-const NAMES := ["enemy_unit", "enemy_unit_or_leader", "enemy_flying_unit", "enemy_taunt_unit", "weak_enemy_unit", "ally_unit", "other_ally_unit", "ally_or_own_leader", "any_leader", "ally_fragment_bearer", "any_unit", "any", "enemy_stack", "enemy_artifact", "ally_artifact", "any_artifact"]
+const NAMES := ["enemy_unit", "enemy_unit_or_leader", "enemy_flying_unit", "enemy_taunt_unit", "weak_enemy_unit", "ally_unit", "other_ally_unit", "ally_or_own_leader", "any_leader", "ally_fragment_bearer", "any_unit", "any", "enemy_stack", "enemy_artifact", "ally_artifact", "any_artifact", "enemy_enchantment", "any_enchantment", "any_artifact_or_enchantment"]
 
 func needs_choice() -> bool:
 	return true
@@ -15,6 +15,7 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 	# a forced target (Bola de Neve of a unit) may be a Leader or an exhausted unit that "enemy_unit" would refuse
 	if context.forced_target and pick != 0 and (pick < 0 or context.game.find_unit(pick) != null):
 		return [pick]
-	if context.game.valid_targets(context.controller, name, context.self_uid).has(pick):
+	var validation_effects := [effect.raw] if effect.action in ["rebuild_artifact", "destroy_enchantment"] else []
+	if context.game.valid_targets(context.controller, name, context.self_uid, false, validation_effects).has(pick):
 		return [pick]
 	return []

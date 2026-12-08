@@ -1423,6 +1423,24 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 		return _pick_leader_to_reset_max(g, p, options, effects)
 	if spec in ["enemy_artifact", "ally_artifact", "any_artifact"]:
 		return _priciest_artifact(g, options)
+	if spec in ["enemy_enchantment", "any_enchantment", "any_artifact_or_enchantment"]:
+		var best_permanent := 0
+		var best_value := -999
+		for uid in options:
+			var permanent := g.find_enchantment(uid)
+			if permanent == null:
+				permanent = g.find_equip_artifact(uid)
+			if permanent == null:
+				permanent = g.find_unit(uid)
+			if permanent == null or permanent.owner == p or permanent.has_kw("indestrutivel"):
+				continue
+			var value := _unit_value(g, permanent) if permanent.zone == "board" else 3 + 2 * int(permanent.data().get("cost", 0))
+			if permanent.supreme_shield or permanent.magic_shield:
+				value -= 10
+			if value > best_value:
+				best_value = value
+				best_permanent = uid
+		return best_permanent
 	for effect in effects:
 		if effect.get("action") == "return_to_hand" and spec in ["ally_unit", "other_ally_unit"]:
 			return _pick_bounce_ally(g, options)

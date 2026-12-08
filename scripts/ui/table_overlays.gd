@@ -618,7 +618,7 @@ func _confirm_concede() -> void:
 
 # ---------------------------------------------------------------- graveyard viewer
 
-const GRAVE_FILTERS := [["all", "TODAS"], ["unit", "CRIATURAS"], ["spell", "FEITIÇOS"], ["artifact", "ARTEFATOS"]]
+const GRAVE_FILTERS := [["all", "TODAS"], ["unit", "CRIATURAS"], ["spell", "FEITIÇOS"], ["artifact", "ARTEFATOS"], ["enchantment", "ENCANTAMENTOS"]]
 
 
 ## Persistent viewer (survives re-renders) for either player's graveyard, newest card first.
@@ -689,7 +689,7 @@ func refresh_graveyard() -> void:
 	var entries: Array = host.g.players[grave_owner]["graveyard"].duplicate()
 	entries.reverse() # newest first
 	var castable_uids := requiem_uids(grave_owner)
-	var counts := { "all": entries.size(), "unit": 0, "spell": 0, "artifact": 0, "requiem": castable_uids.size() }
+	var counts := { "all": entries.size(), "unit": 0, "spell": 0, "artifact": 0, "enchantment": 0, "requiem": castable_uids.size() }
 	for grave_card: Card in entries:
 		var grave_data := CardDB.card(grave_card.card_id)
 		counts[grave_data["type"]] += 1

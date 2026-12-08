@@ -49,7 +49,9 @@ func targets_countering_side(item: Dictionary) -> bool:
 			return true
 		var unit := game.find_unit(chosen)
 		if unit == null:
-			unit = game.find_relic(chosen)
+			unit = game.find_equip_artifact(chosen)
+		if unit == null:
+			unit = game.find_enchantment(chosen)
 		if unit != null and unit.owner == defender:
 			return true
 	return false
@@ -66,6 +68,10 @@ func item_destroys_units(item: Dictionary) -> bool:
 	for item_effect in item_effects:
 		if ["destroy", "banish"].has(item_effect.get("action", "")):
 			return true
+		if item_effect.get("action", "") == "destroy_artifact_or_enchantment":
+			var aimed := game.find_unit(int(item.get("target", 0)))
+			if aimed != null and CardDB.is_unit_artifact(aimed.data()):
+				return true
 	return false
 
 ## True when the stack item is an ability (a player's, a unit's Ao Ativar or an artifact's), not a spell
@@ -172,7 +178,8 @@ func resolve_stack() -> void:
 			return
 		# an Ao Entrar never fizzles: a target that left is simply skipped by the effect itself
 		var spec := "" if is_enter else game.target_spec(effects)
-		var gone := spec != "" and not game.valid_targets(p, spec).has(int(item["target"]))
+		var validation_effects := effects if game._has_action(effects, "rebuild_artifact") or game._has_action(effects, "destroy_enchantment") else []
+		var gone := spec != "" and not game.valid_targets(p, spec, int(item["uid"]), false, validation_effects).has(int(item["target"]))
 		if item["kind"] == "artifact_equip":
 			gone = not game.equip_targets_from_field(p, int(item["uid"])).has(int(item["target"]))
 		if item.get("forced_target", false):
@@ -235,6 +242,8 @@ func _complete_resolved_item(item: Dictionary, gone: bool) -> void:
 		var played := take_stack_card(item)
 		if CardDB.is_relic(CardDB.card(item["card_id"])) and not gone:
 			game._place_relic(p, played)
+		elif CardDB.is_enchantment(CardDB.card(item["card_id"])) and not gone:
+			game._place_enchantment(p, played)
 		elif item.get("requiem", false) or played.banish_after_cast:
 			game._banish_requiem(played)
 		else:

@@ -786,6 +786,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				else:
 					enemy_draw_end = maxf(enemy_draw_end, fx_library.draw_to_enemy_hand(int(e["player"]), enemy_backs.get(int(e["uid"])), cursor))
 					cursor += 0.18
+			"enchantment_enter":
+				var charm: CardView = views.get(e["uid"])
+				if is_instance_valid(charm):
+					appear[e["uid"]] = cursor
+					cursor += 0.12
 			"summon", "search_take":
 				appear[e["uid"]] = cursor
 				cursor += 0.1
@@ -937,7 +942,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 						cursor,
 					)
 					Sfx.play_in("banish", cursor)
-			"relic_destroyed":
+			"relic_destroyed", "enchantment_destroyed":
 				# Relics do not use the unit ghost path (they have no damage field), so give every
 				# ordinary artifact removal a readable dissolve. Dedicated wards keep their own fx_library.ward_fx.
 				var relic_uid: int = int(e["uid"])

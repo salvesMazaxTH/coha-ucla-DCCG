@@ -1,0 +1,19 @@
+{
+  "name": "O Mato Toma Conta",
+  "set": 3,
+  "type": "spell",
+  "rarity": "uncommon",
+  "essence": "natureza",
+  "cost": 2,
+  "speed": "rapido",
+  "art": "natureza/o_mato_toma_conta.webp",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "destroy_artifact_or_enchantment",
+      "target": "any_artifact_or_enchantment"
+    }
+  ],
+  "text": "Destrói um Artefato ou Encantamento à sua escolha.",
+  "flavor": "A oficina fechou para reforma. O mato se ofereceu."
+}

@@ -251,6 +251,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"board": [],
 		"scheduled_token_summons": [],
 		"relics": [],
+		"enchantments": [],
 		"graveyard": [],
 		"banished": [],
 		# cost_mod and non-death upgrades are shared by the Santuário and every copy in play
@@ -625,6 +626,15 @@ func find_card(uid: int) -> Card:
 func find_relic(uid: int) -> Card:
 	for p in players:
 		for c: Card in p["relics"]:
+			if c.uid == uid:
+				return c
+	return null
+
+
+## Finds an enchantment on either side; artifact effects do not use this lookup.
+func find_enchantment(uid: int) -> Card:
+	for p in players:
+		for c: Card in p["enchantments"]:
 			if c.uid == uid:
 				return c
 	return null
@@ -1564,6 +1574,9 @@ func target_spec(effects: Array) -> String:
 			"enemy_artifact",
 			"ally_artifact",
 			"any_artifact",
+			"enemy_enchantment",
+			"any_enchantment",
+			"any_artifact_or_enchantment",
 		]:
 			return e["target"]
 	return ""
@@ -2050,6 +2063,27 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 			artifacts += _unit_artifacts_on_board(p) + _unit_artifacts_on_board(opponent(p))
 			for c: Card in artifacts:
 				out.append(c.uid)
+		"any_artifact_or_enchantment":
+			for seat in [p, opponent(p)]:
+				for permanent: Card in players[seat]["relics"] + players[seat]["enchantments"]:
+					out.append(permanent.uid)
+				for unit: Card in players[seat]["board"]:
+					if CardDB.is_unit_artifact(unit.data()) and (seat == p or unit in theirs):
+						out.append(unit.uid)
+					for worn: Card in unit.equipped_cards:
+						if CardDB.is_artifact(worn.data()):
+							out.append(worn.uid)
+		"enemy_enchantment", "any_enchantment":
+			var seats := [opponent(p), p] if spec == "any_enchantment" else [opponent(p)]
+			for seat in seats:
+				for enchantment: Card in players[seat]["enchantments"]:
+					var eligible := true
+					for effect: Dictionary in effects:
+						if effect.get("target", "") == spec and CardDB.has_essence(enchantment.data(), String(effect.get("exclude_domain", ""))):
+							eligible = false
+							break
+					if eligible:
+						out.append(enchantment.uid)
 		"enemy_stack":
 			for it in stack:
 				if it["player"] != p and not stack_system().is_uncounterable(it):
@@ -3995,6 +4029,14 @@ func _place_relic(p: int, c: Card) -> void:
 	c.supreme_shield = printed_keywords.has("escudo_supremo")
 	c.supreme_shield_expires = ""
 	emit_event({ "type": "relic_enter", "player": p, "uid": c.uid, "card_id": c.card_id })
+	bus().emit(GameEvent.new("artifact_entered", p, c))
+
+
+## An enchantment is a public permanent separate from artifacts and creature slots.
+func _place_enchantment(p: int, c: Card) -> void:
+	players[p]["enchantments"].append(c)
+	_move(c, "enchantments")
+	emit_event({ "type": "enchantment_enter", "player": p, "uid": c.uid, "card_id": c.card_id })
 
 
 ## True when a copy of `card_id` left p's field `turns` or fewer turns ago (the current turn counts as 0).
@@ -4029,6 +4071,23 @@ func destroy_relic(c: Card) -> void:
 	death_context.dying_card = c
 	if not _chain_stopped():
 		queue_trigger(PendingTrigger.new(c, c.effect_list(), death_context, "on_death"))
+
+
+## Permanently removes an enchantment without touching either creature slots or artifact lanes.
+func destroy_enchantment(c: Card) -> void:
+	var p := c.owner
+	if not players[p]["enchantments"].has(c):
+		return
+	players[p]["enchantments"].erase(c)
+	players[p]["graveyard"].append(c)
+	emit_event({"type": "enchantment_destroyed", "player": p, "uid": c.uid, "card_id": c.card_id})
+	_move(c, "graveyard")
+	var effects := c.effect_list()
+	if not _chain_stopped() and _has_trigger_effect(effects, "on_death"):
+		var context := EffectContext.new(self, p, "on_death")
+		context.self_uid = c.uid
+		context.dying_card = c
+		queue_trigger(PendingTrigger.new(c, effects, context, "on_death"))
 
 
 ## Exiles a free-standing artifact from the field: it never goes to the graveyard, so no Ao Morrer

@@ -14,8 +14,14 @@
       "action": "destroy",
       "target": "all_units",
       "banish_instead_domain": "trevas"
+    },
+    {
+      "trigger": "on_play",
+      "action": "destroy_enchantment",
+      "target": "all_enchantments",
+      "exclude_domain": "devocao"
     }
   ],
-  "text": "Destrói todas as criaturas em campo, as suas inclusive. As criaturas de Trevas são banidas em vez disso.",
+  "text": "Destrói todas as criaturas em campo, as suas inclusive. As criaturas de Trevas são banidas em vez disso. Também destrói todos os Encantamentos que não sejam de Devoção.",
   "flavor": ""
 }

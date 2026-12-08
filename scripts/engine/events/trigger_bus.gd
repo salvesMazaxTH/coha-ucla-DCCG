@@ -14,7 +14,7 @@ extends RefCounted
 ## is where the Encarnação waits before being cast: it has no card there, so its listening effects run
 ## at once instead of being queued, and can only do things that need no target (modify_cost).
 
-const ZONES := ["board", "relics", "hand", "deck", "graveyard", "banished"]
+const ZONES := ["board", "relics", "enchantments", "hand", "deck", "graveyard", "banished"]
 const SANCTUARY := "sanctuary"
 ## The zone of an equipment while a unit wears it: the card is in no list of the player, it hangs from its unit.
 const EQUIPPED := "equipped"

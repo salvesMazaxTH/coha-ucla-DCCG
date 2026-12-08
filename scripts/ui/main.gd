@@ -906,6 +906,8 @@ func _render_now(previous_wards: Dictionary = {}) -> void:
 	_sync_enter_aim()
 	_render_artifact_rail(op)
 	_render_artifact_rail(me)
+	_render_side_rail(op, true)
+	_render_side_rail(me, true)
 	if g.phase in ["search", "over", "mulligan", "discard"]:
 		_close_artifact_grid()
 	else:
@@ -1672,20 +1674,36 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 ## slams when it just entered (Provocação enters tapped).
 ## Free-standing artifacts (Ossuário Sem Fundo...) stand in the lane right after the units,
 ## each one taking a slot. Click: pick it as a target, or open the overlay (with its Ativar button).
-func artifact_rail_rect(p: int) -> Rect2:
+const ENCHANT_TINT := Color("#bb9dea")
+const PERMANENT_GAP := 16.0
+
+func _side_rail_rect(p: int) -> Rect2:
 	var left := lane_cx + 120.0
 	var right := col_x - (98.0 if p == viewer else 214.0) # opponent still needs room for the exile pile
 	return Rect2(left, 680.0 if p == viewer else 8.0, maxf(220.0, right - left), ArtifactRailScript.HEIGHT)
 
 
-func _open_artifact_grid(p: int) -> void:
+func enchantment_rail_rect(p: int) -> Rect2:
+	var rect := _side_rail_rect(p)
+	var width := clampf(rect.size.x * 0.35, 103.0, 246.0)
+	return Rect2(rect.end.x - width, rect.position.y, width, rect.size.y)
+
+
+func artifact_rail_rect(p: int) -> Rect2:
+	var rect := _side_rail_rect(p)
+	if g != null and not g.players[p].get("enchantments", []).is_empty():
+		rect.size.x = enchantment_rail_rect(p).position.x - rect.position.x - PERMANENT_GAP
+	return rect
+
+
+func _open_artifact_grid(p: int, enchantments := false) -> void:
 	if g == null or _input_must_wait() or aim_drag:
 		return
 	_close_artifact_grid()
 	table_overlays.close_overlay()
 	table_overlays.close_graveyard()
 	artifact_grid = ArtifactGridScript.new()
-	artifact_grid.setup(Vector2(stage_w, STAGE_H), p, p == viewer, _leader_color(p), commander_rules_enabled())
+	artifact_grid.setup(Vector2(stage_w, STAGE_H), p, p == viewer, _leader_color(p), commander_rules_enabled(), enchantments)
 	artifact_grid.closed.connect(_close_artifact_grid)
 	artifact_grid.chosen.connect(_choose_grid_artifact)
 	add_child(artifact_grid)
@@ -1706,7 +1724,7 @@ func _choose_grid_artifact(card: CardView, inspect: bool) -> void:
 	var uid := card.uid
 	if g == null or not is_instance_valid(artifact_grid):
 		return
-	var relic := g.find_relic(uid)
+	var relic: Card = g.find_enchantment(uid) if artifact_grid.enchantments else g.find_relic(uid)
 	if relic == null:
 		_refresh_artifact_grid()
 		return
@@ -1733,11 +1751,11 @@ func _refresh_artifact_grid() -> void:
 		return
 	var p := artifact_grid.side
 	var entries: Array = []
-	for group: Array in _artifact_groups(p):
+	for group: Array in _artifact_groups(p, artifact_grid.enchantments):
 		var relic: Card = group.back()
 		var aiming := not targeting.is_empty()
 		var legal := _is_target(relic.uid)
-		var can_equip := not aiming and p == viewer and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
+		var can_equip := not artifact_grid.enchantments and not aiming and p == viewer and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
 		entries.append({
 			"id": relic.card_id, "view": _artifact_view_data(relic), "count": group.size(),
 			"suffix": table_overlays.scale_suffix(p, CardDB.card(relic.card_id), relic.card_id),
@@ -1752,14 +1770,17 @@ func artifact_aim_origin(uid: int) -> Vector2:
 	if is_instance_valid(source):
 		return visual_rect_of(source).get_center()
 	var relic := g.find_relic(uid)
-	return layer.get_global_transform() * artifact_rail_rect(relic.owner).get_center() if relic != null else Vector2.ZERO
+	if relic != null:
+		return layer.get_global_transform() * artifact_rail_rect(relic.owner).get_center()
+	var charm: Card = g.find_enchantment(uid)
+	return layer.get_global_transform() * enchantment_rail_rect(charm.owner).get_center() if charm != null else Vector2.ZERO
 
 
 ## In table order by first occurrence, just like the Fonte piles. Distinct live states never share a face.
-func _artifact_groups(p: int) -> Array:
+func _artifact_groups(p: int, enchantments := false) -> Array:
 	var groups: Array = []
 	var indices := {}
-	for relic: Card in g.players[p]["relics"]:
+	for relic: Card in (g.players[p].get("enchantments", []) if enchantments else g.players[p]["relics"]):
 		var state := relic.to_dict()
 		state.erase("uid")
 		var selected := not _target_selection_numbers(relic.uid).is_empty() or _is_target(relic.uid) \
@@ -1774,10 +1795,22 @@ func _artifact_groups(p: int) -> Array:
 
 
 func _render_artifact_rail(p: int) -> void:
-	var rect := artifact_rail_rect(p)
-	var groups := _artifact_groups(p)
-	var overflow := groups.size() > ArtifactRailScript.capacity(rect.size.x)
-	var capacity := ArtifactRailScript.capacity(rect.size.x, overflow)
+	_render_side_rail(p, false)
+
+
+func _render_side_rail(p: int, enchantments: bool) -> void:
+	var groups := _artifact_groups(p, enchantments)
+	if enchantments and groups.is_empty():
+		return
+	var rect := enchantment_rail_rect(p) if enchantments else artifact_rail_rect(p)
+	var scale := 0.54 if enchantments else ArtifactRailScript.CARD_SCALE
+	# In the shared strip, keep the faces readable and move +N below the fan rather than squeezing it.
+	var shared: bool = not g.players[p].get("enchantments", []).is_empty()
+	var overflow := groups.size() > ArtifactRailScript.capacity(rect.size.x, false, scale)
+	var compact := enchantments or shared
+	if compact and overflow:
+		scale = minf(scale, 0.55)
+	var capacity := ArtifactRailScript.capacity(rect.size.x, overflow and not compact, scale)
 	var visible_groups := groups if not overflow else groups.slice(-capacity)
 	var hidden := groups.size() - visible_groups.size()
 	var hidden_targets := false
@@ -1785,44 +1818,46 @@ func _render_artifact_rail(p: int) -> void:
 		if _is_target(groups[i].back().uid):
 			hidden_targets = true
 			break
-	var piece := "artifact_rail%d" % p
-	var tint := _leader_color(p)
-	var signature := [rect.size.x, hidden, hidden_targets, tint]
+	var piece := ("enchantment_rail%d" if enchantments else "artifact_rail%d") % p
+	var tint := ENCHANT_TINT if enchantments else _leader_color(p)
+	var signature := [rect.size.x, hidden, hidden_targets, tint, compact]
 	var rail: Control = _kept_piece(piece, signature)
 	if rail == null:
 		rail = ArtifactRailScript.new()
-		rail.setup(rect.size.x, tint, hidden, hidden_targets)
-		rail.overflow_requested.connect(_open_artifact_grid.bind(p))
+		rail.setup(rect.size.x, tint, hidden, hidden_targets, enchantments, compact)
+		rail.overflow_requested.connect(_open_artifact_grid.bind(p, enchantments))
 		table_keeper.keep(layer, piece, rail, signature)
 	rail.position = rect.position
-	_artifact_rails[p] = rail
+	if not enchantments:
+		_artifact_rails[p] = rail
 	for j in visible_groups.size():
 		var group: Array = visible_groups[j]
 		var relic: Card = group.back()
 		var relic_view_data := _artifact_view_data(relic)
-		var relic_piece := "relic%d" % relic.uid
+		var relic_piece := ("enchantment%d" if enchantments else "relic%d") % relic.uid
 		var text_suffix: String = table_overlays.scale_suffix(p, CardDB.card(relic.card_id), relic.card_id)
-		var relic_signature := [relic.card_id, relic_view_data, ArtifactRailScript.CARD_SCALE, text_suffix, group.size()]
+		var relic_signature := [relic.card_id, relic_view_data, scale, text_suffix, group.size()]
 		var v: CardView = _kept_piece(relic_piece, relic_signature)
 		if v != null and (v.dragging or v.inst != relic_view_data):
 			table_keeper.drop(relic_piece)
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = new_format_card(relic.card_id, relic_view_data, ArtifactRailScript.CARD_SCALE)
+			v = new_format_card(relic.card_id, relic_view_data, scale)
 			v.text_suffix = text_suffix
 			v.tooltip_text = card_name(relic.card_id)
-			v.left_clicked.connect(_on_relic_click)
+			v.left_clicked.connect(_on_enchantment_click if enchantments else _on_relic_click)
 			v.right_clicked.connect(table_overlays.show_overlay)
-			v.drag_started.connect(_relic_drag_start) # only fires while the relic is draggable
+			if not enchantments:
+				v.drag_started.connect(_relic_drag_start) # only fires while the relic is draggable
 			ArtifactRailScript.dress_stack(v, group.size())
 		_center_pivot(v)
-		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow)
+		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow and not compact, scale)
 		v.ability_ready = p == viewer and targeting.is_empty() and viewer_can_act() and g.can_activate(viewer, relic.uid, true)
-		var can_equip := p == viewer and targeting.is_empty() and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
+		var can_equip := not enchantments and p == viewer and targeting.is_empty() and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
 		v.draggable = can_equip and not _input_must_wait()
 		var outline := OK if can_equip else Color.TRANSPARENT
-		var selected_numbers := _target_selection_numbers(relic.uid)
+		var selected_numbers: Array = [] if enchantments else _target_selection_numbers(relic.uid)
 		if not selected_numbers.is_empty():
 			outline = SEL
 			_add_target_badges(v, selected_numbers)
@@ -1852,6 +1887,10 @@ func _render_frozen_slots(p: int, y: float, slots_taken: int) -> void:
 		tile.position = Vector2(cell.x + (cell.y - tile.size.x) / 2.0, y)
 		layer.add_child(tile)
 		_tag(tile, "CONGELADO", ICE)
+
+
+func _on_enchantment_click(v: CardView) -> void:
+	_on_relic_click(v)
 
 
 func _on_relic_click(v: CardView) -> void:
@@ -4251,7 +4290,7 @@ func _on_leader_click(p: int) -> void:
 ## During an animation the click waits and runs when it ends (see _queued_inputs).
 func _worn_targets(unit: Card) -> Array[int]:
 	var legal: Array[int] = []
-	if unit == null or targeting.get("spec", "") != "enemy_artifact" or not viewer_can_act():
+	if unit == null or targeting.get("spec", "") not in ["enemy_artifact", "ally_artifact", "any_artifact_or_enchantment"] or not viewer_can_act():
 		return legal
 	for worn: Card in unit.equipped_cards:
 		if _is_target(worn.uid):

@@ -1526,7 +1526,7 @@ func _face_look(s: float, rad: float) -> Dictionary:
 		trim = GOLD_TRIM ## champions keep their essence frame, finished in gold
 	var glow := _average_style_color(styles, "glow")
 	var is_token: bool = not face_down and cd.get("token", false)
-	var is_artifact: bool = not face_down and cd["type"] != "unit" and cd["type"] != "spell"
+	var is_artifact: bool = not face_down and cd.get("type") == "artifact"
 	var death_ward_active: bool = not face_down and cd.get("death_ward", false)
 	_chamfer_frame = is_artifact
 	_token_face = is_token
@@ -1718,7 +1718,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 	_kw_badges(art, cd, s, full_art)
 
 	if full_art: # champions: tribe + element are just lettering on the shaded art, no plate
-		var tribe_label := CardDB.tribe_and_element_label(cd).to_upper()
+		var tribe_label := "ENCANTAMENTO" if cd.get("type") == "enchantment" else CardDB.tribe_and_element_label(cd).to_upper()
 		if tribe_label != "":
 			var tribe_font := UITheme.font("bold")
 			var tribe_size := _fit(tribe_font, tribe_label, 8.0 * s, art.size.x - 16 * s)
@@ -1885,7 +1885,7 @@ func _draw_bottom_type_plate(cd: Dictionary, look: Dictionary) -> void:
 	var art: Rect2 = look["art"]
 	var plate := Rect2(Vector2(art.position.x, art.end.y + PLATE_GAP * s), Vector2(art.size.x, BOTTOM_PLATE_HEIGHT * s))
 	_draw_plate(plate, look)
-	var label := String({"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}.get(String(cd["type"]), ""))
+	var label := String({"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento"}.get(String(cd["type"]), ""))
 	var details := CardDB.tribe_and_element_label(cd)
 	if CardDB.is_equipment(cd):
 		details = "Equipamento" if details == "" else "Equipamento · " + details

@@ -110,7 +110,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		snowball_level: int, text_bonuses: Dictionary = {}, commander_rules := false) -> String:
 	var cd := CardDB.card_for(card_id, instance)
 	var txt := "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n" % cd["name"]
-	var type_names := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato"}
+	var type_names := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento"}
 	var kind: String = type_names[cd["type"]]
 	if CardDB.is_unit_artifact(cd):
 		kind = "Criatura-Artefato"

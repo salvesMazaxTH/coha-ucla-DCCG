@@ -12,6 +12,7 @@ signal closed
 signal chosen(card: CardView, inspect: bool)
 
 var side := 0
+var enchantments := false
 var _scroll: ScrollContainer
 var _canvas: Control
 var _heading: Label
@@ -27,7 +28,8 @@ var _swiping := false
 var _commander_rules := false
 
 
-func setup(stage_size: Vector2, player: int, mine: bool, tint: Color, commander_rules := false) -> void:
+func setup(stage_size: Vector2, player: int, mine: bool, tint: Color, commander_rules := false, show_enchantments := false) -> void:
+	enchantments = show_enchantments
 	_commander_rules = commander_rules
 	side = player
 	set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -47,7 +49,7 @@ func setup(stage_size: Vector2, player: int, mine: bool, tint: Color, commander_
 	panel.position = ((stage_size - PANEL_SIZE) / 2.0).round()
 	panel.size = PANEL_SIZE
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	var edge := Color("#bc9d69").lerp(tint, 0.27)
+	var edge := Color("#bb9dea") if enchantments else Color("#bc9d69").lerp(tint, 0.27)
 	panel.add_theme_stylebox_override("panel", UITheme.box(Color("#100e18"), 15, edge, 1, 20))
 	add_child(panel)
 	var accent_line := ColorRect.new()
@@ -56,7 +58,10 @@ func setup(stage_size: Vector2, player: int, mine: bool, tint: Color, commander_
 	accent_line.color = Color(edge, 0.52)
 	accent_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(accent_line)
-	_heading = _label("Seus artefatos" if mine else "Artefatos do oponente", 29, Color("#f5e6c8"))
+	var title := "Seus artefatos" if mine else "Artefatos do oponente"
+	if enchantments:
+		title = "Seus encantamentos" if mine else "Encantamentos do oponente"
+	_heading = _label(title, 29, Color("#eddef6") if enchantments else Color("#f5e6c8"))
 	_heading.position = Vector2(29, 17)
 	panel.add_child(_heading)
 	_hint = _label("", 16, Color("#c8b79f"))
@@ -99,7 +104,8 @@ func refresh(entries: Array, aiming: bool) -> void:
 	var count := 0
 	for entry: Dictionary in entries:
 		count += int(entry["count"])
-	_hint.text = ("%d artefatos · Selecione um alvo destacado" % count) if aiming else ("%d artefatos · Toque ou clique para inspecionar" % count)
+	var kind := ("encantamento" if count == 1 else "encantamentos") if enchantments else ("artefato" if count == 1 else "artefatos")
+	_hint.text = "%d %s · %s" % [count, kind, "Selecione um alvo destacado" if aiming else "Toque ou clique para inspecionar"]
 	if entries == _entries:
 		return
 	_entries = entries

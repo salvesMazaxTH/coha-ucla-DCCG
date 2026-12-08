@@ -16,18 +16,20 @@ const STACK_DIRECTION := Vector2(-1.0, -0.55) # same peek direction as UCLA 2's 
 var _accent := Color("#cfb887")
 var _hot := 0.0
 var _highlighted := false
+var _enchantments := false
+var _overflow := false
 var _pulse: Tween
 
 
-static func capacity(width: float, overflow := false) -> int:
-	var span := width - 2.0 * INSET - CardView.BASE.x * CARD_SCALE
+static func capacity(width: float, overflow := false, card_scale := CARD_SCALE) -> int:
+	var span := width - 2.0 * INSET - CardView.BASE.x * card_scale
 	var physical := maxi(1, 1 + floori((span - (OVERFLOW_WIDTH if overflow else 0.0)) / PITCH))
 	var comfortable := 5 + floori(maxf(0.0, width - 290.0) / 54.0)
 	return mini(physical, comfortable)
 
 
-static func card_offset(index: int, count: int, width: float, overflow: bool) -> Vector2:
-	var span := width - 2.0 * INSET - CardView.BASE.x * CARD_SCALE - (OVERFLOW_WIDTH if overflow else 0.0)
+static func card_offset(index: int, count: int, width: float, overflow: bool, card_scale := CARD_SCALE) -> Vector2:
+	var span := width - 2.0 * INSET - CardView.BASE.x * card_scale - (OVERFLOW_WIDTH if overflow else 0.0)
 	var pitch := minf(MAX_PITCH, span / maxi(1, count - 1))
 	return Vector2(roundf(INSET + index * pitch), TOP)
 
@@ -68,18 +70,23 @@ static func dress_stack(card: CardView, count: int) -> void:
 	card.add_child(badge)
 
 
-func setup(width: float, accent: Color, hidden: int, hidden_targets: bool) -> void:
+func setup(width: float, accent: Color, hidden: int, hidden_targets: bool, enchantments := false, compact := false) -> void:
 	size = Vector2(width, HEIGHT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_accent = _accent.lerp(accent, 0.28)
+	_enchantments = enchantments
+	_overflow = hidden > 0
+	_accent = accent if enchantments else _accent.lerp(accent, 0.28)
 	if hidden <= 0:
 		return
 	var button := Button.new()
 	button.text = "+%d" % hidden
 	button.position = Vector2(size.x - OVERFLOW_WIDTH + 1.0, (HEIGHT - 45.0) / 2.0)
 	button.size = Vector2(OVERFLOW_WIDTH - 8.0, 45)
-	button.focus_mode = Control.FOCUS_NONE
-	button.tooltip_text = "Ver todos os artefatos (%d pilhas fora da mesa)" % hidden
+	button.focus_mode = Control.FOCUS_ALL if enchantments else Control.FOCUS_NONE
+	if compact:
+		button.position = Vector2(size.x - 44, 104)
+		button.size = Vector2(38, 29)
+	button.tooltip_text = ("Ver todos os encantamentos" if enchantments else "Ver todos os artefatos") + " (%d pilhas fora da mesa)" % hidden
 	button.add_theme_font_override("font", UITheme.font("bold"))
 	button.add_theme_font_size_override("font_size", 17)
 	button.add_theme_color_override("font_color", Color("#f6e4bb"))
@@ -107,6 +114,12 @@ func _set_hot(value: float) -> void:
 
 
 func _draw() -> void:
+	if _enchantments:
+		# Inset diamond and ruled caption rather than a panel or a running animation.
+		const Y := 110.0
+		draw_line(Vector2(15.0, Y), Vector2(size.x - INSET, Y), Color(_accent, 0.45), 1.0, true)
+		draw_colored_polygon(PackedVector2Array([Vector2(9, Y - 4), Vector2(13, Y), Vector2(9, Y + 4), Vector2(5, Y)]), _accent)
+		draw_string(UITheme.font("bold"), Vector2(4.0, Y + 13.0), "ENCANT." if _overflow and size.x < 138.0 else "ENCANTAMENTOS", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, _accent)
 	if _hot <= 0.0:
 		return
 	# A brief light on the table only while holding a playable artifact. No resting tray or label.
