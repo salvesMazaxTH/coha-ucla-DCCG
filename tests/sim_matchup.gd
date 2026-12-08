@@ -1,6 +1,6 @@
 extends SceneTree
 ## AI vs AI between two decks (default Ronan/fogo vs Naelthos/agua), alternating who goes first.
-##   godot --headless --path . -s tests/sim_matchup.gd -- 300 [deck_a] [deck_b] [piloto]
+##   godot --headless --path . -s tests/sim_matchup.gd -- 300 [deck_a] [deck_b] [piloto|auto] [seed_offset]
 ## A deck can be a prebuilt id, a deck code from the deck builder ("CSA4.…" or older "CSA3.…", "CSA2.…", and "CSA1.…") or the path of a deck .json file
 ## (same format as data/decks/prebuilt/*.json: leader + cards).
 ## With "piloto", seat 0 (deck_a, meant to be glacial_combo) is played by the scripted ComboPilot.
@@ -24,6 +24,11 @@ func _resolve_deck(argument: String, custom_id: String) -> String:
 		push_error("deck inválido: " + argument.left(40))
 		quit(1)
 		return argument
+	if DeckDB.is_commander_format(payload.get("format", "")):
+		if not DeckDB.register_commander_deck(custom_id, payload):
+			push_error("deck de Comandante inválido: " + str(DeckDB.check_commander_deck(payload).get("errors", [])))
+			return ""
+		return custom_id
 	DeckDB.register_custom(custom_id, String(payload.get("name", custom_id)), "", String(payload["leader"]), payload["cards"], String(payload.get("incarnation_id", "")), DeckDB.domain_selection_in(payload))
 	var problems := DeckDB.validate(custom_id)
 	if not problems.is_empty():
@@ -34,8 +39,14 @@ func _init() -> void:
 	var args := OS.get_cmdline_user_args()
 	var n := int(args[0]) if args.size() > 0 else 300
 	var use_pilot := args.size() > 3 and args[3] == "piloto"
+	var seed_offset := int(args[4]) if args.size() > 4 else 0
 	var decks: Array = [_resolve_deck(args[1] if args.size() > 1 else "fogo", "mine:sim_a"),
 		_resolve_deck(args[2] if args.size() > 2 else "agua", "mine:sim_b")]
+	for id in decks:
+		if not DeckDB.has(id):
+			push_error("deck não encontrado: " + id)
+			quit(1)
+			return
 	# [seat][went first? 1 : 0] -> [wins, games]
 	var stats := [[[0, 0], [0, 0]], [[0, 0], [0, 0]]]
 	var draws := 0
@@ -44,7 +55,7 @@ func _init() -> void:
 	var seat_zero_win_rounds := {} # the winner's own turn number -> how many of seat 0's wins ended then
 	for s in range(1, n + 1):
 		var f := s % 2
-		var g := GameState.new(decks[0], decks[1], s, f)
+		var g := GameState.new(decks[0], decks[1], s + seed_offset, f)
 		var guard := 0
 		while g.phase != "over" and guard < 5000:
 			guard += 1
@@ -75,7 +86,7 @@ func _init() -> void:
 	print("partidas: %d (travadas: %d, empates: %d, turnos médios: %.1f)" % [played, stuck, draws, float(turns) / max(1, played)])
 	var first_w := 0
 	for d in 2:
-		var name := "%s (assento %d)" % [CardDB.leader(GameState.new(decks[0], decks[1], 1).players[d]["leader_id"])["name"], d]
+		var name := "%s (assento %d)" % [DeckDB.get_deck(decks[d]).get("name", decks[d]), d]
 		var a: Array = stats[d]
 		var w: int = a[0][0] + a[1][0]
 		var t: int = a[0][1] + a[1][1]
