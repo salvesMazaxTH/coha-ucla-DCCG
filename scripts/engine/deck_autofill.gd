@@ -166,10 +166,9 @@ static func _is_soft_removal_effect(effect: Dictionary) -> bool:
 
 ## The card counts the filled deck should reach. "grave" is the level under which the assistant raises a
 ## serious warning; "goal" is the level under which it raises a milder one (or a bit more, for safety).
-## Every count is for a full deck (DeckDB.DECK_SIZE cards).
-static func _goals(profile: String, focus: String) -> Array[Dictionary]:
+## Every count is for a full deck.
+static func _goals(profile: String, focus: String, deck_size := DeckDB.DECK_SIZE) -> Array[Dictionary]:
 	var goals: Array[Dictionary] = []
-	var deck_size := DeckDB.DECK_SIZE
 	# every plan benefits from some answers and some card selection
 	var value_midrange := profile == "midrange" and focus == "value"
 	var selection_goal := 3 if ((profile == "combo" and focus == "spells") or value_midrange) else 1
@@ -222,19 +221,19 @@ static func _goals(profile: String, focus: String) -> Array[Dictionary]:
 			goals.append({"metric": "unit", "grave": 0, "goal": 20})
 	return goals
 
-## How many cards of each cost the deck should have (sums to DeckDB.DECK_SIZE).
-static func _ideal_curve(profile: String) -> Array[int]:
+## How many cards of each cost the deck should have (sums to deck_size).
+static func _ideal_curve(profile: String, deck_size: int) -> Array[int]:
 	var shape: Array[int]
 	match profile:
 		"aggro": shape = [2, 8, 10, 9, 7, 4, 3, 1]
 		"midrange": shape = [1, 4, 7, 9, 9, 6, 5, 3]
 		"control": shape = [1, 4, 7, 7, 7, 6, 6, 6]
 		_: shape = [1, 5, 8, 8, 8, 6, 5, 3]
-	return _scaled_to_deck_size(shape)
+	return _scaled_to_deck_size(shape, deck_size)
 
-## The curve shapes above are written as proportions; this stretches one to exactly DeckDB.DECK_SIZE cards
+## The curve shapes above are written as proportions; this stretches one to the required number of cards
 ## (the buckets with the biggest rounding remainder get the leftover cards).
-static func _scaled_to_deck_size(shape: Array[int]) -> Array[int]:
+static func _scaled_to_deck_size(shape: Array[int], deck_size: int) -> Array[int]:
 	var shape_total := 0
 	for count in shape:
 		shape_total += count
@@ -242,11 +241,11 @@ static func _scaled_to_deck_size(shape: Array[int]) -> Array[int]:
 	var remainders: Array[float] = []
 	var assigned := 0
 	for count in shape:
-		var exact := float(count) * DeckDB.DECK_SIZE / shape_total
+		var exact := float(count) * deck_size / shape_total
 		scaled.append(int(exact))
 		remainders.append(exact - int(exact))
 		assigned += int(exact)
-	while assigned < DeckDB.DECK_SIZE:
+	while assigned < deck_size:
 		var best_bucket := 0
 		for bucket in remainders.size():
 			if remainders[bucket] > remainders[best_bucket]:
@@ -274,20 +273,24 @@ static func complete(
 	var domains := DeckDB.allowed_domains(leader_id, result_cards, selection, incarnation_id)
 	if not DeckDB.domain_selection_error(leader_id, selection if selection is Array else domains).is_empty():
 		return {"cards": result_cards, "added": 0, "domains": domains}
-	var goals := _goals(profile, focus)
-	var ideal_curve := _ideal_curve(profile)
+	var deck_size := DeckDB.required_deck_size(result_cards)
+	var goals := _goals(profile, focus, deck_size)
+	var ideal_curve := _ideal_curve(profile, deck_size)
 	var pursued_tribe := ""
 	if profile == "combo" and focus == "tribal":
 		pursued_tribe = _choose_pursued_tribe(incarnation_id, candidates, domains, leader_id)
 	var descriptions: Dictionary = {}
 	for candidate in candidates:
 		var candidate_id := String(candidate)
+		# The player opts into the larger deck by adding the first Fragment manually.
+		if candidate_id == DeckDB.FRAGMENT_CARD_ID and deck_size == DeckDB.DECK_SIZE:
+			continue
 		if candidate_id != incarnation_id and DeckDB.card_fits_domains(candidate_id, domains, leader_id):
 			descriptions[candidate_id] = _describe(candidate_id, leader_id, pursued_tribe)
 	var state := _state_of(result_cards, incarnation_id, leader_id, pursued_tribe)
 	var champions: int = DeckDB.stats(leader_id, result_cards, incarnation_id)["elite"]
 	var added := 0
-	while int(state["total"]) < DeckDB.DECK_SIZE:
+	while int(state["total"]) < deck_size:
 		var best_id := ""
 		var best_score := -INF
 		var current_deficit := _deficit(state, goals, ideal_curve)

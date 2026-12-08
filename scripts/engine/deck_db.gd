@@ -7,6 +7,8 @@ extends RefCounted
 
 ## Cards that are drawn: the deck list without the Encarnação, which waits in the Sanctuary instead.
 const DECK_SIZE := 29
+const FRAGMENT_DECK_SIZE := 34
+const FRAGMENT_CARD_ID := "fragmento_de_rai_emofitir"
 const MAX_COPIES := 2
 ## Champions are singletons and count toward this cap, including the Encarnação.
 const MAX_ELITE_CARDS := 16
@@ -285,10 +287,15 @@ static func resolved_incarnation_id(leader_id: String, selected_id := "") -> Str
 		return selected_id
 	return String(CardDB.leader(leader_id).get("incarnation", ""))
 
-## Card-specific restrictions may lower the limit, but never raise the format cap.
+## A Fragment in the draw deck requires a larger starting library.
+static func required_deck_size(cards: Dictionary) -> int:
+	return FRAGMENT_DECK_SIZE if int(cards.get(FRAGMENT_CARD_ID, 0)) > 0 else DECK_SIZE
+
+
+## The Fragment is the sole exception that may exceed the normal copy cap.
 static func copy_limit(card_id: String) -> int:
 	var c := CardDB.card(card_id)
-	var limit := 1 if c.get("rarity", "") == "champion" else MAX_COPIES
+	var limit := 1 if c.get("rarity", "") == "champion" else (10 if card_id == FRAGMENT_CARD_ID else MAX_COPIES)
 	return mini(limit, int(c.get("max_copies", limit)))
 
 ## A neutral Leader has no non-neutral domain of its own.
@@ -494,6 +501,7 @@ static func stats(leader_id: String, cards: Dictionary, selected_incarnation_id 
 	var domain_result := domain_check(leader_id, cards, chosen_domains, incarnation_id)
 	return {
 		"total": total,
+		"required_total": required_deck_size(cards),
 		"elite": elite_cards,
 		"elite_exempt": exempt_elite_cards,
 		"domain_mode": domain_result["mode"],
@@ -526,8 +534,8 @@ static func validate_cards(leader_id: String, cards: Dictionary, selected_incarn
 		errors.append(totals["domain_error"])
 	if totals["elite"] > MAX_ELITE_CARDS:
 		errors.append("%d Campeãs (máximo %d)" % [totals["elite"], MAX_ELITE_CARDS])
-	if totals["total"] != DECK_SIZE:
-		errors.append("deck tem %d cartas fora a Encarnação (precisa de %d)" % [totals["total"], DECK_SIZE])
+	if totals["total"] != totals["required_total"]:
+		errors.append("deck tem %d cartas fora a Encarnação (precisa de %d)" % [totals["total"], totals["required_total"]])
 	if totals["incarnation"] == 0:
 		errors.append("o deck precisa de exatamente 1 Encarnação do Líder (%s)" % incarnation_id)
 	return errors

@@ -50,7 +50,7 @@ const HUB_SECTIONS := [
 		"title": "MEUS DECKS",
 		"hint": (
 			"Você ainda não tem nenhum deck pronto. Monte um em MEUS DECKS, no menu inicial: "
-			+ "%d cartas mais a Encarnação do Líder, respeitando as regras do deck." % DeckDB.DECK_SIZE
+			+ "%d cartas mais a Encarnação (ou %d com Fragmento de Rai’Emofitir)." % [DeckDB.DECK_SIZE, DeckDB.FRAGMENT_DECK_SIZE]
 		),
 	},
 ]

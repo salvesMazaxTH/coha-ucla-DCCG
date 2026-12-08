@@ -596,7 +596,7 @@ func _classify(leader: String, cards: Dictionary, incarnation_id := "", domain_s
 	var errors := DeckDB.validate_cards(leader, cards, incarnation_id, domain_selection)
 	var total: int = DeckDB.stats(leader, cards, incarnation_id, domain_selection)["total"]
 	var hard := errors.filter(func(message: String) -> bool:
-		var size_problem := message.begins_with("deck tem ") and total < DeckDB.DECK_SIZE
+		var size_problem := message.begins_with("deck tem ") and total < DeckDB.required_deck_size(cards)
 		return not size_problem and not message.begins_with("o deck precisa de exatamente 1 Encarnação") and message != DeckDB.DECK_DOMAIN_REQUIRED)
 	var status := "legal"
 	if not hard.is_empty():
@@ -653,7 +653,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(name_label)
 	var drawn: int = DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0
-	var leader_line := "%d/%d cartas" % [drawn, DeckDB.DECK_SIZE]
+	var leader_line := "%d/%d cartas" % [drawn, DeckDB.required_deck_size(deck["cards"])]
 	if leader != "":
 		DeckLeaderTooltipScript.attach(tile, String(CardDB.leader(leader)["name"]))
 	var leader_row := HBoxContainer.new()
@@ -1627,7 +1627,7 @@ func _build_meters() -> Control:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
-	for definition in [["total", "Cartas", "Cartas que você compra: exatamente %d (sem a Encarnação)." % DeckDB.DECK_SIZE],
+	for definition in [["total", "Cartas", "Cartas no deck de compra, sem a Encarnação. Com pelo menos um Fragmento de Rai’Emofitir, o total exigido passa a %d." % DeckDB.FRAGMENT_DECK_SIZE],
 			["elite", "Campeãs", "Máximo de %d Campeãs, incluindo a Encarnação. Uma cópia de cada." % DeckDB.MAX_ELITE_CARDS
 				+ (" As tribos da passiva do Líder não contam para esse limite." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["domains", "Domínios", "Neutras entram em qualquer deck. As demais precisam compartilhar pelo menos um dos domínios declarados."
@@ -1758,9 +1758,10 @@ func _autofill_deck() -> void:
 	if _deck_domains.is_empty():
 		_toast("Escolha o primeiro domínio antes de completar o deck.", WARN)
 		return
-	var missing_cards := DeckDB.DECK_SIZE - int(DeckDB.stats(_leader, _cards, _incarnation_id)["total"])
+	var required := DeckDB.required_deck_size(_cards)
+	var missing_cards := required - int(DeckDB.stats(_leader, _cards, _incarnation_id)["total"])
 	if missing_cards <= 0:
-		_toast("O deck já está com %d cartas." % DeckDB.DECK_SIZE, WARN)
+		_toast("O deck já atingiu o tamanho exigido (%d cartas)." % required, WARN)
 		return
 	var profile := _assistant_profile if _assistant_enabled else "unsure"
 	var focus := _assistant_focus if _assistant_enabled else ""
@@ -1812,7 +1813,8 @@ func _refresh_deck_panel() -> void:
 	var totals := DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains)
 	var domains := DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id)
 	var total: int = totals["total"]
-	_set_meter("total", total, DeckDB.DECK_SIZE, GOOD if total == DeckDB.DECK_SIZE else (WARN if total < DeckDB.DECK_SIZE else BAD))
+	var required: int = totals["required_total"]
+	_set_meter("total", total, required, GOOD if total == required else (WARN if total < required else BAD))
 	var exempt: int = totals["elite_exempt"]
 	var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
 	_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
@@ -1859,8 +1861,8 @@ func _refresh_warnings(errors: Array[String], totals: Dictionary) -> void:
 		_warnings_box.add_child(
 			_note(
 				_humanize(message),
-				WARN if size_problem and int(totals["total"]) <= DeckDB.DECK_SIZE else BAD,
-				"INCOMPLETO" if size_problem and int(totals["total"]) <= DeckDB.DECK_SIZE else "ILEGAL",
+				WARN if size_problem and int(totals["total"]) <= int(totals["required_total"]) else BAD,
+				"INCOMPLETO" if size_problem and int(totals["total"]) <= int(totals["required_total"]) else "ILEGAL",
 			),
 		)
 	for coach_note in _coach_notes():
@@ -2049,7 +2051,7 @@ func _coach_notes() -> Array[Dictionary]:
 					"color": WARN,
 					"tag": "MÉDIO",
 				})
-			if _assistant_focus == "pressure" and middle_units < ceili(DeckDB.DECK_SIZE * 0.30):
+			if _assistant_focus == "pressure" and middle_units < ceili(DeckDB.required_deck_size(_cards) * 0.30):
 				notes.append({
 					"text": "Pressão constante precisa de ameaças no meio da curva: há só %d criaturas de custo 3 a 5." % middle_units,
 					"color": WARN,

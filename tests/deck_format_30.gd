@@ -15,25 +15,57 @@ func _run() -> void:
 	_check(ids.size() >= 24, "all prebuilt files are loaded")
 	for id in ids:
 		var deck := DeckDB.get_deck(id)
+		var expected := 34 if id == "rai_emofitir" else 29
 		var errors := DeckDB.validate(id)
 		var stats := DeckDB.stats(deck.leader, deck.cards, deck.get("incarnation_id", ""), deck.domains)
 		_check(DeckDB.domain_selection_error(deck.leader, deck.domains).is_empty(), "%s: declares a legal pair" % id)
-		_check(errors.is_empty() and stats.total == 29 and stats.incarnation == 1 and DeckDB.card_count(id) == 29,
-			"%s: 29 cards plus Encarnação and legal: %s" % [id, errors])
+		_check(errors.is_empty() and stats.total == expected and stats.incarnation == 1 and DeckDB.card_count(id) == expected,
+			"%s: %d cards plus Encarnação and legal: %s" % [id, expected, errors])
 		_check(deck.cards.keys() == DeckDB.sorted_cards(deck.cards).keys(), "%s: file follows deck list sort order" % id)
 		if DeckDB.is_deck_visible(id) and not DeckDB.is_deck_banned(id):
 			_check(DeckDB.check_incoming(deck).errors.is_empty(), "%s: accepted by online validation" % id)
 			var game := GameState.new(id, id, 42)
-			_check(game.players[0].deck.size() + game.players[0].hand.size() == 29,
-				"%s: match deals from 29 draw cards" % id)
+			_check(game.players[0].deck.size() + game.players[0].hand.size() == expected,
+				"%s: match deals from %d draw cards" % [id, expected])
 	_check(DeckDB.copy_limit("labareda") == 2 and DeckDB.copy_limit("bola_de_neve") == 2, "both normal and Mítica cap at 2")
-	_check(DeckDB.copy_limit("fragmento_de_rai_emofitir") == 2, "Fragmento has no exception to 2")
+	_check_fragments()
 	_check(DeckDB.copy_limit("lady_vultrixana") == 1 and DeckDB.copy_limit("rusco") == 1, "Champions and explicit Únicas cap at 1")
 	_check_boundaries()
 	_check_domains()
 	_check_builder()
 	_check_mono_domain()
 	quit(1 if failures else 0)
+
+func _check_fragments() -> void:
+	var id := DeckDB.FRAGMENT_CARD_ID
+	var deck := DeckDB.get_deck("rai_emofitir").duplicate(true)
+	var inc := String(deck.incarnation_id)
+	_check(DeckDB.copy_limit(id) == 10 and deck.cards[id] == 10, "Dez Partes runs all ten Fragmentos")
+	var code := DeckCode.encode(deck.name, deck.leader, inc, deck.cards, deck.domains)
+	var decoded := DeckCode.decode(code)
+	_check(decoded.get("payload", {}).get("cards", {}) == deck.cards
+		and DeckDB.check_incoming(decoded.get("payload", {})).errors.is_empty(),
+		"ten-copy prebuilt exports and imports legally")
+	deck.cards[id] = 11
+	_check(DeckDB.check_incoming(deck).errors.any(func(e): return "mais de 10" in e), "eleventh copy is illegal")
+	deck.cards[id] = 1
+	_check(DeckDB.required_deck_size(deck.cards) == 34 and DeckDB.check_incoming(deck).errors.any(func(e): return "precisa de 34" in e),
+		"one Fragmento changes the requirement to 34")
+	deck.cards = {inc: 1, id: 1}
+	var pool: Array = CardDB.data()["cards"].keys().filter(func(card_id):
+		return DeckDB.is_deckable(card_id, deck.leader) and DeckDB.is_card_visible(card_id) and not DeckDB.is_card_banned(card_id) and card_id != id)
+	var filled := DeckAutofill.complete(deck.leader, inc, deck.cards, pool, "midrange", "", deck.domains)
+	deck.cards = filled.cards
+	_check(filled.added == 33 and deck.cards[id] == 1 and DeckDB.check_incoming(deck).errors.is_empty(),
+		"a single Fragmento yields a valid 34 card deck after autofill")
+	var builder = load("res://scripts/ui/deck_builder.gd").new()
+	root.add_child(builder)
+	deck["id"] = ""
+	builder._open_editor(deck)
+	_check(builder._meters.total.value.text == "34/34", "builder shows the Fragmento ceiling")
+	builder._remove_card(id)
+	_check(builder._meters.total.value.text == "33/29", "removing the last Fragmento restores the usual ceiling")
+	builder.queue_free()
 
 func _check_boundaries() -> void:
 	var deck := DeckDB.get_deck("fogo").duplicate(true)

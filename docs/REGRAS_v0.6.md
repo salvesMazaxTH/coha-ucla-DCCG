@@ -9,7 +9,8 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 ## Deck
 
 - São **30 cartas no total**: **29 no deck de compra** e a **Encarnação** no Santuário. O Líder fica fora dessa contagem.
-- O máximo é de **2 cópias** por carta, inclusive Míticas. **Campeãs** e cartas **Únicas** só podem ter **1 cópia** de cada. A lista pode ter até **16 Campeãs**, contando a Encarnação.
+- **Fragmento de Rai’Emofitir:** se houver pelo menos uma cópia, o deck de compra deve ter **34 cartas**. Pode incluir até **10 cópias** do Fragmento. A Encarnação continua à parte.
+- Nas demais cartas, o máximo é de **2 cópias** por carta, inclusive Míticas. **Campeãs** e cartas **Únicas** só podem ter **1 cópia** de cada. A lista pode ter até **16 Campeãs**, contando a Encarnação.
 - Todo deck declara **dois domínios distintos**. Os domínios não neutros do Líder são fixos: Líder dual já define ambos; Líder de um domínio escolhe o segundo; Líder neutro escolhe os dois.
 - Cartas **Neutras** entram em qualquer deck. As demais precisam compartilhar pelo menos um domínio declarado. Não há quantidade mínima por domínio, e uma carta dual não libera um terceiro. Exceções explícitas, como a passiva do Vaelor, continuam valendo.
 - O deck tem exatamente **1 Encarnação do Líder**, a carta Campeã que é a versão em carta do próprio Líder.
