@@ -2,6 +2,7 @@ extends Control
 ## Table screen: menu, board rendering, input state machine, AI driver,
 ## hot-seat pass screen and the full-screen card summary overlay.
 
+const CommanderWordingScript = preload("res://scripts/ui/commander_wording.gd")
 const ProvocationWarningScript = preload("res://scripts/ui/provocation_warning.gd")
 const AttackArrowScript = preload("res://scripts/ui/attack_arrow.gd")
 const CombatRowLayoutScript = preload("res://scripts/ui/combat_row_layout.gd")
@@ -498,6 +499,9 @@ func _register_room_decks(deck_data: Variant) -> void:
 	for deck_id in deck_data:
 		var deck: Variant = deck_data[deck_id]
 		if String(deck_id).begins_with(DeckDB.ROOM_PREFIX) and deck is Dictionary:
+			if deck.get("format", "standard") == DeckDB.COMMANDER_FORMAT:
+				DeckDB.register_commander_deck(String(deck_id), deck)
+				continue
 			DeckDB.register_custom(
 				String(deck_id),
 				String(deck.get("name", "")),
@@ -517,6 +521,7 @@ func _on_net(m: Dictionary) -> void:
 	match m.get("t", ""):
 		"room":
 			net.code = m["code"]
+			net.match_format = String(m.get("format", "standard"))
 			net.token = m["token"]
 			net.seat = m["seat"]
 			net.want_resume = true
@@ -1015,6 +1020,13 @@ func _render_option_prompt() -> void:
 		option_prompt = { } # the game moved on (or it is no longer this player's turn to decide)
 		return
 	var options: Array = option_prompt["options"]
+	var commander_rules := commander_rules_enabled()
+	if commander_rules:
+		options = options.duplicate(true)
+		for option: Dictionary in options:
+			for field in ["title", "detail", "reason"]:
+				if option.has(field):
+					option[field] = CommanderWordingScript.render(String(option[field]))
 	var source := String(option_prompt.get("card_id", ""))
 	var binary: Dictionary = option_prompt.get("optional_effect", {})
 	var pc := make_veil(0.84)
@@ -1028,14 +1040,14 @@ func _render_option_prompt() -> void:
 		var view := OptionalEffectPrompt.new()
 		pc.add_child(view.setup(source, detail,
 			func(accepted: bool): _commit_prompt_option(yes if accepted else skip),
-			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true))))
+			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules))
 		center_in_screen.call_deferred(pc)
 		return
 	if not source.is_empty() and options.size() in [2, 3, 4]:
 		var back := Callable() if option_prompt.get("mandatory", false) else _close_option_prompt
 		var view := IllustratedChoicePrompt.new()
 		pc.add_child(view.setup(source, String(option_prompt["title"]),
-			String(option_prompt.get("subtitle", "Escolha uma das opções.")), options, _commit_prompt_option, back))
+			String(option_prompt.get("subtitle", "Escolha uma das opções.")), options, _commit_prompt_option, back, commander_rules))
 		center_in_screen.call_deferred(pc)
 		return
 	var box := VBoxContainer.new()
@@ -1224,7 +1236,7 @@ func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> vo
 		table_keeper.drop(leader_piece)
 		lv = null
 	if lv == null:
-		lv = LeaderView.new().setup(pl["leader_id"])
+		lv = LeaderView.new().setup(pl["leader_id"], p)
 		lv.hp = hp
 		lv.top_destroyed = down
 		lv.visible = shown
@@ -1352,11 +1364,12 @@ const EHAND_DX := 190.0 ## the opponent hand fans out beside their Leader
 func _render_command(p: int, pos: Vector2) -> void:
 	var l: Dictionary = g.players[p]["incarnation"]
 	if p == viewer:
-		var caption: Label = _kept_piece("sanctuary_caption", ["SANTUÁRIO"])
+		var title := "COMANDANTE" if g.players[p]["leader_id"] == CardDB.LEADERLESS_ID else "SANTUÁRIO"
+		var caption: Label = _kept_piece("sanctuary_caption", [title])
 		if caption == null:
-			caption = make_label("SANTUÁRIO", 13, Color(UITheme.GOLD, 0.7), HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 3)
+			caption = make_label(title, 13, Color(UITheme.GOLD, 0.7), HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 3)
 			caption.size = Vector2(SANCTUARY_W, 16)
-			table_keeper.keep(layer, "sanctuary_caption", caption, ["SANTUÁRIO"])
+			table_keeper.keep(layer, "sanctuary_caption", caption, [title])
 		caption.position = pos + Vector2(-1, -20)
 	if not l["in_zone"]:
 		var where := "EM CAMPO"
@@ -1384,7 +1397,7 @@ func _render_command(p: int, pos: Vector2) -> void:
 		table_keeper.drop(sanctuary_piece)
 		v = null
 	if v == null:
-		v = CardView.new().setup(l["card_id"], display_instance, SANCTUARY_SCALE)
+		v = new_format_card(l["card_id"], display_instance, SANCTUARY_SCALE)
 		v.cost_override = cost_override
 		v.text_suffix = text_suffix
 		v.snowball_level = snowball_level
@@ -1434,6 +1447,17 @@ func display_instance_for_id(card_id: String, owner: int, uid := 0, base_instanc
 	return instance
 
 
+## A presentation flag only: matches use the existing player targeting identifiers.
+func commander_rules_enabled() -> bool:
+	return g != null and not g.players.is_empty() and String(g.players[0]["leader_id"]) == CardDB.LEADERLESS_ID
+
+
+func new_format_card(card_id: String, instance: Dictionary = {}, size_scale := 1.0) -> CardView:
+	var card := CardView.new().setup(card_id, instance, size_scale)
+	card.commander_rules = commander_rules_enabled()
+	return card
+
+
 func display_instance_for_card(card: Card) -> Dictionary:
 	if card == null:
 		return { }
@@ -1459,7 +1483,7 @@ func _render_enemy_hand(p: int) -> void:
 		var card_back_piece := "enemy_hand%d" % i
 		var v: CardView = _kept_piece(card_back_piece, card_back_signature)
 		if v == null:
-			v = CardView.new().setup("", { }, ENEMY_HAND_SCALE)
+			v = new_format_card("", { }, ENEMY_HAND_SCALE)
 			v.face_down = true
 			table_keeper.keep(layer, card_back_piece, v, card_back_signature)
 		enemy_hand_backs[g.players[p]["hand"][i].uid] = v
@@ -1564,7 +1588,7 @@ func _render_board(p: int, y: float) -> void:
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = CardView.new().setup(unit.card_id, unit_view_data, board_card_scale())
+			v = new_format_card(unit.card_id, unit_view_data, board_card_scale())
 			v.text_suffix = text_suffix
 			v.left_clicked.connect(_on_unit_click)
 			v.right_clicked.connect(table_overlays.show_overlay)
@@ -1598,7 +1622,7 @@ func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, boar
 		var equipment_data := { "uid": worn.uid }
 		if worn.durability_left() >= 0:
 			equipment_data["durability_left"] = worn.durability_left()
-		var preview := CardView.new().setup(worn.card_id, equipment_data, board_card_scale())
+		var preview := new_format_card(worn.card_id, equipment_data, board_card_scale())
 		var peek := 6 + 6 * preview_index
 		preview.position = Vector2(
 			unit_view.position.x + 4 + 4 * preview_index,
@@ -1657,7 +1681,7 @@ func _open_artifact_grid(p: int) -> void:
 	table_overlays.close_overlay()
 	table_overlays.close_graveyard()
 	artifact_grid = ArtifactGridScript.new()
-	artifact_grid.setup(Vector2(stage_w, STAGE_H), p, p == viewer, _leader_color(p))
+	artifact_grid.setup(Vector2(stage_w, STAGE_H), p, p == viewer, _leader_color(p), commander_rules_enabled())
 	artifact_grid.closed.connect(_close_artifact_grid)
 	artifact_grid.chosen.connect(_choose_grid_artifact)
 	add_child(artifact_grid)
@@ -1781,7 +1805,7 @@ func _render_artifact_rail(p: int) -> void:
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = CardView.new().setup(relic.card_id, relic_view_data, ArtifactRailScript.CARD_SCALE)
+			v = new_format_card(relic.card_id, relic_view_data, ArtifactRailScript.CARD_SCALE)
 			v.text_suffix = text_suffix
 			v.tooltip_text = card_name(relic.card_id)
 			v.left_clicked.connect(_on_relic_click)
@@ -2063,7 +2087,7 @@ func _render_hand(p: int) -> void:
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = CardView.new().setup(hand_card.card_id, display_instance, sc)
+			v = new_format_card(hand_card.card_id, display_instance, sc)
 			v.cost_override = cost_override
 			v.text_suffix = text_suffix
 			v.snowball_level = snowball_level
@@ -2407,6 +2431,7 @@ func _show_chronicle_scene(row: ChronicleRow) -> void:
 		chronicle_scene.card_clicked.connect(_show_chronicle_card_overlay)
 		add_child(chronicle_scene)
 	var previous_seq := chronicle_scene.shown_seq()
+	chronicle_scene.commander_rules = commander_rules_enabled()
 	var top_left := Vector2(col_x - 18.0 - ChronicleScene.PANEL_SIZE.x, 14.0)
 	var row_center_y := (get_global_transform().affine_inverse() * row.get_global_rect().get_center()).y
 	chronicle_scene.show_entry(row.entry, row.is_ally, top_left, row_center_y)
@@ -2421,7 +2446,7 @@ func _show_chronicle_scene(row: ChronicleRow) -> void:
 func _show_chronicle_card_overlay(card_id: String) -> void:
 	if not CardDB.data().get("cards", { }).has(card_id):
 		return
-	table_overlays.show_overlay(CardView.new().setup(card_id))
+	table_overlays.show_overlay(new_format_card(card_id))
 
 
 func _hide_chronicle_scene() -> void:
@@ -2667,13 +2692,14 @@ func _render_piles(player: int) -> void:
 	var deck_pile: LeaderView.DeckPile = _kept_piece(deck_piece, [watch])
 	if deck_pile == null:
 		deck_pile = LeaderView.DeckPile.new()
+		deck_pile.commander_rules = commander_rules_enabled()
 		deck_pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		deck_pile.card_scale = PILE_CARD_SCALE
 		deck_pile.base_top_left = Vector2.ZERO
 		deck_pile.set_watch(watch)
 		deck_pile.watch_tapped.connect(
 			func(card_id: String):
-				table_overlays.show_overlay(CardView.new().setup(card_id, { }, 1.0)),
+				table_overlays.show_overlay(new_format_card(card_id, { }, 1.0)),
 		)
 		table_keeper.keep(layer, deck_piece, deck_pile, [watch])
 	deck_pile.position = deck_position
@@ -2696,7 +2722,7 @@ func _render_piles(player: int) -> void:
 	var graveyard_signature := [graveyard.size(), top_card_id, top_instance, castable_requiem]
 	var graveyard_pile: GraveyardPile = _kept_piece(graveyard_piece, graveyard_signature)
 	if graveyard_pile == null:
-		graveyard_pile = GraveyardPile.new().setup(graveyard.size(), top_card_id, top_instance, castable_requiem, PILE_CARD_SCALE)
+		graveyard_pile = GraveyardPile.new().setup(graveyard.size(), top_card_id, top_instance, castable_requiem, PILE_CARD_SCALE, commander_rules_enabled())
 		graveyard_pile.clicked.connect(
 			func():
 				table_overlays.show_graveyard(player),
@@ -2791,7 +2817,7 @@ func _render_stack() -> void:
 			var stack_card_id := String(it["card_id"])
 			if stack_card_id.is_empty():
 				stack_card_id = String(g.players[stack_owner]["incarnation"].get("card_id", ""))
-			var v := CardView.new().setup(
+			var v := new_format_card(
 				stack_card_id,
 				display_instance_for_id(stack_card_id, stack_owner, int(it.get("uid", 0))),
 				STACK_SCALE,
@@ -3868,7 +3894,7 @@ func _begin_room_banish(hand_uid: int, card_id: String, slot := -1, target := 0,
 
 ## Casts a Réquiem spell from the graveyard through the same flow as a hand card (target aiming, dud confirm).
 func cast_requiem(uid: int, card_id: String) -> void:
-	var stand_in := CardView.new().setup(card_id, { "uid": uid }, 1.0) # only its uid/card_id are read
+	var stand_in := new_format_card(card_id, { "uid": uid }, 1.0) # only its uid/card_id are read
 	_play_from_hand(stand_in)
 	stand_in.free()
 

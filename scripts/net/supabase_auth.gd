@@ -14,7 +14,7 @@ const POLL_INTERVAL := 0.4
 ## network), the entry screen stops waiting and shows its buttons anyway.
 const SESSION_CHECK_TIMEOUT := 6.0
 
-var state: Dictionary = {"ready": false, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "deck_stats": [], "stats_status": "guest", "error": ""}
+var state: Dictionary = {"ready": false, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "commander_decks": [], "deck_stats": [], "stats_status": "guest", "error": ""}
 var _poll_elapsed := 0.0
 var _seconds_since_start := 0.0
 var _session_check_gave_up := false
@@ -137,17 +137,17 @@ func load_match_history() -> void:
 	else:
 		_call_bridge("loadMatchHistory", [])
 
-func save_deck(deck_id: String, deck_name: String, content: Dictionary) -> void:
+func save_deck(deck_id: String, deck_name: String, content: Dictionary, format := "standard") -> void:
 	if _desktop_auth:
-		_desktop_auth.save_deck(deck_id, deck_name, content)
+		_desktop_auth.save_deck(deck_id, deck_name, content, format)
 	else:
-		_call_bridge("saveDeck", [deck_id, deck_name, content])
+		_call_bridge("saveDeck", [deck_id, deck_name, content, format])
 
-func delete_deck(deck_id: String) -> void:
+func delete_deck(deck_id: String, format := "standard") -> void:
 	if _desktop_auth:
-		_desktop_auth.delete_deck(deck_id)
+		_desktop_auth.delete_deck(deck_id, format)
 	else:
-		_call_bridge("deleteDeck", [deck_id])
+		_call_bridge("deleteDeck", [deck_id, format])
 
 func update_profile(username: String, display_name: String) -> void:
 	if _desktop_auth:

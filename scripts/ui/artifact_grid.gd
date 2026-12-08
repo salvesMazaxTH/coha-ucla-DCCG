@@ -24,7 +24,11 @@ var _touch_total := 0.0
 var _swiping := false
 
 
-func setup(stage_size: Vector2, player: int, mine: bool, tint: Color) -> void:
+var _commander_rules := false
+
+
+func setup(stage_size: Vector2, player: int, mine: bool, tint: Color, commander_rules := false) -> void:
+	_commander_rules = commander_rules
 	side = player
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -125,6 +129,7 @@ func _mount_rows() -> void:
 			continue
 		var entry: Dictionary = _entries[index]
 		var view := CardView.new().setup(entry["id"], entry["view"], CARD_SCALE)
+		view.commander_rules = _commander_rules
 		view.position = Vector2(15 + (index % COLS) * CELL, 14 + (index / COLS) * ROW)
 		view.text_suffix = entry["suffix"]
 		view.tooltip_text = entry["name"]

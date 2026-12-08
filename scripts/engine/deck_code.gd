@@ -24,6 +24,7 @@ const PREFIX_V1 := "CSA1."
 const PREFIX_V2 := "CSA2."
 const PREFIX_V3 := "CSA3."
 const PREFIX_V4 := "CSA4."
+const PREFIX_COMMANDER := "CSAC1."
 # Protocol order is fixed; do not use the UI sorting order to encode a domain.
 const DOMAIN_CODES := ["furia", "fluxo", "tormenta", "devocao", "natureza", "montanha", "trevas"]
 const INDEX_BYTES := 3
@@ -142,6 +143,13 @@ static func _append_index(bytes: PackedByteArray, number: int) -> void:
 	bytes.append((number >> 8) & 0xFF)
 	bytes.append(number & 0xFF)
 
+## Separate payload: a creature supplies the Comandante identity, not the Leader code slot.
+static func encode_commander(deck_name: String, commander: String, cards: Dictionary) -> String:
+	var payload := {"name": deck_name.strip_edges().left(DeckDB.MAX_CUSTOM_NAME),
+		"commander": commander, "cards": DeckDB.sorted_cards(cards)}
+	return PREFIX_COMMANDER + _to_base64url(JSON.stringify(payload).to_utf8_buffer())
+
+
 static func _to_base64url(bytes: PackedByteArray) -> String:
 	var encoded := Marshalls.raw_to_base64(bytes)
 	return encoded.replace("+", "-").replace("/", "_").trim_suffix("=").trim_suffix("=")
@@ -152,11 +160,15 @@ static func _to_base64url(bytes: PackedByteArray) -> String:
 ## checked here (known ids, readable code): whether the deck is legal is up to the caller.
 static func decode(code: String) -> Dictionary:
 	var cleaned := code.strip_edges()
+	var commander := cleaned.begins_with(PREFIX_COMMANDER)
+	if commander and cleaned.length() > 16384:
+		return {"error": "DeckCode de Comandante longo demais."}
 	var has_domains := cleaned.begins_with(PREFIX_V4)
 	var is_compact := has_domains or cleaned.begins_with(PREFIX_V2) or cleaned.begins_with(PREFIX_V3)
-	if not is_compact and not cleaned.begins_with(PREFIX_V1):
+	if not commander and not is_compact and not cleaned.begins_with(PREFIX_V1):
 		return {"error": "Código inválido. Esperava um código iniciado por %s." % PREFIX_V4}
-	var bytes := _from_base64url(cleaned.substr(PREFIX_V3.length()))
+	var prefix_size := PREFIX_COMMANDER.length() if commander else PREFIX_V3.length()
+	var bytes := _from_base64url(cleaned.substr(prefix_size))
 	if bytes.is_empty():
 		return {"error": "Não foi possível decodificar este deckCode."}
 	if is_compact:
@@ -173,6 +185,8 @@ static func decode(code: String) -> Dictionary:
 					return {"error": "DeckCode com a mesma carta em dois identificadores."}
 				raw_cards[id] = raw_cards[old_id]
 				raw_cards.erase(old_id)
+	if commander:
+		parsed["format"] = DeckDB.COMMANDER_FORMAT
 	return {"payload": parsed}
 
 static func _from_base64url(text: String) -> PackedByteArray:

@@ -11,6 +11,7 @@ signal drag_started(view: CardView)
 signal drag_moved(view: CardView)
 signal drag_ended(view: CardView)
 
+const CommanderWordingScript = preload("res://scripts/ui/commander_wording.gd")
 const DRAG_PX := 14.0
 
 const BASE := Vector2(120, 170)
@@ -100,6 +101,7 @@ var dim := false:
 			dim = value
 			queue_redraw()
 var cost_override := -1
+var commander_rules := false
 var text_suffix := "" ## live count appended to the rules text in the big view (e.g. "(agora: 3)")
 var snowball_level := GameState.SNOWBALL_BASE_LEVEL ## the owner's Bola de Neve level, shown where the card text says "{nivel}"
 var text_bonuses := {} ## what other cards add to this card's printed damage/draw right now (GameState.live_text_bonuses); shown as "*N*"
@@ -717,6 +719,7 @@ func prepare_photo_painter(signature: Dictionary, padding: float, slot_height: f
 	cost_override = signature["cost_override"]
 	snowball_level = signature["snowball_level"]
 	text_bonuses = signature["text_bonuses"]
+	commander_rules = bool(signature.get("commander_rules", false))
 	_painting_photo = true
 	_photo_padding = padding
 	_photo_slot_height = slot_height
@@ -993,6 +996,11 @@ static func keyword_ranges(text: String) -> Array:
 		out.append([m.get_start(1), end])
 	return out
 
+func face_rules_text(cd: Dictionary) -> String:
+	var raw := String(cd.get("face_text", cd.get("text", "")))
+	return fill_live_numbers(CommanderWordingScript.render(raw, commander_rules), snowball_level, text_bonuses)
+
+
 ## Like UCLA 2: each trigger in a shared header is orange and bold, but the joiners stay plain.
 ## Parenthetical notes and speed emblems keep the same formatting as single-trigger headers.
 static var _trigger_label_regex: RegEx
@@ -1000,7 +1008,7 @@ static var _trigger_joiner_regex: RegEx
 
 static func _colorize_triggers(body: String, line_px: int) -> String:
 	if _trigger_label_regex == null:
-		var names: Array[String] = []
+		var names: Array[String] = [CommanderWordingScript.HIT_TRIGGER]
 		for trigger: Dictionary in CardDB.data()["triggers"].values():
 			var name := String(trigger["name"])
 			if not name.is_empty() and not names.has(name):
@@ -1358,6 +1366,7 @@ func _find_ready_photo(pop: float) -> CardPhotoStudio.Photo:
 		"cost_override": cost_override,
 		"snowball_level": snowball_level,
 		"text_bonuses": text_bonuses,
+		"commander_rules": commander_rules,
 		"inst": inst,
 	}
 	var photo := CardPhotoStudio.lookup(signature)
@@ -1395,7 +1404,8 @@ func _photo_shows_card_data(photo: CardPhotoStudio.Photo) -> bool:
 	var taken: Dictionary = photo.signature
 	return taken["card_id"] == card_id and taken["face_down"] == face_down \
 		and taken["cost_override"] == cost_override and taken["snowball_level"] == snowball_level \
-		and taken["text_bonuses"] == text_bonuses and taken["inst"] == inst
+		and taken["text_bonuses"] == text_bonuses and taken["inst"] == inst \
+		and bool(taken.get("commander_rules", false)) == commander_rules
 
 ## Draws one of the two still parts captured by CardPhotoStudio.
 func _draw_photo_slot(photo: CardPhotoStudio.Photo, slot: int) -> void:
@@ -1741,7 +1751,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			# no tag to show (the effect is a plain "Ao Entrar"): the rules text itself fills the panel, as on a spell,
 			# leaving room at the right for the durability shield
 			var text_rect := panel.grow_individual(-3 * s, -1 * s, -(14.0 if cd.has("durability") else 3.0) * s, -1 * s)
-			_wrapped_text(bf, fill_live_numbers(str(cd.get("face_text", cd.get("text", ""))), snowball_level, text_bonuses), text_rect, 11.0 * s, 6.0 * s, Color("#f1e8d4"))
+			_wrapped_text(bf, face_rules_text(cd), text_rect, 11.0 * s, 6.0 * s, Color("#f1e8d4"))
 		# keyword / trigger tags: as big as the panel allows (a bigger size beats perfect proportions on a phone)
 		var tag_font_size := 13.0 * s
 		var tag_line_height := 13.5 * s
@@ -2981,7 +2991,7 @@ func _panel_lines(cd: Dictionary) -> Array:
 				all_hold = all_hold and bool(condition["holds"])
 			trigger_tag_name += " · ATIVA" if all_hold else " · INATIVA"
 			trigger_tag_color = Color("#7be08a") if all_hold else Color(UITheme.TEXT, 0.55)
-		tags.append([trigger_tag_name, trigger_tag_color])
+		tags.append([CommanderWordingScript.render(trigger_tag_name, commander_rules), trigger_tag_color])
 	# Constante: a rule that is always on (cost reductions, scaling, adjacent Armadura) and has no trigger of its own
 	if not seen.has("constante") and _has_always_on_rule(cd):
 		tags.append([CardDB.data()["triggers"]["constante"]["name"], TRIGGER_COL])

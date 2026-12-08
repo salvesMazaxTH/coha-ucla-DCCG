@@ -1,0 +1,26 @@
+{
+  "name": "Tempestade de Brasa",
+  "description": "Leone e Irina abrem caminho para criaturas rápidas e feitiços de Fogo e Raio. Lady Vultrixana mantém a pressão enquanto você lança seus feitiços.",
+  "order": 10,
+  "commander": "lady_vultrixana",
+  "cards": {
+    "molly_piscaluz": 3,
+    "bola_de_fogo": 3,
+    "estrondador_igneo": 2,
+    "phaedra": 2,
+    "raio_encadeado": 3,
+    "fenix_menor": 2,
+    "gorvakharr": 3,
+    "kai": 2,
+    "luca_ferri": 2,
+    "drake": 2,
+    "erupcao": 2,
+    "espirito_carregado": 3,
+    "irina_lancachamas": 3,
+    "leone_daverio": 3,
+    "relampagos_gemeos": 1,
+    "ronan": 2,
+    "capita_redemoinho": 1
+  },
+  "ai_profile": "aggro"
+}

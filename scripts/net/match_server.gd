@@ -5,10 +5,11 @@ extends SceneTree
 ## Plain ws:// on localhost; tools/serve_web.js proxies wss://<host>:8060/ws to it.
 ##
 ## client -> server (JSON):
-##   {t:"create", deck:<deck>}               -> {t:"room", code, seat, token}
-##   {t:"join", code, deck:<deck>}           -> {t:"room", code, seat, token}   (mirror matches allowed)
+##   {t:"create", format, deck:<deck>}               -> {t:"room", code, seat, token}
+##   {t:"join", code, format, deck:<deck>}           -> {t:"room", code, seat, token}   (mirror matches allowed)
 ##     <deck> is a prebuilt id (DeckDB.ids()) or the player's own deck {name, description, leader, cards},
 ##     which is validated with DeckDB.check_incoming and kept per room as "room:<code>:<seat>"
+##     format is "standard" (the default if missing) or "commander" (requires a matching deck payload).
 ##   {t:"resume", code, token}               -> {t:"start", ...} again (reconnect)
 ##   {t:"act", a:<action>, ...args}          -> broadcast {t:"events"} or {t:"reject"} to the sender
 ## create/join/resume also carry version (the app's application/config/version); a different one gets error{msg}.
@@ -123,8 +124,22 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 			_send(ws, {"t": "error", "msg": version_error})
 			peer["identifying"] = false
 			return
+	var format: Variant = m.get("format", "standard")
+	if m.get("t", "") in ["create", "join"]:
+		if format not in ["standard", DeckDB.COMMANDER_FORMAT]:
+			_send(ws, {"t": "error", "msg": "Formato de partida inválido."})
+			peer["identifying"] = false
+			return
+		if m.get("t") == "join":
+			var requested: Variant = rooms.get(str(m.get("code", "")).to_upper())
+			if requested != null and requested.get("format", "standard") != format:
+				var required := "Comandante" if requested["format"] == DeckDB.COMMANDER_FORMAT else "Padrão"
+				_send(ws, {"t": "error", "msg": "Esta sala é do formato %s. Selecione esse formato para entrar." % required})
+				peer["identifying"] = false
+				return
 	var identity := {"user_id": "", "deck_key": "", "error": ""}
-	if m.get("t", "") in ["create", "join"] and bool(m.get("account", false)):
+	# Commander decks are local and do not enter the account's standard deck statistics.
+	if format == "standard" and m.get("t", "") in ["create", "join"] and bool(m.get("account", false)):
 		var access_token := String(m.get("access_token", ""))
 		if access_token.is_empty():
 			_send(ws, {"t": "error", "msg": "Sessão da conta indisponível. Entre novamente."})
@@ -140,18 +155,18 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 	match m.get("t", ""):
 		"create":
 			var code := _code()
-			var accepted := _accept_deck(code, 0, m.get("deck"))
+			var accepted := _accept_deck(code, 0, m.get("deck"), String(format))
 			if accepted["error"] != "":
 				_send(ws, {"t": "error", "msg": accepted["error"]})
 				peer["identifying"] = false
 				return
 			var deck: String = accepted["id"]
 			var token := _token()
-			rooms[code] = {"g": null, "decks": [deck, ""], "peers": [ws, null],
+			rooms[code] = {"g": null, "format": format, "decks": [deck, ""], "peers": [ws, null],
 				"match_id": Crypto.new().generate_random_bytes(16).hex_encode(), "identities": [identity, {}],
 				"tokens": [token, ""], "idle": Time.get_ticks_msec()}
 			_unpend(ws)
-			_send(ws, {"t": "room", "code": code, "seat": 0, "token": token, "deck": deck})
+			_send(ws, {"t": "room", "code": code, "seat": 0, "token": token, "deck": deck, "format": format})
 		"join":
 			var code := String(m.get("code", "")).to_upper()
 			var r = rooms.get(code)
@@ -163,7 +178,7 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				_send(ws, {"t": "error", "msg": "Sala cheia."})
 				peer["identifying"] = false
 				return
-			var accepted := _accept_deck(code, 1, m.get("deck"))
+			var accepted := _accept_deck(code, 1, m.get("deck"), String(format))
 			if accepted["error"] != "":
 				_send(ws, {"t": "error", "msg": accepted["error"]})
 				peer["identifying"] = false
@@ -175,7 +190,7 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 			r["tokens"][1] = token
 			r["peers"][1] = ws
 			_unpend(ws)
-			_send(ws, {"t": "room", "code": code, "seat": 1, "token": token, "deck": r["decks"][1]})
+			_send(ws, {"t": "room", "code": code, "seat": 1, "token": token, "deck": r["decks"][1], "format": format})
 			r["g"] = GameState.new(r["decks"][0], r["decks"][1], 0, randi() % 2) # coin flip, not always the room creator
 			for s in 2:
 				_send_start(r, s)
@@ -195,7 +210,7 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				old.close()
 			r["peers"][seat] = ws
 			_unpend(ws)
-			_send(ws, {"t": "room", "code": code, "seat": seat, "token": token, "deck": r["decks"][seat]})
+			_send(ws, {"t": "room", "code": code, "seat": seat, "token": token, "deck": r["decks"][seat], "format": r.get("format", "standard")})
 			if r["g"] != null:
 				_send_start(r, seat)
 				_send(r["peers"][1 - seat], {"t": "opponent", "connected": true})
@@ -219,7 +234,18 @@ func _pending_peer(ws: WebSocketPeer) -> Dictionary:
 ## A client names its deck either by prebuilt id or by sending the full contents of one of the player's
 ## own decks. Contents are never trusted: DeckDB.check_incoming applies every deck rule, and only then is
 ## the deck registered under a room-specific id ("room:<code>:<seat>"). Returns {id, error}.
-func _accept_deck(code: String, seat: int, raw: Variant) -> Dictionary:
+func _accept_deck(code: String, seat: int, raw: Variant, format: String) -> Dictionary:
+	var room_deck_id := "%s%s:%d" % [DeckDB.ROOM_PREFIX, code, seat]
+	var payload_format: Variant = raw.get("format", "standard") if raw is Dictionary else "standard"
+	if payload_format != format:
+		return {"id": "", "error": "O deck não corresponde ao formato escolhido."}
+	if format == DeckDB.COMMANDER_FORMAT:
+		var check := DeckDB.check_commander_deck(raw)
+		if not check.errors.is_empty():
+			return {"id": "", "error": "Deck inválido: %s" % check.errors[0]}
+		if not DeckDB.register_commander_deck(room_deck_id, check.deck):
+			return {"id": "", "error": "Não foi possível registrar o deck de Comandante."}
+		return {"id": room_deck_id, "error": ""}
 	if raw is String:
 		if DeckDB.ids().has(raw) and DeckDB.validate(raw).is_empty() and not DeckDB.is_deck_banned(raw):
 			return {"id": raw, "error": ""}
@@ -228,7 +254,6 @@ func _accept_deck(code: String, seat: int, raw: Variant) -> Dictionary:
 	var errors: Array = checked["errors"]
 	if not errors.is_empty():
 		return {"id": "", "error": "Deck inválido: %s." % errors[0]}
-	var room_deck_id := "%s%s:%d" % [DeckDB.ROOM_PREFIX, code, seat]
 	var deck: Dictionary = checked["deck"]
 	DeckDB.register_custom(
 		room_deck_id, deck["name"], deck["description"], deck["leader"], deck["cards"],
@@ -256,7 +281,7 @@ func _token() -> String:
 
 func _send_start(r: Dictionary, seat: int) -> void:
 	_send(r["peers"][seat], {
-		"t": "start", "seat": seat, "decks": r["decks"],
+		"t": "start", "seat": seat, "decks": r["decks"], "format": r.get("format", "standard"),
 		"deck_data": _custom_deck_contents(r), "snap": StateView.snapshot(r["g"], seat),
 	})
 
@@ -323,7 +348,7 @@ func _record_if_over(r: Dictionary) -> void:
 	var g: GameState = r["g"]
 	if g == null or g.phase != "over" or bool(r.get("stats_queued", false)):
 		return
-	if DeckDB.development_mode_enabled():
+	if r.get("format", "standard") == DeckDB.COMMANDER_FORMAT or DeckDB.development_mode_enabled():
 		r["stats_queued"] = true
 		return
 	if stats.enqueue(r["match_id"], r["identities"], g.winner, _profile_data(r)):

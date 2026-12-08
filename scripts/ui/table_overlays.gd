@@ -2,6 +2,7 @@ class_name TableOverlays
 extends RefCounted
 ## The windows drawn over the table: card overlay, pause and concede menus, graveyard viewer, search reveal
 ## Main (`host`) owns the table and the match state they read.
+const CommanderWordingScript = preload("res://scripts/ui/commander_wording.gd")
 const HubGlyphIconScript = preload("res://scripts/ui/hub_glyph_icon.gd")
 ## Hash of the pending search the player folded away to look at the table (-1 = none). Comparing the
 ## hash instead of a flag means the next search always opens expanded.
@@ -110,7 +111,7 @@ func show_equipment_collection(unit: Card, owner: int, selecting := false) -> vo
 	scroll.add_child(grid)
 	for worn: Card in unit.equipped_cards:
 		var equipment_data: Dictionary = host._artifact_view_data(worn)
-		var card_view := CardView.new().setup(worn.card_id, equipment_data, card_scale)
+		var card_view: CardView = host.new_format_card(worn.card_id, equipment_data, card_scale)
 		card_view.snowball_level = int(host.g.players[owner]["snowball"])
 		card_view.text_suffix = scale_suffix(owner, CardDB.card(worn.card_id), worn.card_id)
 		card_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -202,6 +203,7 @@ func show_overlay(v: CardView) -> void:
 	)
 	host.add_child(host.overlay)
 	# the big card and the full text are built by CardOverlay (tools/view_card.gd shows the same thing)
+	var commander_rules: bool = v.commander_rules or host.commander_rules_enabled()
 	var rt_x := CardOverlay.build(
 		host.overlay,
 		host.stage_w,
@@ -211,8 +213,9 @@ func show_overlay(v: CardView) -> void:
 		v.text_suffix,
 		v.snowball_level,
 		v.text_bonuses,
+		commander_rules,
 	)
-	_add_base_card_button(v.card_id)
+	_add_base_card_button(v.card_id, commander_rules)
 	_add_full_art_button(String(cd.get("art", "")))
 	var show_activate: bool = cd.has("activated") and host.g != null and host.viewer_can_act() and host.g.can_activate(
 			host.viewer,
@@ -335,15 +338,15 @@ func show_overlay(v: CardView) -> void:
 
 ## An eye button above the big card in the overlay: while it is held, the card and its text are shown as
 ## printed (no buffs, debuffs, markers or resets); letting go brings the live card back.
-func _add_base_card_button(card_id: String) -> void:
+func _add_base_card_button(card_id: String, commander_rules := false) -> void:
 	# call right after CardOverlay.build: the text panel is the overlay's last child at this point
 	var text_panel := host.overlay.get_child(host.overlay.get_child_count() - 1) as RichTextLabel
 	var live_text := text_panel.text
-	var printed_text := CardOverlay.describe(card_id, { }, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+	var printed_text := CardOverlay.describe(card_id, { }, -1, "", GameState.SNOWBALL_BASE_LEVEL, {}, commander_rules)
 	# the printed card has no buffs or debuffs, so the Modificadores column hides while it shows
 	var modifiers_panel := host.overlay.get_node_or_null(CardOverlay.StatModifiersPanel.NODE_NAME) as Control
 	var card_scale := CardOverlay.big_card_scale(host.stage_w, modifiers_panel != null)
-	var base_card := CardOverlay.build_base_card(host.overlay, host.stage_w, card_id, card_scale)
+	var base_card := CardOverlay.build_base_card(host.overlay, host.stage_w, card_id, card_scale, commander_rules)
 	var button_size := Vector2(CardView.BASE.x * card_scale, 84.0)
 	var button := Button.new()
 	button.custom_minimum_size = button_size
@@ -791,7 +794,7 @@ func refresh_graveyard() -> void:
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sc.add_child(grid)
 		for grave_card: Card in shown:
-			var cv := CardView.new().setup(grave_card.card_id, host.display_instance_for_card(grave_card), 1.1)
+			var cv: CardView = host.new_format_card(grave_card.card_id, host.display_instance_for_card(grave_card), 1.1)
 			cv.snowball_level = int(host.g.players[grave_owner]["snowball"])
 			cv.text_suffix = scale_suffix(grave_owner, CardDB.card(grave_card.card_id), grave_card.card_id)
 			if grave_owner == host.viewer and host.g.is_requiem(grave_card):
@@ -1210,7 +1213,7 @@ func render_search_reveal() -> void:
 					display["durability_left"] = gear.durability_left()
 			else:
 				display = host.display_instance_for_card(host.g.find_unit(card_uid))
-		var cv := CardView.new().setup(option["card_id"], display, card_scale)
+		var cv: CardView = host.new_format_card(option["card_id"], display, card_scale)
 		cv.face_down = hidden or String(option["card_id"]) == ""
 		if not cv.face_down:
 			cv.text_suffix = scale_suffix(shown_owner, CardDB.card(option["card_id"]), option["card_id"])
@@ -1307,7 +1310,7 @@ func render_search_reveal() -> void:
 	elif summoning:
 		hint = summon_hint
 	elif enemy_grave_banish > 0:
-		hint = "Depois do banimento, o Líder inimigo recupera %d de Vida." % int(host.g.pending_search["leader_heal"])
+		hint = CommanderWordingScript.render("Depois do banimento, o Líder inimigo recupera %d de Vida." % int(host.g.pending_search["leader_heal"]), host.commander_rules_enabled())
 	elif host.g.pending_search.get("grave_copy_to_hand", false) and host.g.pending_search.get("grave_owner", host.g.pending_search["player"]) != host.g.pending_search["player"]:
 		hint = "Escolha um feitiço do cemitério do oponente para copiar. A carta original fica no cemitério."
 	elif host.g.pending_search.get("grave", false) and not grave_optional:

@@ -195,11 +195,12 @@ func bus() -> TriggerBus:
 
 func _make_player(i: int, deck_id: String) -> Dictionary:
 	var d := DeckDB.get_deck(deck_id)
+	var leaderless: bool = d.get("format", "") == DeckDB.COMMANDER_FORMAT
 	var ld := CardDB.leader(d["leader"])
-	var starting_hp := CardDB.leader_starting_hp(ld)
-	var incarnation_id := DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
+	var starting_hp := 25 if leaderless else CardDB.leader_starting_hp(ld)
+	var incarnation_id := String(d["commander"]) if leaderless else DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
 	var deck: Array = []
-	var incarnation_reserved := false
+	var incarnation_reserved := leaderless # in Comandante the sanctuary copy is outside the 39
 	for id in d["cards"]:
 		for n in int(d["cards"][id]):
 			if String(id) == incarnation_id and not incarnation_reserved:
@@ -2494,6 +2495,8 @@ func _banish_for_room(p: int, banish_uid: int, slot: int) -> int:
 
 
 func can_use_ability(p: int, allow_unreachable := false) -> bool:
+	if players[p]["leader_id"] == CardDB.LEADERLESS_ID:
+		return false
 	var ab: Dictionary = CardDB.leader(players[p]["leader_id"])["ability"]
 	if ab.get("passive", false):
 		return false # passives fire on their own trigger

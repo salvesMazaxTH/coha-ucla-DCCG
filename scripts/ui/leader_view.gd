@@ -29,6 +29,12 @@ const DECK_THICKNESS_CHECKPOINTS := [[26, 14], [18, 11], [10, 8], [4, 5], [1, 2]
 const HP_C := Vector2(180, 118) ## HP gem center
 const RAD := 10.0
 const ART := Rect2(58, 7, 128, 84)
+## UCLA 2's seat-colored oval avatar, scaled to fit this HUD's art window.
+const PLAYER_AVATAR_COLORS := [Color("#3b6fb6"), Color("#b6473b")]
+const PLAYER_AVATAR_SCALE := 0.67
+const PLAYER_AVATAR_RADII := Vector2(58, 50) * PLAYER_AVATAR_SCALE
+static var _player_avatar_shapes: Array[PackedVector2Array] = []
+var _player_seat := 0
 const BANNER := Rect2(58, 96, 128, 24)
 const CUT_SHADER := preload("res://scripts/ui/shaders/leader_top_cut.gdshader")
 const SereneWardView := preload("res://scripts/ui/serene_ward_view.gd")
@@ -139,13 +145,14 @@ func play_ward_forge(delay: float, hits: int) -> void:
 	tw.tween_property(self, "ward_forge", 1.0, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(self, "ward_flash", 0.0, 0.9)
 
-func setup(id: String) -> LeaderView:
+func setup(id: String, player_seat := 0) -> LeaderView:
 	leader_id = id
+	_player_seat = player_seat
 	var ld := CardDB.leader(id)
 	var ess: String = CardDB.leader_essences(ld)[0]
 	elem_color = Color(CardDB.essence(ess)["color"])
 	_style = CardView.STYLES.get(ess, CardView.STYLES["neutra"])
-	_tex = CardView.thumbnail(ld["art"]) # the art window is only 128 px wide
+	_tex = CardView.thumbnail(ld["art"]) if not String(ld["art"]).is_empty() else null
 	ability_cost = int(ld["ability"]["cost"])
 	passive = bool(ld["ability"].get("passive", false))
 	custom_minimum_size = SIZE
@@ -169,8 +176,10 @@ func setup(id: String) -> LeaderView:
 	gem.mouse_exited.connect(func():
 		_hover_ability = false
 		queue_redraw())
+	gem.visible = id != CardDB.LEADERLESS_ID
 	add_child(gem)
 	_deck_pile = DeckPile.new()
+	_deck_pile.commander_rules = id == CardDB.LEADERLESS_ID
 	_deck_pile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_deck_pile)
 	serene_ward = SereneWardView.new()
@@ -246,7 +255,7 @@ static func deck_thickness(count: int) -> int:
 
 ## Only the plate, the HP gem, the ability gem and the graveyard counter take input.
 func _has_point(pt: Vector2) -> bool:
-	return PLATE.has_point(pt) or (shows_graveyard and GRAVE_RECT.has_point(pt)) or pt.distance_to(AC) <= AR + 4 or pt.distance_to(HP_C) <= 22
+	return PLATE.has_point(pt) or (shows_graveyard and GRAVE_RECT.has_point(pt)) or (leader_id != CardDB.LEADERLESS_ID and pt.distance_to(AC) <= AR + 4) or pt.distance_to(HP_C) <= 22
 
 func _process(delta: float) -> void:
 	if targetable or target_selected or ability_ready or active or requiem > 0 or ward_hits > 0 or _status_count() > CardView.MAX_STATUS_MEDALLIONS:
@@ -305,6 +314,47 @@ func _gui_input(e: InputEvent) -> void:
 			portrait_clicked.emit()
 		accept_event()
 
+static func _avatar_oval(center: Vector2, radii: Vector2, closed := false) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in range(48):
+		var angle := TAU * i / 48.0
+		points.append(center + Vector2(cos(angle), sin(angle)) * radii)
+	if closed:
+		points.append(points[0])
+	return points
+
+
+func _draw_player_avatar(trim: Color) -> void:
+	var center := ART.get_center()
+	var radii := PLAYER_AVATAR_RADII
+	var ring := Vector2.ONE * (6.0 * PLAYER_AVATAR_SCALE)
+	if _player_avatar_shapes.is_empty():
+		var shoulders := PackedVector2Array()
+		var base := center + Vector2(0, radii.y * 0.62)
+		for step in range(17):
+			var a := PI + PI * step / 16.0
+			shoulders.append(base + Vector2(cos(a), sin(a)) * radii * 0.62)
+		_player_avatar_shapes = [
+			_avatar_oval(center, radii + ring),
+			_avatar_oval(center, radii + ring, true),
+			_avatar_oval(center, radii + Vector2.ONE * (3.5 * PLAYER_AVATAR_SCALE), true),
+			_avatar_oval(center, radii),
+			_avatar_oval(center + Vector2(0, -radii.y * 0.25), radii * Vector2(0.8, 0.62)),
+			shoulders,
+			_avatar_oval(center, radii, true),
+		]
+	var seat_color: Color = PLAYER_AVATAR_COLORS[posmod(_player_seat, PLAYER_AVATAR_COLORS.size())]
+	var ink := seat_color.lightened(0.25)
+	draw_colored_polygon(_player_avatar_shapes[0], seat_color.darkened(0.4))
+	draw_polyline(_player_avatar_shapes[1], Color("#07060a"), 1.6 * PLAYER_AVATAR_SCALE, true)
+	draw_polyline(_player_avatar_shapes[2], Color(trim, 0.9), 1.6 * PLAYER_AVATAR_SCALE, true)
+	draw_colored_polygon(_player_avatar_shapes[3], seat_color.darkened(0.55))
+	draw_colored_polygon(_player_avatar_shapes[4], Color(1, 1, 1, 0.07))
+	draw_circle(center + Vector2(0, -radii.y * 0.22), radii.y * 0.30, ink)
+	draw_colored_polygon(_player_avatar_shapes[5], ink)
+	draw_polyline(_player_avatar_shapes[6], Color(trim, 0.9), 1.4 * PLAYER_AVATAR_SCALE, true)
+
+
 func _draw() -> void:
 	var f_title := UITheme.font("title_bold")
 	var f_num := UITheme.font("heavy")
@@ -349,6 +399,8 @@ func _draw() -> void:
 		draw_texture_rect_region(_tex, ART, Rect2(Vector2((ts.x - src.x) / 2, clampf(ts.y * 0.02, 0.0, ts.y - src.y)), src))
 	else:
 		draw_rect(ART, elem_color.darkened(0.6))
+		if leader_id == CardDB.LEADERLESS_ID:
+			_draw_player_avatar(trim)
 	_vgrad(Rect2(ART.position, Vector2(ART.size.x, 12)), Color(0, 0, 0, 0.45), Color(0, 0, 0, 0))
 	_vgrad(Rect2(ART.position + Vector2(0, ART.size.y - 20), Vector2(ART.size.x, 20)), Color(0, 0, 0, 0), Color(0, 0, 0, 0.55))
 	draw_rect(ART.grow(0.5), Color(trim, 0.9), false, 1.2)
@@ -382,37 +434,38 @@ func _draw() -> void:
 
 	_draw_ward_badge(f_num)
 
-	# ability gem
-	var usable := ability_ready or passive
-	var ring := UITheme.GOLD if usable else Color(0.45, 0.42, 0.4)
-	if usable:
-		for i in 5:
-			draw_circle(AC, AR + 4 + i * 2.5, Color(elem_color, 0.07 * (1.0 - i / 5.0) * (0.6 + 0.4 * pulse)))
-	if ability_ready and not passive:
-		# same "playable" green as the hand cards, ~8% hotter since the gem is small and easy to forget
-		for i in 4:
-			draw_arc(AC, AR + 2 + i * 2.4, 0, TAU, 48, Color(READY_GLOW, minf(1.0, (0.9 - i * 0.22) * 1.08) * (0.65 + 0.35 * pulse)), 2.4, true)
-	draw_circle(AC + Vector2(0, 3), AR + 3, Color(0, 0, 0, 0.5))
-	draw_circle(AC, AR, elem_color.darkened(0.55 if usable else 0.8))
-	draw_circle(AC + Vector2(0, -AR * 0.3), AR * 0.62, Color(elem_color.lightened(0.3), 0.22 if usable else 0.06))
-	draw_arc(AC, AR, 0, TAU, 48, ring.lightened(0.2) if _hover_ability and usable else ring, 2.5, true)
-	_text(f_title, String(ld["ability"]["name"]).substr(0, 1), AC + Vector2(0, 8), 22, Color.WHITE if usable else Color(1, 1, 1, 0.35))
-	# its cost, a small Momentum gem
-	if not passive:
-		var cc := AC + Vector2(AR * 0.75, -AR * 0.75)
-		# an ability paid only in Vida (Sengoku) shows a red heart instead of a Momentum number
-		var pays_life_only: bool = ability_cost == 0 and ld["ability"].has("life_cost")
-		if pays_life_only:
-			# dark gem so the red heart stands out; the heart is drawn as shapes because the web font may lack ♥
-			_diamond(cc, 11, LIFE_COST_COLOR.darkened(0.7) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
-			draw_heart(self, cc + Vector2(0, -1), 8.0, LIFE_COST_COLOR.lightened(0.15) if usable else Color(0.5, 0.5, 0.55))
-		else:
-			_diamond(cc, 11, CardView.COST_COL.darkened(0.2) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
-			_text(f_num, str(ability_cost), cc + Vector2(0, 5), 14, Color.WHITE)
-	var gem_label := "PASSIVA" if passive else "HABILIDADE"
-	if ability_uses >= 0:
-		gem_label += " (%d/%d)" % [ability_uses, int(CardDB.leader(leader_id)["ability"]["max_per_turn"])]
-	_text(UITheme.font("bold"), gem_label, AC + Vector2(0, AR + 16), 12, Color(UITheme.TEXT, 0.7))
+	if leader_id != CardDB.LEADERLESS_ID:
+		# ability gem
+		var usable := ability_ready or passive
+		var ring := UITheme.GOLD if usable else Color(0.45, 0.42, 0.4)
+		if usable:
+			for i in 5:
+				draw_circle(AC, AR + 4 + i * 2.5, Color(elem_color, 0.07 * (1.0 - i / 5.0) * (0.6 + 0.4 * pulse)))
+		if ability_ready and not passive:
+			# same "playable" green as the hand cards, ~8% hotter since the gem is small and easy to forget
+			for i in 4:
+				draw_arc(AC, AR + 2 + i * 2.4, 0, TAU, 48, Color(READY_GLOW, minf(1.0, (0.9 - i * 0.22) * 1.08) * (0.65 + 0.35 * pulse)), 2.4, true)
+		draw_circle(AC + Vector2(0, 3), AR + 3, Color(0, 0, 0, 0.5))
+		draw_circle(AC, AR, elem_color.darkened(0.55 if usable else 0.8))
+		draw_circle(AC + Vector2(0, -AR * 0.3), AR * 0.62, Color(elem_color.lightened(0.3), 0.22 if usable else 0.06))
+		draw_arc(AC, AR, 0, TAU, 48, ring.lightened(0.2) if _hover_ability and usable else ring, 2.5, true)
+		_text(f_title, String(ld["ability"]["name"]).substr(0, 1), AC + Vector2(0, 8), 22, Color.WHITE if usable else Color(1, 1, 1, 0.35))
+		# its cost, a small Momentum gem
+		if not passive:
+			var cc := AC + Vector2(AR * 0.75, -AR * 0.75)
+			# an ability paid only in Vida (Sengoku) shows a red heart instead of a Momentum number
+			var pays_life_only: bool = ability_cost == 0 and ld["ability"].has("life_cost")
+			if pays_life_only:
+				# dark gem so the red heart stands out; the heart is drawn as shapes because the web font may lack ♥
+				_diamond(cc, 11, LIFE_COST_COLOR.darkened(0.7) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
+				draw_heart(self, cc + Vector2(0, -1), 8.0, LIFE_COST_COLOR.lightened(0.15) if usable else Color(0.5, 0.5, 0.55))
+			else:
+				_diamond(cc, 11, CardView.COST_COL.darkened(0.2) if usable else Color(0.3, 0.3, 0.35), Color(1, 1, 1, 0.8))
+				_text(f_num, str(ability_cost), cc + Vector2(0, 5), 14, Color.WHITE)
+		var gem_label := "PASSIVA" if passive else "HABILIDADE"
+		if ability_uses >= 0:
+			gem_label += " (%d/%d)" % [ability_uses, int(CardDB.leader(leader_id)["ability"]["max_per_turn"])]
+		_text(UITheme.font("bold"), gem_label, AC + Vector2(0, AR + 16), 12, Color(UITheme.TEXT, 0.7))
 
 	# deck pile (its own child node, rebuilt here) and graveyard counter
 	_deck_pile.visible = shows_deck_pile
@@ -830,6 +883,7 @@ class DeckPile extends Control:
 	var base_top_left := LeaderView.DECK_BASE_TOP_LEFT ## bottom card of the pile, in this node's coordinates
 	var card_scale := LeaderView.DECK_CARD_SCALE ## size of each card of the pile (the viewer's pile in the HUD column is bigger)
 	signal watch_tapped(card_id: String) ## the player tapped the watched card's medallion
+	var commander_rules := false
 	var _watch := {} ## the card waiting in this deck to jump into play (GameState.deck_summon_watches entry), {} when none
 	var _glow_time := 0.0
 	var _burst := -1.0 ## 0..1 while the "it just became ready" ring expands, -1 when idle
@@ -891,6 +945,7 @@ class DeckPile extends Control:
 		if not _watch.is_empty() and count >= 1:
 			var medallion := WatchMedallion.new()
 			medallion.watch = _watch
+			medallion.commander_rules = commander_rules
 			medallion.size = Vector2(WatchMedallion.TOUCH_SIZE, WatchMedallion.TOUCH_SIZE)
 			# hangs off the top-right corner of the top card, like a seal pinned to the pile
 			var top_right := top_left + Vector2(card_size.x - 8.0, 8.0)
@@ -967,6 +1022,8 @@ class DeckPile extends Control:
 		const PIP_RADIUS := 11.0
 		const WAITING_RING := Color("#c9a64e")
 		const BLOCKED_RING := Color("#ffb347")
+		const CommanderWording := preload("res://scripts/ui/commander_wording.gd")
+		var commander_rules := false
 		var watch := {}
 
 		static func ring_color(state: String) -> Color:
@@ -996,7 +1053,7 @@ class DeckPile extends Control:
 						status = "Condição cumprida, mas não há espaço no campo: libere uma casa."
 					else:
 						status = "Condição cumprida, mas faltam orbes de Momentum para pagar o custo de %d." % fee
-			return "%s\n%s\n\n%s" % [card.get("name", ""), card.get("text", ""), status]
+			return "%s\n%s\n\n%s" % [card.get("name", ""), CommanderWording.render(String(card.get("text", "")), commander_rules), status]
 
 		func _draw() -> void:
 			var state := String(watch.get("state", "waiting"))

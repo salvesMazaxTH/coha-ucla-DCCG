@@ -21,7 +21,7 @@ var _glow_time := 0.0
 var _badge: Badge
 
 ## `top_card_id`/`top_instance`: the last card that went in ("" when the graveyard is empty).
-func setup(graveyard_count: int, top_card_id: String, top_instance: Dictionary, castable_requiem: int, scale_of_cards: float) -> GraveyardPile:
+func setup(graveyard_count: int, top_card_id: String, top_instance: Dictionary, castable_requiem: int, scale_of_cards: float, commander_rules := false) -> GraveyardPile:
 	count = graveyard_count
 	requiem = castable_requiem
 	card_scale = scale_of_cards
@@ -31,6 +31,7 @@ func setup(graveyard_count: int, top_card_id: String, top_instance: Dictionary, 
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if count > 0 and top_card_id != "":
 		var top_card := CardView.new().setup(top_card_id, top_instance, card_scale)
+		top_card.commander_rules = commander_rules
 		top_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_card.modulate = DIMMED
 		add_child(top_card)

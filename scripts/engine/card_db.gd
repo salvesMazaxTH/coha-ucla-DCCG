@@ -580,8 +580,14 @@ static func card_for(id: String, inst: Dictionary = { }) -> Dictionary:
 	return m
 
 
+## A neutral targetable player plate for formats without Leaders, never a catalog Leader.
+const LEADERLESS_ID := "format:player"
+const LEADERLESS_DATA := {"name": "Jogador", "essences": ["neutra"], "art": "", "ability": {
+	"name": "", "cost": 0, "passive": false, "effects": [],
+}}
+
 static func leader(id: String) -> Dictionary:
-	return data()["leaders"][id]
+	return LEADERLESS_DATA if id == LEADERLESS_ID else data()["leaders"][id]
 
 
 static func _valid_starting_hp(value: Variant) -> bool:

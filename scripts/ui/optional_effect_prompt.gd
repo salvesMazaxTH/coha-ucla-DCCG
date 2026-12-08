@@ -12,7 +12,7 @@ var _skip: Button
 
 
 func setup(card_id: String, detail: String, callback: Callable, instance: Dictionary = {},
-		title := "EFEITO OPCIONAL", can_activate := true, can_skip := true) -> VBoxContainer:
+		title := "EFEITO OPCIONAL", can_activate := true, can_skip := true, commander_rules := false) -> VBoxContainer:
 	name = "OptionalEffectPrompt"
 	_answered = callback
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -24,6 +24,7 @@ func setup(card_id: String, detail: String, callback: Callable, instance: Dictio
 	add_child(row)
 
 	var portrait := CardView.new().setup(card_id, instance, CARD_SCALE)
+	portrait.commander_rules = commander_rules
 	portrait.name = "OptionalSourceCard"
 	portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(portrait)

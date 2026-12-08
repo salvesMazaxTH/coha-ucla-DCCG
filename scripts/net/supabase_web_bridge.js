@@ -10,7 +10,8 @@
 		statsRefreshing: false,
 		// session_checked turns true once Supabase has looked for a saved session (or failed to load),
 		// so the game knows whether to show the entry screen or go straight to the menu.
-		state: { ready: false, session_checked: false, signed_in: false, user: {}, profile: {}, decks: [], deck_stats: [], stats_status: "guest", error: "", action: {} },
+		deckRevisions: { decks: 0, commander_decks: 0 },
+		state: { ready: false, session_checked: false, signed_in: false, user: {}, profile: {}, decks: [], commander_decks: [], deck_stats: [], stats_status: "guest", error: "", action: {} },
 		configure(url, key) {
 			if (!this.sdkReady || this.client) return;
 			this.client = window.supabaseCreateClient(url, key, {
@@ -19,6 +20,8 @@
 			this.state.ready = true;
 			this.client.auth.onAuthStateChange((event, session) => {
 				if ((session?.user?.id || "") !== (this.state.user.id || "")) {
+					this.state.decks = [];
+					this.state.commander_decks = [];
 					this.state.deck_stats = [];
 					this.state.stats_status = session ? "loading" : "guest";
 				}
@@ -36,6 +39,7 @@
 				} else if (!session) {
 					this.state.profile = {};
 					this.state.decks = [];
+					this.state.commander_decks = [];
 					this.state.deck_stats = [];
 					this.state.stats_status = "guest";
 					this.state.match_history = [];
@@ -94,16 +98,19 @@
 			if (!this.client || !this.state.signed_in) return;
 			const userId = this.state.user.id;
 			this.state.stats_status = "loading";
-			const [profileResult, decksResult, statsResult] = await Promise.all([
+			const revisions = { ...this.deckRevisions };
+			const [profileResult, decksResult, statsResult, commanderResult] = await Promise.all([
 				this.client.from("profiles").select("id,username,display_name").single(),
 				this.client.from("decks").select("id,name,content,created_at,updated_at").order("updated_at", { ascending: false }),
-				this.client.from("deck_match_stats").select("deck_key,games,wins,losses,draws").order("deck_key")
+				this.client.from("deck_match_stats").select("deck_key,games,wins,losses,draws").order("deck_key"),
+				this.client.from("commander_decks").select("id,name,content,created_at,updated_at").order("updated_at", { ascending: false })
 			]);
 			if (!this.state.signed_in || this.state.user.id !== userId) return;
 			if (profileResult.error) this.state.error = profileResult.error.message;
 			else this.state.profile = profileResult.data || {};
 			if (decksResult.error) this.state.error = decksResult.error.message;
-			else this.state.decks = decksResult.data || [];
+			else if (revisions.decks === this.deckRevisions.decks) this.state.decks = decksResult.data || [];
+			if (!commanderResult.error && revisions.commander_decks === this.deckRevisions.commander_decks) this.state.commander_decks = commanderResult.data || [];
 			if (statsResult.error) {
 				this.state.deck_stats = [];
 				this.state.stats_status = "error";
@@ -164,24 +171,40 @@
 				}
 			}
 		},
-		async saveDeck(id, name, content) {
-			if (!this.client || !this.state.signed_in) return this.finishAction("save_deck", null, "Entre com Google para salvar decks.");
-			const row = { name, content };
-			if (id) {
-				const { data, error } = await this.client.from("decks").update(row).eq("id", id).select().single();
-				this.finishAction("save_deck", data, error?.message || "");
-			} else {
-				row.user_id = this.state.user.id;
-				const { data, error } = await this.client.from("decks").insert(row).select().single();
-				this.finishAction("save_deck", data, error?.message || "");
+		async saveDeck(id, name, content, format = "standard") {
+			if (!this.client || !this.state.signed_in) return this.finishAction("save_deck", null, "Entre com Google para salvar decks.", format);
+			const userId = this.state.user.id;
+			const table = format === "commander" ? "commander_decks" : "decks";
+			try {
+				const db = this.client.from(table);
+				const { data, error } = await (id
+					? db.update({ name, content }).eq("id", id)
+					: db.insert({ name, content, user_id: userId })).select().single();
+				if (!this.state.signed_in || this.state.user.id !== userId) throw new Error("A conta mudou durante a operação.");
+				if (!error && data) {
+					this.deckRevisions[table]++;
+					this.state[table] = [...this.state[table].filter(row => row.id !== data.id), data];
+				}
+				this.finishAction("save_deck", data, error?.message || "", format);
+			} catch (error) {
+				this.finishAction("save_deck", null, error.message, format);
 			}
-			if (!this.state.action.error) await this.refreshAccountData();
 		},
-		async deleteDeck(id) {
-			if (!this.client || !this.state.signed_in) return this.finishAction("delete_deck", null, "Entre com Google para gerenciar decks.");
-			const { error } = await this.client.from("decks").delete().eq("id", id);
-			this.finishAction("delete_deck", { id }, error?.message || "");
-			if (!error) await this.refreshAccountData();
+		async deleteDeck(id, format = "standard") {
+			if (!this.client || !this.state.signed_in) return this.finishAction("delete_deck", null, "Entre com Google para gerenciar decks.", format);
+			const userId = this.state.user.id;
+			const table = format === "commander" ? "commander_decks" : "decks";
+			try {
+				const { error } = await this.client.from(table).delete().eq("id", id);
+				if (!this.state.signed_in || this.state.user.id !== userId) throw new Error("A conta mudou durante a operação.");
+				if (!error) {
+					this.deckRevisions[table]++;
+					this.state[table] = this.state[table].filter(row => row.id !== id);
+				}
+				this.finishAction("delete_deck", { id }, error?.message || "", format);
+			} catch (error) {
+				this.finishAction("delete_deck", null, error.message, format);
+			}
 		},
 		async updateProfile(username, displayName) {
 			if (!this.client || !this.state.signed_in) return this.finishAction("update_profile", null, "Entre com Google para editar o perfil.");
@@ -189,8 +212,8 @@
 			this.finishAction("update_profile", data, error?.message || "");
 			if (!error) await this.refreshAccountData();
 		},
-		finishAction(kind, data, error) {
-			this.state.action = { id: (this.state.action.id || 0) + 1, kind, data: data || {}, error };
+		finishAction(kind, data, error, format = "standard") {
+			this.state.action = { id: (this.state.action.id || 0) + 1, kind, data: data || {}, error, format };
 			if (error) this.state.error = error;
 		},
 		getStateJson() { return JSON.stringify(this.state); }

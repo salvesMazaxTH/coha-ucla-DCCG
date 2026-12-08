@@ -24,8 +24,10 @@ const MATCH_HISTORY_COLUMNS := MATCH_HISTORY_BASE_COLUMNS + ",leader_id,deck_car
 
 var project_url := ""
 var publishable_key := ""
-var state: Dictionary = {"ready": true, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "deck_stats": [], "stats_status": "guest", "error": "", "action": {}}
+var state: Dictionary = {"ready": true, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "commander_decks": [], "deck_stats": [], "stats_status": "guest", "error": "", "action": {}}
 
+var _decks_revision := 0
+var _commander_revision := 0
 var _session: Dictionary = {} ## access_token, refresh_token, expires_at (unix seconds), user
 var _callback_server: TCPServer
 var _callback_connection: StreamPeerTCP
@@ -101,6 +103,7 @@ func sign_out() -> void:
 	_session = {}
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
 	state.signed_in = false
+	state.commander_decks = []
 	state.user = {}
 	state.profile = {}
 	state.decks = []
@@ -190,6 +193,7 @@ func _refresh_session() -> bool:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
 	_session = {}
 	state.signed_in = false
+	state.commander_decks = []
 	state.user = {}
 	state.deck_stats = []
 	state.stats_status = "guest"
@@ -202,6 +206,8 @@ func _refresh_session() -> bool:
 func _store_session(token_response: Dictionary) -> void:
 	var user_data: Dictionary = token_response.get("user", {})
 	if String(state.user.get("id", "")) != String(user_data.get("id", "")):
+		state.decks = []
+		state.commander_decks = []
 		state.deck_stats = []
 		state.stats_status = "loading"
 	var expires_at := float(token_response.get("expires_at", 0))
@@ -248,12 +254,16 @@ func refresh_account_data() -> void:
 	if not state.signed_in:
 		return
 	var user_id := String(state.user.get("id", ""))
+	var decks_revision := _decks_revision
+	var commander_revision := _commander_revision
 	state.stats_status = "loading"
 	_publish()
 	var profile_response := await _send(HTTPClient.METHOD_GET, "/rest/v1/profiles?select=id,username,display_name",
 		null, ["Accept: application/vnd.pgrst.object+json"])
 	var decks_response := await _send(HTTPClient.METHOD_GET,
 		"/rest/v1/decks?select=id,name,content,created_at,updated_at&order=updated_at.desc")
+	var commander_response := await _send(HTTPClient.METHOD_GET,
+		"/rest/v1/commander_decks?select=id,name,content,created_at,updated_at&order=updated_at.desc")
 	var stats_response := await _send(HTTPClient.METHOD_GET,
 		"/rest/v1/deck_match_stats?select=deck_key,games,wins,losses,draws&order=deck_key.asc")
 	if not state.signed_in or String(state.user.get("id", "")) != user_id:
@@ -263,9 +273,12 @@ func refresh_account_data() -> void:
 	else:
 		state.error = profile_response.error
 	if decks_response.ok:
-		state.decks = decks_response.data
+		if decks_revision == _decks_revision:
+			state.decks = decks_response.data
 	else:
 		state.error = decks_response.error
+	if commander_response.ok and commander_revision == _commander_revision and commander_response.data is Array:
+		state.commander_decks = commander_response.data
 	if stats_response.ok:
 		state.deck_stats = stats_response.data
 		state.stats_status = "ready"
@@ -317,30 +330,53 @@ func load_match_history() -> void:
 	state.history_status = "ready" if response.ok else "error"
 	_publish()
 
-func save_deck(deck_id: String, deck_name: String, content: Dictionary) -> void:
+func _bump_deck_revision(format: String) -> void:
+	if format == DeckDB.COMMANDER_FORMAT:
+		_commander_revision += 1
+	else:
+		_decks_revision += 1
+
+func _decks_table(format: String) -> String:
+	return "commander_decks" if format == DeckDB.COMMANDER_FORMAT else "decks"
+
+func save_deck(deck_id: String, deck_name: String, content: Dictionary, format := "standard") -> void:
 	if not state.signed_in:
-		_finish_action("save_deck", {}, "Entre com Google para salvar decks.")
+		_finish_action("save_deck", {}, "Entre com Google para salvar decks.", format)
 		return
 	var row := {"name": deck_name, "content": content}
+	var user_id := String(state.user.id)
+	var table := _decks_table(format)
 	var single_row_headers := ["Accept: application/vnd.pgrst.object+json", "Prefer: return=representation"]
 	var response: Dictionary
 	if deck_id.is_empty():
 		row["user_id"] = state.user.id
-		response = await _send(HTTPClient.METHOD_POST, "/rest/v1/decks", row, single_row_headers)
+		response = await _send(HTTPClient.METHOD_POST, "/rest/v1/" + table, row, single_row_headers)
 	else:
-		response = await _send(HTTPClient.METHOD_PATCH, "/rest/v1/decks?id=eq.%s" % deck_id.uri_encode(), row, single_row_headers)
-	_finish_action("save_deck", response.data if response.ok else {}, response.error)
-	if response.ok:
-		await refresh_account_data()
-
-func delete_deck(deck_id: String) -> void:
-	if not state.signed_in:
-		_finish_action("delete_deck", {}, "Entre com Google para gerenciar decks.")
+		response = await _send(HTTPClient.METHOD_PATCH, "/rest/v1/%s?id=eq.%s" % [table, deck_id.uri_encode()], row, single_row_headers)
+	if not state.signed_in or String(state.user.get("id", "")) != user_id:
+		_finish_action("save_deck", {}, "A conta mudou durante a operação.", format)
 		return
-	var response := await _send(HTTPClient.METHOD_DELETE, "/rest/v1/decks?id=eq.%s" % deck_id.uri_encode())
-	_finish_action("delete_deck", {"id": deck_id}, response.error)
+	if response.ok and response.data is Dictionary:
+		_bump_deck_revision(format)
+		var saved_row: Dictionary = response.data
+		state[table] = state[table].filter(func(r: Dictionary) -> bool: return r.get("id") != saved_row.get("id"))
+		state[table].append(saved_row)
+	_finish_action("save_deck", response.data if response.ok else {}, response.error, format)
+
+func delete_deck(deck_id: String, format := "standard") -> void:
+	if not state.signed_in:
+		_finish_action("delete_deck", {}, "Entre com Google para gerenciar decks.", format)
+		return
+	var user_id := String(state.user.id)
+	var table := _decks_table(format)
+	var response := await _send(HTTPClient.METHOD_DELETE, "/rest/v1/%s?id=eq.%s" % [table, deck_id.uri_encode()])
+	if not state.signed_in or String(state.user.get("id", "")) != user_id:
+		_finish_action("delete_deck", {}, "A conta mudou durante a operação.", format)
+		return
 	if response.ok:
-		await refresh_account_data()
+		_bump_deck_revision(format)
+		state[table] = state[table].filter(func(r: Dictionary) -> bool: return r.get("id") != deck_id)
+	_finish_action("delete_deck", {"id": deck_id}, response.error, format)
 
 func update_profile(username: String, display_name: String) -> void:
 	if not state.signed_in:
@@ -353,9 +389,9 @@ func update_profile(username: String, display_name: String) -> void:
 	if response.ok:
 		await refresh_account_data()
 
-func _finish_action(kind: String, data, error_message: String) -> void:
+func _finish_action(kind: String, data, error_message: String, format := "standard") -> void:
 	var previous_id := int(state.get("action", {}).get("id", 0))
-	state.action = {"id": previous_id + 1, "kind": kind, "data": data if data != null else {}, "error": error_message}
+	state.action = {"id": previous_id + 1, "kind": kind, "data": data if data != null else {}, "error": error_message, "format": format}
 	if not error_message.is_empty():
 		state.error = error_message
 	_publish()

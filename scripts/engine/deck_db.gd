@@ -7,12 +7,18 @@ extends RefCounted
 
 ## Cards that are drawn: the deck list without the Encarnação, which waits in the Sanctuary instead.
 const DECK_SIZE := 29
+const COMMANDER_FORMAT := "commander"
+const COMMANDER_DECK_SIZE := 39
+const COMMANDER_MAX_COPIES := 3
+const COMMANDER_PREFIX := "commander:"
 const FRAGMENT_DECK_SIZE := 34
 const FRAGMENT_CARD_ID := "fragmento_de_rai_emofitir"
 const MAX_COPIES := 2
 ## Champions are singletons and count toward this cap, including the Encarnação.
 const MAX_ELITE_CARDS := 16
 const PREBUILT_DIR := "res://data/decks/prebuilt"
+const COMMANDER_PREBUILT_DIR := "res://data/decks/commander"
+const COMMANDER_PREBUILT_PREFIX := "commander:prebuilt:"
 const SECTION_LEADERS := "essencia"
 ## The player's own decks (built in MEUS DECKS) share the hub with the prebuilt ones.
 const SECTION_MINE := "meus"
@@ -26,13 +32,16 @@ const MAX_CUSTOM_COPIES := 99
 
 static var _decks: Dictionary = {}
 static var _ids: Array[String] = []
+static var _commander_ids: Array[String] = []
+static var _loaded := false
 ## Decks added at run time with register_custom, in the order they were registered.
 static var _custom_decks: Dictionary = {}
 static var _custom_ids: Array[String] = []
 
 static func _load() -> void:
-	if not _decks.is_empty():
+	if _loaded:
 		return
+	_loaded = true
 	for file_name in DirAccess.get_files_at(PREBUILT_DIR):
 		if not file_name.ends_with(".json"):
 			continue
@@ -42,16 +51,39 @@ static func _load() -> void:
 		var parsed: Variant = JSON.parse_string(f.get_as_text())
 		if parsed is Dictionary:
 			_decks[file_name.trim_suffix(".json")] = parsed
-	var ids: Array[String] = []
 	for id in _decks:
-		ids.append(String(id))
-	ids.sort_custom(func(a: String, b: String) -> bool:
-		var oa: int = int(_decks[a].get("order", 999))
-		var ob: int = int(_decks[b].get("order", 999))
-		return oa < ob if oa != ob else a < b)
-	_ids = ids
+		_ids.append(String(id))
+	_ids.sort_custom(_prebuilt_order)
+	for file_name in DirAccess.get_files_at(COMMANDER_PREBUILT_DIR):
+		if not file_name.ends_with(".json"):
+			continue
+		var f := FileAccess.open(COMMANDER_PREBUILT_DIR + "/" + file_name, FileAccess.READ)
+		if f == null:
+			continue
+		var parsed: Variant = JSON.parse_string(f.get_as_text())
+		var checked := check_commander_deck(parsed)
+		if not checked.errors.is_empty():
+			push_warning("Prebuilt de Comandante inválido (%s): %s" % [file_name, checked.errors[0]])
+			continue
+		var id := COMMANDER_PREBUILT_PREFIX + file_name.trim_suffix(".json")
+		_decks[id] = checked.deck
+		_decks[id]["order"] = int(parsed.get("order", 999))
+		_decks[id]["ai_profile"] = String(parsed.get("ai_profile", "midrange"))
+		_commander_ids.append(id)
+	_commander_ids.sort_custom(_prebuilt_order)
 
-## Prebuilt deck ids in display order (decks registered at run time are not included: see custom_ids).
+
+static func _prebuilt_order(a: String, b: String) -> bool:
+	var oa := int(_decks[a].get("order", 999))
+	var ob := int(_decks[b].get("order", 999))
+	return oa < ob if oa != ob else a < b
+
+static func commander_prebuilt_ids() -> Array[String]:
+	_load()
+	return _commander_ids.duplicate()
+
+
+## Standard prebuilt deck ids in display order (decks registered at run time are not included: see custom_ids).
 ## A copy, so a caller that appends the player's own decks to it cannot corrupt the prebuilt list.
 static func ids() -> Array[String]:
 	_load()
@@ -81,6 +113,8 @@ static func is_deck_visible(deck_id: String) -> bool:
 	if development_mode_enabled():
 		return true
 	var deck: Dictionary = get_deck(deck_id)
+	if deck.get("format", "") == COMMANDER_FORMAT:
+		return commander_eligible(String(deck.get("commander", "")))
 	return not bool(deck.get("unreleased", false)) and is_leader_visible(String(deck.get("leader", "")))
 
 ## A banned Leader ("banned": true in its data/leaders file) is still listed everywhere, marked BANIDO, but cannot be
@@ -163,6 +197,91 @@ static func register_custom(
 		"cards": sorted_cards(copies),
 		"domains": resolve_deck_domains(leader_id, copies, chosen_domains, incarnation_id),
 	}
+
+## Comandante uses its own format, not a Leader that is listed in the catalog.
+## Stored cards are the draw pile; the sanctuary copy is represented separately.
+static func commander_eligible(card_id: String) -> bool:
+	if not CardDB.data()["cards"].has(card_id):
+		return false
+	var card := CardDB.card(card_id)
+	return card.get("type") == "unit" and card.get("rarity") in ["mythic", "champion"] and commander_card_available(card_id)
+
+
+static func commander_card_available(card_id: String) -> bool:
+	return CardDB.data()["cards"].has(card_id) and is_card_visible(card_id) and not is_card_banned(card_id) \
+		and is_deckable(card_id, CardDB.LEADERLESS_ID)
+
+
+## The creature's printed name is what matters: an alternate id with the same exact name is still reserved.
+static func commander_name_reserved(card_id: String, commander_id: String) -> bool:
+	var cards: Dictionary = CardDB.data()["cards"]
+	if not cards.has(card_id) or not cards.has(commander_id):
+		return false
+	var card: Dictionary = cards[card_id]
+	var name := String(card.get("name", ""))
+	return CardDB.has_type(card, "unit") and not name.is_empty() and name == String(cards[commander_id].get("name", ""))
+
+
+static func commander_card_fits(card_id: String, commander_id: String) -> bool:
+	if not commander_eligible(commander_id) or not commander_card_available(card_id) or commander_name_reserved(card_id, commander_id):
+		return false
+	var domains := CardDB.essences_of(CardDB.card(commander_id))
+	var card_domains := CardDB.essences_of(CardDB.card(card_id))
+	return card_domains.has("neutra") or card_domains.any(func(domain): return domains.has(domain))
+
+
+static func commander_copy_limit(card_id: String, commander_id: String) -> int:
+	return 0 if commander_name_reserved(card_id, commander_id) else COMMANDER_MAX_COPIES
+
+
+static func check_commander_deck(raw: Variant) -> Dictionary:
+	var errors: Array[String] = []
+	if not raw is Dictionary or not raw.get("commander", "") is String or not raw.get("cards") is Dictionary:
+		return {"deck": {}, "errors": ["Deck de Comandante malformado."]}
+	var commander_id := CardDB.canonical_card_id(String(raw.get("commander", "")))
+	if not commander_eligible(commander_id):
+		return {"deck": {}, "errors": ["Escolha uma criatura Mítica ou Campeã válida como Comandante."]}
+	var cards: Dictionary = {}
+	var total := 0
+	for raw_id in raw["cards"]:
+		var id := CardDB.canonical_card_id(String(raw_id))
+		var count: Variant = raw["cards"][raw_id]
+		if commander_name_reserved(id, commander_id):
+			errors.append("%s: a criatura tem o mesmo nome do Comandante. Remova do deck de compra; ela já está no Santuário." % id)
+			continue
+		if cards.has(id) or not (count is int or count is float) or not is_finite(float(count)) \
+				or float(count) != floorf(float(count)) or count < 1 or count > commander_copy_limit(id, commander_id):
+			errors.append("%s: quantidade inválida." % id)
+			continue
+		if not commander_card_fits(id, commander_id):
+			errors.append("%s: carta indisponível ou fora dos domínios do Comandante." % id)
+			continue
+		cards[id] = int(count)
+		total += int(count)
+	if total != COMMANDER_DECK_SIZE:
+		errors.append("O deck precisa ter 39 cartas além do Comandante (tem %d)." % total)
+	var title := str(raw.get("name", "")).strip_edges().left(MAX_CUSTOM_NAME)
+	return {"deck": {
+		"format": COMMANDER_FORMAT,
+		"name": title if not title.is_empty() else String(CardDB.card(commander_id)["name"]),
+		"description": str(raw.get("description", "")).strip_edges().left(MAX_CUSTOM_DESCRIPTION),
+		"leader": CardDB.LEADERLESS_ID,
+		"commander": commander_id,
+		"incarnation_id": commander_id,
+		"domains": CardDB.essences_of(CardDB.card(commander_id)),
+		"cards": sorted_cards(cards),
+	}, "errors": errors}
+
+
+static func register_commander_deck(id: String, raw: Dictionary) -> bool:
+	var checked := check_commander_deck(raw)
+	if not checked.errors.is_empty():
+		return false
+	if not _custom_decks.has(id):
+		_custom_ids.append(id)
+	_custom_decks[id] = checked.deck
+	return true
+
 
 ## Removes every registered deck whose id starts with `prefix` (PLAYER_PREFIX / ROOM_PREFIX).
 static func clear_custom(prefix: String) -> void:
@@ -247,7 +366,7 @@ static func card_count(id: String) -> int:
 	var total := 0
 	for cid in cards:
 		total += int(cards[cid])
-	return total - mini(1, int(cards.get(incarnation_id, 0)))
+	return total if deck.get("format", "") == COMMANDER_FORMAT else total - mini(1, int(cards.get(incarnation_id, 0)))
 
 ## The declared pair, not the incidental domains printed on guest cards.
 static func domains_in(leader_id: String, cards: Dictionary, selected_incarnation_id := "", chosen_domains: Variant = null) -> Array[String]:
@@ -279,10 +398,16 @@ static func _comes_before(first_id: String, second_id: String) -> bool:
 ## Returns a list of rule violations; empty means the deck is legal.
 static func validate(deck_id: String) -> Array[String]:
 	var d := get_deck(deck_id)
+	if d.get("format", "") == COMMANDER_FORMAT:
+		var errors: Array[String] = []
+		errors.assign(check_commander_deck(d).errors)
+		return errors
 	return validate_cards(d["leader"], d["cards"], String(d.get("incarnation_id", "")), domain_selection_in(d))
 
 ## Resolve a saved/manual choice while keeping decks written before incarnation selection compatible.
 static func resolved_incarnation_id(leader_id: String, selected_id := "") -> String:
+	if leader_id == CardDB.LEADERLESS_ID:
+		return selected_id
 	if selected_id != "" and CardDB.is_incarnation_option(leader_id, selected_id):
 		return selected_id
 	return String(CardDB.leader(leader_id).get("incarnation", ""))

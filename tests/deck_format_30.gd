@@ -34,6 +34,8 @@ func _run() -> void:
 	_check_domains()
 	_check_builder()
 	_check_mono_domain()
+	_check_commander_format()
+	await _check_commander_hub()
 	quit(1 if failures else 0)
 
 func _check_fragments() -> void:
@@ -271,3 +273,105 @@ func _check_mono_domain() -> void:
 		DeckDB.domain_selection_error("vael", []) == DeckDB.DECK_DOMAIN_REQUIRED and
 		not DeckDB.domain_selection_error("drake", ["tormenta"]).is_empty(),
 		"neutral leader needs one choice, and a dual leader still requires both fixed domains")
+
+
+func _check_commander_format() -> void:
+	var commander := "ronan"
+	_check(DeckDB.commander_eligible(commander) and DeckDB.commander_eligible("o_inventariante")
+		and not DeckDB.commander_eligible("bola_de_fogo"), "Comandante accepts Mythic or Champion creatures only")
+	_check(DeckDB.commander_card_fits("bola_de_fogo", commander)
+		and not DeckDB.commander_card_fits("tsunami", commander)
+		and DeckDB.commander_card_fits("o_inventariante", commander)
+		and not DeckDB.commander_card_fits("bola_de_fogo", "o_inventariante"),
+		"Comandante requires a shared domain or Neutral; neutral commanders allow only neutrals")
+	var cards: Dictionary = {}
+	var total := 0
+	for raw_id in CardDB.data()["cards"]:
+		var id := String(raw_id)
+		if id == commander or not DeckDB.commander_card_fits(id, commander):
+			continue
+		var count := mini(3, 39 - total)
+		cards[id] = count
+		total += count
+		if total == 39:
+			break
+	var raw := {"name": "Confere Comandante", "commander": commander, "cards": cards}
+	var id := "commander:test"
+	_check(DeckDB.register_commander_deck(id, raw) and DeckDB.card_count(id) == 39 and DeckDB.validate(id).is_empty(),
+		"Comandante registers 39 draw cards and an independent sanctuary copy")
+	var g := GameState.new(id, id, 42)
+	_check(g.players[0].leader_hp == 25 and g.players[1].leader_max == 25 and not g.can_use_ability(0)
+		and g.players[0].leader_id == CardDB.LEADERLESS_ID, "no Leader or passive; both players start with 25 Life")
+	var library: Array = g.players[0].deck + g.players[0].hand
+	_check(library.size() == 39 and library.filter(func(c): return c.card_id == commander).is_empty()
+		and g.players[0].incarnation.card_id == commander, "the commander exists only in the Sanctuary")
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	g.phase = "main"
+	g.step = "main1"
+	g.priority = 0
+	g.active = 0
+	g.players[0].mana_sources = [true, true, true, true, true, true, true, true, true, true]
+	g._sync_mana(0)
+	var starting_price := g.incarnation_cost(0)
+	g.cast_incarnation(0)
+	var field: Array = g.players[0].board.filter(func(c): return c.incarnation and c.card_id == commander)
+	_check(field.size() == 1 and g.incarnation_cost(0) > starting_price, "commander uses the real Sanctuary cast and surcharge")
+	if not field.is_empty():
+		var unit: Card = field[0]
+		unit.damage = 99
+		g.check_state()
+		_check(g.players[0].incarnation.in_zone, "commander death follows the present Incarnation return rule")
+	var bad: Dictionary = raw.duplicate(true)
+	bad.cards[commander] = 1
+	_check(DeckDB.commander_copy_limit(commander, commander) == 0 and not DeckDB.commander_card_fits(commander, commander)
+		and not DeckDB.register_commander_deck("commander:duplicate", bad), "even one draw copy of the commander is rejected")
+	var catalog: Dictionary = CardDB.data()["cards"]
+	var alias_id := "test_second_printing"
+	catalog[alias_id] = CardDB.card(commander).duplicate(true)
+	bad.cards.erase(commander)
+	bad.cards[alias_id] = 1
+	_check(DeckDB.commander_name_reserved(alias_id, commander) and not DeckDB.commander_card_fits(alias_id, commander)
+		and not DeckDB.register_commander_deck("commander:same_name", bad), "a different id with the same printed creature name is rejected")
+	catalog[alias_id]["name"] = String(catalog[alias_id]["name"]) + " de Outro Mundo"
+	_check(not DeckDB.commander_name_reserved(alias_id, commander) and DeckDB.commander_card_fits(alias_id, commander)
+		and DeckDB.commander_copy_limit(alias_id, commander) == 3, "a different printed name is allowed up to the ordinary limit")
+	catalog.erase(alias_id)
+	_check(not DeckDB.check_commander_deck({"cards": cards}).errors.is_empty(), "missing commander is rejected")
+	_check(DeckDB.copy_limit("ronan") == 1 and DeckDB.required_deck_size({}) == 29, "Standard rule caps are unchanged")
+	DeckDB.clear_custom("commander:test")
+
+func _check_commander_hub() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	var menus = main.menu_screens
+	menus.show_hub(true)
+	_check(menus.hub_format == "standard" and menus._hub_tiles.has("fogo"), "deck hub starts in Standard and shows Standard prebuilt")
+	menus.hub_format = DeckDB.COMMANDER_FORMAT
+	menus.show_hub(true)
+	var prebuilts := DeckDB.commander_prebuilt_ids()
+	var valid_prebuilts := prebuilts.size() >= 2
+	for id in prebuilts:
+		var payload: Dictionary = NetClient.deck_payload(id)
+		valid_prebuilts = (valid_prebuilts and menus._hub_tiles.has(id) and DeckDB.validate(id).is_empty()
+			and DeckDB.card_count(id) == 39 and not DeckDB.ids().has(id)
+			and payload.get("format") == DeckDB.COMMANDER_FORMAT)
+	_check(valid_prebuilts, "Commander prebuilts load in their own hub and serialize as legal Commander decks")
+	if prebuilts.size() >= 2:
+		_check(DeckDB.get_deck(prebuilts[0]).domains != DeckDB.get_deck(prebuilts[1]).domains,
+			"the two Commander starters use different domain combinations")
+		for id in prebuilts:
+			var cards: Dictionary = DeckDB.get_deck(id).cards
+			var playsets := 0
+			for card_id in cards:
+				if cards[card_id] == 3 and CardDB.card(card_id).get("rarity") == "champion":
+					playsets += 1
+			_check(playsets >= 2, "%s uses playsets of at least two Champions" % id)
+	_check(not menus._hub_tiles.has("fogo") and menus._hub_tiles.keys().all(
+		func(id): return String(id).begins_with(DeckDB.COMMANDER_PREFIX)), "Comandante hub shows only its format")
+	menus.show_menu()
+	menus.show_hub(true)
+	_check(menus.hub_format == "standard" and menus._hub_tiles.has("fogo"), "reopening the selector starts in Standard")
+	main.queue_free()
+	await process_frame

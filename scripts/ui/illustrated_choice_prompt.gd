@@ -4,7 +4,7 @@ extends VBoxContainer
 
 const ACCENTS := [Color("#cbb2ef"), Color("#94cbd9"), Color("#edc985"), Color("#a1cfb8")]
 
-func setup(card_id: String, title: String, subtitle: String, options: Array, pick: Callable, cancel: Callable = Callable()) -> VBoxContainer:
+func setup(card_id: String, title: String, subtitle: String, options: Array, pick: Callable, cancel: Callable = Callable(), commander_rules := false) -> VBoxContainer:
 	name = "IllustratedChoicePrompt"
 	add_theme_constant_override("separation", 13)
 	var source := String(CardDB.card(card_id).get("name", card_id)).to_upper()
@@ -22,7 +22,7 @@ func setup(card_id: String, title: String, subtitle: String, options: Array, pic
 	row.add_theme_constant_override("separation", 18)
 	add_child(row)
 	for i in options.size():
-		row.add_child(_tile(card_id, options[i], i, options.size(), pick.bind(i)))
+		row.add_child(_tile(card_id, options[i], i, options.size(), pick.bind(i), commander_rules))
 	if cancel.is_valid():
 		var back := Button.new()
 		back.text = "CANCELAR"
@@ -33,7 +33,7 @@ func setup(card_id: String, title: String, subtitle: String, options: Array, pic
 	return self
 
 
-func _tile(card_id: String, option: Dictionary, index: int, count: int, on_pick: Callable) -> Button:
+func _tile(card_id: String, option: Dictionary, index: int, count: int, on_pick: Callable, commander_rules := false) -> Button:
 	var accent: Color = ACCENTS[index % ACCENTS.size()]
 	var selectable := bool(option.get("enabled", true))
 	var note := String(option.get("detail", ""))
@@ -68,6 +68,7 @@ func _tile(card_id: String, option: Dictionary, index: int, count: int, on_pick:
 	col.add_child(_label("◈    %02d    ◈" % (index + 1), 14, Color(accent, 0.8), "bold"))
 	var art := Control.new()
 	var card := CardView.new().setup(card_id, {}, 1.19)
+	card.commander_rules = commander_rules
 	card.locked = not selectable
 	card.lock_in = 1.0 if card.locked else 0.0
 	art.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

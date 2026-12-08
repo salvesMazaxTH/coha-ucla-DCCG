@@ -252,7 +252,7 @@ func _blend_pose(from: Dictionary, to: Dictionary, progress: float) -> Dictionar
 func make_ghost(card_id: String, inst: Dictionary, pose: Dictionary, size_scale := -1.0) -> CardView:
 	if size_scale < 0.0:
 		size_scale = host.board_card_scale()
-	var v := CardView.new().setup(card_id, inst, size_scale)
+	var v: CardView = host.new_format_card(card_id, inst, size_scale)
 	v.never_bake = true
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.pivot_offset = v.size / 2.0

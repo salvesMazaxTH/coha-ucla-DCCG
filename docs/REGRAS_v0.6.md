@@ -6,6 +6,14 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 
 **Conceder:** a qualquer momento, mesmo fora do seu turno ou com a pilha ocupada, o jogador pode desistir (botão **Conceder**, com confirmação). O oponente vence na hora. A IA nunca concede.
 
+## Formato Comandante
+
+- A seleção de decks começa no Padrão. Selecione **Comandante** para ver os decks pré-prontos e os seus decks desse formato, separados dos decks Padrão.
+- Em **Meus Decks → Comandante**, o editor abre direto no catálogo. A primeira criatura Mítica ou Campeã adicionada fica reservada como Comandante; ela não entra na pilha de compra.
+- Monte **39 cartas de compra + 1 Comandante**, uma criatura Mítica ou Campeã. O Comandante fica só no Santuário: nenhuma criatura com o mesmo nome pode estar entre as 39 cartas de compra. As outras cartas podem ter até três cópias; não há teto de Campeões. Neutras sempre cabem; outras cartas têm que compartilhar pelo menos um domínio com o Comandante.
+- Cada Jogador começa com **25 de Vida**, sem Líder, habilidade ou passiva de Líder. Efeitos sobre um Líder atingem o Jogador correspondente; o texto das cartas nesse formato diz “você” ou “o jogador adversário”. O Comandante usa o Santuário e as regras atuais da Encarnação.
+- Online, o formato da sala é o que o anfitrião selecionou ao criá-la. Para entrar, selecione esse mesmo formato e um de seus decks dele.
+
 ## Deck
 
 - São **30 cartas no total**: **29 no deck de compra** e a **Encarnação** no Santuário. O Líder fica fora dessa contagem.

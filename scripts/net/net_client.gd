@@ -18,6 +18,7 @@ var up := false
 var code := ""
 var token := ""
 var seat := -1
+var match_format := "standard"
 var want_resume := false ## re-send "resume" whenever the link comes back
 var _retry_at := 0.0
 var _outbox: Array = []
@@ -69,9 +70,14 @@ func send(m: Dictionary) -> void:
 ## What goes over the wire for a deck: prebuilt decks travel as their id (the server has them),
 ## the player's own decks travel as their full contents (the server validates them before use).
 static func deck_payload(deck_id: String) -> Variant:
-	if not deck_id.begins_with(DeckDB.PLAYER_PREFIX):
+	if not DeckDB.has(deck_id):
 		return deck_id
 	var deck: Dictionary = DeckDB.get_deck(deck_id)
+	if deck.get("format", "") == DeckDB.COMMANDER_FORMAT:
+		return {"format": DeckDB.COMMANDER_FORMAT, "name": deck["name"], "description": deck.get("description", ""),
+			"commander": deck["commander"], "cards": deck["cards"]}
+	if not deck_id.begins_with(DeckDB.PLAYER_PREFIX):
+		return deck_id
 	return {"name": deck.get("name", ""), "description": deck.get("description", ""),
 		"leader": deck.get("leader", ""), "incarnation_id": deck.get("incarnation_id", ""), "cards": deck.get("cards", {}),
 		"domains": DeckDB.domains_in(String(deck["leader"]), deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck))}
@@ -80,14 +86,16 @@ static func deck_payload(deck_id: String) -> Variant:
 static func game_version() -> String:
 	return String(ProjectSettings.get_setting("application/config/version", ""))
 
-func create(deck: String) -> void:
-	var credentials := _account_credentials()
-	send({"t": "create", "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
+func create(deck: String, format := "standard") -> void:
+	match_format = format
+	var credentials := _account_credentials() if format == "standard" else {"account": false, "token": ""}
+	send({"t": "create", "format": format, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
 		"account": credentials.account, "access_token": credentials.token})
 
-func join(room_code: String, deck: String) -> void:
-	var credentials := _account_credentials()
-	send({"t": "join", "code": room_code, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
+func join(room_code: String, deck: String, format := "standard") -> void:
+	match_format = format
+	var credentials := _account_credentials() if format == "standard" else {"account": false, "token": ""}
+	send({"t": "join", "format": format, "code": room_code, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
 		"account": credentials.account, "access_token": credentials.token})
 
 func _account_credentials() -> Dictionary:
@@ -104,6 +112,7 @@ func remember() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("s", "code", code)
 	cf.set_value("s", "token", token)
+	cf.set_value("s", "format", match_format)
 	cf.save(SESSION_FILE)
 
 func forget() -> void:
@@ -119,6 +128,7 @@ func load_session() -> bool:
 		return false
 	code = cf.get_value("s", "code", "")
 	token = cf.get_value("s", "token", "")
+	match_format = String(cf.get_value("s", "format", "standard"))
 	return code != "" and token != ""
 
 func _set_up(v: bool) -> void:

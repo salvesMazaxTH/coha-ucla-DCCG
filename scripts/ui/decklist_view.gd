@@ -65,6 +65,16 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 	var cards: Dictionary = DeckDB.sorted_cards(DeckDB.get_deck(deck_id)["cards"])
 	var deck := DeckDB.get_deck(deck_id)
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))
+	var is_commander: bool = deck.get("format", "") == DeckDB.COMMANDER_FORMAT
+	if is_commander:
+		var commander_row := DecklistRow.new().setup(incarnation_id, 1, false)
+		commander_row.tooltip_text = "Comandante no Santuário (fora das 39 cartas de compra)"
+		commander_row.tapped.connect(func(tapped_card_id: String): card_chosen.emit(tapped_card_id))
+		var heading := _text("COMANDANTE · SANTUÁRIO", 16, UITheme.GOLD_LIGHT, "bold")
+		column.add_child(heading)
+		column.move_child(heading, scroll.get_index())
+		column.add_child(commander_row)
+		column.move_child(commander_row, scroll.get_index())
 	# the grid fills row by row, so the cards are added in an order that reads column by column
 	var card_ids: Array = cards.keys()
 	var rows_per_column := ceili(card_ids.size() / float(COLUMN_COUNT))
@@ -74,7 +84,7 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 			if card_index >= card_ids.size():
 				continue
 			var card_id: String = card_ids[card_index]
-			var row := DecklistRow.new().setup(card_id, int(cards[card_id]), card_id == incarnation_id)
+			var row := DecklistRow.new().setup(card_id, int(cards[card_id]), card_id == incarnation_id and not is_commander)
 			row.tapped.connect(func(tapped_card_id: String): card_chosen.emit(tapped_card_id))
 			grid.add_child(row)
 
@@ -88,7 +98,9 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 func _header() -> Control:
 	var deck := DeckDB.get_deck(deck_id)
 	var leader := CardDB.leader(deck["leader"])
-	var accent := Color(String(CardDB.essence(CardDB.leader_essences(leader)[0]).get("color", "#8a8f98")))
+	var commander_mode: bool = deck.get("format", "") == DeckDB.COMMANDER_FORMAT
+	var domains: Array = deck["domains"] if commander_mode else CardDB.leader_essences(leader)
+	var accent := Color(String(CardDB.essence(domains[0]).get("color", "#8a8f98")))
 
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 30)
@@ -98,7 +110,9 @@ func _header() -> Control:
 	row.add_child(texts)
 	texts.add_child(_text("LISTA DO DECK", 15, Color(UITheme.GOLD, 0.9), "title_bold"))
 	texts.add_child(_text(String(deck["name"]), 40, UITheme.GOLD_LIGHT, "title_bold"))
-	texts.add_child(_text("%s · %d de vida · %s" % [leader["name"], CardDB.leader_starting_hp(leader), CardDB.leader_essence_names(leader)],
+	var identity := "%s · 25 de Vida do Jogador" % CardDB.essence_names(CardDB.card(deck["commander"])) if commander_mode \
+		else "%s · %d de vida · %s" % [leader["name"], CardDB.leader_starting_hp(leader), CardDB.leader_essence_names(leader)]
+	texts.add_child(_text(identity,
 			19, accent.lightened(0.35), "bold"))
 	texts.add_child(_text(_counts_line(), 18, UITheme.TEXT_DIM, "bold"))
 	texts.add_child(_text(_elites_line(), 18, UITheme.TEXT_DIM, "bold"))
@@ -123,7 +137,7 @@ func _counts_line() -> String:
 	var cards: Dictionary = deck["cards"]
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))
 	for card_id in cards:
-		var copies := int(cards[card_id]) - (1 if card_id == incarnation_id else 0)
+		var copies := int(cards[card_id]) - (1 if card_id == incarnation_id and deck.get("format", "") != DeckDB.COMMANDER_FORMAT else 0)
 		if copies <= 0:
 			continue
 		var type := String(CardDB.card(card_id)["type"])
@@ -180,7 +194,7 @@ func _cost_counts() -> Array:
 	for card_id in cards:
 		var slot := mini(int(CardDB.card(card_id)["cost"]), CURVE_MAX_COST)
 		var copies := int(cards[card_id])
-		if String(card_id) == incarnation_id:
+		if String(card_id) == incarnation_id and deck.get("format", "") != DeckDB.COMMANDER_FORMAT:
 			copies -= 1
 		counts[slot] += maxi(0, copies)
 	return counts

@@ -12,6 +12,10 @@ const BannedRibbonScript = preload("res://scripts/ui/banned_ribbon.gd")
 ## draft; the list marks it LEGAL / INCOMPLETO / ILEGAL.
 
 signal closed
+signal format_requested(format: String)
+
+var show_format_toggle := false
+var deck_format := "standard"
 
 ## Target physical size of one logical pixel (in CSS pixels). Below it the builder zooms in.
 const COMFORT_CSS_PER_PIXEL := 0.68
@@ -59,6 +63,7 @@ var _deck_id := ""
 var _deck_name := ""
 var _description := ""
 var _leader := ""
+var _commander := ""
 var _incarnation_id := ""
 var _deck_domains: Array[String] = []
 var _domain_picker_row: HBoxContainer
@@ -91,6 +96,7 @@ var _list_rows: Dictionary = {}
 var _save_button: Button
 var _status_label: Label
 var _incarnation_label: Label
+var _commander_header: Panel
 
 # The coach is deliberately advisory: DeckDB remains the authority on what is legal.
 # A beginner can turn this on for the current editing session and change its plan at any time.
@@ -132,12 +138,18 @@ func _ready() -> void:
 	toast_margin.add_child(_toast_layer)
 
 	for card_id in CardDB.data()["cards"]:
-		if DeckDB.is_card_visible(String(card_id)) and (DeckDB.is_deckable(String(card_id)) or CardDB.is_leader_card(String(card_id))):
-			_pool.append(String(card_id))
+		var id := String(card_id)
+		if _commander_mode():
+			if DeckDB.commander_card_available(id):
+				_pool.append(id)
+		elif DeckDB.is_card_visible(id) and (DeckDB.is_deckable(id) or CardDB.is_leader_card(id)):
+			_pool.append(id)
 	store = DeckStore.new()
+	store.deck_format = deck_format
 	store.name = "DeckStore"
 	if local_deck_path != "":
 		store.local_path = local_deck_path
+		store.commander_local_path = local_deck_path
 		store.use_web_storage = false
 		store.allow_cloud = false # a test file means a test: never touch the signed-in account
 	add_child(store)
@@ -158,7 +170,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	else:
 		_back()
 
+func _commander_mode() -> bool:
+	return deck_format == DeckDB.COMMANDER_FORMAT
+
+
+func _pick_format(format: String) -> void:
+	if _view != "list" or format == deck_format:
+		return
+	if store.busy:
+		_toast("Aguarde a operação com seus decks terminar.", WARN)
+		return
+	format_requested.emit(format)
+
+
 func _back() -> void:
+	if store.busy:
+		_toast("Aguarde a operação com seus decks terminar.", WARN)
+		return
 	if _view == "edit":
 		if _dirty:
 			_confirm(
@@ -171,6 +199,235 @@ func _back() -> void:
 			_show_list()
 	else:
 		closed.emit()
+
+# ================================================================ Comandante
+
+static func _count_copies(cards: Dictionary) -> int:
+	var count := 0
+	for value in cards.values():
+		count += int(value)
+	return count
+
+
+static func _commander_domains(commander_id: String) -> Array[String]:
+	var result: Array[String] = []
+	if not commander_id.is_empty():
+		for domain in CardDB.essences_of(CardDB.card(commander_id)):
+			result.append(String(domain))
+	return result
+
+
+static func _commander_errors(deck: Dictionary) -> Array[String]:
+	var errors: Array[String] = []
+	errors.assign(DeckDB.check_commander_deck(deck).errors)
+	return errors
+
+
+static func _missing_commander_item(error: String) -> bool:
+	return error.begins_with("Escolha uma criatura") or error.begins_with("O deck precisa ter 39 cartas")
+
+
+func _classify_commander(deck: Dictionary) -> Dictionary:
+	var errors := _commander_errors(deck)
+	var status := "legal"
+	if not errors.is_empty():
+		var over := _count_copies(deck["cards"]) > DeckDB.COMMANDER_DECK_SIZE
+		status = "illegal" if over or errors.any(func(error: String) -> bool: return not _missing_commander_item(error)) else "draft"
+	return {"status": status, "errors": errors}
+
+
+func _commander_totals() -> Dictionary:
+	var outside := 0
+	for card_id in _cards:
+		if _outside_deck_domain(card_id):
+			outside += int(_cards[card_id])
+	return {"total": _count_copies(_cards), "required_total": DeckDB.COMMANDER_DECK_SIZE, "incompatible_copies": outside}
+
+
+func _pick_commander(title: String, on_pick: Callable) -> void:
+	var panel := PanelContainer.new()
+	var width := minf(_stage.size.x - 120.0, 760.0)
+	var height := minf(_stage.size.y - 100.0, 665.0)
+	panel.custom_minimum_size = Vector2(width, height)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 12)
+	panel.add_child(box)
+	box.add_child(_lbl(title, 23, UITheme.GOLD_LIGHT, "title_bold"))
+	box.add_child(_lbl("Criaturas Míticas e Campeãs elegíveis", 18, UITheme.TEXT_DIM, "body"))
+	var search := LineEdit.new()
+	search.placeholder_text = "Buscar por nome ou domínio"
+	search.add_theme_font_size_override("font_size", 22)
+	search.custom_minimum_size.y = 46
+	box.add_child(search)
+	var list := ItemList.new()
+	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	list.add_theme_font_size_override("font_size", 22)
+	list.add_theme_constant_override("v_separation", 9)
+	box.add_child(list)
+	var ids: Array[String] = _pool.filter(func(id: String) -> bool: return DeckDB.commander_eligible(id))
+	ids.sort_custom(func(a: String, b: String) -> bool:
+		return String(CardDB.card(a)["name"]).naturalnocasecmp_to(String(CardDB.card(b)["name"])) < 0)
+	var buttons := HBoxContainer.new()
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	buttons.add_theme_constant_override("separation", 8)
+	box.add_child(buttons)
+	buttons.add_child(_btn("CANCELAR", _close_modal, false, 16))
+	var inspect := _btn("VER CARTA", func():
+		var selected := list.get_selected_items()
+		if not selected.is_empty():
+			_inspect(String(list.get_item_metadata(selected[0]))), false, 16)
+	buttons.add_child(inspect)
+	var pick := func():
+		var selected := list.get_selected_items()
+		if not selected.is_empty():
+			var id := String(list.get_item_metadata(selected[0]))
+			_close_modal()
+			on_pick.call(id)
+	var choose := _btn("ESCOLHER", pick, true, 16)
+	buttons.add_child(choose)
+	list.item_selected.connect(func(_index: int):
+		choose.disabled = false
+		inspect.disabled = false)
+	list.item_activated.connect(func(_index: int): pick.call())
+	var filter := func(query: String):
+		list.clear()
+		choose.disabled = true
+		inspect.disabled = true
+		for id in ids:
+			var card := CardDB.card(id)
+			var name := String(card["name"])
+			var domains := CardDB.essence_names(card)
+			if not query.strip_edges().is_empty() and not (name + " " + domains).to_lower().contains(query.strip_edges().to_lower()):
+				continue
+			var rarity := "Campeã" if card.get("rarity") == "champion" else "Mítica"
+			var entry := list.add_item("%s    ·    %s    ·    %s" % [name, rarity, domains])
+			list.set_item_metadata(entry, id)
+		if list.item_count == 0:
+			list.add_item("Nenhum Comandante encontrado.")
+			list.set_item_disabled(0, true)
+	search.text_changed.connect(filter)
+	filter.call("")
+	_open_modal(panel, false)
+
+
+func _set_commander(id: String) -> void:
+	var invalid := 0
+	for card_id in _cards:
+		var copies := int(_cards[card_id])
+		if not DeckDB.commander_card_fits(card_id, id):
+			invalid += copies
+		else:
+			invalid += maxi(0, copies - DeckDB.commander_copy_limit(card_id, id))
+	var change := func():
+		_commander = id
+		_deck_domains = _commander_domains(id)
+		for card_id in _cards.keys():
+			if not DeckDB.commander_card_fits(card_id, id):
+				_cards.erase(card_id)
+			else:
+				_cards[card_id] = mini(int(_cards[card_id]), DeckDB.commander_copy_limit(card_id, id))
+		_dirty = true
+		_show_editor()
+	if invalid > 0:
+		_confirm("Trocar Comandante?", "%d carta(s) ficarão fora das regras e serão removidas." % invalid, "TROCAR", change)
+	else:
+		change.call()
+
+
+func _build_commander_header() -> Control:
+	_commander_header = Panel.new()
+	_commander_header.custom_minimum_size.y = 108
+	_commander_header.clip_contents = true
+	_populate_commander_header()
+	return _commander_header
+
+
+func _populate_commander_header() -> void:
+	if not is_instance_valid(_commander_header):
+		return
+	var holder := _commander_header
+	for child in holder.get_children():
+		holder.remove_child(child)
+		child.queue_free()
+	var has_commander := not _commander.is_empty()
+	var bg := Color(0.06, 0.055, 0.085, 1.0)
+	var accent := _leader_color(_commander, true)
+	holder.add_theme_stylebox_override("panel", UITheme.box(bg, 10, Color(accent, 0.7), 2))
+	var portrait := _leader_portrait(_commander, Vector2(_deck_panel_width() - 24, 108), bg, true)
+	portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(portrait)
+	var card := CardDB.card(_commander) if has_commander else {}
+	var info := VBoxContainer.new()
+	info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	info.position = Vector2(14, 11)
+	info.size.x = _deck_panel_width() - (122 if has_commander else 66)
+	holder.add_child(info)
+	info.add_child(_lbl("COMANDANTE" if has_commander else "COMANDANTE PENDENTE", 15, UITheme.GOLD_LIGHT, "heavy"))
+	if has_commander:
+		var title := _lbl(String(card["name"]), 22, UITheme.GOLD_LIGHT, "title_bold")
+		title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		title.add_theme_constant_override("outline_size", 5)
+		title.add_theme_color_override("font_outline_color", Color.BLACK)
+		info.add_child(title)
+	var hint := _lbl("Domínio: %s" % CardDB.essence_names(card) if has_commander else
+		"A primeira criatura Mítica ou Campeã adicionada vira seu Comandante.", 16, accent.lightened(0.4))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.add_theme_constant_override("outline_size", 4)
+	hint.add_theme_color_override("font_outline_color", Color.BLACK)
+	info.add_child(hint)
+	if not has_commander:
+		return
+	var actions := VBoxContainer.new()
+	actions.position = Vector2(_deck_panel_width() - 117, 10)
+	actions.size.x = 78
+	actions.add_theme_constant_override("separation", 4)
+	for button in [
+		_btn("VER", func(): _inspect(_commander), false, 14),
+		_btn("TROCAR", func(): _pick_commander("TROCAR O COMANDANTE", _set_commander), false, 14),
+	]:
+		button.custom_minimum_size = Vector2(78, 33)
+		actions.add_child(button)
+	holder.add_child(actions)
+
+
+func _autofill_commander() -> void:
+	if _commander.is_empty():
+		_toast("Adicione uma criatura Mítica ou Campeã para definir o Comandante primeiro.", WARN)
+		return
+	var missing := DeckDB.COMMANDER_DECK_SIZE - _count_copies(_cards)
+	if missing <= 0:
+		_toast("O deck já tem as 39 cartas de compra.", WARN)
+		return
+	var legal := _pool.filter(func(id: String) -> bool: return DeckDB.commander_card_fits(id, _commander))
+	var slots := [5, 9, 9, 7, 5, 4]
+	for id in _cards:
+		var slot := clampi(int(CardDB.card(id).get("cost", 1)), 1, slots.size()) - 1
+		slots[slot] -= int(_cards[id])
+	var added := 0
+	legal.shuffle()
+	# Place curve-appropriate additions first, then use the remaining legal copies if a bucket is sparse.
+	for use_curve in [true, false]:
+		for round_index in range(DeckDB.COMMANDER_MAX_COPIES):
+			for id in legal:
+				var slot := clampi(int(CardDB.card(id).get("cost", 1)), 1, slots.size()) - 1
+				var current := int(_cards.get(id, 0))
+				if current > round_index or current >= _copy_limit(id) or (use_curve and int(slots[slot]) <= 0):
+					continue
+				_cards[id] = current + 1
+				slots[slot] -= 1
+				added += 1
+				if added >= missing:
+					break
+			if added >= missing:
+				break
+		if added >= missing:
+			break
+	if added > 0:
+		_mark_dirty()
+		_render_cards()
+		_refresh_deck_panel()
+	_toast("%d carta(s) adicionada(s)." % added, GOOD if added == missing else WARN)
+
 
 # ================================================================ zoom (phones)
 
@@ -273,10 +530,11 @@ static func _margin(horizontal: int, vertical: int) -> MarginContainer:
 static func _essence_color(essence_id: String) -> Color:
 	return Color(String(CardDB.essence(essence_id).get("color", "#8a8f98")))
 
-static func _leader_color(leader_id: String) -> Color:
+static func _leader_color(leader_id: String, commander := false) -> Color:
 	if leader_id == "":
 		return Color("#8a8f98")
-	return _essence_color(String(CardDB.leader_essences(CardDB.leader(leader_id))[0]))
+	var domains := CardDB.essences_of(CardDB.card(leader_id)) if commander else CardDB.leader_essences(CardDB.leader(leader_id))
+	return _essence_color(String(domains[0])) if not domains.is_empty() else Color("#8a8f98")
 
 static func _top_crop(tex: Texture2D, window: Vector2, focus := 0.06) -> Texture2D:
 	if tex == null:
@@ -289,14 +547,16 @@ static func _top_crop(tex: Texture2D, window: Vector2, focus := 0.06) -> Texture
 	return atlas
 
 ## The Leader's portrait cropped to `window`, with its lower half melting into `bg`.
-static func _leader_portrait(leader_id: String, window: Vector2, bg: Color) -> Control:
+static func _leader_portrait(leader_id: String, window: Vector2, bg: Color, commander := false) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = window
 	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if leader_id != "":
-		var ld: Dictionary = CardDB.leader(leader_id)
+		var ld: Dictionary = CardDB.card(leader_id) if commander else CardDB.leader(leader_id)
 		var art := TextureRect.new()
-		art.texture = _top_crop(CardView.texture(String(ld.get("art", ""))), window, float(ld.get("art_focus", 0.06)))
+		var art_path := String(ld.get("art", ""))
+		var texture := CardView.thumbnail(art_path) if commander else CardView.texture(art_path)
+		art.texture = _top_crop(texture, window, float(ld.get("art_focus", 0.06)))
 		art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		art.stretch_mode = TextureRect.STRETCH_SCALE
 		art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -502,7 +762,7 @@ func _inspect(card_id: String) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			_close_inspect())
 	add_child(_inspect_overlay) # outside the zoomed stage: the big card already sizes itself to the screen
-	CardOverlay.build(_inspect_overlay, size.x, card_id)
+	CardOverlay.build(_inspect_overlay, size.x, card_id, {}, -1, "", 0, {}, _commander_mode())
 
 func _close_inspect() -> void:
 	if _inspect_overlay == null:
@@ -537,6 +797,23 @@ func _show_list() -> void:
 	header.add_child(_lbl("%d / %d decks" % [decks.size(), DeckStore.MAX_DECKS], 20, UITheme.GOLD, "bold"))
 	header.add_child(_btn("IMPORTAR CÓDIGO", _open_import_code, false, 16))
 	page.add_child(header)
+	if show_format_toggle:
+		var formats := HBoxContainer.new()
+		formats.add_theme_constant_override("separation", 8)
+		for choice in [["standard", "PADRÃO"], [DeckDB.COMMANDER_FORMAT, "COMANDANTE"]]:
+			var format := String(choice[0])
+			var selected := format == deck_format
+			var button := _btn(String(choice[1]), _pick_format.bind(format), selected, 16)
+			button.custom_minimum_size = Vector2(164, 42)
+			if selected:
+				button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				button.focus_mode = Control.FOCUS_NONE
+			formats.add_child(button)
+		var help := "39 cartas + 1 Comandante · 25 de Vida · Sem Líder" if _commander_mode() else "Formato Padrão"
+		var description := _lbl(help, 17, UITheme.TEXT_DIM, "body")
+		description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		formats.add_child(description)
+		page.add_child(formats)
 	page.add_child(_build_banner())
 
 	var scroll := ScrollContainer.new()
@@ -619,10 +896,11 @@ func _humanize(message: String) -> String:
 	return result
 
 func _deck_tile(deck: Dictionary) -> Control:
-	var leader: String = deck["leader"]
-	var color := _leader_color(leader)
+	var commander_mode := _commander_mode()
+	var leader := String(deck.get("commander", "") if commander_mode else deck["leader"])
+	var color := _leader_color(leader, commander_mode)
 	var bg := Color(0.06, 0.055, 0.085, 0.96)
-	var verdict := _classify(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck))
+	var verdict := _classify_commander(deck) if commander_mode else _classify(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck))
 	var status: String = verdict["status"]
 	var status_color := GOOD if status == "legal" else (WARN if status == "draft" else BAD)
 	var tile := Panel.new()
@@ -632,7 +910,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tile.add_theme_stylebox_override("panel", UITheme.box(bg, 12, Color(color, 0.6), 2, 8))
 	var art_h := 150.0
-	var portrait := _leader_portrait(leader, Vector2(DECK_TILE.x - 8, art_h), bg)
+	var portrait := _leader_portrait(leader, Vector2(DECK_TILE.x - 8, art_h), bg, commander_mode)
 	portrait.position = Vector2(4, 4)
 	portrait.size = Vector2(DECK_TILE.x - 8, art_h)
 	tile.add_child(portrait)
@@ -652,10 +930,14 @@ func _deck_tile(deck: Dictionary) -> Control:
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(name_label)
-	var drawn: int = DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0
-	var leader_line := "%d/%d cartas" % [drawn, DeckDB.required_deck_size(deck["cards"])]
+	var drawn: int = _count_copies(deck["cards"]) if commander_mode else (DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0)
+	var required: int = DeckDB.COMMANDER_DECK_SIZE if commander_mode else DeckDB.required_deck_size(deck["cards"])
+	var leader_line := "%d/%d cartas" % [drawn, required]
+	if commander_mode and leader != "":
+		leader_line += " + Comandante"
 	if leader != "":
-		DeckLeaderTooltipScript.attach(tile, String(CardDB.leader(leader)["name"]))
+		var hero := CardDB.card(leader) if commander_mode else CardDB.leader(leader)
+		DeckLeaderTooltipScript.attach(tile, String(hero["name"]))
 	var leader_row := HBoxContainer.new()
 	leader_row.add_theme_constant_override("separation", 4)
 	leader_row.position = Vector2(12, art_h + 8)
@@ -667,7 +949,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	leader_row.add_child(sub)
 	var domain_row := DomainIconRowScript.new().setup(
-		DeckDB.domains_in(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck)),
+		_commander_domains(leader) if commander_mode else DeckDB.domains_in(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck)),
 		23.0,
 		2,
 	)
@@ -696,7 +978,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	buttons.add_child(_btn("DUPLICAR", func(): _duplicate(deck), false, 14))
 	buttons.add_child(_btn("EXCLUIR", func(): _ask_delete(deck), false, 14))
 	tile.add_child(buttons)
-	if (leader != "" and DeckDB.is_leader_banned(leader)) or DeckDB.has_banned_card(deck.get("cards", {})):
+	if (not commander_mode and leader != "" and DeckDB.is_leader_banned(leader)) or DeckDB.has_banned_card(deck.get("cards", {})):
 		BannedRibbonScript.attach(tile)
 	tile.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -737,6 +1019,9 @@ func _new_deck() -> void:
 	if store.is_full():
 		_toast("Limite de %d decks atingido. Exclua algum para criar outro." % DeckStore.MAX_DECKS, WARN)
 		return
+	if _commander_mode():
+		_open_editor({"id": "", "name": "Novo deck", "commander": "", "cards": {}})
+		return
 	_pick_leader("NOVO DECK — ESCOLHA O LÍDER", true, func(leader_id: String, template_id: String):
 		var fresh := {
 			"id": "",
@@ -761,9 +1046,13 @@ func _duplicate(deck: Dictionary) -> void:
 	if store.is_full():
 		_toast("Limite de %d decks atingido." % DeckStore.MAX_DECKS, WARN)
 		return
+	var copy_name := ("Cópia de " + String(deck["name"])).left(DeckStore.MAX_NAME)
+	if _commander_mode():
+		store.save_commander_deck("", copy_name, String(deck.get("commander", "")), deck["cards"], String(deck.get("description", "")))
+		return
 	store.save_deck(
 		"",
-		("Cópia de " + String(deck["name"])).left(DeckStore.MAX_NAME),
+		copy_name,
 		deck["leader"],
 		deck["cards"],
 		deck["description"],
@@ -837,10 +1126,11 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_deck_id = String(deck["id"])
 	_deck_name = String(deck["name"])
 	_description = String(deck.get("description", ""))
-	_leader = String(deck["leader"])
-	_incarnation_id = String(deck.get("incarnation_id", ""))
+	_leader = String(deck.get("leader", ""))
+	_commander = String(deck.get("commander", "")) if _commander_mode() else ""
+	_incarnation_id = "" if _commander_mode() else String(deck.get("incarnation_id", ""))
 	_cards = (deck["cards"] as Dictionary).duplicate()
-	_deck_domains = DeckDB.resolve_deck_domains(_leader, _cards, DeckDB.domain_selection_in(deck), _incarnation_id)
+	_deck_domains = _commander_domains(_commander) if _commander_mode() else DeckDB.resolve_deck_domains(_leader, _cards, DeckDB.domain_selection_in(deck), _incarnation_id)
 	_dirty = start_dirty
 	_saving = false
 	_editing_cloud = store.is_cloud()
@@ -848,9 +1138,12 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_assistant_enabled = false
 	_assistant_profile = ""
 	_assistant_focus = ""
-	_assistant_prompted = false
+	_assistant_prompted = _commander_mode() # The new deck opens straight into the editor.
 	for problem in deck.get("problems", []):
 		_load_notes.append(String(problem))
+	if _commander_mode():
+		_show_editor()
+		return
 	if _leader == "":
 		# the saved Leader no longer exists: a new one is needed before the editor can be built
 		_pick_leader("ESCOLHA UM NOVO LÍDER PARA ESTE DECK", false, func(leader_id: String, _template: String): _set_leader(leader_id))
@@ -859,6 +1152,8 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_show_editor()
 
 func _ensure_incarnation() -> void:
+	if _commander_mode():
+		return
 	_incarnation_id = DeckDB.resolved_incarnation_id(_leader, _incarnation_id)
 	if int(_cards.get(_incarnation_id, 0)) <= 0:
 		_cards[_incarnation_id] = 1
@@ -940,6 +1235,8 @@ func _build_catalog() -> Control:
 	_legal_toggle.button_pressed = true
 	_legal_toggle.tooltip_text = ("Mostra Neutras e cartas que compartilham um domínio com o deck, "
 		+ "respeitando o limite de Campeãs. Cartas que já estão no deck continuam aparecendo.")
+	if _commander_mode():
+		_legal_toggle.tooltip_text = "Antes de escolher o Comandante, mostra todo o catálogo. Depois, mostra Neutras e cartas que compartilham um domínio com ele."
 	_legal_toggle.toggled.connect(func(_on: bool): _restart_pages())
 	top.add_child(_legal_toggle)
 	_prev_button = _btn("‹", func(): _change_page(-1), false, 24)
@@ -987,6 +1284,10 @@ func _visible_ids() -> Array[String]:
 ## The cards of `pool` that one more copy keeps legal (Champion limit and the domain rules), plus the
 ## ones already in the deck so they can still be adjusted.
 func _legally_addable(pool: Array) -> Array:
+	if _commander_mode():
+		if _commander.is_empty():
+			return pool
+		return pool.filter(func(id: String) -> bool: return id == _commander or _cards.has(id) or DeckDB.commander_card_fits(id, _commander))
 	var totals := DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains)
 	var domains := DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id)
 	var elite_is_full: bool = totals["elite"] >= DeckDB.MAX_ELITE_CARDS
@@ -1037,6 +1338,7 @@ func _card_tile(card_id: String) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(cell_w, CardView.BASE.y * card_scale + button_height + 8.0)
 	var card := CardView.new().setup(card_id, {}, card_scale)
+	card.commander_rules = _commander_mode()
 	card.set_process(false)
 	card.tooltip_text = "%s\n%s" % [CardDB.card(card_id)["name"], card_id]
 	card.left_clicked.connect(func(_view: CardView): _add_card(card_id))
@@ -1097,16 +1399,20 @@ func _refresh_tile(card_id: String) -> void:
 		return
 	var tile: Dictionary = _tiles[card_id]
 	var copies := int(_cards.get(card_id, 0))
-	var limit := DeckDB.copy_limit(card_id)
-	(tile["frame"] as StyleBoxFlat).bg_color = Color(UITheme.GOLD, 0.12 if copies > 0 else 0.0)
-	(tile["frame"] as StyleBoxFlat).border_color = Color(UITheme.GOLD_LIGHT, 1.0 if copies > 0 else 0.0)
-	(tile["badge"] as Control).visible = copies > 0
-	(tile["badge_label"] as Label).text = "%d/%d" % [copies, limit] if _is_compact() else "×%d" % copies
+	var limit := _copy_limit(card_id)
+	var reserved := _commander_mode() and card_id == _commander
+	var shown_copies := copies + int(reserved)
+	var shown_limit := limit + int(reserved)
+	(tile["frame"] as StyleBoxFlat).bg_color = Color(UITheme.GOLD, 0.12 if shown_copies > 0 else 0.0)
+	(tile["frame"] as StyleBoxFlat).border_color = Color(UITheme.GOLD_LIGHT, 1.0 if shown_copies > 0 else 0.0)
+	(tile["badge"] as Control).visible = shown_copies > 0
+	(tile["badge_label"] as Label).text = "CMD" if reserved else ("%d/%d" % [copies, limit] if _is_compact() else "×%d" % copies)
+	(tile["badge"] as Control).tooltip_text = "Uma cópia reservada como Comandante" if reserved else ""
 	var badge := tile["badge"] as Control
 	badge.reset_size()
 	badge.position = Vector2(float(tile["cell_w"]) - badge.size.x - 4.0, 4.0)
 	var counter := tile["counter"] as Label
-	counter.text = "%d/%d" % [copies, limit]
+	counter.text = "%d/%d" % [shown_copies, shown_limit]
 	counter.add_theme_color_override("font_color", UITheme.GOLD_LIGHT if copies >= limit else UITheme.TEXT)
 	(tile["minus"] as Button).disabled = copies <= (1 if card_id == _incarnation_id else 0)
 	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id or _outside_deck_domain(card_id)
@@ -1141,19 +1447,11 @@ func _build_deck_panel() -> Control:
 	box.add_child(_name_edit)
 
 	box.add_child(_build_leader_header())
-	box.add_child(_build_domain_picker())
+	if not _commander_mode():
+		box.add_child(_build_domain_picker())
 	box.add_child(_build_meters())
-	var incarnation_row := HBoxContainer.new()
-	incarnation_row.add_theme_constant_override("separation", 8)
-	_incarnation_label = _lbl("", 17, UITheme.GOLD_LIGHT, "bold")
-	_incarnation_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_incarnation_label.clip_text = true
-	incarnation_row.add_child(_incarnation_label)
-	var change_incarnation := _btn("TROCAR", _open_incarnation_picker, false, 16)
-	change_incarnation.custom_minimum_size = Vector2(0, 40)
-	incarnation_row.add_child(change_incarnation)
-	box.add_child(incarnation_row)
-	_refresh_incarnation_label()
+	if not _commander_mode():
+		box.add_child(_build_incarnation_row())
 	var coach_row := HBoxContainer.new()
 	coach_row.add_theme_constant_override("separation", 8)
 	var coach_title := _lbl("ASSISTENTE" if compact else "ASSISTENTE DE DECK", 17, INFO, "heavy")
@@ -1168,7 +1466,7 @@ func _build_deck_panel() -> Control:
 	box.add_child(coach_row)
 
 	var type_row := HBoxContainer.new()
-	type_row.tooltip_text = "Cartas no deck por tipo, sem a Encarnação reservada."
+	type_row.tooltip_text = "Cartas de compra por tipo, sem o Comandante." if _commander_mode() else "Cartas no deck por tipo, sem a Encarnação reservada."
 	for definition in [["unit", "Criaturas"], ["spell", "Feitiços"], ["artifact", "Artefatos"]]:
 		var label := _lbl("", 17, UITheme.TEXT_DIM)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1232,6 +1530,20 @@ func _build_deck_panel() -> Control:
 	footer.add_child(_save_button)
 	outer.add_child(footer)
 	return panel
+
+func _build_incarnation_row() -> Control:
+	var incarnation_row := HBoxContainer.new()
+	incarnation_row.add_theme_constant_override("separation", 8)
+	_incarnation_label = _lbl("", 17, UITheme.GOLD_LIGHT, "bold")
+	_incarnation_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_incarnation_label.clip_text = true
+	incarnation_row.add_child(_incarnation_label)
+	var change_incarnation := _btn("TROCAR", _open_incarnation_picker, false, 16)
+	change_incarnation.custom_minimum_size = Vector2(0, 40)
+	incarnation_row.add_child(change_incarnation)
+	_refresh_incarnation_label()
+	return incarnation_row
+
 
 func _refresh_incarnation_label() -> void:
 	if _incarnation_label == null or not is_instance_valid(_incarnation_label) or not CardDB.data()["cards"].has(_incarnation_id):
@@ -1403,6 +1715,8 @@ func _ask_assistant_focus() -> void:
 
 ## Shareable, versioned deck code (the compact format lives in DeckCode).
 func _make_deck_code() -> String:
+	if _commander_mode():
+		return DeckCode.encode_commander(_deck_name, _commander, _cards)
 	return DeckCode.encode(_deck_name.strip_edges(), _leader, _incarnation_id, _cards, _deck_domains)
 
 func _decode_deck_code(code: String) -> Dictionary:
@@ -1410,6 +1724,11 @@ func _decode_deck_code(code: String) -> Dictionary:
 	if decoded.has("error"):
 		return decoded
 	var parsed: Dictionary = decoded["payload"]
+	var commander_code := code.strip_edges().begins_with(DeckCode.PREFIX_COMMANDER)
+	if commander_code != _commander_mode():
+		return {"error": "Este código pertence a outro formato. Troque de formato em Meus Decks para importá-lo."}
+	if commander_code:
+		return _decode_commander_deck_code(parsed)
 	var leader := String(parsed.get("leader", ""))
 	if not CardDB.data()["leaders"].has(leader):
 		return {"error": "O deckCode contém um Líder desconhecido."}
@@ -1452,6 +1771,25 @@ func _decode_deck_code(code: String) -> Dictionary:
 			"problems": [],
 		}
 	}
+
+func _decode_commander_deck_code(parsed: Dictionary) -> Dictionary:
+	if not parsed.get("commander") is String or not parsed.get("cards") is Dictionary:
+		return {"error": "Este código de Comandante está incompleto ou corrompido."}
+	var commander := CardDB.canonical_card_id(String(parsed["commander"]))
+	if not DeckDB.commander_eligible(commander):
+		return {"error": "O código precisa indicar uma criatura Mítica ou Campeã elegível como Comandante."}
+	var errors := _commander_errors(parsed)
+	for error in errors:
+		if not _missing_commander_item(error):
+			return {"error": _humanize(error)}
+	if _count_copies(parsed["cards"]) > DeckDB.COMMANDER_DECK_SIZE:
+		return {"error": "Um deck de Comandante pode ter no máximo 39 cartas de compra."}
+	var cards: Dictionary = {}
+	for raw_id in parsed["cards"]:
+		cards[CardDB.canonical_card_id(String(raw_id))] = int(parsed["cards"][raw_id])
+	return {"deck": {"id": "", "name": DeckStore.clean_name(String(parsed.get("name", "Deck importado"))),
+		"commander": commander, "cards": cards, "problems": []}}
+
 
 func _open_import_code() -> void:
 	var panel := PanelContainer.new()
@@ -1523,6 +1861,8 @@ func _export_code() -> void:
 	_open_modal(panel, false)
 
 func _build_leader_header() -> Control:
+	if _commander_mode():
+		return _build_commander_header()
 	var bg := Color(0.06, 0.055, 0.085, 1.0)
 	var holder := Panel.new()
 	holder.custom_minimum_size = Vector2(0, 100)
@@ -1623,16 +1963,23 @@ func _select_deck_domain(slot: int, domain: String) -> void:
 	_refresh_deck_panel()
 
 func _build_meters() -> Control:
+	_meters.clear()
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
-	for definition in [["total", "Cartas", "Cartas no deck de compra, sem a Encarnação. Com pelo menos um Fragmento de Rai’Emofitir, o total exigido passa a %d." % DeckDB.FRAGMENT_DECK_SIZE],
+	var rules := [["total", "Cartas", "Cartas no deck de compra, sem a Encarnação. Com pelo menos um Fragmento de Rai’Emofitir, o total exigido passa a %d." % DeckDB.FRAGMENT_DECK_SIZE],
 			["elite", "Campeãs", "Máximo de %d Campeãs, incluindo a Encarnação. Uma cópia de cada." % DeckDB.MAX_ELITE_CARDS
 				+ (" As tribos da passiva do Líder não contam para esse limite." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["domains", "Domínios", "Neutras entram em qualquer deck. As demais precisam compartilhar pelo menos um dos domínios declarados."
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
-			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]:
+			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]
+	if _commander_mode():
+		rules = [["total", "Cartas", "39 cartas de compra, além do Comandante."],
+			["domains", "Domínios", "Neutras ou cartas que compartilham um domínio com o Comandante."],
+			["commander", "Comandante", "Uma criatura Mítica ou Campeã reservada no Santuário. O deck de compra não pode ter criaturas com o mesmo nome."],
+			["limit", "Cópias", "Até três cópias por carta nas 39 de compra, sem limite de Campeãs. O Comandante fica só no Santuário."]]
+	for definition in rules:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_constant_override("separation", 2)
@@ -1705,13 +2052,31 @@ func _draw_curve() -> void:
 
 # ---------------------------------------------------------------- editing
 
+func _copy_limit(card_id: String) -> int:
+	return DeckDB.commander_copy_limit(card_id, _commander) if _commander_mode() else DeckDB.copy_limit(card_id)
+
+
 func _outside_deck_domain(card_id: String) -> bool:
+	if _commander_mode():
+		return not _commander.is_empty() and not DeckDB.commander_card_fits(card_id, _commander)
 	return DeckDB.is_outside_leader_domain(_leader, card_id, _cards, _deck_domains, _incarnation_id)
 
 func _add_card(card_id: String) -> void:
+	if _commander_mode():
+		if not DeckDB.commander_card_available(card_id):
+			return
+		if DeckDB.commander_name_reserved(card_id, _commander):
+			_toast("Só no Santuário: o deck de compra não pode ter criaturas com o mesmo nome do Comandante.", WARN)
+			return
+		if _commander.is_empty() and DeckDB.commander_eligible(card_id):
+			_commander = card_id
+			_deck_domains = _commander_domains(card_id)
+			_populate_commander_header()
+			_cards_changed(card_id)
+			return # reserved copy goes straight to the Sanctuary, not into the 39 draws
 	if _outside_deck_domain(card_id):
-		_toast("Escolha o primeiro domínio do deck." if _deck_domains.is_empty()
-			else "Esta carta não compartilha domínio com o deck.", BAD)
+		_toast("Esta carta não compartilha domínio com o Comandante." if _commander_mode()
+			else ("Escolha o primeiro domínio do deck." if _deck_domains.is_empty() else "Esta carta não compartilha domínio com o deck."), BAD)
 		return
 	if DeckDB.is_card_banned(card_id):
 		_toast(BANNED_CARD_MESSAGE, BAD)
@@ -1720,7 +2085,7 @@ func _add_card(card_id: String) -> void:
 	if card_id == _incarnation_id:
 		_toast("A Encarnação escolhida fica limitada a 1 cópia.", WARN)
 		return
-	var limit := DeckDB.copy_limit(card_id)
+	var limit := _copy_limit(card_id)
 	if copies >= limit:
 		_toast("%s: o máximo é %d cópia%s." % [CardDB.card(card_id)["name"], limit, "" if limit == 1 else "s"], WARN)
 		return
@@ -1745,7 +2110,8 @@ func _cards_changed(card_id: String) -> void:
 	_refresh_deck_panel()
 
 func _ask_clear() -> void:
-	_confirm("Limpar o deck?", "Todas as cartas serão removidas (o Líder e a Encarnação ficam).", "LIMPAR", func():
+	var retained := "o Comandante fica" if _commander_mode() else "o Líder e a Encarnação ficam"
+	_confirm("Limpar o deck?", "Todas as cartas de compra serão removidas (%s)." % retained, "LIMPAR", func():
 		_cards.clear()
 		_ensure_incarnation()
 		_mark_dirty()
@@ -1755,6 +2121,9 @@ func _ask_clear() -> void:
 ## "COMPLETAR": fills the rest of the deck following the plan chosen in the Deck Assistant (a balanced
 ## deck when the assistant is off). Only the missing cards are added; the cards already chosen stay.
 func _autofill_deck() -> void:
+	if _commander_mode():
+		_autofill_commander()
+		return
 	if _deck_domains.is_empty():
 		_toast("Escolha o primeiro domínio antes de completar o deck.", WARN)
 		return
@@ -1784,21 +2153,27 @@ func _mark_dirty() -> void:
 	_update_save_state()
 
 func _save() -> void:
-	if _saving:
+	if _saving or (_commander_mode() and _commander.is_empty()):
 		return
 	_saving = true
 	_update_save_state()
-	store.save_deck(_deck_id, _deck_name, _leader, _cards, _description, _incarnation_id, _deck_domains)
+	if _commander_mode():
+		store.save_commander_deck(_deck_id, _deck_name, _commander, _cards, _description)
+	else:
+		store.save_deck(_deck_id, _deck_name, _leader, _cards, _description, _incarnation_id, _deck_domains)
 
 func _update_save_state() -> void:
 	if _save_button == null or not is_instance_valid(_save_button):
 		return
-	_save_button.disabled = _saving
+	_save_button.disabled = _saving or (_commander_mode() and _commander.is_empty())
 	_save_button.text = "SALVANDO…" if _saving else "SALVAR DECK"
 	var destination := "na conta Google" if _editing_cloud else "neste dispositivo"
 	if _saving:
 		_status_label.text = "Salvando %s…" % destination
 		_status_label.add_theme_color_override("font_color", INFO)
+	elif _commander_mode() and _commander.is_empty():
+		_status_label.text = "Defina um Comandante para salvar."
+		_status_label.add_theme_color_override("font_color", WARN)
 	elif _dirty:
 		_status_label.text = "Alterações não salvas (serão guardadas %s)" % destination
 		_status_label.add_theme_color_override("font_color", WARN)
@@ -1810,19 +2185,23 @@ func _refresh_deck_panel() -> void:
 	if _list_box == null or not is_instance_valid(_list_box) or _view != "edit":
 		return
 	_refresh_catalog_if_changed()
-	var totals := DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains)
-	var domains := DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id)
+	var totals := _commander_totals() if _commander_mode() else DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains)
+	var domains := _commander_domains(_commander) if _commander_mode() else DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id)
 	var total: int = totals["total"]
 	var required: int = totals["required_total"]
 	_set_meter("total", total, required, GOOD if total == required else (WARN if total < required else BAD))
-	var exempt: int = totals["elite_exempt"]
-	var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
-	_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
+	if _commander_mode():
+		_set_meter("commander", int(not _commander.is_empty()), 1, WARN if _commander.is_empty() else GOOD)
+		_set_meter("limit", DeckDB.COMMANDER_MAX_COPIES, DeckDB.COMMANDER_MAX_COPIES, GOOD, "Até %d" % DeckDB.COMMANDER_MAX_COPIES)
+	else:
+		var exempt: int = totals["elite_exempt"]
+		var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
+		_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
+		_set_meter("inc", totals["incarnation"], 1, GOOD if totals["incarnation"] == 1 else BAD)
 	var outside: int = totals["incompatible_copies"]
 	_set_meter("domains", domains.size(), maxi(1, domains.size()), BAD if outside > 0 else (WARN if domains.is_empty() else GOOD),
 		"%d fora" % outside if outside > 0 else str(domains.size()))
 	_set_meter_badges("domains", domains)
-	_set_meter("inc", totals["incarnation"], 1, GOOD if totals["incarnation"] == 1 else BAD)
 
 	_curve_counts = []
 	_curve_counts.resize(CURVE_SLOTS)
@@ -1846,7 +2225,8 @@ func _refresh_deck_panel() -> void:
 	_curve.queue_redraw()
 
 	_refresh_incarnation_label()
-	_refresh_warnings(DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains), totals)
+	var errors := _commander_errors({"commander": _commander, "cards": _cards}) if _commander_mode() else DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains)
+	_refresh_warnings(errors, totals)
 	_refresh_list(incarnation)
 	_update_save_state()
 
@@ -1857,7 +2237,7 @@ func _refresh_warnings(errors: Array[String], totals: Dictionary) -> void:
 	if errors.is_empty():
 		_warnings_box.add_child(_note("Deck legal: pronto para jogar.", GOOD, "LEGAL"))
 	for message in errors:
-		var size_problem := message.begins_with("deck tem ") or message.begins_with("o deck precisa de exatamente 1 Encarnação") or message == DeckDB.DECK_DOMAIN_REQUIRED
+		var size_problem := (_commander_mode() and _missing_commander_item(message)) or message.begins_with("deck tem ") or message.begins_with("o deck precisa de exatamente 1 Encarnação") or message == DeckDB.DECK_DOMAIN_REQUIRED
 		_warnings_box.add_child(
 			_note(
 				_humanize(message),
@@ -2051,7 +2431,7 @@ func _coach_notes() -> Array[Dictionary]:
 					"color": WARN,
 					"tag": "MÉDIO",
 				})
-			if _assistant_focus == "pressure" and middle_units < ceili(DeckDB.required_deck_size(_cards) * 0.30):
+			if _assistant_focus == "pressure" and middle_units < ceili((DeckDB.COMMANDER_DECK_SIZE if _commander_mode() else DeckDB.required_deck_size(_cards)) * 0.30):
 				notes.append({
 					"text": "Pressão constante precisa de ameaças no meio da curva: há só %d criaturas de custo 3 a 5." % middle_units,
 					"color": WARN,
@@ -2227,7 +2607,7 @@ func _refresh_list(incarnation: String) -> void:
 		row.is_incarnation = card_id == incarnation
 		row.queue_redraw()
 		if entry.has("plus"):
-			(entry["plus"] as Button).disabled = (row.copies >= DeckDB.copy_limit(card_id) or card_id == incarnation
+			(entry["plus"] as Button).disabled = (row.copies >= _copy_limit(card_id) or card_id == incarnation
 				or _outside_deck_domain(card_id))
 			(entry["minus"] as Button).disabled = row.copies <= (1 if card_id == incarnation else 0)
 		_list_box.move_child(entry["wrap"], index)

@@ -42,6 +42,7 @@ static func dress_stack(card: CardView, count: int) -> void:
 	var step := maxf(maxf(3.0, 7.0 - edges) * scale_factor, 2.0)
 	for depth in range(edges, 0, -1):
 		var copy := CardView.new().setup(card.card_id, card.inst, scale_factor)
+		copy.commander_rules = card.commander_rules
 		copy.uid = 0
 		copy.static_stack_edge = true
 		copy.mouse_filter = Control.MOUSE_FILTER_IGNORE

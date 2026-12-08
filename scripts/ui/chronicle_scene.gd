@@ -5,6 +5,8 @@ extends Control
 ## of action (and the damage or healing) in the middle, the card(s) it hit on the right, and the whole
 ## sentence underneath. The row stays tiny; this is where the player actually reads what happened.
 
+var commander_rules := false
+
 const HubGlyphIconScript = preload("res://scripts/ui/hub_glyph_icon.gd")
 
 const PANEL_SIZE := Vector2(640, 404)
@@ -173,6 +175,7 @@ func _add_card(card_id: String, card_position: Vector2, card_scale: float) -> Co
 		add_child(placeholder)
 		return placeholder
 	var card := CardView.new().setup(card_id, {}, card_scale)
+	card.commander_rules = commander_rules
 	card.position = card_position
 	card.pivot_offset = card.size / 2.0
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
