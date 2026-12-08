@@ -9,8 +9,8 @@ var _choice_resolution: Dictionary = {}
 func _init(game_state: GameState) -> void:
 	game = game_state
 
-## Equipping, an Ao Entrar, every triggered ability, abilities flagged "uncounterable" and creatures (a creature
-## or the Líder being played, also by Súbito) can be responded to but never countered.
+## Gatilhos and abilities flagged "uncounterable" cannot be countered.
+## Defensive compatibility for old creature/Súbito stack items; new summons never create either.
 func is_uncounterable(it: Dictionary) -> bool:
 	if it["kind"] in ["enter_trigger", "trigger", "creature", "subito"]:
 		return true
@@ -243,8 +243,6 @@ func _complete_resolved_item(item: Dictionary, gone: bool) -> void:
 		var resolved_data := CardDB.card(item["card_id"])
 		if not gone and resolved_data.get("type", "") == "spell":
 			game._announce_spell_resolved(p, played, resolved_data)
-	elif item["kind"] in ["subito", "creature"]:
-		_resolve_subito(item)
 	_queue_spell_echo(item, gone)
 	game.check_state()
 
@@ -277,22 +275,6 @@ func _finish_resolution_priority(lower_stack_sids: Dictionary) -> void:
 		if game.phase in ["main", "combat"] and game.stack.is_empty():
 			game.summon_window = false
 			game.priority = window_owner()
-
-## A creature spell (a played creature, a Súbito, the Líder) resolves: it enters at the chosen slot (its Ao Entrar
-## goes on the stack as usual). If the board filled up while it waited, the card goes to the graveyard instead;
-## the Encarnação goes back to the Santuário (its Tributo-like tax for the cast stays paid).
-func _resolve_subito(item: Dictionary) -> void:
-	var p: int = item["player"]
-	var unit := take_stack_card(item)
-	var is_commander: bool = item.get("commander", false)
-	if game.has_free_slot(p):
-		game._summon(p, unit, is_commander, 0, {}, false, int(item.get("slot", -1)))
-	elif is_commander:
-		unit.incarnation = true
-		game._move(unit, "sanctuary")
-	else:
-		game.players[p]["graveyard"].append(unit)
-		game._move(unit, "graveyard")
 
 ## The Card a "card" stack item stands for (a fresh one if it was never played from a hand).
 func take_stack_card(item: Dictionary) -> Card:

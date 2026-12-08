@@ -1034,6 +1034,8 @@ func render_search_reveal() -> void:
 	var sacrifice_pick: bool = host.g.pending_search.get("sacrifice_pick", false) # Censo de Baixas: a public pick among units on the board
 	var scry: bool = host.g.pending_search.get("scry", false) # Vislumbrar / Garimpar: keep or send away, then order the rest
 	var scry_to_graveyard: bool = host.g.pending_search.get("send_to", "bottom") == "graveyard"
+	var inventory: bool = host.g.pending_search.get("inventory_artifacts", false)
+	var inventory_first: int = int(host.g.pending_search.get("inventory_first_uid", 0))
 	var enemy_grave_banish: int = int(host.g.pending_search.get("enemy_grave_banish", 0))
 	var scry_interactive: bool = scry and host.viewer_can_act()
 	var title := "BUSCA NO DECK"
@@ -1055,6 +1057,8 @@ func render_search_reveal() -> void:
 		title = "FUNDO DO DECK"
 	elif discard_hand:
 		title = "DESCARTAR DA MÃO"
+	elif inventory:
+		title = "O INVENTARIANTE"
 	elif enemy_grave_banish > 0:
 		title = "CEMITÉRIO DO OPONENTE"
 	elif host.g.pending_search.get("grave", false):
@@ -1127,6 +1131,8 @@ func render_search_reveal() -> void:
 			sub = "Escolha %d cartas para banir" % enemy_grave_banish if enemy_grave_banish > 1 else "Escolha uma carta para banir"
 		else:
 			sub = "%s escolhe cartas do seu cemitério para banir" % host.player_name(owner)
+	if inventory:
+		sub = ("Escolha dois artefatos para devolver à mão" if inventory_first == 0 else "Escolha o segundo artefato para devolver à mão") if host.viewer_can_act() else "%s decide o que preservar" % host.player_name(owner)
 	box.add_child(host.make_label(sub, 20, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	var shown_options: Array = [] if secret_search else host.g.pending_search["cards"]
 	# a top-N look and a whole-deck search show every card looked at: the eligible ones glow and can be picked, the others are dimmed
@@ -1152,7 +1158,7 @@ func render_search_reveal() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var scrollbar_height := SEARCH_SCROLLBAR_HEIGHT if row_overflows else 0.0
-	var scry_controls_height := SCRY_CONTROLS_HEIGHT if scry_interactive else (34.0 if vision else 0.0)
+	var scry_controls_height := SCRY_CONTROLS_HEIGHT if scry_interactive else (34.0 if vision or inventory else 0.0)
 	var window_size := Vector2(
 		minf(row_width, room_for_row),
 		card_size.y + 2.0 * SEARCH_ROW_MARGIN + scrollbar_height + scry_controls_height,
@@ -1196,11 +1202,15 @@ func render_search_reveal() -> void:
 		var eligible: bool = eligible_uids.has(card_uid)
 		var zone := String(option.get("vision_zone", ""))
 		var shown_owner := 1 - owner if enemy_grave_banish > 0 or (vision and zone != "own_top") else owner
-		var cv := CardView.new().setup(
-			option["card_id"],
-			host.display_instance_for_id(String(option["card_id"]), shown_owner, card_uid),
-			card_scale,
-		)
+		var display: Dictionary = host.display_instance_for_id(String(option["card_id"]), shown_owner, card_uid)
+		if inventory:
+			if option.get("inventory_kind") == "equipped":
+				var gear: Card = host.g.find_equip_artifact(card_uid)
+				if gear != null:
+					display["durability_left"] = gear.durability_left()
+			else:
+				display = host.display_instance_for_card(host.g.find_unit(card_uid))
+		var cv := CardView.new().setup(option["card_id"], display, card_scale)
 		cv.face_down = hidden or String(option["card_id"]) == ""
 		if not cv.face_down:
 			cv.text_suffix = scale_suffix(shown_owner, CardDB.card(option["card_id"]), option["card_id"])
@@ -1209,7 +1219,9 @@ func render_search_reveal() -> void:
 		# only make sense in the full-screen view. Only the eligible ones can be chosen.
 		var can_pick: bool = eligible and host.viewer_can_act() and not vision
 		var card_is_away := scry_interactive and scry_away.has(card_uid)
-		if card_is_away:
+		if inventory and card_uid == inventory_first:
+			cv.highlight = host.SEL
+		elif card_is_away:
 			cv.modulate = Color(1, 1, 1, 0.4)
 		elif can_pick:
 			cv.highlight = host.OK # a glow marks what can be clicked, for every kind of choice
@@ -1252,7 +1264,22 @@ func render_search_reveal() -> void:
 					if not _search_just_scrolled():
 						host.on_search_choice(card_uid),
 			)
-		card_row.add_child(cv)
+		if inventory:
+			var cell := VBoxContainer.new()
+			var label := "CRIATURA ARTEFATO"
+			if option.get("inventory_kind", "") == "equipped":
+				var bearer_id := String(option.get("bearer_id", ""))
+				label = "EM %s" % String(CardDB.card(bearer_id).get("name", bearer_id))
+			if card_uid == inventory_first:
+				label = "ESCOLHIDO"
+			var caption: Label = host.make_label(label, 14, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "body")
+			caption.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			caption.custom_minimum_size.x = card_size.x
+			cell.add_child(caption)
+			cell.add_child(cv)
+			card_row.add_child(cell)
+		else:
+			card_row.add_child(cv)
 	var summon_hint := "Clique na carta que brilha para invocá-la de graça, ou escolha não invocar nenhuma."
 	if host.g.pending_search.has("looked_cards") and host.g.pending_search.get("leftover", "bottom") == "bottom":
 		summon_hint += " As outras cartas reveladas vão para o fundo do deck."
@@ -1336,6 +1363,8 @@ func render_search_reveal() -> void:
 		hint = whole_deck_hint
 	else:
 		hint = "Clique em uma carta que brilha para adicioná-la à sua mão e embaralhar o deck, ou escolha não pegar nenhuma."
+	if inventory:
+		hint = "Dois equipados, ou um equipado e uma criatura Artefato. Os demais artefatos serão destruídos."
 	var footer: Label = host.make_label(
 		hint if host.viewer_can_act() else "A escolha pertence ao oponente.",
 		18,
@@ -1385,6 +1414,11 @@ func render_search_reveal() -> void:
 		skip_button.custom_minimum_size = Vector2(360, 52)
 		skip_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(skip_button)
+	if inventory and host.viewer_can_act():
+		var inventory_skip: Button = host.make_button("NÃO SALVAR NENHUM", host.on_search_choice.bind(0))
+		inventory_skip.custom_minimum_size = Vector2(360, 52)
+		inventory_skip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		box.add_child(inventory_skip)
 	if vision:
 		var continue_button: Button = host.make_button("CONTINUAR", host.on_search_choice.bind(0), true)
 		continue_button.custom_minimum_size = Vector2(360, 52)

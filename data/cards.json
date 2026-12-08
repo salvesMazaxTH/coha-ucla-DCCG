@@ -495,7 +495,7 @@
     },
     "subito": {
       "name": "Súbito",
-      "text": "Súbito (N): além do jeito normal, você pode invocar esta criatura pagando N em qualquer janela em que um feitiço Rápido poderia ser lançado (no turno do oponente, no pré-combate, em resposta). Essa invocação é uma habilidade, não uma jogada: vai para a pilha e pode ser respondida e anulada (anulada, a carta vai para o cemitério). O custo é pago primeiro com a Bateria."
+      "text": "Súbito (N): você também pode invocar esta criatura pagando N em uma janela que permita feitiços Rápidos. Use primeiro a Bateria. A criatura entra direto, sem passar pela Pilha."
     },
     "esquiva": {
       "name": "Esquiva",

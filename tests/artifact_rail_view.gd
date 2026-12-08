@@ -182,6 +182,7 @@ func _run() -> void:
 	await _desmontador_input(true)
 	await _desmontador_input(false, 1)
 	await _desmontador_input(false, 2)
+	await _inventariante_input()
 	quit(failures)
 
 
@@ -281,6 +282,72 @@ func _desmontador_input(use_grid: bool, worn_count := 0) -> void:
 				"only the selected equipment and its attack bonus are removed (" + path + ")")
 	main.queue_free()
 	await process_frame
+
+
+func _inventariante_input() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.start_match(true, "fogo", "agua")
+	main.ai_timer.stop()
+	var g: GameState = main.g
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	g.phase = "main"
+	g.step = "main1"
+	g.active = 0
+	g.priority = 0
+	g.auto_pass = [false, false]
+	g.players[0]["mana_sources"] = [true, true, true, true, true, true]
+	g._sync_mana(0)
+	var bearer := Card.new(g._uid(), "matusalem_tartaruga_relicario", 0, "board")
+	bearer.enter_board(false)
+	g.players[0]["board"].append(bearer)
+	var gear := Card.new(g._uid(), "cristal_do_poder", 0)
+	var stacker := g.stack_system()
+	stacker.attach(bearer, gear, stacker.apply_equipment_bonus(bearer, stacker.equipment_grant_for(bearer, gear)))
+	var worker := Card.new(g._uid(), "o_inventariante", 0, "hand")
+	g.players[0]["hand"].append(worker)
+	g.play_card(0, worker.uid)
+	g.pass_priority(0)
+	g.pass_priority(1)
+	main._render_now()
+	await process_frame
+	await process_frame
+	_check(g.phase == "search" and is_instance_valid(main.search_overlay), "Inventariante opens the public table picker")
+	var first: CardView = _inventory_card(main.search_overlay, bearer.uid)
+	_check(first != null and first.highlight == main.OK, "artifact creature is visibly selectable")
+	if first != null:
+		_click_control(first)
+		for i in 90:
+			if not main._input_must_wait():
+				break
+			await process_frame
+		main._render_now()
+		await process_frame
+		await process_frame
+		var old: CardView = _inventory_card(main.search_overlay, bearer.uid)
+		var second: CardView = _inventory_card(main.search_overlay, gear.uid)
+		_check(old != null and old.highlight == main.SEL and second != null and second.highlight == main.OK,
+			"second step visibly separates the first pick from eligible equipment")
+		if second != null:
+			_click_control(second)
+			for i in 90:
+				if not main._input_must_wait():
+					break
+				await process_frame
+			_check(bearer.zone == "hand" and gear.zone == "hand", "actual panel clicks preserve an artifact creature and its equipment")
+	main.queue_free()
+	await process_frame
+
+
+func _inventory_card(panel: Control, uid: int) -> CardView:
+	if not is_instance_valid(panel):
+		return null
+	for node in panel.find_children("*", "Control", true, false):
+		if node is CardView and node.uid == uid:
+			return node
+	return null
 
 
 func _click_control(control: Control) -> void:

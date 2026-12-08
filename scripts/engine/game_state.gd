@@ -85,11 +85,10 @@ var _effect_choice_context: EffectContext = null
 var _effect_choice_continuations: Array = []
 var _effect_choice_spell_resolving := false
 ## Spells, equipment and leader abilities wait here (LIFO) until both players let them resolve.
-## Item: {sid, player, kind:"card"|"ability"|"unit_ability"|"artifact_equip"|"subito"|"enter_trigger", uid, card_id, target, speed}
+## Item: {sid, player, kind:"card"|"ability"|"unit_ability"|"artifact_equip"|"enter_trigger"|"trigger", uid, card_id, target, speed}
 ## ("unit_ability" = a unit's Ao Ativar; uid is the unit, card_id its card.
 ## "artifact_equip" = an artifact's own Equipar action; uid stays in its current zone until resolution.
 ## "enter_trigger" = the Ao Entrar of a unit just played: uid is the unit, target the ally picked; uncounterable.
-## "subito" = a unit summoned with Súbito; uid is the card, plus "slot" where it enters.
 ## "block" = a Bloqueio: uid is the blocker, target the unit first aimed at, "attacker" the attacking unit,
 ## "cost" what was paid; virtual, it only redirects the declared attack when it resolves.)
 var stack: Array = []
@@ -3030,9 +3029,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 			stack_system().settle()
 			return flush_events()
 	if cd["type"] == "unit":
-		_stack_cards[hand_uid] = inst
-		_move(inst, "stack")
-		stack_system().push(p, "creature", hand_uid, inst.card_id, 0, "lento", 0, from_graveyard, {"slot": slot, "paid_cost": paid_cost})
+		_enter_played_creature(p, inst, slot, paid_cost)
 	else:
 		_stack_cards[hand_uid] = inst
 		_move(inst, "stack")
@@ -3062,12 +3059,17 @@ func _pay_extra_cost(extra_cost: Dictionary, payer_uid: int) -> void:
 		payer.lose_armor(int(extra_cost.get("amount", 1)))
 
 
-## Súbito: pays the Súbito cost and puts the summon on the stack as a Rápido ability. The unit
-## enters (at `slot`) only when that item resolves; if it is countered, the card goes to the graveyard.
-## `banish_uid` (0 = none) is the permanent banished from a full field to make room, paid right away.
+## Invocations do not occupy the stack. The ordinary queued Ao Entrar still opens its own response window.
+func _enter_played_creature(p: int, c: Card, slot: int, paid_cost: int) -> void:
+	_summon(p, c, c.incarnation, 0, {}, false, slot, false, false, {"paid_cost": paid_cost})
+	check_state()
+
+
+## Súbito retains its Rápida timing and payment, but the creature enters immediately.
+## `banish_uid` (0 = none) is the creature banished from a full field to make room.
 func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0) -> Array:
 	var paid_cost := subito_cost(p, cd, inst)
-	_pay(p, paid_cost, true) # Súbito is a Rápida ability on the stack
+	_pay(p, paid_cost, true) # Súbito can spend Bateria first
 	if not cd.get("subito_fixed", false) and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { }
 	players[p]["hand"].erase(inst)
@@ -3076,9 +3078,7 @@ func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0
 	emit_event({ "type": "play", "player": p, "uid": inst.uid, "card_id": inst.card_id, "subito": true, "cost": paid_cost })
 	if banish_uid != 0:
 		slot = _banish_for_room(p, banish_uid, slot)
-	_stack_cards[inst.uid] = inst
-	_move(inst, "stack")
-	stack_system().push(p, "subito", inst.uid, inst.card_id, 0, "rapido", 0, false, {"slot": slot, "paid_cost": paid_cost})
+	_enter_played_creature(p, inst, slot, paid_cost)
 	stack_system().settle()
 	return flush_events()
 
@@ -3114,9 +3114,7 @@ func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int
 	if must_banish:
 		slot = _banish_for_room(p, banish_uid, slot)
 	c.incarnation = true
-	_stack_cards[c.uid] = c
-	_move(c, "stack")
-	stack_system().push(p, "creature", c.uid, c.card_id, 0, "lento", 0, false, {"slot": slot, "commander": true, "paid_cost": paid_cost})
+	_enter_played_creature(p, c, slot, paid_cost)
 	stack_system().settle()
 	return flush_events()
 
@@ -3688,6 +3686,8 @@ func choose_search(p: int, card_uid: int) -> Array:
 		return flush_events()
 	if pending_search.get("scry", false):
 		return [] # a scry is answered by resolve_scry
+	if pending_search.get("inventory_artifacts", false):
+		return _finish_inventory_pick(p, card_uid)
 	if pending_search.has("enemy_grave_banish"):
 		return _finish_enemy_grave_banish(p, card_uid)
 	if pending_search.get("summon_from", false):
@@ -4083,7 +4083,6 @@ func _summon(
 ) -> void:
 	var uid := c.uid
 	var card_id := c.card_id
-	var came_from_stack := c.zone == "stack"
 	c.owner = p
 	if consume_entry_interdiction(p, c.card_id, uid, "summon"):
 		c.remove_meta("eletroad_paid_temporary")
@@ -4093,7 +4092,7 @@ func _summon(
 		return # never occupied the board: no unit_entered, Ao Entrar, or Ao Morrer
 	c.enter_board(incarnation or c.incarnation, over) # an Encarnação played back from the hand is still the Encarnação
 	var cd := c.data()
-	if card_id == "eletroad" and not respond and not came_from_stack:
+	if card_id == "eletroad" and not respond and not summon_data.has("paid_cost"):
 		c.remove_meta("eletroad_paid_temporary")
 	_move(c, "board")
 	var board: Array = players[p]["board"]
@@ -4911,6 +4910,123 @@ func _begin_grave_copy_to_hand(p: int, e: Dictionary, source_uid: int) -> void:
 
 
 ## The opponent's graveyard is public. Collect the choices before moving any cards.
+## Each seat may keep exactly two public permanents. The options are rebuilt after the
+## first pick, so a pair always includes equipment. No card moves until both seats decide.
+func _inventory_options(p: int, first_uid := 0) -> Array:
+	var equipped: Array = []
+	var creatures: Array = []
+	for bearer: Card in players[p]["board"]:
+		if CardDB.is_unit_artifact(bearer.data()):
+			creatures.append({"uid": bearer.uid, "card_id": bearer.card_id, "inventory_kind": "creature"})
+	# Borrowing a creature does not transfer ownership of its equipment.
+	for side: int in [p, opponent(p)]:
+		for bearer: Card in players[side]["board"]:
+			for worn: Card in bearer.equipped_cards:
+				if worn.owner == p and CardDB.is_artifact(worn.data()):
+					equipped.append({"uid": worn.uid, "card_id": worn.card_id, "inventory_kind": "equipped", "bearer_id": bearer.card_id})
+	if first_uid == 0:
+		return equipped + creatures if not equipped.is_empty() and equipped.size() + creatures.size() >= 2 else []
+	var first_is_equipped := equipped.any(func(option): return int(option["uid"]) == first_uid)
+	var next := equipped + creatures if first_is_equipped else equipped
+	return next.filter(func(option): return int(option["uid"]) != first_uid)
+
+
+func _begin_artifact_inventory(source_uid: int) -> void:
+	var previous_phase := phase
+	if not _open_inventory_pick(active, source_uid, false, []):
+		if not _open_inventory_pick(opponent(active), source_uid, true, []):
+			_destroy_inventory_artifacts(source_uid)
+			return
+	search_return = previous_phase
+
+
+func _open_inventory_pick(p: int, source_uid: int, last_seat: bool, saved: Array) -> bool:
+	var options := _inventory_options(p)
+	if options.is_empty():
+		return false
+	pending_search = {
+		"player": p, "source_uid": source_uid, "cards": options, "inventory_artifacts": true,
+		"inventory_last_seat": last_seat, "inventory_saved": saved,
+	}
+	phase = "search"
+	emit_event({"type": "artifact_inventory_pick", "player": p})
+	return true
+
+
+func _finish_inventory_pick(p: int, uid: int) -> Array:
+	var source_uid := int(pending_search["source_uid"])
+	var first_uid := int(pending_search.get("inventory_first_uid", 0))
+	var saved: Array = pending_search["inventory_saved"]
+	if uid != 0:
+		var options := _inventory_options(p, first_uid)
+		if not options.any(func(option): return int(option["uid"]) == uid):
+			return []
+		if first_uid == 0:
+			pending_search["inventory_first_uid"] = uid
+			pending_search["cards"] = _inventory_options(p, uid)
+			var options_with_first: Array = pending_search["cards"].duplicate()
+			for option: Dictionary in options:
+				if int(option["uid"]) == uid:
+					options_with_first.push_front(option)
+					break
+			pending_search["looked_cards"] = options_with_first
+			emit_event({"type": "artifact_inventory_pick", "player": p})
+			return flush_events()
+		saved.append_array([first_uid, uid])
+	if not pending_search["inventory_last_seat"] and _open_inventory_pick(opponent(p), source_uid, true, saved):
+		return flush_events()
+	pending_search.clear()
+	phase = search_return
+	# Save equipment first, even if its bearer is also saved. Unchosen gear comes loose
+	# when a saved bearer leaves, and is still part of the ensuing destruction.
+	for saved_uid: int in saved:
+		var gear := find_equip_artifact(saved_uid)
+		if gear == null or gear.zone != "equipped":
+			continue
+		var bearer := equipment_carrier(gear)
+		if bearer != null:
+			stack_system().unlink_equipment(bearer, gear)
+			players[gear.owner]["hand"].append(gear)
+			_move(gear, "hand")
+			emit_event({"type": "return_to_hand", "uid": gear.uid, "player": gear.owner, "card_id": gear.card_id})
+	for saved_uid: int in saved:
+		var creature := find_unit(saved_uid)
+		if creature != null:
+			return_to_hand(creature)
+	_destroy_inventory_artifacts(source_uid)
+	emit_event({"type": "artifact_inventory_complete"})
+	check_state()
+	stack_system().after_search()
+	if stack.is_empty() and phase in ["main", "combat"] and not summon_window:
+		priority = stack_system().window_owner()
+	stack_system().settle()
+	return flush_events()
+
+
+func _destroy_inventory_artifacts(source_uid: int) -> void:
+	var gear: Array[Card] = []
+	var creatures: Array[Card] = []
+	for p in [active, opponent(active)]:
+		for loose: Card in players[p]["relics"]:
+			gear.append(loose)
+		for bearer: Card in players[p]["board"]:
+			if CardDB.is_unit_artifact(bearer.data()):
+				creatures.append(bearer)
+			for worn: Card in bearer.equipped_cards:
+				if CardDB.is_artifact(worn.data()):
+					gear.append(worn)
+	# Remove grants before marking artifact creatures dead: breaking equipment on a
+	# lethally damaged bearer can normally raise it to 1 HP. No effects resolve between groups.
+	for artifact: Card in gear:
+		if not artifact.has_kw("indestrutivel"):
+			break_artifact(artifact)
+	var context := EffectContext.new(self, active, "on_enter")
+	context.self_uid = source_uid
+	var destroy := EffectRegistry.parse({"action": "destroy", "target": "none"})
+	for creature: Card in creatures:
+		destroy.apply(context, creature.uid)
+
+
 func _begin_enemy_grave_banish(p: int, source_uid: int, amount: int, leader_heal: int) -> void:
 	if phase == "search" or amount <= 0:
 		return

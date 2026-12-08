@@ -10012,186 +10012,50 @@ func _test_combat_step() -> void:
 	check(not g.can_go_to_combat(0) and g.go_to_combat(0).is_empty(), "sem atacante pronto: sem combate")
 
 
-## Súbito (N): a unit summoned at Rápido speed by paying N; the summon goes on the stack and can be countered.
+## Súbito permits a direct summon during existing Rápido windows.
 func _test_subito() -> void:
-	_tcard("t_sub_trigger", 1, 1, [])
 	_tcard("t_sub", 2, 2, [])
 	CardDB.data()["cards"]["t_sub"]["subito"] = 3
-
-	# in the opponent's summon window: pays 3, goes on the stack, enters when it resolves
 	var g := _new_game()
 	_quiet(g)
-	g.players[0]["momentum"] = 1
-	g.players[1]["momentum"] = 3
-	var sub := _give(g, 1, "t_sub")
-	check(not g.can_play(1, sub), "Súbito: not playable while the opponent holds the turn and no window is open")
-	g.play_card(0, _give(g, 0, "t_sub_trigger"), 0)
-	check(g.can_play(1, sub) and g.subito_cost(1, CardDB.card("t_sub")) == 3, "Súbito: playable in the window for its Súbito cost")
-	g.set_auto_pass(0, false)
-	g.play_card(1, sub)
-	check(
-		g.stack.size() == 1 and g.stack[0]["kind"] == "subito" and g.players[1]["momentum"] == 0,
-		"Súbito: paid and put on the stack",
-	)
-	check(g.find_unit(sub) == null, "Súbito: the unit is not on the board before it resolves")
-	g.pass_priority(0)
-	check(g.stack.is_empty() and g.find_unit(sub) != null and g.find_unit(sub).owner == 1, "Súbito: the unit enters when it resolves")
-
-	# the Bateria pays for Súbito too (drained first, like any ability)
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 1
-	g.players[1]["momentum"] = 1
+	g.players[1]["mana_sources"] = [true]
 	g.players[1]["battery"] = 2
-	sub = _give(g, 1, "t_sub")
-	g.play_card(0, _give(g, 0, "t_sub_trigger"), 0)
-	check(g.can_play(1, sub), "Súbito: 1 Momentum + 2 Bateria are enough for Súbito (3)")
+	g._sync_mana(1)
+	var sub := _give(g, 1, "t_sub")
+	check(not g.can_play(1, sub), "Súbito: a criatura ainda precisa de uma janela permitida")
+	g.priority = 1
+	check(g.can_play(1, sub), "Súbito: 1 orbe + 2 Bateria pagam o custo na janela existente")
 	g.play_card(1, sub)
-	check(
-		g.players[1]["battery"] == 0 and g.players[1]["momentum"] == 0 and g.find_unit(sub) != null,
-		"Súbito: the Bateria is spent first",
-	)
-
-	# a counter answers it: the card goes to the graveyard
+	check(g.find_unit(sub) != null and g.stack.is_empty() and g.players[1]["battery"] == 0
+		and g.players[1]["momentum"] == 0, "Súbito: entrada direta, pagando Bateria primeiro")
 	g = _new_game()
 	_quiet(g)
-	g.players[0]["momentum"] = 4
-	g.players[1]["momentum"] = 3
-	sub = _give(g, 1, "t_sub")
-	var neg := _give(g, 0, "negacao_de_neraqa")
-	g.play_card(0, _give(g, 0, "t_sub_trigger"), 0)
-	g.play_card(1, sub)
-	check(g.can_play(0, neg), "Súbito: the summon can be countered")
-	g.play_card(0, neg, int(g.stack[0]["sid"]))
-	g.pass_priority(1)
-	var graveyard_ids: Array = []
-	for c in g.players[1]["graveyard"]:
-		graveyard_ids.append(c.card_id)
-	check(g.find_unit(sub) == null and graveyard_ids.has("t_sub"), "Súbito: countered, the card goes to the graveyard")
-
-	# in your own idle Main Phase it is played normally, at its normal cost, without the stack
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 1
+	g.players[0]["mana_sources"] = [true]
+	g._sync_mana(0)
 	sub = _give(g, 0, "t_sub")
-	check(not g.is_subito_play(0, CardDB.card("t_sub")) and g.can_play(0, sub), "Súbito: normal play in your own Main Phase")
+	check(not g.is_subito_play(0, CardDB.card("t_sub")) and g.can_play(0, sub), "Súbito: custo normal na própria Principal")
 	g.play_card(0, sub)
-	check(g.find_unit(sub) != null and g.players[0]["momentum"] == 0, "Súbito: normal play costs the normal cost")
+	check(g.find_unit(sub) != null and g.players[0]["momentum"] == 0, "Súbito: conjuração normal entra e paga o custo normal")
 
 
 func _test_summon_window() -> void:
 	_tcard("t_sw", 1, 1, [])
 	_tspell("t_sw_fast", "rapido", [{ "trigger": "on_play", "action": "damage", "target": "enemy_unit", "amount": 1 }])
-	_tspell("t_sw_slow", "lento", [{ "trigger": "on_play", "action": "damage", "target": "enemy_unit", "amount": 1 }])
-
-	# opponent with a Rápido gets a window after a unit is played from hand
 	var g := _new_game()
 	_quiet(g)
-	g.players[0]["momentum"] = 3
-	g.players[1]["momentum"] = 3
-	var fast := _give(g, 1, "t_sw_fast")
-	var u := _give(g, 0, "t_sw")
-	g.play_card(0, u, 0)
-	check(g.summon_window and g.priority == 1 and g.decider() == 1, "summon opens a response window for the opponent")
-	check(not g.can_play(0, _give(g, 0, "t_sw")), "active player cannot act during the window")
-	check(g.end_turn(0).is_empty() and g.go_to_combat(0).is_empty(), "no sorcery-speed actions during the window")
-	check(g.can_play(1, fast), "opponent can cast Rápido in the window")
-	g.pass_priority(1)
-	check(not g.summon_window and g.priority == 0 and g.phase == "main", "pass closes the window, turn goes on")
-
-	# casting in the window stacks the spell and gives priority back
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 3
-	g.players[1]["momentum"] = 3
-	g.set_auto_pass(0, false) # otherwise the stack resolves at once: player 0 has nothing to answer with
-	fast = _give(g, 1, "t_sw_fast")
-	var mine := _put(g, 0, "t_sw")
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	g.play_card(1, fast, mine.uid)
-	check(not g.summon_window and g.stack.size() == 1 and g.priority == 0, "spell cast in the window stacks, priority returns")
-	g.pass_priority(0)
-	check(g.stack.is_empty() and g.priority == 0 and g.phase == "main", "stack resolves back to the main phase")
-
-	# a Lento spell is not castable in the window
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 3
-	g.players[1]["momentum"] = 3
-	g.players[1]["hand"].clear() # the opening hand of the Água deck must not hold a castable Rápido
-	var slow := _give(g, 1, "t_sw_slow")
-	_put(g, 0, "t_sw")
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	check(not g.summon_window and not g.can_play(1, slow) and g.priority == 0, "nothing to cast: window auto-passes")
-
-	# auto-pass off: the window stays open even with no legal play
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 3
+	g.players[0]["mana_sources"] = [true, true]
+	g._sync_mana(0)
 	g.set_auto_pass(1, false)
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	check(g.summon_window and g.priority == 1, "auto-pass off keeps the window open")
-	g.pass_priority(1)
-	check(not g.summon_window and g.priority == 0, "manual pass closes it")
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	g.set_auto_pass(1, true)
-	check(not g.summon_window and g.priority == 0, "turning auto-pass on passes an unusable window")
-
-	# "Passar tudo": the opponent has a usable Rápido, yet every window is passed until the turn ends
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 6
-	g.players[1]["momentum"] = 3
-	var fast_in_hand := _give(g, 1, "t_sw_fast")
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	check(g.summon_window and g.priority == 1 and g.can_play(1, fast_in_hand), "com jogada válida a janela fica aberta")
-	check(g.pass_rest_of_turn(0).is_empty(), "o jogador da vez não pode usar o passar tudo")
-	g.pass_rest_of_turn(1)
-	check(not g.summon_window and g.priority == 0 and g.skip_rest_of_turn[1], "passar tudo fecha a janela atual")
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	check(
-		not g.summon_window and g.priority == 0 and g.players[0]["board"].size() == 2,
-		"passar tudo: a próxima janela é pulada mesmo com o Rápido na mão",
-	)
-	g.end_turn(0)
-	check(not g.skip_rest_of_turn[1] and not g.skip_rest_of_turn[0], "passar tudo vale só até o fim do turno")
-
-	# the switch can be armed with no priority at all, and only affects windows opened afterwards
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 6
-	g.players[1]["momentum"] = 3
-	_give(g, 1, "t_sw_fast")
-	check(
-		g.priority == 0 and not g.pass_rest_of_turn(1).is_empty() and g.skip_rest_of_turn[1],
-		"passar tudo pode ser armado sem prioridade",
-	)
-	check(g.pass_rest_of_turn(1).is_empty(), "armar de novo não faz nada")
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	check(
-		not g.summon_window and g.priority == 0 and g.players[0]["board"].size() == 1,
-		"armado antes: a jogada seguinte do oponente é passada",
-	)
-
-	# turning it off only clears the flag: the next window is asked again
-	g = _new_game()
-	_quiet(g)
-	g.players[0]["momentum"] = 6
-	g.players[1]["momentum"] = 3
-	_give(g, 1, "t_sw_fast")
-	check(g.cancel_pass_rest_of_turn(1).is_empty(), "desligar sem estar ligado não faz nada")
-	g.pass_rest_of_turn(1)
+	var u := _give(g, 0, "t_sw")
+	g.play_card(0, u)
+	check(g.find_unit(u) != null and not g.summon_window and g.stack.is_empty() and g.priority == 0,
+		"criatura sem Ao Entrar não abre resposta, mesmo com auto-passe desligado")
+	check(g.pass_rest_of_turn(0).is_empty(), "o jogador da vez não pode usar Passar Tudo")
+	check(not g.pass_rest_of_turn(1).is_empty() and g.skip_rest_of_turn[1], "Passar Tudo pode ser armado sem prioridade")
+	check(g.pass_rest_of_turn(1).is_empty(), "armar Passar Tudo de novo não faz nada")
 	var off_events := g.cancel_pass_rest_of_turn(1)
-	check(
-		not g.skip_rest_of_turn[1]
-		and off_events.any(
-			func(e):
-				return e["type"] == "pass_all_off",
-		),
-		"desligar limpa a flag",
-	)
-	g.play_card(0, _give(g, 0, "t_sw"), 0)
-	check(g.summon_window and g.priority == 1, "desligado: a janela volta a ser perguntada")
+	check(not g.skip_rest_of_turn[1] and off_events.any(func(e): return e["type"] == "pass_all_off"),
+		"Passar Tudo pode ser desligado")
 
 	# safety exception: a stack item that would kill the Leader is still asked, a harmless one is passed
 	for lethal in [true, false]:

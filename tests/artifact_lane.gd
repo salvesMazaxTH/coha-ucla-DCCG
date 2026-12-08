@@ -137,7 +137,85 @@ func _spare_gear() -> void:
 	_check(worn.zone == "graveyard", "without another spare the machine breaks normally")
 
 
+func _inventory_bearer(g: GameState, owner: int, id: String) -> Card:
+	var bearer := Card.new(g._uid(), id, owner, "board")
+	bearer.enter_board(false)
+	g.players[owner]["board"].append(bearer)
+	return bearer
+
+
+func _inventory_equip(g: GameState, bearer: Card, id: String) -> Card:
+	var worn := Card.new(g._uid(), id, bearer.owner)
+	var stacker := g.stack_system()
+	stacker.attach(bearer, worn, stacker.apply_equipment_bonus(bearer, stacker.equipment_grant_for(bearer, worn)))
+	return worn
+
+
+func _test_inventariante() -> void:
+	var g := _game()
+	var my_artifact := _inventory_bearer(g, 0, "relojoeiro_pino_14")
+	var my_other_artifact := _inventory_bearer(g, 0, "matusalem_tartaruga_relicario")
+	var my_equipment := _inventory_equip(g, my_artifact, "nucleo_de_geodo")
+	var my_other_gear := _inventory_equip(g, my_other_artifact, "mala_sem_alca")
+	var my_saved_carrier_gear := _inventory_equip(g, my_other_artifact, "cristal_do_poder")
+	var foe_human := _inventory_bearer(g, 1, "sacoleiro_tobias_bolso_fundo")
+	var foe_unit := _inventory_bearer(g, 1, "relojoeiro_pino_14")
+	var their_equipment := _inventory_equip(g, foe_human, "machado_duas_alvoradas")
+	var other_foe_equipment := _inventory_equip(g, foe_human, "mala_sem_alca")
+	var spare := Card.new(g._uid(), "engrenagem_solta", 1)
+	g._place_relic(1, spare)
+	var card := _hand(g, "o_inventariante")
+	_play(g, card)
+	_check(card.zone == "board" and g.phase == "search" and g.decider() == 0, "Inventariante asks the active seat when its Ao Entrar resolves")
+	_check(g.choose_search(1, their_equipment.uid).is_empty(), "the other seat cannot pick out of order")
+	g.choose_search(0, my_other_artifact.uid)
+	_check(g.choose_search(0, my_artifact.uid).is_empty(), "a second creature cannot complete an inventory pair")
+	_check(my_other_artifact.zone == "board", "first choice reserves but does not move a card")
+	g.choose_search(0, my_equipment.uid)
+	_check(g.phase == "search" and g.decider() == 1 and my_equipment.zone == "equipped",
+		"the other seat is offered its own public choices before anything moves")
+	var mirrored := RemoteState.new("fogo", "agua")
+	mirrored.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 1))))
+	_check(mirrored.decider() == 1 and mirrored.pending_search.get("inventory_artifacts", false),
+		"public inventory choice appears in the other seat's online snapshot")
+	g.choose_search(1, their_equipment.uid)
+	var events := g.choose_search(1, other_foe_equipment.uid)
+	_check(my_other_artifact.zone == "hand" and my_equipment.zone == "hand" and their_equipment.zone == "hand"
+		and other_foe_equipment.zone == "hand", "both legal pairs are returned to hand")
+	_check(my_artifact.zone == "graveyard" and foe_unit.zone == "graveyard" and spare.zone == "graveyard"
+		and my_other_gear.zone == "graveyard" and my_saved_carrier_gear.zone == "graveyard" and foe_human.zone == "board",
+		"all remaining artifacts die, including gear on saved creatures, but the ordinary creature survives")
+	_check(not events.any(func(e): return e["type"] == "death" and int(e.get("uid", 0)) == my_other_artifact.uid),
+		"the creature returned to hand does not die")
+	_check(g.phase == "main" and g.decider() == g.active and g.players[0]["relics"].is_empty() and g.players[1]["relics"].is_empty(),
+		"inventory closes after the sweep")
+
+	g = _game()
+	var only := _inventory_bearer(g, 0, "relojoeiro_pino_14")
+	var second := _inventory_bearer(g, 0, "relojoeiro_pino_14")
+	var ally := _inventory_bearer(g, 1, "tyren")
+	var foe_creature := _inventory_bearer(g, 1, "matusalem_tartaruga_relicario")
+	var gear := _inventory_equip(g, ally, "nucleo_de_geodo")
+	_play(g, _hand(g, "o_inventariante"))
+	_check(g.decider() == 1 and g.phase == "search", "a player with two artifact creatures but no equipment gets no choice")
+	SimpleAI.step(g, 1)
+	SimpleAI.step(g, 1)
+	_check(only.zone == "graveyard" and second.zone == "graveyard" and foe_creature.zone == "hand" and gear.zone == "hand",
+		"AI chooses a valid pair without blocking the sweep")
+
+	g = _game()
+	var decline_carrier := _inventory_bearer(g, 0, "sacoleiro_tobias_bolso_fundo")
+	var a := _inventory_equip(g, decline_carrier, "mala_sem_alca")
+	var b := _inventory_equip(g, decline_carrier, "cristal_do_poder")
+	_play(g, _hand(g, "o_inventariante"))
+	g.choose_search(0, a.uid)
+	g.choose_search(0, 0)
+	_check(a.zone == "graveyard" and b.zone == "graveyard" and g.phase == "main",
+		"declining after the first pick still saves neither card")
+
+
 func _run() -> void:
+	_test_inventariante()
 	_check(CardDB.errors().is_empty(), "artifact data has no validation errors")
 	_battery_equip()
 	_spare_gear()

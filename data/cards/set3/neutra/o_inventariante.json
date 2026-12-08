@@ -1,0 +1,24 @@
+{
+  "name": "O Inventariante",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "neutra",
+  "cost": 6,
+  "atk": 4,
+  "hp": 4,
+  "keywords": [],
+  "art": "neutra/o_inventariante.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "inventory_artifacts",
+      "target": "none"
+    }
+  ],
+  "text": "Ao Entrar: cada jogador pode devolver à própria mão dois artefatos que controla: dois artefatos equipados ou um artefato equipado e uma criatura Artefato. Depois, destrói todos os artefatos.",
+  "flavor": "Dois itens na lista. O resto já era perda."
+}

@@ -45,8 +45,19 @@ func _read_parameters(data: Dictionary) -> void:
 func harms_own_target() -> bool:
 	return true
 
+func opens_choice() -> bool:
+	return action == "inventory_artifacts"
+
+
+func open_choice(context: EffectContext) -> void:
+	if action == "inventory_artifacts":
+		context.game._begin_artifact_inventory(context.self_uid)
+
+
 func apply(context: EffectContext, target_uid: int) -> void:
-	if action == "banish":
+	if action == "inventory_artifacts":
+		return # Its full resolution runs in the alternating public choice.
+	elif action == "banish":
 		_banish(context, target_uid)
 	elif action == "kill_leader":
 		_kill_leader(context, target_uid)

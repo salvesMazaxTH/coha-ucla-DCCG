@@ -302,6 +302,20 @@ static func _choose_search(g: GameState) -> int:
 		if int(g.pending_search.get("cost_increase", 0)) > 0:
 			return best_foe_card # Cornélia Aldrovane: nothing is lost by taxing the opponent's priciest card
 		return best_foe_card if best_foe_cost >= 0 else 0
+	if g.pending_search.get("inventory_artifacts", false):
+		# First favor a creature over a piece of gear if one can be saved, then
+		# keep the priciest eligible piece. Even a worn item comes back at full Durability.
+		var best_option := 0
+		var best_value := -1
+		for option: Dictionary in g.pending_search.get("cards", []):
+			var data := CardDB.card(option["card_id"])
+			var value := 3 * int(data.get("cost", 0)) + int(data.get("atk", 0)) + int(data.get("hp", 0))
+			if option["inventory_kind"] == "creature":
+				value += 10
+			if value > best_value:
+				best_value = value
+				best_option = int(option["uid"])
+		return best_option
 	# search options are plain dicts {uid, card_id}
 	for option in g.pending_search.get("cards", []):
 		var card_data := CardDB.card(option["card_id"])

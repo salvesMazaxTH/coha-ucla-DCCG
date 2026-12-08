@@ -42,13 +42,6 @@ func _run() -> void:
 	resolve = events.filter(func(e): return e.get("type") == "resolve")
 	_check(resolve.size() == 1 and int(resolve[0]["sid"]) == bottom_sid and game.stack.is_empty(), "next consecutive passes resolve the lower item")
 	_check(game.priority == caster, "an empty main window returns priority to the active player")
-	var unit := Card.new(game._uid(), "druida_das_falhas", caster, "stack")
-	game._stack_cards[unit.uid] = unit
-	stacker.push(caster, "creature", unit.uid, unit.card_id, 0, "lento")
-	var creature_sid := int(game.stack[-1]["sid"])
-	_check(stacker.is_uncounterable(game.stack[-1]) and creature_sid not in game.valid_targets(opponent, "enemy_stack"), "a creature on the stack cannot be countered")
-	stacker.counter(opponent, creature_sid)
-	_check(stacker.stack_item(creature_sid).size() > 0, "direct counter also leaves the creature on the stack")
 	_test_trigger_order()
 	_test_real_cards()
 	_test_bob_resumes_turn()
@@ -115,12 +108,27 @@ func _test_real_cards() -> void:
 	var unit := Card.new(game._uid(), "druida_das_falhas", p, "hand")
 	game.players[p]["hand"].append(unit)
 	game.play_card(p, unit.uid)
-	_check(game.stack.size() == 1 and game.stack[-1]["kind"] == "creature" and game.find_unit(unit.uid) == null,
-		"a creature played from the hand waits on the stack before entering")
+	_check(game.find_unit(unit.uid) == unit and game.stack.size() == 1 and game.stack[-1]["kind"] == "enter_trigger",
+		"a played creature enters immediately; only its Ao Entrar goes on the stack")
 	game.pass_priority(p)
+	_check(game.priority == q and game.can_cast_speed(q, "instantaneo"),
+		"opponent can still respond to Ao Entrar after the creature enters")
 	game.pass_priority(q)
-	_check(game.find_unit(unit.uid) != null and game.stack.size() == 1 and game.stack[-1]["kind"] == "enter_trigger",
-		"resolving the creature puts Ao Entrar on the stack as its own item")
+	var plain_game := GameState.new("fogo", "agua", 42)
+	plain_game.mulligan(0, [])
+	plain_game.mulligan(1, [])
+	plain_game.phase = "main"
+	plain_game.step = "main1"
+	plain_game.priority = plain_game.active
+	plain_game.auto_pass = [false, false]
+	var caster := plain_game.active
+	plain_game.players[caster]["mana_sources"] = [true, true, true, true]
+	plain_game._sync_mana(caster)
+	var plain := Card.new(plain_game._uid(), "coveiro_bis", caster, "hand")
+	plain_game.players[caster]["hand"].append(plain)
+	plain_game.play_card(caster, plain.uid)
+	_check(plain_game.find_unit(plain.uid) == plain and plain_game.stack.is_empty() and plain_game.priority == caster
+		and not plain_game.summon_window, "a creature without Ao Entrar enters without an empty response window")
 
 
 func _test_bob_resumes_turn() -> void:

@@ -101,6 +101,7 @@ static var ACTIONS: Dictionary = {
 	"revive_pick": ReviveEffect,
 	"destroy": RemoveEffect,
 	"destroy_artifact": RemoveEffect,
+	"inventory_artifacts": RemoveEffect,
 	"banish": RemoveEffect,
 	"return_to_hand": ReturnToHandEffect,
 	"kill_leader": RemoveEffect,

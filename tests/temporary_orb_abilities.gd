@@ -47,11 +47,8 @@ func pushed(events: Array, kind: String) -> bool:
 
 func run_entry(g: GameState, card: Card) -> Array:
 	var events := g.play_card(0, card.uid)
-	check(pushed(events, "creature"), "%s as a creature still has normal response priority" % card.card_id)
-	for i in 4:
-		if g.find_unit(card.uid) != null or g.phase != "main":
-			break
-		events.append_array(g.pass_priority(g.decider()))
+	check(g.find_unit(card.uid) == card and not pushed(events, "creature"),
+		"%s enters directly without an invocation on the stack" % card.card_id)
 	return events
 
 func _run() -> void:

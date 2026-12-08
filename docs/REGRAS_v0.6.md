@@ -98,7 +98,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 - **Rápida:** pode abrir uma pilha vazia nas janelas de resposta, mas não entrar acima de outro item. **Instantânea:** também pode responder a itens na pilha. Na Manutenção e na Compra, a prioridade com a pilha vazia é só do jogador ativo, e só Instantâneas estão disponíveis.
 - Feitiços, unidades, Encarnação, equipamentos e habilidades vão à pilha. Habilidades ativadas sem alvo que só geram mana imediata são exceção; **Transformar** também continua sendo ação direta.
 - Quem conjura ou ativa mantém prioridade. Um passe entrega prioridade ao outro jogador; dois passes seguidos resolvem só o item mais novo. A prioridade reabre para o jogador ativo antes do próximo item.
-- Unidades, Encarnação, Súbito e gatilhos não são alvos de anulações comuns. Uma unidade só entra quando seu item resolve. O Ao Entrar é um item separado; pode receber respostas, mas não é anulado apenas porque a fonte saiu de campo.
+- Criaturas entram direto, inclusive por Súbito ou pelo Santuário, sem passar pela Pilha. O Ao Entrar normalmente vai à Pilha e pode receber respostas mesmo com a criatura já em campo; não some só porque ela saiu de campo. O Veto do Limiar armado antes da entrada pode impedir a invocação elegível: a carta vai direto ao cemitério e não dispara Ao Entrar.
 - Gatilhos que acontecem ao mesmo tempo entram primeiro para o jogador ativo, depois para o oponente; os mais novos ficam no topo. Escolhas de alvos e efeitos suspendem a resolução até serem feitas.
 - **Paradas:** escolha em quais etapas seu lado deve receber uma janela, separadamente no seu turno e no turno inimigo. **Auto-passe** pula janelas em que você não pode agir. Declarar, bloquear, ordenar e distribuir dano são escolhas, não passes de prioridade.
 
@@ -158,7 +158,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 | Ataque Duplo      | Pode atacar duas vezes por turno; fica exausta depois do primeiro ataque, mas ainda pode fazer o segundo. |
 | Escudo Mágico | Uma Salvaguarda temporária: a unidade ainda pode ser escolhida como alvo, mas o primeiro efeito **do oponente** que a **escolhe** como alvo (de qualquer origem: feitiço, unidade, artefato ou Habilidade de Líder) não faz nada a ela e só quebra o escudo; o resto dessa carta também a ignora. Efeitos sem alvo (área, aleatórios, ricochetes) passam inteiros através dele sem quebrá-lo, assim como o dano de combate, o dano periódico e os efeitos do próprio dono. |
 | Escudo Supremo    | Uma carga única que absorve **tudo**: qualquer dano (inclusive o periódico) e qualquer efeito de qualquer origem (feitiço, unidade, artefato, Habilidade de Líder, do inimigo ou do próprio dono), incluindo destruir, banir e sacrificar. A carga é gasta e some. Pode estar num artefato (Baluarte Santo). Não existe em todo lugar: só as cartas que o concedem (nada de efeitos em massa), e várias concessões duram só "neste turno" ou "até o início do próximo turno". Silenciar remove. |
-| Súbito (N) | Pode conjurar por N em janela de velocidade Rápida. Vai à pilha, pode receber respostas e não pode ser anulado. |
+| Súbito (N) | Pode invocar por N em janela de velocidade Rápida, usando a Bateria primeiro. A criatura entra direto, sem passar pela Pilha. |
 
 ## Cemitério e Obscura
 

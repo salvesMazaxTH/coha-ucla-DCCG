@@ -51,25 +51,42 @@ func _run() -> void:
 	var g := game()
 	var creature := hand(g, 1, "eryon")
 	var ward := hand(g, 0, SPELL)
-	g.play_card(1, creature.uid)
-	g.pass_priority(1)
+	g.priority = 0 # an existing legal priority window before the next summon
 	var made := g.play_card(0, ward.uid)
-	check(g.stack.size() == 2 and g.stack.back().card_id == SPELL and g.players[0].entry_interdictions.is_empty()
+	check(g.stack.size() == 1 and g.stack.back().card_id == SPELL and g.players[0].entry_interdictions.is_empty()
 		and made.any(func(e): return e.type == "stack_push" and e.item.card_id == SPELL),
-		"Veto can be cast in response and is itself still answerable")
+		"Veto itself remains answerable before it arms")
+	finish(g)
+	check(g.players[0].entry_interdictions == [7] and g.priority == 1, "Veto resolves and is public before the next summon")
 	var before: int = g.players[1].hand.size()
-	var events := finish(g)
+	var events := g.play_card(1, creature.uid)
 	check(spent(events, "summon") and g.find_unit(creature.uid) == null and g.players[1].graveyard.has(creature)
-		and g.players[1].hand.size() == before and g.players[0].entry_interdictions.is_empty(),
-		"opponent's creature goes directly to graveyard without entering or drawing")
-	check(not events.any(func(e): return e.type == "summon" or (e.type == "stack_push" and e.item.kind == "enter_trigger")), "no fake summon or Ao Entrar event")
+		and g.players[1].hand.size() == before - 1 and g.players[0].entry_interdictions.is_empty(),
+		"opponent's paid creature goes directly to graveyard without entering or drawing")
+	check(not events.any(func(e): return e.type == "summon" or e.type == "stack_push" or e.type == "death"),
+		"blocked invocation emits no entry, stack item or death")
 
 	g = game()
-	var entered := Card.new(g._uid(), "eryon", 1, "board")
-	entered.enter_board(false)
-	g.players[1].board.append(entered)
-	g._begin_enter(1, entered, 0, false, true)
-	check(g.stack.back().kind == "enter_trigger", "an already-present creature may have an Ao Entrar waiting")
+	g.priority = 0
+	var sudden := hand(g, 0, "aurelia_cabo_solto")
+	g.players[0].battery = 2
+	var old_orbs: int = g.players[0].momentum
+	events = g.play_card(0, sudden.uid)
+	check(g.find_unit(sudden.uid) == sudden and g.players[0].battery == 0 and g.players[0].momentum == old_orbs - 2
+		and not events.any(func(e): return e.type == "stack_push" and e.item.kind in ["creature", "subito"]),
+		"Súbito spends Bateria first and enters directly")
+
+	g = game()
+	events = g.cast_incarnation(1)
+	check(g.players[1].board.any(func(c): return c.incarnation)
+		and not events.any(func(e): return e.type == "stack_push" and e.item.kind == "creature"),
+		"Encarnação also enters immediately from the Santuário")
+
+	g = game()
+	var entered := hand(g, 1, "eryon")
+	g.play_card(1, entered.uid)
+	check(g.find_unit(entered.uid) == entered and g.stack.size() == 1 and g.stack.back().kind == "enter_trigger",
+		"an already-present creature may have an Ao Entrar waiting")
 	ward = hand(g, 0, SPELL)
 	g.pass_priority(1)
 	g.play_card(0, ward.uid)
