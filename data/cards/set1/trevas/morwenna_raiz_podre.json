@@ -27,6 +27,6 @@
       "card": "broto_zumbi"
     }
   ],
-  "text": "Aliado Morre: esta criatura ganha +1/+1 (até 4 vezes).\nAo Morrer: invoca uma ficha Broto Zumbi 1/1.",
+  "text": "Ao Morrer um Aliado: esta criatura ganha +1/+1 (até 4 vezes).\nAo Morrer: invoca uma ficha Broto Zumbi 1/1.",
   "flavor": "Uma druida enterrada viva, de volta da cova com as raízes por dentro do corpo."
 }

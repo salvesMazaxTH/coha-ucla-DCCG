@@ -9,7 +9,8 @@
   "atk": 12,
   "hp": 12,
   "keywords": [
-    "sobrepujanca"
+    "sobrepujanca",
+    "longo_alcance"
   ],
   "art": "natureza/vermiforme_da_espinha_do_mundo.webp",
   "effects": [

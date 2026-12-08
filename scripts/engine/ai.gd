@@ -1754,8 +1754,7 @@ static func _try_block(g: GameState, p: int) -> Array:
 	var life: int = g.players[p]["leader_hp"]
 	var unblocked_total := 0
 	for attacker: Card in attackers:
-		if (combat.block_assignments.get(attacker.uid, []) as Array).is_empty():
-			unblocked_total += _unblocked_hit(g, attacker)
+		unblocked_total += _estimated_blocked_face_damage(g, attacker)
 	for attacker: Card in attackers:
 		if not (combat.block_assignments.get(attacker.uid, []) as Array).is_empty():
 			continue
@@ -1781,16 +1780,29 @@ static func _try_block(g: GameState, p: int) -> Array:
 		if assigned.is_empty():
 			continue
 		events.append_array(assigned)
-		var best_blocker := g.find_unit(best_uid)
-		var strike := g.strike_power_of(attacker)
-		var overflow := maxi(0, strike - g.hp_left(best_blocker)) if combat.attack_tramples(attacker) else 0
-		unblocked_total -= maxi(0, _unblocked_hit(g, attacker) - overflow)
+		unblocked_total -= maxi(0, _unblocked_hit(g, attacker) - _estimated_blocked_face_damage(g, attacker))
 	# never confirm a block that is too weak for an intimidating attacker: take those blockers back
 	for short_uid in combat.short_blocked_attackers():
 		for blocker_uid in (combat.block_assignments.get(short_uid, []) as Array).duplicate():
 			events.append_array(g.unassign_blocker(p, int(blocker_uid), short_uid))
 	events.append_array(g.confirm_blockers(p))
 	return events
+
+
+## Estimate trampling damage through assigned blockers, including a second strike.
+static func _estimated_blocked_face_damage(g: GameState, attacker: Card) -> int:
+	var combat := g.combat_system()
+	var assigned: Array = combat.block_assignments.get(attacker.uid, [])
+	if assigned.is_empty():
+		return _unblocked_hit(g, attacker)
+	if not combat.attack_tramples(attacker):
+		return 0
+	var hp_total := 0
+	for uid in assigned:
+		var unit := g.find_unit(int(uid))
+		if unit != null:
+			hp_total += g.hp_left(unit)
+	return maxi(0, _unblocked_hit(g, attacker) - hp_total)
 
 
 ## A lethal attack with Intimidação that no single blocker can take: the strongest candidates block it together
@@ -1814,8 +1826,7 @@ static func _block_intimidator_as_group(g: GameState, p: int, attacker: Card, ca
 	for unit: Card in group:
 		events.append_array(g.assign_blocker(p, attacker.uid, unit.uid))
 		hp_total += g.hp_left(unit)
-	var strike := g.strike_power_of(attacker)
-	var overflow := maxi(0, strike - hp_total) if combat.attack_tramples(attacker) else 0
+	var overflow := maxi(0, _unblocked_hit(g, attacker) - hp_total) if combat.attack_tramples(attacker) else 0
 	return maxi(0, _unblocked_hit(g, attacker) - overflow)
 
 
@@ -1828,7 +1839,7 @@ static func _block_score(g: GameState, attacker: Card, blocker: Card, lethal_pre
 		and g.damage_after_armor(attacker, g.strike_power_of(blocker)) >= g.hp_left(attacker)
 	)
 	if lethal_pressure:
-		return 100 - _unit_value(g, blocker)
+		return maxi(1, 100 - _unit_value(g, blocker))
 	if not blocker_dies and blocker_kills:
 		return 60
 	if not blocker_dies and attacker_damage > 0:

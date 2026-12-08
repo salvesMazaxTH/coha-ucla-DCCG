@@ -284,7 +284,7 @@
     "banir": {
       "name": "Banir",
       "aliases": ["Bane", "Banem"],
-      "text": "A carta sai do jogo sem passar pelo cemitério e sem disparar \"Ao Morrer\" nem \"Aliado Morre\". Não morre, então não pode ser revivida.",
+      "text": "A carta sai do jogo sem passar pelo cemitério e sem disparar \"Ao Morrer\" nem \"Ao Morrer um Aliado\". Não morre, então não pode ser revivida.",
       "category": "action"
     },
     "reviver": {

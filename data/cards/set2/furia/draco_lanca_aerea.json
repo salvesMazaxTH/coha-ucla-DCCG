@@ -26,8 +26,13 @@
       "target": "none",
       "amount": 1,
       "once_per_turn": true
+    },
+    {
+      "trigger": "on_blocked",
+      "action": "strip_defenses",
+      "target": "opposed_unit"
     }
   ],
-  "text": "Ao Atacar (1x por turno): você ganha 1 orbe de Momentum temporário.",
+  "text": "Ao Atacar (1x por turno): você ganha 1 orbe de Momentum temporário.\nAo Ser Bloqueada: a criatura bloqueadora perde seu Escudo e toda a sua Armadura.",
   "flavor": "Recolhe as asas. O resto é queda livre."
 }

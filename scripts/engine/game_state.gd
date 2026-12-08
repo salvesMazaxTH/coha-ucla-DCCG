@@ -704,6 +704,10 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	c.face_up_in_deck = false
 	if from_zone == "reservoir":
 		return # cards deposited there are permanent and cannot be moved by effects
+	if to_zone == "graveyard" and c.card_id == SECOND_PLAYER_CRYSTAL_ID:
+		# The opening bonus leaves the match instead of becoming graveyard fuel.
+		players[c.owner]["graveyard"].erase(c)
+		to_zone = ""
 	if from_zone != to_zone:
 		c.activated_zone_used = false
 		c.zone_used_effects.clear()
