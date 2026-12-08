@@ -332,17 +332,13 @@
       "name": "Obsessão",
       "text": "Não pode bloquear."
     },
-    "guardiao": {
-      "name": "Guardião",
-      "text": "Pode bloquear até dois atacantes no mesmo combate."
-    },
     "prontidao": {
       "name": "Prontidão",
       "text": "Atacar não exaure esta criatura."
     },
     "prudencia": {
       "name": "Prudência",
-      "text": "Palavra-chave legada. Não tem efeito no combate atual."
+      "text": "Não pode atacar."
     },
     "preparar": {
       "name": "Preparar",
@@ -350,7 +346,7 @@
     },
     "maestria": {
       "name": "Maestria",
-      "text": "Quando um feitiço que você lançou resolve, esta criatura ganha +1 de Ataque até o fim do turno."
+      "text": "Quando um feitiço que você lançou resolve, esta criatura ganha +1 de Poder e +1 de Vida até o fim do turno."
     },
     "repulsao": {
       "name": "Repulsão",
@@ -406,7 +402,7 @@
     },
     "provocacao": {
       "name": "Provocação",
-      "text": "Desvirada e apta a bloquear, intercepta os atacantes inimigos. A Provocação mais antiga tem preferência e impede Sobrepujança."
+      "text": "Desvirada e apta a bloquear, intercepta os atacantes inimigos. A Provocação mais antiga tem preferência."
     },
     "escudo": {
       "name": "Escudo",

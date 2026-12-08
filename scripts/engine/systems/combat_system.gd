@@ -11,7 +11,6 @@ extends RefCounted
 ##
 ## Every attacker goes at the enemy player. The defender answers by blocking. A blocked attacker
 ## hits only its blockers (unless the block is an automatic Provocação interception).
-## Guardião: the unit may block 2 attackers in one combat.
 
 const INTIMIDATE_ATK_TOTAL := 4
 
@@ -26,7 +25,7 @@ var selected_attackers: Array[int] = []
 var declared_attackers: Array[int] = []
 ## Attacker uid -> blocker uids, in the order assigned by the defending player.
 var block_assignments: Dictionary = { }
-## Blocker uid -> the attacker uids it blocks (a Guardião unit may block two).
+## Blocker uid -> the attacker uids it blocks (Provocação can intercept multiple attackers).
 var blocker_assignments: Dictionary = { }
 var provocation_attackers: Dictionary = { }
 ## Number of ordinary blocks each defender has already made this combat; Provocação intercepts do not count.
@@ -174,11 +173,6 @@ func unit_can_block(unit: Card) -> bool:
 	return not unit.is_frozen() and not unit.is_stunned() \
 		and (not game.has_kw(unit, "inerte") or game.inert_combat_override_active(unit)) \
 		and not game.has_kw(unit, "obsessao")
-
-
-## How many attackers one unit may block in a combat: 2 with Guardião, otherwise 1.
-func max_blocks(unit: Card) -> int:
-	return 2 if game.has_kw(unit, "guardiao") else 1
 
 
 ## True while `player` may declare attackers (their own "attacks" window, nothing pending).
@@ -339,7 +333,7 @@ func oldest_ready_provocation(player: int) -> Card:
 
 
 ## The defender's units that could block `attacker_uid` right now: untapped, able to block, with a
-## block left (Guardião has two), not already blocking this attacker, and able to reach it.
+## voluntary block left, not already blocking this attacker, and able to reach it.
 func block_candidates_for(attacker_uid: int, player: int) -> Array[int]:
 	var out: Array[int] = []
 	if not in_blockers_window(player) or not declared_attackers.has(attacker_uid):
@@ -352,7 +346,7 @@ func block_candidates_for(attacker_uid: int, player: int) -> Array[int]:
 			continue
 		var blocking: Array = blocker_assignments.get(blocker.uid, [])
 		var already_used := int(combat_block_counts.get(blocker.uid, 0)) + blocking.size()
-		if blocking.has(attacker_uid) or already_used >= max_blocks(blocker):
+		if blocking.has(attacker_uid) or already_used >= 1:
 			continue
 		if not can_reach(blocker, attacker):
 			continue
@@ -373,8 +367,7 @@ func assign_blocker(player: int, attacker_uid: int, blocker_uid: int) -> bool:
 	return true
 
 
-## Takes `blocker_uid` off the attacker it blocks. A Guardião unit blocking two names which one with
-## `attacker_uid`; 0 = the one it blocked last.
+## Removes a voluntary block. The attacker uid is optional; 0 selects the last assignment.
 func unassign_blocker(player: int, blocker_uid: int, attacker_uid := 0) -> bool:
 	if not in_blockers_window(player) or not blocker_assignments.has(blocker_uid):
 		return false
@@ -514,10 +507,7 @@ func _default_damage_assignment(attacker: Card, blockers: Array[Card]) -> Dictio
 
 
 func attack_tramples(attacker: Card) -> bool:
-	for blocker_uid in block_assignments.get(attacker.uid, []):
-		var blocker := game.find_unit(int(blocker_uid))
-		if blocker != null and blocker.owner != attacker.owner and game.has_kw(blocker, "provocacao"):
-			return false
+	# Provocation forces a block; it does not remove the attacker's keyword.
 	return tramples(attacker)
 
 
@@ -796,7 +786,7 @@ func _resolve_legacy_bonus_attacks() -> void:
 	auto_attack_queue.clear()
 	for uid in pending:
 		var unit := game.find_unit(int(uid))
-		if unit == null or not declared_attackers.has(unit.uid) or unit.is_frozen() or unit.is_stunned():
+		if unit == null or not declared_attackers.has(unit.uid) or unit.is_frozen() or unit.is_stunned() or game.has_kw(unit, "prudencia"):
 			continue
 		var opponent := game.opponent(unit.owner)
 		var targets: Array[int] = [GameState.LEADER_UID[opponent]]

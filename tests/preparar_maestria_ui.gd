@@ -43,6 +43,21 @@ func _run() -> void:
 	prepare_btn.pressed.emit()
 	check(g.prepared_cards(p).has(ysolde) and not g.players[p].hand.has(ysolde),
 		"pressing the inspection action moves it out of hand")
+	var feedback: Control = main.fx.get_node_or_null("PrepareFeedback")
+	check(is_instance_valid(feedback), "preparing a card announces it at the table")
+	if is_instance_valid(feedback):
+		feedback.free()
+	main.viewer = g.opponent(p)
+	main._render_now()
+	var event := {"type": "prepare", "player": p, "uid": ysolde.uid, "card_id": ysolde.card_id, "cost": 2}
+	main.table_animator.animate(StateView.filter_events([event], main.viewer), {})
+	var saw_public_label := false
+	for label in main.fx.find_children("*", "Label", true, false):
+		if label.text == "Ysolde Estocada":
+			saw_public_label = true
+			break
+	check(saw_public_label, "opponent replay names the prepared card")
+	main.viewer = p
 	main._animation_busy_until_ms = 0
 	main._render_now()
 	view = main.views[ysolde.uid]

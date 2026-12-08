@@ -49,6 +49,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 
 ## Combate
 
+- Criaturas com **Prudência** não podem atacar, mas podem bloquear normalmente.
 - Ao atacar, a criatura **vira (fica exaurida)**, exceto se tiver **Prontidão**. A carta exaurida aparece deitada. Ela só desvira no início do próximo turno do dono, então fica exposta durante o turno inteiro do oponente.
 - **Modelo do combate:** os atacantes são escolhidos e declarados juntos, e seus danos são resolvidos no mesmo combate. Todo atacante vai contra o **Líder inimigo**; criaturas não são alvos de ataque, só podem ser bloqueadoras.
 - **Fluxo:**
@@ -58,12 +59,12 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
   4. **Ordem dos bloqueadores:** se um atacante foi bloqueado por mais de uma criatura, o **atacante** escolhe a ordem em que elas recebem o dano.
   5. **Dano:** o atacante distribui o dano de cada atacante entre os bloqueadores, **na ordem**: só passa para a próxima depois de dar a letal à anterior (com Toque Letal, a letal é 1). A tela já propõe a divisão padrão e o atacante pode ajustá-la. Quando não há nada a decidir, o dano cai na hora. Depois, os dois podem reagir. Há uma última janela de fim de combate.
   6. Após as respostas ao dano, o combate termina e o jogo segue para a segunda fase principal.
-- **Quem bloqueia:** qualquer criatura **desvirada** do defensor, inclusive uma recém-jogada (enjoo de invocação não impede bloquear). Criaturas **Congeladas**, **Atordoadas**, **Inertes** ou com **Obsessão** nunca bloqueiam. Uma criatura bloqueia **um** ataque por combate, ou **dois** se tiver **Guardião**; criaturas com Provocação podem interceptar ataques repetidamente enquanto continuarem aptas.
+- **Quem bloqueia:** qualquer criatura **desvirada** do defensor, inclusive uma recém-jogada (enjoo de invocação não impede bloquear). Criaturas **Congeladas**, **Atordoadas**, **Inertes** ou com **Obsessão** nunca bloqueiam. Uma criatura bloqueia **um** ataque voluntariamente por combate; criaturas com Provocação podem interceptar ataques repetidamente enquanto continuarem aptas.
 - **Atacante bloqueado** só causa dano aos seus bloqueadores e **não atinge o jogador**, a menos que tenha **Sobrepujança** (o dano que sobra depois da letal da última bloqueadora vai para o jogador). **Atacante sem bloqueio** acerta o Líder inimigo, que não revida.
-- **Revide:** a bloqueadora bate de volta no atacante que ela bloqueia (uma bloqueadora com Guardião dá o seu Ataque inteiro a cada um dos dois atacantes).
+- **Revide:** a bloqueadora bate de volta no atacante que ela bloqueia.
 - **Voo e Furtividade no atacante:** a bloqueadora precisa alcançar o atacante. Atacante com Voo só é bloqueado por criatura com Voo ou Longo Alcance; com Furtividade, só por criatura com Furtividade ou Vigilância.
 - **Intimidação no atacante:** se for bloqueado, o ATK de agora (com buffs e debuffs) das criaturas que o bloqueiam precisa somar **4 ou mais**: uma só com ATK 4 ou mais basta, ou um grupo (2 + 2, 3 + 1...). Os bloqueios são atribuídos um de cada vez, então um bloqueio parcial é aceito enquanto o defensor monta a defesa, mas **CONFIRMAR BLOQUEIOS** é recusado enquanto algum atacante com Intimidação tiver um bloqueio abaixo de 4 (a carta mostra "INTIM x/4"). Basta somar mais bloqueadoras ou desfazer esse bloqueio. A interceptação de uma **Provocação** ignora a Intimidação.
-- **Provocação (no defensor):** enquanto estiver desvirada e apta a bloquear, a criatura com Provocação mais antiga intercepta automaticamente os atacantes do oponente, mesmo com Voo ou Furtividade. Ela pode interceptar qualquer número de atacantes; se deixar de poder interceptar antes do dano, a próxima Provocação apta assume. Ela impede que o dano desses ataques atinja o jogador, inclusive o excesso de Sobrepujança. Congelamento, Atordoamento, exaustão, Inerte e Obsessão impedem a interceptação.
+- **Provocação (no defensor):** enquanto estiver desvirada e apta a bloquear, a criatura com Provocação mais antiga intercepta automaticamente os atacantes do oponente, mesmo com Voo ou Furtividade. Ela pode interceptar qualquer número de atacantes; se deixar de poder interceptar antes do dano, a próxima Provocação apta assume. O bloqueio segue a regra normal de dano: o excesso de Sobrepujança ainda pode atingir o Líder. Congelamento, Atordoamento, exaustão, Inerte e Obsessão impedem a interceptação.
 - **Ataque 0 também ataca e bloqueia:** a animação acontece normalmente e ela não causa dano, mas quem a bloqueia ainda revida.
 - **Ordem do dano (Rapidez):** toda criatura tem uma velocidade de 4 níveis. A mais lenta (a da vasta maioria) não mostra nada na carta; as mais ágeis têm a palavra-chave **Rapidez 1**, **Rapidez 2** ou **Rapidez 3** (tag na carta). Sem a palavra-chave, a criatura tem Rapidez 0 (o motor usa exatamente a mesma escala da carta, de 0 a 3). Os golpes saem por degraus, da maior Rapidez para a menor: quem bate primeiro e mata não leva o revide. Rapidez igual bate ao mesmo tempo. Uma criatura **congelada** mantém o ATK, mas tem Rapidez 0 e não pode ser declarada atacante nem bloqueadora até descongelar.
 - **Ataque Duplo:** depois que todos os degraus de dano terminam, as lutas com uma criatura de Ataque Duplo acontecem de novo, outra vez do degrau 3 ao 0: ela golpeia de novo e quem ela enfrenta revida de novo. Se algum bloqueador morreu na primeira troca, o segundo golpe é redistribuído entre os que sobraram.
@@ -87,7 +88,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 - **Imunidades a status:** o elemento não concede imunidade. Só uma criatura que declare Imunidade a Congelamento, Veneno ou Queimadura tem essa proteção; efeitos que ignoram imunidade ainda a afetam.
 - **Repulsão N:** o inimigo paga N de mana extra para escolher esta unidade como alvo de feitiço ou habilidade. A Bateria segue a velocidade da ação. Área, efeitos aleatórios e escolhas que não sejam declarar alvos não pagam. O UCLA 1 não tem Tributo nem Deck de Fontes.
 - **Bônus permanentes de Ataque e Vida:** acompanham a mesma unidade se ela voltar do campo para a mão.
-- **Maestria:** quando um feitiço seu resolve, suas unidades com Maestria ganham +1 de Ataque neste turno. Se o feitiço for anulado ou perder todos os alvos, não conta.
+- **Maestria:** quando um feitiço seu resolve, suas criaturas com Maestria ganham +1 de Poder e +1 de Vida até o fim do turno. Se o feitiço for anulado ou perder todos os alvos, não conta.
 - **Preparar N:** na sua Fase Principal, com a pilha vazia, pague N com seus orbes e bana a carta da mão com a face para cima. Preparar não vai à pilha. Em uma Fase Principal sua posterior, você pode conjurá-la dali sem pagar o custo de mana.
 
 ## Velocidade, pilha e janelas
@@ -137,7 +138,8 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 | Prontidão | Atacar não exaure esta criatura. |
 | Intimidação | Bloqueadores precisam somar 4 de Ataque; Provocação ignora essa exigência. |
 | Obsessão | Nunca bloqueia. |
-| Provocação | Enquanto desvirada e apta, intercepta ataques. A mais antiga tem preferência e impede Sobrepujança. |
+| Prudência | Não pode atacar. |
+| Provocação | Enquanto desvirada e apta, intercepta ataques. A mais antiga tem preferência. |
 | Salvaguarda  | Não pode ser alvo de feitiços, habilidades ou efeitos **do oponente**. Efeitos sem alvo (área, aleatórios) ainda a afetam, e a unidade ainda pode atacar, bloquear e receber dano de combate normalmente. Os efeitos do próprio dono a miram normalmente.                                                                                    |
 | Proteção contra <domínio> | Existe uma por domínio (Proteção contra Trevas, Fúria...). O dano de combate de unidades daquele domínio do oponente é 0, e feitiços, habilidades e efeitos dele do oponente que **escolhem** a unidade como alvo são ignorados, sem gastar nada (Escudo e Escudo Mágico continuam). Efeitos sem alvo ou em área ainda a afetam, e cartas do próprio dono ou de outros domínios também. |
 | Pacifista | O dano de combate desta unidade é sempre zero. |

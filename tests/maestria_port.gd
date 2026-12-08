@@ -41,27 +41,30 @@ func _test() -> void:
 	var hand := _give(game, p, "druida_das_falhas")
 	hand.keywords.append("maestria")
 	var base := game.atk_of(holder)
+	var base_hp := holder.hp_total()
 
 	var first := _give(game, p, "carga_acumulada")
 	game.play_card(p, first.uid)
-	_check(holder.temp_atk == 0, "Maestria does not fire when its spell is cast")
+	_check(holder.temp_atk == 0 and holder.temp_hp == 0, "Maestria does not fire when its spell is cast")
 	game.pass_priority(p)
 	var events := game.pass_priority(q)
-	_check(holder.temp_atk == 1 and allied.temp_atk == 1 and game.atk_of(holder) == base + 1,
-		"one successfully resolved own spell grants each allied Maestria unit +1 Attack")
-	_check(plain.temp_atk == 0 and hand.temp_atk == 0 and enemy.temp_atk == 0,
+	_check(holder.temp_atk == 1 and allied.temp_atk == 1 and game.atk_of(holder) == base + 1
+		and holder.temp_hp == 1 and allied.temp_hp == 1 and holder.hp_total() == base_hp + 1,
+		"one successfully resolved own spell grants each allied Maestria unit +1/+1")
+	_check(plain.temp_atk == 0 and hand.temp_atk == 0 and enemy.temp_atk == 0
+		and plain.temp_hp == 0 and hand.temp_hp == 0 and enemy.temp_hp == 0,
 		"no bonus for ordinary units, cards in hand or enemy Maestria units")
-	_check(events.any(func(e): return e.get("type") == "buff" and e.get("uid") == holder.uid and e.get("keyword") == "maestria")
+	_check(events.any(func(e): return e.get("type") == "buff" and e.get("uid") == holder.uid and e.get("keyword") == "maestria" and e.get("atk") == 1 and e.get("hp") == 1)
 		and not events.any(func(e): return e.get("type") in ["trigger", "stack_push"]),
 		"the buff identifies Maestria without emitting a separate trigger or stack item")
-	_check(holder.stat_sources.any(func(s): return s.get("source") == holder.card_id and s.get("until") == "end_turn" and s.get("atk") == 1),
-		"the Attack bonus records a source and end-of-turn expiry")
+	_check(holder.stat_sources.any(func(s): return s.get("source") == holder.card_id and s.get("until") == "end_turn" and s.get("atk") == 1 and s.get("hp") == 1),
+		"the +1/+1 bonus records a source and end-of-turn expiry")
 
 	var removed := _give(game, p, "carga_acumulada")
 	game.play_card(p, removed.uid)
 	game.pass_priority(p)
 	game.stack_system().counter(q, int(game.stack[-1]["sid"]))
-	_check(holder.temp_atk == 1, "countered spell gives no Maestria")
+	_check(holder.temp_atk == 1 and holder.temp_hp == 1, "countered spell gives no Maestria")
 	game.priority = p
 	game.stack_passed = false
 
@@ -70,7 +73,7 @@ func _test() -> void:
 	game.players[q]["board"].erase(enemy)
 	game.pass_priority(p)
 	events = game.pass_priority(q)
-	_check(holder.temp_atk == 1 and events.any(func(e): return e.get("type") == "fizzle"),
+	_check(holder.temp_atk == 1 and holder.temp_hp == 1 and events.any(func(e): return e.get("type") == "fizzle"),
 		"a spell that fizzles gives no Maestria")
 
 	var next := _give(game, p, "carga_acumulada")
@@ -78,8 +81,8 @@ func _test() -> void:
 	game.play_card(p, next.uid)
 	game.pass_priority(p)
 	game.pass_priority(q)
-	_check(holder.temp_atk == 2 and allied.temp_atk == 0, "Maestria can stack; a silenced unit gains no bonus")
+	_check(holder.temp_atk == 2 and holder.temp_hp == 2 and allied.temp_atk == 0 and allied.temp_hp == 0, "Maestria can stack; a silenced unit gains no bonus")
 	game._finish_turn()
-	_check(holder.temp_atk == 0 and holder.stat_sources.all(func(s): return s.get("until") != "end_turn"),
-		"all Maestria Attack bonuses expire together at the end of the turn")
+	_check(holder.temp_atk == 0 and holder.temp_hp == 0 and holder.hp_total() == base_hp and holder.stat_sources.all(func(s): return s.get("until") != "end_turn"),
+		"both Maestria bonuses expire together at the end of the turn")
 	quit(1 if failures else 0)

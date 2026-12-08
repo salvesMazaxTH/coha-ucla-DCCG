@@ -114,7 +114,7 @@ func _provocation_and_reach() -> void:
 	var other_taunt := _unit(g, "port_taunt_next", q, 2, 5, ["provocacao"])
 	var ordinary := _unit(g, "port_ordinary", q, 2, 5, [])
 	var obsessive_defender := _unit(g, "port_obsessive_defender", q, 9, 5, ["obsessao"])
-	var guardian := _unit(g, "port_guardian", q, 2, 5, ["guardiao", "longo_alcance"])
+	var wary := _unit(g, "port_wary_blocker", q, 2, 5, ["prudencia", "longo_alcance"])
 	var c := g.combat_system()
 	_check(_declare(g, [air, land]), "atacantes múltiplos abrem o mesmo bloqueio")
 	_check(c.block_assignments.get(air.uid) == [taunt.uid] and c.block_assignments.get(land.uid) == [taunt.uid],
@@ -124,8 +124,8 @@ func _provocation_and_reach() -> void:
 	_check(not c.unassign_blocker(q, taunt.uid, air.uid), "bloqueio obrigatório não pode ser desfeito")
 	_check(not c.assign_blocker(q, air.uid, ordinary.uid), "bloqueador terrestre comum não alcança Voo")
 	_check(not c.assign_blocker(q, land.uid, obsessive_defender.uid), "Obsessão impede bloquear mesmo desvirada e com Ataque alto")
-	_check(c.assign_blocker(q, air.uid, guardian.uid) and c.assign_blocker(q, land.uid, guardian.uid),
-		"Guardião com Longo Alcance bloqueia dois atacantes, inclusive um com Obsessão")
+	_check(c.assign_blocker(q, air.uid, wary.uid) and not c.assign_blocker(q, land.uid, wary.uid),
+		"Prudencia com Longo Alcance bloqueia Voo, mas nao um segundo atacante")
 
 
 func _obsession_only_attacks() -> void:
@@ -296,26 +296,50 @@ func _provocation_response_replacements() -> void:
 
 
 func _provocation_additional_blockers() -> void:
+	for blocker_count in [1, 2]:
+		var g := _game()
+		var p := g.active
+		var q := g.opponent(p)
+		var attacker := _unit(g, "port_overflow_attack", p, 8, 10, ["sobrepujanca"])
+		var taunt := _unit(g, "port_overflow_taunt", q, 1, 3, ["provocacao"])
+		var extra := _unit(g, "port_overflow_extra", q, 2, 3, [])
+		var c := g.combat_system()
+		_check(_declare(g, [attacker]), "Combat opens the blockers window")
+		_check(taunt.uid in c.block_assignments.get(attacker.uid, []), "Provocation still intercepts automatically")
+		_check(c.attack_tramples(attacker), "Provocation does not disable trample")
+		var expected := {taunt.uid: 3}
+		if blocker_count == 2:
+			_check(c.assign_blocker(q, attacker.uid, extra.uid), "Voluntary blockers may join Provocation")
+			expected[extra.uid] = 3
+		var hp := int(g.players[q].leader_hp)
+		_resolve_basic_combat(g)
+		_check(c.damage_assignments.get(attacker.uid) == expected, "Assign lethal damage to all blockers first")
+		c.confirm_damage_assignments(p)
+		_check(int(g.players[q].leader_hp) == hp - (8 - 3 * blocker_count),
+			"Leader takes only damage left over after %d blocker(s)" % blocker_count)
+		_check(attacker.damage == (1 if blocker_count == 1 else 3) and g.find_unit(taunt.uid) == null,
+			"Blocking, retaliation and lethal damage still resolve normally")
+
+
+func _prudencia_only_blocks() -> void:
 	var g := _game()
 	var p := g.active
-	var q := g.opponent(p)
-	var attacker := _unit(g, "port_overflow_attack", p, 8, 10, ["sobrepujanca"])
-	var taunt := _unit(g, "port_overflow_taunt", q, 1, 3, ["provocacao"])
-	var extra := _unit(g, "port_overflow_extra", q, 2, 3, [])
 	var c := g.combat_system()
-	_check(_declare(g, [attacker]), "Provocação: abre bloqueio para adicionar outro bloqueador")
-	_check(c.assign_blocker(q, attacker.uid, extra.uid) and not c.attack_tramples(attacker),
-		"Provocação: permite bloqueador extra mas desliga Sobrepujança")
-	var hp := int(g.players[q].leader_hp)
-	_resolve_basic_combat(g)
-	_check(c.damage_assignments.get(attacker.uid) == {taunt.uid: 3, extra.uid: 5},
-		"Provocação: atribui o excesso ao último bloqueador, sem transbordar")
-	c.confirm_damage_assignments(p)
-	_check(int(g.players[q].leader_hp) == hp and attacker.damage == 3 and g.find_unit(extra.uid) == null,
-		"Provocação: ambos revidam e o Líder não toma dano")
+	var ready := _unit(g, "port_ready_attack", p, 2, 4, [])
+	for id in ["mefi_urdim", "cryo_hulglack", "tharox", "anciao_do_primeiro_bosque"]:
+		var unit := _existing_unit(g, id, p)
+		_check(g.has_kw(unit, "prudencia") and not g.can_attack(unit) and c.unit_can_block(unit),
+			id + " tem Prudencia: bloqueia, mas nao ataca")
+	_check(not CardDB.data()["keywords"].has("guardiao"), "a keyword Guardiao saiu do catalogo")
+	c.start_combat(p)
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	_check(c.select_all_attackers(p) and c.selected_attackers == [ready.uid],
+		"Escolher Todos nao inclui criaturas com Prudencia")
 
 
 func _run() -> void:
+	_prudencia_only_blocks()
 	_intimidation_and_damage()
 	_provocation_and_reach()
 	_obsession_only_attacks()

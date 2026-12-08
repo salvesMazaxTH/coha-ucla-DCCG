@@ -10,8 +10,7 @@
   "atk": 2,
   "hp": 5,
   "keywords": [
-    "escudo_magico",
-    "guardiao"
+    "escudo_magico"
   ],
   "art": "tormenta/para_raios.webp",
   "effects": [],

@@ -1542,7 +1542,7 @@ static func _next_combat_attackers(g: GameState, enemy: int) -> Array[Card]:
 	if g.players[enemy]["attack_ban_turns"].has(g.turn + 1):
 		return ready
 	for unit: Card in g.players[enemy]["board"]:
-		if unit.is_frozen() or unit.is_stunned() or g.has_creature_seal(unit.uid):
+		if unit.is_frozen() or unit.is_stunned() or g.has_creature_seal(unit.uid) or g.has_kw(unit, "prudencia"):
 			continue
 		if g.has_kw(unit, "inerte") and not g.inert_combat_override_active(unit):
 			continue
@@ -1817,10 +1817,7 @@ static func _guaranteed_face_damage(g: GameState, p: int, attackers: Array) -> i
 ## for our outgoing estimate, groups are treated conservatively in the defender's favor.
 static func _face_after_blocks(g: GameState, attackers: Array, blockers: Array[Card], counterattack := false) -> int:
 	var combat := g.combat_system()
-	var slots: Array[Card] = []
-	for blocker in blockers:
-		for _slot in combat.max_blocks(blocker):
-			slots.append(blocker)
+	var slots := blockers
 	var threats: Array = []
 	for attacker: Card in attackers:
 		var hit := _unblocked_hit(g, attacker)

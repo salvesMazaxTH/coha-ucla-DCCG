@@ -7354,19 +7354,13 @@ func _test_combat() -> void:
 		"obsessão: Provocação Congelada não obriga (desafia ou vai no Líder)",
 	)
 
-	# Prudência (the opposite of Obsessão): it only challenges, the Leader's face is never a target
+	# Prudencia allows blocking but not attacking.
 	g = _new_game()
-	var wary := _put(g, 0, "tharox")
-	check(
-		g.has_kw(wary, "prudencia") and g.has_kw(_put(g, 0, "cryo_hulglack"), "prudencia") \
-				and g.has_kw(_put(g, 0, "anciao_do_primeiro_bosque"), "prudencia"),
-		"prudência: Tharox, Hulglack e Ancião têm",
-	)
-	check(g.attack_targets(wary).is_empty(), "prudência: sem unidade exaurida para desafiar, não ataca (nem o Líder)")
-	var wary_prey := _put(g, 1, "serpente_marinha")
-	wary_prey.exhausted = true
-	check(g.attack_targets(wary) == [wary_prey.uid], "prudência: desafia a unidade exaurida e nunca vai no Líder")
-	check(g.attack_unit(0, wary.uid, GameState.LEADER_UID[1]).is_empty(), "prudência: o ataque direto ao Líder é recusado")
+	for id in ["tharox", "cryo_hulglack", "anciao_do_primeiro_bosque", "mefi_urdim"]:
+		var wary := _put(g, 0, id)
+		check(g.has_kw(wary, "prudencia") and g.combat_system().unit_can_block(wary)
+			and not g.can_attack(wary) and g.attack_targets(wary).is_empty(),
+			"Prudencia: " + id + " bloqueia, mas nao ataca")
 
 	# Imunidade a Desafio: never challenged, not even with Provocação (so it forces nobody)
 	_tcard("t_ghost", 1, 3, [])

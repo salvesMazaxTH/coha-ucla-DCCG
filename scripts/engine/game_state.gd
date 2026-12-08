@@ -1495,6 +1495,7 @@ func can_attack(c: Card) -> bool:
 		not c.exhausted and not is_attack_banned(c.owner) and not has_creature_seal(c.uid)
 		and (not has_kw(c, "inerte") or inert_combat_override_active(c))
 		and not c.is_frozen() and not c.is_stunned()
+		and not has_kw(c, "prudencia")
 		and (not c.sick or has_kw(c, "rompante"))
 	)
 
@@ -4211,13 +4212,14 @@ func _announce_spell_resolved(p: int, spell: Card, cd: Dictionary) -> void:
 
 ## Maestria grows only units already on its caster's board. It is a keyword, not a Condicional.
 func _apply_maestria(p: int) -> void:
-	const ATK_GAIN := 1
+	const STAT_GAIN := 1
 	for unit: Card in (players[p]["board"] as Array).duplicate():
 		if not has_kw(unit, "maestria"):
 			continue
-		unit.temp_atk += ATK_GAIN
-		unit.record_stat_change(unit.card_id, "end_turn", {"atk": ATK_GAIN})
-		emit_event({"type": "buff", "uid": unit.uid, "atk": ATK_GAIN, "hp": 0, "keywords": [], "keyword": "maestria"})
+		unit.temp_atk += STAT_GAIN
+		unit.temp_hp += STAT_GAIN
+		unit.record_stat_change(unit.card_id, "end_turn", {"atk": STAT_GAIN, "hp": STAT_GAIN})
+		emit_event({"type": "buff", "uid": unit.uid, "atk": STAT_GAIN, "hp": STAT_GAIN, "keywords": [], "keyword": "maestria"})
 
 
 func _emit_spell_event(event_type: String, p: int, spell: Card, cd: Dictionary) -> void:

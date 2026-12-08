@@ -2759,7 +2759,7 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 			draw_arc(c, g * 0.86, 0, TAU, 28, col, 1.3 * s, true)
 			draw_colored_polygon(_unit_pts(c, g, [[-0.5, 0.36], [-0.56, -0.3], [-0.26, -0.02], [0, -0.46],
 				[0.26, -0.02], [0.56, -0.3], [0.5, 0.36]]), lit)
-		"prudencia": # a raised shield inside a ring (legacy emblem)
+		"prudencia": # a raised shield inside a ring
 			draw_arc(c, g * 0.86, 0, TAU, 28, col, 1.3 * s, true)
 			draw_colored_polygon(_unit_pts(c, g, [[-0.48, -0.42], [0.48, -0.42], [0.48, 0.0], [0, 0.5], [-0.48, 0.0]]), lit)
 			draw_line(c + Vector2(0, -0.3) * g, c + Vector2(0, 0.3) * g, col.darkened(0.85), 1.3 * s, true)

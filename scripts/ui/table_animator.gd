@@ -72,6 +72,11 @@ func _reveal_hold(p: int) -> float:
 ## A Leader ability has no card to show: a banner with its name and text instead.
 func _ability_banner(p: int, t: float, hold: float, passive := false) -> void:
 	var ab: Dictionary = CardDB.leader(g.players[p]["leader_id"])["ability"]
+	var kicker := "%s · %s do Líder" % [host.player_name(p), "Passiva" if passive else "Habilidade"]
+	_action_banner(kicker, String(ab["name"]), String(ab.get("text", "")), t, hold)
+
+
+func _action_banner(kicker: String, title: String, body: String, t: float, hold: float, node_name := "") -> void:
 	var w := 440.0
 	var box := PanelContainer.new()
 	var sb := UITheme.box(Color(0.03, 0.03, 0.05, 0.94), 18, Color(UITheme.GOLD, 0.85), 2, 16)
@@ -83,17 +88,11 @@ func _ability_banner(p: int, t: float, hold: float, passive := false) -> void:
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 6)
 	box.add_child(col)
-	col.add_child(
-		host.make_label(
-			"%s · %s do Líder" % [host.player_name(p), "Passiva" if passive else "Habilidade"],
-			15,
-			Color(UITheme.TEXT, 0.6),
-			HORIZONTAL_ALIGNMENT_CENTER,
-			"body",
-		)
-	)
-	col.add_child(host.make_label(String(ab["name"]), 30, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "bold", 4))
-	var tx: Label = host.make_label(String(ab.get("text", "")), 18, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body")
+	if node_name != "":
+		box.name = node_name
+	col.add_child(host.make_label(kicker, 15, Color(UITheme.TEXT, 0.7), HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	col.add_child(host.make_label(title, 30, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "bold", 4))
+	var tx: Label = host.make_label(body, 18, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body")
 	tx.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tx.custom_minimum_size = Vector2(w - 32, 0)
 	col.add_child(tx)
@@ -820,6 +819,14 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				if e["type"] == "search_take" and int(e["player"]) != viewer:
 					host.show_toast("%s pegou %s do deck" % [host.player_name(e["player"]), host.card_name(e["card_id"])])
 					cursor += 0.5
+			"prepare":
+				var p := int(e["player"])
+				var player: String = host.player_name(p)
+				var title: String = host.card_name(String(e["card_id"]))
+				var body := "Pode ser jogada sem pagar o custo em um turno posterior de quem a preparou."
+				var hold := 1.10 if p == viewer else 1.65
+				_action_banner("PREPARAR · %s" % player, title, body, cursor, hold, "PrepareFeedback")
+				cursor += 0.20 + hold
 			"plunder":
 				if int(e["player"]) == viewer:
 					for uid in e.get("uids", []):
