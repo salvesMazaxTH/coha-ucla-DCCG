@@ -179,7 +179,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		var sign := "+1/+1" if counters > 0 else "−1/−1"
 		txt += "[font_size=26][color=#a8ffa0][b]Marcadores %s: %d[/b][/color][/font_size]\n\n" % [sign, absi(counters)]
 	if CardDB.is_equipment(cd):
-		txt += "[font_size=32][b]Regra inata:[/b] Uma criatura só pode ter um Equipamento por vez. Se receber outro, o anterior volta para a mão do dono.[/font_size]\n\n"
+		txt += "[font_size=32][b]Regra inata:[/b] Uma criatura só pode ter um Equipamento por vez. Se receber outro, o anterior volta à área de artefatos.[/font_size]\n\n"
 	# Glossary: the card's own keywords first, then any keyword its text mentions ("conceda Voo").
 	var glossary_keywords: Array = cd.get("keywords", []).duplicate()
 	if CardView.armor_of_view(cd, instance) > 0 and not glossary_keywords.has("armadura"):

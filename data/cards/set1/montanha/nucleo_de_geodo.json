@@ -11,15 +11,13 @@
   "art": "montanha/nucleo_de_geodo.webp",
   "cost": 1,
   "durability": 1,
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "buff",
-      "target": "ally_unit",
-      "hp": 1,
-      "armor": 1
-    }
-  ],
-  "text": "Equipar: concede +1 de Vida e Armadura 1 à criatura equipada.",
+  "equip_from_field": {
+    "cost": 1,
+    "speed": "lento",
+    "effects": [{"action": "equip_self", "target": "ally_unit"}]
+  },
+  "equipped_grant": {"hp": 1, "armor": 1},
+  "effects": [],
+  "text": "Equipar (1): concede +1 de Vida e Armadura 1 à criatura equipada.",
   "flavor": ""
 }

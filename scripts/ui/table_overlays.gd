@@ -49,13 +49,16 @@ func scale_suffix(p: int, cd: Dictionary, card_id := "") -> String:
 	return " (agora: %d)" % n if n >= 0 else ""
 
 
-func show_equipment_collection(unit: Card, owner: int) -> void:
+func show_equipment_collection(unit: Card, owner: int, selecting := false) -> void:
 	if unit.equipped_cards.is_empty():
 		return
 	close_overlay()
 	host.overlay = ColorRect.new()
 	host.overlay.color = Color(0, 0, 0, 0.84)
 	host.overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	host.overlay.z_index = 45
+	var collection: Control = host.overlay
+	var aim: Dictionary = host.targeting.duplicate(true) if selecting else {}
 	host.overlay.gui_input.connect(_dismiss_overlay_on_input)
 	host.add_child(host.overlay)
 
@@ -70,6 +73,7 @@ func show_equipment_collection(unit: Card, owner: int) -> void:
 	var panel_style := UITheme.panel(14)
 	panel_style.set_content_margin_all(24)
 	panel.add_theme_stylebox_override("panel", panel_style)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.custom_minimum_size.x = grid_width + 48.0
 	host.overlay.add_child(panel)
 	var content := VBoxContainer.new()
@@ -87,7 +91,7 @@ func show_equipment_collection(unit: Card, owner: int) -> void:
 	)
 	content.add_child(
 		host.make_label(
-			"%d equipamento(s) · clique em uma carta para inspecionar" % unit.equipped_cards.size(),
+			"%d equipamento(s) · clique em uma carta para inspecionar" % unit.equipped_cards.size() if not selecting else "Escolha o equipamento que será alvo.",
 			17,
 			UITheme.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_CENTER,
@@ -105,20 +109,75 @@ func show_equipment_collection(unit: Card, owner: int) -> void:
 	grid.add_theme_constant_override("v_separation", int(gap))
 	scroll.add_child(grid)
 	for worn: Card in unit.equipped_cards:
-		var equipment_data := { "uid": worn.uid }
-		if worn.durability_left() >= 0:
-			equipment_data["durability_left"] = worn.durability_left()
+		var equipment_data: Dictionary = host._artifact_view_data(worn)
 		var card_view := CardView.new().setup(worn.card_id, equipment_data, card_scale)
 		card_view.snowball_level = int(host.g.players[owner]["snowball"])
-		card_view.left_clicked.connect(show_overlay)
-		card_view.right_clicked.connect(show_overlay)
+		card_view.text_suffix = scale_suffix(owner, CardDB.card(worn.card_id), worn.card_id)
+		card_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		grid.add_child(card_view)
+		# A real button owns the hit area (mouse, touch and keyboard), so ScrollContainer
+		# gestures and the CardView's game-table drag logic cannot swallow inspection.
+		var inspect := Button.new()
+		inspect.name = "InspectEquipment"
+		inspect.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var valid_pick: bool = selecting and host._is_target(worn.uid)
+		if valid_pick:
+			card_view.highlight = host.TARGET
+		inspect.disabled = selecting and not valid_pick
+		inspect.tooltip_text = ("Mirar " if selecting else "Inspecionar ") + String(CardDB.card(worn.card_id).get("name", worn.card_id))
+		for style in ["normal", "hover", "pressed"]:
+			inspect.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+		inspect.mouse_entered.connect(func(): card_view.hovered = true)
+		inspect.mouse_exited.connect(func(): card_view.hovered = false)
+		if selecting:
+			inspect.pressed.connect(_pick_equipment_target.bind(worn.uid, collection, aim), CONNECT_DEFERRED)
+		else:
+			inspect.pressed.connect(_inspect_worn_artifact.bind(card_view, collection, unit.uid, owner), CONNECT_DEFERRED)
+			inspect.gui_input.connect(func(event: InputEvent):
+				if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+					inspect.accept_event()
+					_inspect_worn_artifact.call_deferred(card_view, collection, unit.uid, owner)
+			)
+		card_view.add_child(inspect)
+		inspect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
+	if selecting and host._is_target(unit.uid):
+		content.add_child(host.make_button("MIRAR A CRIATURA", _pick_equipment_target.bind(unit.uid, collection, aim)))
 	var close_button: Button = host.make_button("FECHAR", close_overlay)
 	close_button.custom_minimum_size = Vector2(grid_width, 44)
 	content.add_child(close_button)
 	panel.reset_size()
 	panel.position = (Vector2(host.stage_w, host.STAGE_H) - panel.size) / 2.0
+
+
+func _pick_equipment_target(uid: int, collection: Control, aim: Dictionary) -> void:
+	if not is_instance_valid(collection) or host.overlay != collection or host.g == null:
+		return
+	if host.targeting != aim or not host.viewer_can_act() or not host._is_target(uid):
+		close_overlay()
+		return
+	if host._wait_for_table(_pick_equipment_target.bind(uid, collection, aim)):
+		return
+	close_overlay()
+	host._fire_target(uid)
+
+
+func _inspect_worn_artifact(view: CardView, collection: Control, bearer_uid: int, owner: int) -> void:
+	if not is_instance_valid(view) or not is_instance_valid(collection) or host.overlay != collection or host.g == null:
+		return
+	show_overlay(view)
+	if host.overlay == null or host.overlay == collection:
+		return
+	var back: Button = host.make_button("Voltar aos equipamentos", func():
+		var bearer: Card = host.g.find_unit(bearer_uid) if host.g != null else null
+		if bearer == null or bearer.equipped_cards.is_empty():
+			close_overlay()
+		else:
+			show_equipment_collection(bearer, owner)
+	)
+	back.position = Vector2(host.stage_w - 345.0, 28.0)
+	back.custom_minimum_size = Vector2(315, 48)
+	host.overlay.add_child(back)
 
 
 func _dismiss_overlay_on_input(e: InputEvent) -> void:
@@ -175,6 +234,7 @@ func show_overlay(v: CardView) -> void:
 			"Ativar (%d)" % int(ab["cost"]),
 			func():
 				close_overlay()
+				host._close_artifact_grid()
 				# during an animation the activation waits for it to end (and checks again that it is still allowed)
 				host.run_or_queue_input(
 					func():
@@ -189,8 +249,7 @@ func show_overlay(v: CardView) -> void:
 							host.handle_action_result(host.g.activate(host.viewer, ab_uid, 0))
 						else:
 							host.targeting = { "kind": "unit_ability", "uid": ab_uid, "spec": spec }
-							if host.views.has(ab_uid) and is_instance_valid(host.views[ab_uid]):
-								host.begin_aim(host.visual_rect_of(host.views[ab_uid] as Control).get_center())
+							host.begin_aim(host.artifact_aim_origin(ab_uid))
 							host.render_table(),
 				),
 			true,
@@ -203,9 +262,10 @@ func show_overlay(v: CardView) -> void:
 		var equip_uid := v.uid
 		var equip_action: Dictionary = cd["equip_from_field"]
 		var equip_btn: Button = host.make_button(
-			"Equipar (%d)" % int(equip_action["cost"]),
+			"Equipar %d" % int(equip_action["cost"]),
 			func():
 				close_overlay()
+				host._close_artifact_grid()
 				host.run_or_queue_input(
 					func():
 						if not host.viewer_can_act() or not host.g.can_equip_from_field(host.viewer, equip_uid, true):
@@ -214,12 +274,19 @@ func show_overlay(v: CardView) -> void:
 						if spec == "":
 							return
 						host.targeting = { "kind": "field_equip", "uid": equip_uid, "spec": spec }
-						if host.views.has(equip_uid) and is_instance_valid(host.views[equip_uid]):
-							host.begin_aim(host.visual_rect_of(host.views[equip_uid] as Control).get_center())
+						var origin := equip_uid
+						if not host.views.has(origin):
+							var equipment: Card = host.g.find_equip_artifact(equip_uid)
+							var bearer: Card = host.g.equipment_carrier(equipment) if equipment != null else null
+							if bearer != null:
+								origin = bearer.uid
+						var source_view: Control = host.views.get(origin)
+						host.begin_aim(host.visual_rect_of(source_view).get_center() if is_instance_valid(source_view) else host.artifact_aim_origin(equip_uid))
 						host.render_table(),
 				),
 			true,
 		)
+		equip_btn.add_theme_color_override("font_color", CardView.ACTION_KEYWORD_COL)
 		equip_btn.position = Vector2(rt_x + action_index * (action_width + 20.0), 820.0 + host.BOT)
 		equip_btn.custom_minimum_size = Vector2(action_width, 96)
 		host.overlay.add_child(equip_btn)
@@ -728,7 +795,7 @@ func refresh_graveyard() -> void:
 			cv.snowball_level = int(host.g.players[grave_owner]["snowball"])
 			cv.text_suffix = scale_suffix(grave_owner, CardDB.card(grave_card.card_id), grave_card.card_id)
 			if grave_owner == host.viewer and host.g.is_requiem(grave_card):
-				# Réquiem shows what it costs from here (base + 2) and glows when it can be cast now
+				# Réquiem shows what it costs from here (base + 1) and glows when it can be cast now
 				cv.cost_override = host.g.cost_of(host.viewer, CardDB.card(grave_card.card_id), grave_card)
 				if castable_uids.has(grave_card.uid):
 					cv.highlight = host.OK

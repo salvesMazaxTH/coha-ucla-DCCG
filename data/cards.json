@@ -340,6 +340,11 @@
       "name": "Prudência",
       "text": "Não pode atacar."
     },
+    "equipar": {
+      "name": "Equipar",
+      "category": "action",
+      "text": "Pague o custo indicado para prender ou mover este Artefato para uma criatura aliada. Se tiver Bateria, use-a primeiro."
+    },
     "preparar": {
       "name": "Preparar",
       "text": "Na sua Fase Principal, com a pilha vazia, pague o custo de Preparar e bana esta carta da mão com a face para cima. Em um turno seu posterior, você pode jogá-la de lá sem pagar o custo de Momentum. Preparar não vai para a pilha."

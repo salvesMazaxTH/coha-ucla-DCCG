@@ -243,6 +243,7 @@ var lock_rattle := 0.0:
 var _lock_tween: Tween
 var _rattled_this_press := false ## one rattle per press, however long the finger keeps pulling
 var shadow := true
+var static_stack_edge := false ## background copy: just the still frame and art
 ## Voo on the board: the card is lifted off the table and drifts in a slow, endless loop (up, down and
 ## sideways), while its shadow stays on the table below it. Main sets it every render; gaining or losing Voo rises or lands smoothly.
 var floating := false:
@@ -274,12 +275,12 @@ const RARITY_LABELS := {"uncommon": "Incomum", "epic": "Épica", "mythic": "Mít
 const SAFEGUARD_SHADER := preload("res://scripts/ui/shaders/safeguard_veil.gdshader")
 var _safeguard_veil: ColorRect
 var _champion_gem_layer: ChampionGemLayer
-const TOKEN_CORNER_BOOST := 1.8 ## fichas: slightly rounder corners than regular cards
 const ARCH_HEIGHT := 0.42 ## artifacts: how far down the art window (fraction of its height) the arch reaches
 var _art_window := PackedVector2Array() ## outline of the art window of the card being drawn (see _art_window_pts)
-const TOKEN_VEIL :=Color(0.78, 0.9, 1.0, 0.11) ## fichas: cool spectral tint over the frame, "conjured" look
 const FULL_ART_BORDER := 3.3 ## Same creature ring width as UCLA 3.
 const SPELL_FRAME := preload("res://scripts/ui/spell_card_frame.gd")
+const TOKEN_FRAME := preload("res://scripts/ui/token_card_frame.gd")
+var _token_face := false
 var _spell_face := false
 var _face_transform := Transform2D.IDENTITY
 
@@ -421,6 +422,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	shadow = true
 	fatigue = 0
 	_chamfer_frame = false
+	_token_face = false
 	_spell_face = false
 	_art_window.clear()
 	_face_size = Vector2.ZERO
@@ -683,6 +685,7 @@ func _place_card_glow(face_origin: Vector2, pop: float, s: float, look: Dictiona
 	glow_material.set_shader_parameter("margin", margin)
 	glow_material.set_shader_parameter("corner_radius", rad * pop)
 	glow_material.set_shader_parameter("chamfer_cut", chamfer)
+	glow_material.set_shader_parameter("token_face", _token_face)
 	var spell_scale := _face_size / BASE * pop
 	glow_material.set_shader_parameter("spell_cuts", Vector4(14.0 * spell_scale.x, 14.0 * spell_scale.y, 13.0 * spell_scale.x, 18.0 * spell_scale.y) if _spell_face else Vector4.ZERO)
 	glow_material.set_shader_parameter("base_pixel", s * pop)
@@ -1421,6 +1424,11 @@ func _draw() -> void:
 	if _painting_photo:
 		_paint_photo_slots()
 		return
+	if static_stack_edge:
+		_face_size = size
+		var base_scale := size.x / BASE.x
+		_draw_frame_and_art(_face_look(base_scale, 10.0 * base_scale))
+		return
 	# a zoomed card is drawn at its final size (never stretched), growing around its pivot
 	_face_size = (size * zoom).round()
 	var zoom_shift := (pivot_offset * (1.0 - zoom)).round()
@@ -1511,8 +1519,7 @@ func _face_look(s: float, rad: float) -> Dictionary:
 	var is_artifact: bool = not face_down and cd["type"] != "unit" and cd["type"] != "spell"
 	var death_ward_active: bool = not face_down and cd.get("death_ward", false)
 	_chamfer_frame = is_artifact
-	if is_token:
-		rad *= TOKEN_CORNER_BOOST
+	_token_face = is_token
 	# Extended art is the default for every revealed type, including placeholders and tokens.
 	var full_art := not face_down
 	_spell_face = not face_down and cd.get("type", "") == "spell"
@@ -1533,7 +1540,12 @@ func _face_look(s: float, rad: float) -> Dictionary:
 			var border := FULL_ART_BORDER
 			art = r.grow(-border * s)
 			window_kind = "full"
-			_art_window = _rrect_pts(art, rad - border * s)
+			if _token_face:
+				window_kind = "token"
+				art = r.grow(-3.8 * s)
+				_art_window = TOKEN_FRAME.outline(art)
+			else:
+				_art_window = _rrect_pts(art, rad - border * s)
 	return {"s": s, "r": r, "rad": rad, "cd": cd, "styles": styles, "trim": trim, "glow": glow,
 		"is_token": is_token, "is_artifact": is_artifact, "death_ward": death_ward_active, "full_art": full_art,
 		"art": art, "window_kind": window_kind}
@@ -1551,7 +1563,10 @@ func _draw_live_auras(look: Dictionary) -> void:
 		for i in (5 if resting > 0.0 else 0):
 			var g := r.grow((i * 2.2 + 1) * s)
 			g.position.y += depth
-			_rrect_fill(g, rad + i * 2 * s, Color(0, 0, 0, 0.11 * resting))
+			if _token_face:
+				draw_colored_polygon(TOKEN_FRAME.outline(g), Color(0, 0, 0, 0.11 * resting))
+			else:
+				_rrect_fill(g, rad + i * 2 * s, Color(0, 0, 0, 0.11 * resting))
 	# trigger proc: hot rim light, plus a ring pulsing out of the frame
 	if proc > 0:
 		for i in 5:
@@ -1576,6 +1591,8 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 
 	if _spell_face:
 		_draw_spell_metal(trim, false)
+	elif is_token:
+		TOKEN_FRAME.frame(self, r, trim, s)
 	else:
 		# frame: gradient body, dark outer edge, metal trim with bevel
 		var frame_styles: Array = []
@@ -1586,11 +1603,7 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 		else:
 			_rrect_grad_split(r, rad, frame_styles, s)
 		_rrect_line(r.grow(-0.5 * s), rad, Color("#07060a"), 1.6 * s)
-		if is_token:
-			# ficha: dashed trim and a cool veil instead of the solid metal line
-			_dashed_rrect_line(r.grow(-2.6 * s), rad - 2 * s, trim.lightened(0.65), 2.4 * s, 6.0 * s, 3.5 * s)
-			_rrect_fill(r, rad, TOKEN_VEIL)
-		elif not full_art: # (a full-art card has no room for the inner metal line: the art starts right inside the border)
+		if not full_art: # (a full-art card has no room for the inner metal line: the art starts right inside the border)
 			_rrect_line(r.grow(-2.6 * s), rad - 2 * s, Color(trim, 0.85), 1.1 * s)
 		if is_artifact:
 			# artifact: a second engraved line inside the trim, like a plate
@@ -1604,7 +1617,7 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 	var col := Color(CardDB.essence(CardDB.essences_of(cd)[0])["color"])
 	if window_kind == "rect":
 		draw_rect(art.grow(1.5 * s), Color("#07060a"))
-	elif window_kind not in ["full", "spell"]:
+	elif window_kind not in ["full", "spell", "token"]:
 		draw_colored_polygon(Geometry2D.offset_polygon(_art_window, 1.5 * s)[0], Color("#07060a"))
 	var art_crop: Dictionary = cd.get("art_crop", {})
 	var tex := _art_for_window(cd.get("art", ""), art.size.x, maxf(float(art_crop.get("zoom", 1.0)), 1.0))
@@ -1637,6 +1650,8 @@ func _draw_frame_and_art(look: Dictionary) -> void:
 
 	if _spell_face:
 		_draw_spell_metal(trim, true)
+	elif is_token:
+		TOKEN_FRAME.engraving(self, trim, s)
 
 func _draw_spell_metal(trim: Color, engraving: bool) -> void:
 	var design_transform := Transform2D(0.0, _face_size / BASE, 0.0, Vector2.ZERO)
@@ -1649,6 +1664,8 @@ func _draw_spell_metal(trim: Color, engraving: bool) -> void:
 	draw_set_transform_matrix(_face_transform)
 
 func _body_outline(rect: Rect2, rad: float) -> PackedVector2Array:
+	if _token_face:
+		return TOKEN_FRAME.outline(rect)
 	return SPELL_FRAME.outline(rect) if _spell_face else _rrect_pts(rect, rad)
 
 func _body_rim(rect: Rect2, rad: float, color: Color, width: float) -> void:
@@ -1739,10 +1756,10 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 
 	# rarity or token seal on the bottom edge, crest on the top edge
 	if is_token:
-		_token_seal(Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, trim) # fichas have no rarity
+		_token_seal(Vector2(_face_size.x / 2, _face_size.y - 10 * s), 4.8 * s, trim) # fichas have no rarity
 	elif cd["rarity"] != "champion": # (the champion gem is animated: _draw adds it live)
 		draw_rarity_gem(self, Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, cd["rarity"], trim, _t)
-	if not _spell_face:
+	if not _spell_face and not is_token:
 		_diamond(Vector2(_face_size.x / 2, 2.5 * s), 3.5 * s, trim)
 
 	# gems
@@ -1752,7 +1769,9 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		cost_col = Color("#a8ffa0")
 	elif cost > int(cd["cost"]):
 		cost_col = Color("#ff8a80")
-	if _spell_face:
+	if is_token:
+		pass # tokens are conjured, never paid for from hand
+	elif _spell_face:
 		var badge_scale := minf(s, _face_size.y / BASE.y)
 		_gem("orb", Vector2(14, 14) * (_face_size / BASE), 13 * badge_scale, COST_COL, str(cost), cost_col, badge_scale)
 		_speed_badge(Vector2(_face_size.x - 9.0 * s, 15.0 * badge_scale), String(cd.get("speed", "lento")), 0.72 * badge_scale, true)
@@ -1780,8 +1799,10 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			hp += int(persistent.get("hp", 0)) + int(inst.get("lasting_growth_hp", 0))
 			atk_col = Color("#a8ffa0") if atk > int(cd["atk"]) else Color.WHITE
 			hp_col = Color("#a8ffa0") if hp > int(cd["hp"]) else Color.WHITE
-		_gem("diamond", Vector2(14 * s, _face_size.y - 15 * s), 13.5 * s, ATK_COL, str(atk), atk_col, s)
-		_gem("shield", Vector2(_face_size.x - 14 * s, _face_size.y - 15 * s), 12.5 * s, HP_COL, str(hp), hp_col, s)
+		var stat_margin := (25.0 if is_token else 14.0) * s
+		var stat_y := _face_size.y - (26.0 if is_token else 15.0) * s
+		_gem("diamond", Vector2(stat_margin, stat_y), 13.5 * s, ATK_COL, str(atk), atk_col, s)
+		_gem("shield", Vector2(_face_size.x - stat_margin, stat_y), 12.5 * s, HP_COL, str(hp), hp_col, s)
 	elif cd.has("durability"):
 		# the points left on the field (equipment included), the total everywhere else
 		_durability_icon(Vector2(_face_size.x - 14 * s, _face_size.y - 15 * s), 12.5 * s, s, int(inst.get("durability_left", cd["durability"])), JSON.stringify(cd).contains("durability_cost"))
@@ -1948,7 +1969,13 @@ func _draw_full_art_shading(art: Rect2, s: float) -> void:
 ## the art, and a thin golden rule fading out on both sides underneath it.
 func _draw_full_art_name(card_name: String, s: float, trim: Color) -> void:
 	var name_font := UITheme.font("title_bold")
-	var font_size := _fit(name_font, card_name, 15.0 * s, _face_size.x - 14 * s)
+	var max_name_width := _face_size.x - 14 * s
+	var font_size := _fit(name_font, card_name, 15.0 * s, max_name_width)
+	if inst.get("compact_artifact", false) and _tag_width(name_font, card_name, int(font_size)) > max_name_width:
+		var short_name := card_name
+		while not short_name.is_empty() and _tag_width(name_font, short_name + "…", int(font_size)) > max_name_width:
+			short_name = short_name.left(-1)
+		card_name = short_name.strip_edges() + "…"
 	var center_x := _face_size.x / 2
 	_text(name_font, card_name, Vector2(center_x, _face_size.y * (117.0 / BASE.y) + 1.8 * s), font_size, Color(0, 0, 0, 0.6)) # drop shadow
 	_text(name_font, card_name, Vector2(center_x, _face_size.y * (117.0 / BASE.y)), font_size, Color("#fff4dc"))

@@ -5,16 +5,16 @@
   "subtypes": ["equipment"],
   "rarity": "mythic",
   "essence": "furia",
-  "cost": 5,
+  "cost": 3,
   "durability": 2,
   "art": "furia/machado_duas_alvoradas.webp",
+  "equip_from_field": {
+    "cost": 2,
+    "speed": "lento",
+    "effects": [{"action": "equip_self", "target": "ally_unit"}]
+  },
+  "equipped_grant": {"atk": 4},
   "effects": [
-    {
-      "trigger": "on_play",
-      "action": "buff",
-      "target": "ally_unit",
-      "atk": 4
-    },
     {
       "listen": "unit_attacked",
       "scope": "carrier",
@@ -26,6 +26,6 @@
       "amount": 3
     }
   ],
-  "text": "Equipar: concede +4 de Ataque à criatura equipada. Condicional: quando a criatura equipada ataca, causa 3 de dano ao Líder inimigo. Depois de cada ataque, o Machado perde 1 de Durabilidade.",
+  "text": "Equipar (2): concede +4 de Ataque à criatura equipada. Condicional: quando a criatura equipada ataca, causa 3 de dano ao Líder inimigo. Depois de cada ataque, o Machado perde 1 de Durabilidade.",
   "flavor": ""
 }

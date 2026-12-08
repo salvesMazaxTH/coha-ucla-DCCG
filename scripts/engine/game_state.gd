@@ -87,7 +87,7 @@ var _effect_choice_spell_resolving := false
 ## Spells, equipment and leader abilities wait here (LIFO) until both players let them resolve.
 ## Item: {sid, player, kind:"card"|"ability"|"unit_ability"|"artifact_equip"|"subito"|"enter_trigger", uid, card_id, target, speed}
 ## ("unit_ability" = a unit's Ao Ativar; uid is the unit, card_id its card.
-## "artifact_equip" = a pure artifact's own Equipar action; uid remains the artifact in its relic slot until resolution.
+## "artifact_equip" = an artifact's own Equipar action; uid stays in its current zone until resolution.
 ## "enter_trigger" = the Ao Entrar of a unit just played: uid is the unit, target the ally picked; uncounterable.
 ## "subito" = a unit summoned with Súbito; uid is the card, plus "slot" where it enters.
 ## "block" = a Bloqueio: uid is the blocker, target the unit first aimed at, "attacker" the attacking unit,
@@ -627,7 +627,7 @@ func find_relic(uid: int) -> Card:
 	return null
 
 
-## How many of p's BOARD_LIMIT field slots are taken: units plus free-standing artifacts, plus the slots
+## How many of p's BOARD_LIMIT creature slots are taken: creatures plus the slots
 ## of p's units that an enemy is borrowing right now (take_control): those slots stay reserved so the unit can come home.
 ## A reserved slot is shared with an enemy unit p is holding at the same time (a swap): at the end of the turn one
 ## leaves and the other comes back, so only the surplus of away units over held ones needs extra room.
@@ -640,10 +640,10 @@ func slots_used(p: int) -> int:
 	for borrowed: Card in players[p]["board"]:
 		if borrowed.home_owner >= 0:
 			held += 1
-	return players[p]["board"].size() + players[p]["relics"].size() + maxi(0, away - held)
+	return players[p]["board"].size() + maxi(0, away - held)
 
 
-## True while p still has a free field slot for a unit or an artifact. Slots frozen by Rei Gelado don't count.
+## True while p still has a free creature slot. Slots frozen by Rei Gelado don't count.
 func has_free_slot(p: int) -> bool:
 	return slots_used(p) + int(players[p]["frozen_slots"]) < BOARD_LIMIT
 
@@ -655,7 +655,7 @@ func has_slot_or_banish(p: int) -> bool:
 
 
 ## The uids p may banish from their own field to make room for a new permanent when the field is
-## full: every unit and every free-standing artifact they control. Empty while a slot is still free.
+## full: creatures they control. Artifacts cannot pay this cost. Empty while a slot is still free.
 func room_banish_options(p: int) -> Array:
 	var options: Array = []
 	if has_free_slot(p):
@@ -663,8 +663,6 @@ func room_banish_options(p: int) -> Array:
 	if not survival_ward_active(p): # a banish prevented by the ward cannot pay a placement cost
 		for unit: Card in players[p]["board"]:
 			options.append(unit.uid)
-	for artifact: Card in players[p]["relics"]:
-		options.append(artifact.uid)
 	return options
 
 
@@ -1930,8 +1928,8 @@ static func _is_spell(cd: Dictionary) -> bool:
 	return cd.get("type", "") == "spell"
 
 
-## True when the Bateria may help pay this source (a spell, leader ability, activated ability or equip action):
-## only Rápido and Instantâneo ones. Lento always uses plain Momentum.
+## Regular spell and ability costs may use Bateria only at Rápido or Instantâneo speed.
+## Equipar is a separate exception, independent of its speed.
 func battery_pays(src: Dictionary) -> bool:
 	return speed_of(src) != "lento"
 
@@ -2013,9 +2011,12 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 				out.append(c.uid)
 			out.append(LEADER_UID[p])
 			out.append(LEADER_UID[opponent(p)])
-		"enemy_artifact": # a free-standing artifact on the opponent's side, or a unit that is also an artifact
+		"enemy_artifact":
 			for c: Card in players[opponent(p)]["relics"] + _unit_artifacts_on_board(opponent(p)):
 				out.append(c.uid)
+			for bearer: Card in players[opponent(p)]["board"]:
+				for worn: Card in bearer.equipped_cards:
+					out.append(worn.uid)
 		"ally_artifact": # a free-standing artifact on the player's own side (a unit-artifact is not one: it cannot be worn)
 			for c: Card in players[p]["relics"]:
 				out.append(c.uid)
@@ -2211,7 +2212,7 @@ func meets_subtype_requirement(target_uid: int, spec: String, effects: Array) ->
 			continue
 		var wanted_subtype := String(effect.get("subtype", ""))
 		if wanted_subtype != "":
-			var artifact := find_relic(target_uid)
+			var artifact := find_equip_artifact(target_uid)
 			if artifact == null or not artifact.data().get("subtypes", []).has(wanted_subtype):
 				return false
 		if effect.get("no_subtypes", false):
@@ -2397,7 +2398,7 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 			return not survival_ward_active(p) and not players[p]["board"].is_empty()
 		return has_slot_or_banish(p) # on a full field the player banishes one of their permanents
 	if CardDB.is_relic(cd):
-		return _sorcery_time(p) and has_slot_or_banish(p) # put on the field like a unit, but through the stack
+		return can_cast_speed(p, speed_of(cd)) # artifacts never use a creature slot
 	if not can_cast_speed(p, speed_of(cd)):
 		return false
 	if cd.has("extra_cost"):
@@ -2477,7 +2478,7 @@ func takes_field_slot(cd: Dictionary, as_subito := false) -> bool:
 		return true
 	if cd["type"] == "unit":
 		return not cd.get("cost_sacrifice", false)
-	return CardDB.is_relic(cd)
+	return false
 
 
 ## The extra cost of putting a permanent on a full field: banishes `banish_uid` from p's field.
@@ -2489,8 +2490,6 @@ func _banish_for_room(p: int, banish_uid: int, slot: int) -> int:
 		if banished_index < slot:
 			slot -= 1 # the slot was picked with the banished unit still on the board
 		banish_unit(banished_unit)
-	else:
-		banish_relic(find_relic(banish_uid))
 	return slot
 
 
@@ -2733,22 +2732,58 @@ func _pay_activation_cost(p: int, payer_uid: int, ability: Dictionary) -> int:
 	return 0
 
 
-## A free-standing pure artifact may declare a separate Equipar action in `equip_from_field`.
+## Finds a loose or attached artifact with its own Equipar action.
+func find_equip_artifact(uid: int) -> Card:
+	var loose := find_relic(uid)
+	if loose != null:
+		return loose
+	for player in players:
+		for carrier: Card in player["board"]:
+			for artifact: Card in carrier.equipped_cards:
+				if artifact.uid == uid:
+					return artifact
+	return null
+
+
+## Legal Equipar targets, excluding the current bearer and applying the card's restrictions.
+func equip_targets_from_field(p: int, uid: int) -> Array:
+	var artifact := find_equip_artifact(uid)
+	if artifact == null or artifact.owner != p:
+		return []
+	var action: Dictionary = artifact.data().get("equip_from_field", {})
+	var effects: Array = action.get("effects", [])
+	var spec := target_spec(effects)
+	if spec == "":
+		return []
+	var carrier := equipment_carrier(artifact)
+	if carrier != null and carrier.owner != p:
+		return []
+	var aims := valid_targets(p, spec, uid, false, effects).filter(func(target: int) -> bool:
+		var holder := find_unit(target)
+		return holder != null and holder.equipment_capacity() != 0
+	)
+	if carrier != null:
+		aims.erase(carrier.uid)
+	return aims
+
+
+## Equipar is a separate action, and can move gear to a different allied creature.
+## Its cost is paid with Bateria first, even when the action is Lento.
 func can_equip_from_field(p: int, uid: int, allow_unreachable := false) -> bool:
-	var artifact := find_relic(uid)
+	var artifact := find_equip_artifact(uid)
 	if artifact == null or artifact.owner != p:
 		return false
 	if equip_pending(uid):
 		return false # its Equipar is already on the stack: equipping it twice makes no sense
 	var action: Dictionary = card_of(artifact).get("equip_from_field", { })
-	if action.is_empty() or not can_cast_speed(p, speed_of(action)) or int(action["cost"]) > budget(p, battery_pays(action)):
+	if action.is_empty() or not can_cast_speed(p, speed_of(action)) or int(action["cost"]) > budget(p, true):
 		return false
 	var effects: Array = action.get("effects", [])
 	var spec := target_spec(effects)
 	return (
 		spec != ""
 		and (
-			not affordable_aims(p, valid_targets(p, spec, uid, false, effects), int(action["cost"]), battery_pays(action)).is_empty()
+			not affordable_aims(p, equip_targets_from_field(p, uid), int(action["cost"]), true).is_empty()
 			or (allow_unreachable and targets_blocked_by_reach(p, spec, uid))
 		)
 	)
@@ -2758,16 +2793,14 @@ func can_equip_from_field(p: int, uid: int, allow_unreachable := false) -> bool:
 func equip_from_field(p: int, uid: int, target: int) -> Array:
 	if not can_equip_from_field(p, uid):
 		return []
-	var artifact := find_relic(uid)
+	var artifact := find_equip_artifact(uid)
 	var action: Dictionary = card_of(artifact).get("equip_from_field", { })
-	var effects: Array = action.get("effects", [])
-	var spec := target_spec(effects)
-	if spec == "" or not valid_targets(p, spec, uid, false, effects).has(target):
+	if not equip_targets_from_field(p, uid).has(target):
 		return []
-	var tax := repulsao_tax(p, [target]) if spec != "" else 0
-	if int(action["cost"]) + tax > budget(p, battery_pays(action)):
+	var tax := repulsao_tax(p, [target])
+	if int(action["cost"]) + tax > budget(p, true):
 		return []
-	_pay(p, int(action["cost"]) + tax, battery_pays(action))
+	_pay(p, int(action["cost"]) + tax, true)
 	if tax > 0:
 		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	stack_system().push(p, "artifact_equip", uid, artifact.card_id, target, speed_of(action))
@@ -3148,11 +3181,35 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 ## Takes `amount` Durability from an artifact on the field. True when none is left (the caller then calls
 ## break_artifact). Does nothing for a card without Durability.
 func spend_durability(c: Card, amount: int) -> bool:
-	if amount <= 0 or c.durability_left() < 0:
+	var before := c.durability_left()
+	if amount <= 0 or before < 0:
 		return false
+	if before > 0 and amount >= before and CardDB.is_artifact(c.data()) and c.zone in ["relics", "equipped"]:
+		var spare := _find_durability_spare(c)
+		if spare != null:
+			emit_event({ "type": "trigger", "uid": spare.uid, "player": spare.owner,
+				"card_id": spare.card_id, "trigger": "condicional", "target": c.uid })
+			c.durability_used += before - 1
+			break_artifact(spare) # destroy directly; another spare cannot replace this one
+			if before > 1:
+				emit_event({ "type": "durability_lost", "player": c.owner, "uid": c.uid, "card_id": c.card_id, "left": 1 })
+			return false
 	c.durability_used += amount
 	emit_event({ "type": "durability_lost", "player": c.owner, "uid": c.uid, "card_id": c.card_id, "left": c.durability_left() })
 	return c.durability_left() == 0
+
+
+## Consume only one spare per break, preferring the oldest loose one before using equipped spares.
+func _find_durability_spare(worn: Card) -> Card:
+	var player: Dictionary = players[worn.owner]
+	for spare: Card in player["relics"]:
+		if spare != worn and bool(spare.data().get("durability_spare", false)):
+			return spare
+	for carrier: Card in player["board"]:
+		for spare: Card in carrier.equipped_cards:
+			if spare != worn and spare.owner == worn.owner and bool(spare.data().get("durability_spare", false)):
+				return spare
+	return null
 
 
 ## spend_durability followed by breaking the artifact when it runs out: the one call for "X loses N Durability".
@@ -3289,6 +3346,8 @@ func transform_into(c: Card, into_id: String) -> void:
 		if not c.keywords.has(keyword) and not ["escudo", "escudo_magico", "escudo_supremo"].has(keyword):
 			c.keywords.append(keyword)
 	for worn in c.equipped_cards: # the equipment stays on, so what it gave the unit stays too
+		if worn.data().has("equipped_mechanical_hp"):
+			worn.worn_grant["hp"] = int(stack_system().equipment_grant_for(c, worn).get("hp", 0))
 		c.atk += int(worn.worn_grant.get("atk", 0))
 		c.hp += int(worn.worn_grant.get("hp", 0))
 		for keyword in worn.worn_grant.get("keywords", []):
@@ -3420,7 +3479,7 @@ func return_to_hand(c: Card, cost_increase := 0) -> bool:
 		players[owner_player]["board"].erase(c)
 		_end_borrowed_control(c) # a borrowed unit goes back to its real owner's hand, not the thief's
 		owner_player = c.owner
-		stack_system().return_equipment_to_hand(c)
+		stack_system().detach_equipment(c)
 		if c.data().get("token", false):
 			_move(c, "")
 			emit_event({ "type": "return_to_hand", "uid": c.uid, "player": owner_player, "card_id": c.card_id })
@@ -3446,7 +3505,7 @@ func return_incarnation_to_sanctuary(c: Card) -> bool:
 		return false
 	if c.zone == "board":
 		players[owner_player]["board"].erase(c)
-		stack_system().return_equipment_to_hand(c)
+		stack_system().detach_equipment(c)
 		c.capture_permanent_buffs()
 	elif c.zone == "hand":
 		players[owner_player]["hand"].erase(c)
@@ -3899,13 +3958,8 @@ func _counter(p: int, sid: int) -> void:
 	stack_system().counter(p, sid)
 
 
-## A free-standing artifact resolved: it takes a field slot (or goes to the graveyard if the
-## field filled up while it waited on the stack).
+## A loose artifact resolves into its own unlimited zone, not a creature slot.
 func _place_relic(p: int, c: Card) -> void:
-	if not has_free_slot(p):
-		players[p]["graveyard"].append(c)
-		_move(c, "graveyard")
-		return
 	players[p]["relics"].append(c)
 	_move(c, "relics")
 	# an artifact can be born protected (Escudo Supremo) or indestructible (Baluarte Santo)
@@ -3932,7 +3986,7 @@ func spend_supreme_shield(holder: Card, source_uid := 0) -> bool:
 	return true
 
 
-## Destroys a free-standing artifact: it leaves the field (freeing its slot) for the graveyard.
+## Destroys a loose artifact and puts it in the graveyard.
 func destroy_relic(c: Card) -> void:
 	var p := c.owner
 	if not players[p]["relics"].has(c):
@@ -3951,7 +4005,7 @@ func destroy_relic(c: Card) -> void:
 
 
 ## Exiles a free-standing artifact from the field: it never goes to the graveyard, so no Ao Morrer
-## and no "fell recently" memory (unlike destroy_relic). Its slot is free again.
+## and no "fell recently" memory (unlike destroy_relic).
 func banish_relic(c: Card, visual_group := 0) -> void:
 	var p := c.owner
 	if not players[p]["relics"].has(c):
@@ -3963,7 +4017,7 @@ func banish_relic(c: Card, visual_group := 0) -> void:
 
 
 func _release_equipment(c: Card, unit_died := false) -> void:
-	stack_system().release_equipment(c, unit_died)
+	stack_system().detach_equipment(c, unit_died)
 
 
 ## Can p do anything right now besides passing?
@@ -6135,7 +6189,7 @@ func _move_dead_units() -> void:
 					# remembered before the equipment drops to the graveyard, so an Aliado Morre can still take it (Nina)
 					var dying_equipment: Array = c.equipped_cards.duplicate()
 					var death_position: int = players[p]["board"].find(c)
-					var death_row_size: int = players[p]["board"].size() + players[p]["relics"].size() + int(players[p]["frozen_slots"])
+					var death_row_size: int = players[p]["board"].size() + int(players[p]["frozen_slots"])
 					players[p]["board"].erase(c)
 					# a borrowed unit rests in its REAL owner's graveyard; the death triggers stay with the controller p
 					_end_borrowed_control(c)

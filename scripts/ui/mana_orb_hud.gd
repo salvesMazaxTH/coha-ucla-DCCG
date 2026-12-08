@@ -135,7 +135,7 @@ class BatteryMeter extends Control:
 		capacity = maximum
 		custom_minimum_size = Vector2(165, 22)
 		mouse_filter = Control.MOUSE_FILTER_PASS
-		tooltip_text = "Bateria: %d/%d. Gasta primeiro ao pagar feitiços e habilidades Rápidas ou Instantâneas." % [current, capacity]
+		tooltip_text = "Bateria: %d/%d. Gasta primeiro ao pagar Equipar e feitiços e habilidades Rápidos ou Instantâneos." % [current, capacity]
 
 	func _draw() -> void:
 		var font := UITheme.font("heavy")

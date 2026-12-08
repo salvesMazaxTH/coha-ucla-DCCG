@@ -51,10 +51,10 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	elif action == "kill_leader":
 		_kill_leader(context, target_uid)
 	elif action == "destroy_artifact":
-		var artifact := context.game.find_relic(target_uid)
+		var artifact := context.game.find_equip_artifact(target_uid)
 		if artifact != null and (required_subtype == "" or artifact.data().get("subtypes", []).has(required_subtype)):
 			if not artifact.has_kw("indestrutivel"):
-				context.game.destroy_relic(artifact)
+				context.game.break_artifact(artifact)
 		elif artifact == null and required_subtype == "":
 			# A unit that is also an artifact (Relojoeiro Pino-14) is destroyed like any unit: it dies.
 			var unit_artifact := context.game.find_unit(target_uid)

@@ -46,6 +46,11 @@ var deck_piles := { } ## player -> LeaderView.DeckPile: each deck, drawn by the 
 var graveyard_piles := { } ## player -> GraveyardPile: each graveyard, a face-up pile right beside its deck
 var motes: CPUParticles2D
 
+const ArtifactRailScript = preload("res://scripts/ui/artifact_rail.gd")
+const ArtifactGridScript = preload("res://scripts/ui/artifact_grid.gd")
+var artifact_grid: ArtifactGridScript
+var _artifact_rails := {}
+
 var g: GameState
 var vs_ai := true
 var viewer := 0 ## whose perspective is drawn
@@ -737,6 +742,7 @@ func clear_table() -> void:
 
 ## Frees the persistent match-table panels (Chronicle): a new match or a screen without them.
 func drop_table_panels() -> void:
+	_close_artifact_grid()
 	if table_panels:
 		for panel in table_panels.get_children():
 			table_panels.remove_child(panel)
@@ -889,11 +895,18 @@ func _render_now(previous_wards: Dictionary = {}) -> void:
 	_render_hand_limit_warning()
 	_render_leader(op, Vector2(lane_cx - LeaderView.CX, LEADER_Y_OP), previous_wards)
 	_render_leader(me, Vector2(lane_cx - LeaderView.CX, LEADER_Y_ME), previous_wards)
+	_sync_enter_aim()
 	_render_board(op, board_lane_y(op))
 	_render_board(me, board_lane_y(me))
+	_sync_enter_aim()
+	_render_artifact_rail(op)
+	_render_artifact_rail(me)
+	if g.phase in ["search", "over", "mulligan", "discard"]:
+		_close_artifact_grid()
+	else:
+		_refresh_artifact_grid()
 	_place_combat_units()
 	_render_provocation_warning()
-	_sync_enter_aim()
 	_sync_effect_choice_prompt()
 	_render_side()
 	table_keeper.finish() # before the game-over nodes are counted: pieces that left the table go now
@@ -1492,9 +1505,7 @@ func board_cell(count: int, index: int) -> Vector2:
 
 func _render_board(p: int, y: float) -> void:
 	var board: Array = g.players[p]["board"]
-	# units first, then the free-standing artifacts, then the slots frozen by Rei Gelado
 	var slots_taken: int = laid_out_slots(p)
-	_render_relics(p, y, slots_taken)
 	_render_frozen_slots(p, y, slots_taken)
 	for i in board.size():
 		var unit: Card = board[i]
@@ -1593,6 +1604,9 @@ func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, boar
 			unit_view.position.x + 4 + 4 * preview_index,
 			roundf(board_y + peek if owner == viewer else board_y - peek),
 		)
+		if viewer_can_act() and _is_target(worn.uid):
+			preview.highlight = TARGET
+			preview.left_clicked.connect(func(_card: CardView): _click_worn_preview(worn.uid))
 		preview.right_clicked.connect(table_overlays.show_overlay)
 		layer.add_child(preview)
 		layer.move_child(preview, unit_view.get_index())
@@ -1615,7 +1629,7 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 	if equipment_count > 4:
 		tooltip += "\n- e mais %d" % (equipment_count - 4)
 	badge.tooltip_text = tooltip
-	badge.pressed.connect(table_overlays.show_equipment_collection.bind(unit, owner))
+	badge.pressed.connect(_equipment_badge_clicked.bind(unit.uid))
 	var x := roundf(unit_view.position.x + (unit_view.size.x - badge.size.x) / 2.0)
 	var y := roundf(board_y + card_size.y + 14.0 if owner == viewer else board_y - badge.size.y - 14.0)
 	badge.position = Vector2(x, y)
@@ -1630,39 +1644,156 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 ## slams when it just entered (Provocação enters tapped).
 ## Free-standing artifacts (Ossuário Sem Fundo...) stand in the lane right after the units,
 ## each one taking a slot. Click: pick it as a target, or open the overlay (with its Ativar button).
-func _render_relics(p: int, y: float, slots_taken: int) -> void:
-	var relics: Array = g.players[p]["relics"]
-	var first_relic_slot: int = g.players[p]["board"].size()
-	for j in relics.size():
-		var relic: Card = relics[j]
-		var relic_view_data := { "uid": relic.uid }
-		if relic.durability_left() >= 0:
-			relic_view_data["durability_left"] = relic.durability_left() # every artifact shows how much Durabilidade it has left
-		if relic.data().has("momentum_store"):
-			relic_view_data["stored_momentum"] = relic.stored_momentum # Bateria de Segunda Mão shows how much it holds
-		# Baluarte Santo is born protected: it needs the golden ring too (and loses ring and tag once it breaks)
-		relic_view_data["supreme_shield"] = relic.supreme_shield
+func artifact_rail_rect(p: int) -> Rect2:
+	var left := lane_cx + 120.0
+	var right := col_x - (98.0 if p == viewer else 214.0) # opponent still needs room for the exile pile
+	return Rect2(left, 680.0 if p == viewer else 8.0, maxf(220.0, right - left), ArtifactRailScript.HEIGHT)
+
+
+func _open_artifact_grid(p: int) -> void:
+	if g == null or _input_must_wait() or aim_drag:
+		return
+	_close_artifact_grid()
+	table_overlays.close_overlay()
+	table_overlays.close_graveyard()
+	artifact_grid = ArtifactGridScript.new()
+	artifact_grid.setup(Vector2(stage_w, STAGE_H), p, p == viewer, _leader_color(p))
+	artifact_grid.closed.connect(_close_artifact_grid)
+	artifact_grid.chosen.connect(_choose_grid_artifact)
+	add_child(artifact_grid)
+	_refresh_artifact_grid()
+	Sfx.play("ui_click")
+
+
+func _close_artifact_grid() -> void:
+	if not is_instance_valid(artifact_grid):
+		return
+	var old := artifact_grid
+	artifact_grid = null
+	remove_child(old)
+	old.queue_free()
+
+
+func _choose_grid_artifact(card: CardView, inspect: bool) -> void:
+	var uid := card.uid
+	if g == null or not is_instance_valid(artifact_grid):
+		return
+	var relic := g.find_relic(uid)
+	if relic == null:
+		_refresh_artifact_grid()
+		return
+	if not targeting.is_empty() and not inspect:
+		if viewer_can_act() and _is_target(uid) and not _input_must_wait():
+			_close_artifact_grid()
+			_fire_target(uid)
+		return
+	# The grid keeps its scroll position behind the detail overlay. The detail overlay already owns Ativar and Equipar.
+	table_overlays.show_overlay(card)
+
+
+func _artifact_view_data(relic: Card) -> Dictionary:
+	var data := { "uid": relic.uid, "compact_artifact": true, "supreme_shield": relic.supreme_shield }
+	if relic.durability_left() >= 0:
+		data["durability_left"] = relic.durability_left()
+	if relic.data().has("momentum_store"):
+		data["stored_momentum"] = relic.stored_momentum
+	return data
+
+
+func _refresh_artifact_grid() -> void:
+	if not is_instance_valid(artifact_grid) or g == null:
+		return
+	var p := artifact_grid.side
+	var entries: Array = []
+	for group: Array in _artifact_groups(p):
+		var relic: Card = group.back()
+		var aiming := not targeting.is_empty()
+		var legal := _is_target(relic.uid)
+		var can_equip := not aiming and p == viewer and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
+		entries.append({
+			"id": relic.card_id, "view": _artifact_view_data(relic), "count": group.size(),
+			"suffix": table_overlays.scale_suffix(p, CardDB.card(relic.card_id), relic.card_id),
+			"name": card_name(relic.card_id), "outline": TARGET if legal else (OK if can_equip else Color.TRANSPARENT),
+			"ability": not aiming and p == viewer and viewer_can_act() and g.can_activate(viewer, relic.uid, true)
+		})
+	artifact_grid.refresh(entries, not targeting.is_empty())
+
+
+func artifact_aim_origin(uid: int) -> Vector2:
+	var source: Control = views.get(uid)
+	if is_instance_valid(source):
+		return visual_rect_of(source).get_center()
+	var relic := g.find_relic(uid)
+	return layer.get_global_transform() * artifact_rail_rect(relic.owner).get_center() if relic != null else Vector2.ZERO
+
+
+## In table order by first occurrence, just like the Fonte piles. Distinct live states never share a face.
+func _artifact_groups(p: int) -> Array:
+	var groups: Array = []
+	var indices := {}
+	for relic: Card in g.players[p]["relics"]:
+		var state := relic.to_dict()
+		state.erase("uid")
+		var selected := not _target_selection_numbers(relic.uid).is_empty() or _is_target(relic.uid) \
+			or int(targeting.get("uid", 0)) == relic.uid
+		var identity := var_to_str([state, relic.durability_left(), relic.exhausted, relic.activated_turn == g.turn,
+			relic.activated_zone_used, relic.used_turn, relic.zone_used_effects, relic.uid if selected else 0])
+		if not indices.has(identity):
+			indices[identity] = groups.size()
+			groups.append([])
+		(groups[indices[identity]] as Array).append(relic)
+	return groups
+
+
+func _render_artifact_rail(p: int) -> void:
+	var rect := artifact_rail_rect(p)
+	var groups := _artifact_groups(p)
+	var overflow := groups.size() > ArtifactRailScript.capacity(rect.size.x)
+	var capacity := ArtifactRailScript.capacity(rect.size.x, overflow)
+	var visible_groups := groups if not overflow else groups.slice(-capacity)
+	var hidden := groups.size() - visible_groups.size()
+	var hidden_targets := false
+	for i in range(hidden):
+		if _is_target(groups[i].back().uid):
+			hidden_targets = true
+			break
+	var piece := "artifact_rail%d" % p
+	var tint := _leader_color(p)
+	var signature := [rect.size.x, hidden, hidden_targets, tint]
+	var rail: Control = _kept_piece(piece, signature)
+	if rail == null:
+		rail = ArtifactRailScript.new()
+		rail.setup(rect.size.x, tint, hidden, hidden_targets)
+		rail.overflow_requested.connect(_open_artifact_grid.bind(p))
+		table_keeper.keep(layer, piece, rail, signature)
+	rail.position = rect.position
+	_artifact_rails[p] = rail
+	for j in visible_groups.size():
+		var group: Array = visible_groups[j]
+		var relic: Card = group.back()
+		var relic_view_data := _artifact_view_data(relic)
 		var relic_piece := "relic%d" % relic.uid
 		var text_suffix: String = table_overlays.scale_suffix(p, CardDB.card(relic.card_id), relic.card_id)
-		var relic_signature := [relic.card_id, relic_view_data, board_card_scale(), text_suffix]
+		var relic_signature := [relic.card_id, relic_view_data, ArtifactRailScript.CARD_SCALE, text_suffix, group.size()]
 		var v: CardView = _kept_piece(relic_piece, relic_signature)
 		if v != null and (v.dragging or v.inst != relic_view_data):
 			table_keeper.drop(relic_piece)
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = CardView.new().setup(relic.card_id, relic_view_data, board_card_scale())
+			v = CardView.new().setup(relic.card_id, relic_view_data, ArtifactRailScript.CARD_SCALE)
 			v.text_suffix = text_suffix
+			v.tooltip_text = card_name(relic.card_id)
 			v.left_clicked.connect(_on_relic_click)
 			v.right_clicked.connect(table_overlays.show_overlay)
 			v.drag_started.connect(_relic_drag_start) # only fires while the relic is draggable
+			ArtifactRailScript.dress_stack(v, group.size())
 		_center_pivot(v)
-		var cell := board_cell(slots_taken, first_relic_slot + j)
-		v.position = Vector2(cell.x + (cell.y - v.size.x) / 2.0, y)
+		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow)
 		v.ability_ready = p == viewer and targeting.is_empty() and viewer_can_act() and g.can_activate(viewer, relic.uid, true)
-		v.draggable = p == viewer and targeting.is_empty() and viewer_can_act() and not _input_must_wait() \
-				and g.can_equip_from_field(viewer, relic.uid, true)
-		var outline := Color.TRANSPARENT
+		var can_equip := p == viewer and targeting.is_empty() and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
+		v.draggable = can_equip and not _input_must_wait()
+		var outline := OK if can_equip else Color.TRANSPARENT
 		var selected_numbers := _target_selection_numbers(relic.uid)
 		if not selected_numbers.is_empty():
 			outline = SEL
@@ -1759,6 +1890,9 @@ func _decorate_unit(v: CardView, unit: Card, p: int) -> void:
 			var extra := g.repulsao_tax(viewer, [first, unit.uid]) - g.repulsao_tax(viewer, [first])
 			if extra > 0:
 				_tag(v, "+%d MOMENTUM · REPULSÃO" % extra, UITheme.MOMENTUM)
+	elif not _worn_targets(unit).is_empty():
+		outline = TARGET
+		_tag(v, "MIRAR EQUIPAMENTO", TARGET)
 	elif targeting.get("kind") == "block" and targeting["uid"] == unit.uid:
 		outline = SEL # the blocker being aimed right now
 	elif g.combat_system().in_attacks_window(viewer) and g.combat_system().selected_attackers.has(unit.uid):
@@ -2117,7 +2251,7 @@ func _hand_drag_start(v: CardView) -> void:
 func _drop_slot(x: float) -> int:
 	var count: int = laid_out_slots(viewer)
 	var slot := 0
-	for i in g.players[viewer]["board"].size(): # artifacts always stay after the units
+	for i in g.players[viewer]["board"].size():
 		var cell := board_cell(count, i)
 		if x > cell.x + cell.y / 2.0:
 			slot += 1
@@ -2131,18 +2265,6 @@ func _show_drop_gap(slot: int) -> void:
 	drag_gap_slot = slot
 	var board: Array = g.players[viewer]["board"]
 	var count: int = laid_out_slots(viewer) + (1 if slot >= 0 else 0)
-	for relic: Card in g.players[viewer]["relics"]: # artifacts sit after the units, so they always slide right
-		var relic_view: Control = views.get(relic.uid)
-		if not is_instance_valid(relic_view):
-			continue
-		var relic_index: int = board.size() + g.players[viewer]["relics"].find(relic) + (1 if slot >= 0 else 0)
-		var relic_cell := board_cell(count, relic_index)
-		relic_view.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT).tween_property(
-			relic_view,
-			"position:x",
-			relic_cell.x + (relic_cell.y - relic_view.size.x) / 2.0,
-			0.12,
-		)
 	for i in board.size():
 		var unit: Card = board[i]
 		var unit_view: Control = views.get(unit.uid)
@@ -2171,7 +2293,11 @@ func _dragged_hand_card_is_over_play_line(v: CardView, pointer_position: Vector2
 func _hand_drag_move(v: CardView) -> void:
 	var m := layer.get_global_transform().affine_inverse() * v.input_position
 	var over_play_line := _dragged_hand_card_is_over_play_line(v, m)
-	var is_unit: bool = CardDB.card(v.card_id)["type"] == "unit"
+	var card_type := String(CardDB.card(v.card_id)["type"])
+	var is_unit := card_type == "unit"
+	var rail: Control = _artifact_rails.get(viewer)
+	if is_instance_valid(rail):
+		rail.set_receptive(card_type == "artifact" and not _input_must_wait() and g.can_play(viewer, v.uid, true))
 	# during an animation the board is left alone (the gap would fight the moving units) and no aim
 	# starts: the card just follows the finger, and dropping it plays it once the animation ends
 	var table_busy := _input_must_wait()
@@ -2183,7 +2309,7 @@ func _hand_drag_move(v: CardView) -> void:
 	elif not table_busy:
 		_show_drop_gap(-1)
 	if (
-		v.get_meta("aim", false) and TableView.MY_LANE.has_point(m)
+		v.get_meta("aim", false) and (TableView.MY_LANE.has_point(m) or (card_type == "artifact" and artifact_rail_rect(viewer).has_point(m)))
 		and targeting.is_empty() and viewer_can_act() and not table_busy and g.can_play(viewer, v.uid, true)
 	):
 		# a targeted card crossing into the board turns into an aim: it goes back to the hand
@@ -2200,6 +2326,9 @@ func _hand_drag_move(v: CardView) -> void:
 
 
 func _hand_drag_end(v: CardView) -> void:
+	var rail: Control = _artifact_rails.get(viewer)
+	if is_instance_valid(rail):
+		rail.set_receptive(false)
 	v.modulate = Color.WHITE
 	var m := layer.get_global_transform().affine_inverse() * v.input_position
 	var over_play_line := _dragged_hand_card_is_over_play_line(v, m)
@@ -3529,6 +3658,17 @@ func _input(e: InputEvent) -> void:
 		toggle_fullscreen()
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(artifact_grid) and e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode == KEY_ESCAPE:
+			if overlay:
+				table_overlays.close_overlay()
+			else:
+				_close_artifact_grid()
+			get_viewport().set_input_as_handled()
+			return
+		if e.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+			get_viewport().set_input_as_handled()
+			return
 	# here (not in _unhandled_input) so a button that kept the focus from a click does not swallow Space / Enter
 	if e is InputEventKey and e.pressed and not e.echo:
 		var key_used := false
@@ -3585,6 +3725,9 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 		var card_uid := _card_uid_at(gp)
 		if card_uid != 0 and card_uid != targeting.get("uid", 0):
 			_queued_inputs.append(_click_card_when_settled.bind(card_uid))
+		return
+	var hovered_bearer := g.find_unit(_card_uid_at(gp))
+	if _pick_worn_target(hovered_bearer):
 		return
 	var u := _target_at(gp)
 	if u != 0:
@@ -3897,6 +4040,8 @@ func _is_target(uid: int) -> bool:
 		return g.activation_cost_option_targets(viewer, int(targeting["uid"]), int(targeting["mode"])).has(uid)
 	if targeting["kind"] == "room_banish":
 		return g.room_banish_options(viewer).has(uid)
+	if targeting["kind"] == "field_equip":
+		return g.equip_targets_from_field(viewer, int(targeting["uid"])).has(uid)
 	if targeting["kind"] == "block":
 		return g.combat_system().block_candidates_for(uid, viewer).has(int(targeting["uid"]))
 	if (
@@ -3922,7 +4067,7 @@ func _aimed_effects() -> Array:
 			if activator != null:
 				return g.card_of(activator).get("activated", { }).get("effects", [])
 		"field_equip":
-			var artifact := g.find_relic(targeting["uid"])
+			var artifact := g.find_equip_artifact(targeting["uid"])
 			if artifact != null:
 				return g.card_of(artifact).get("equip_from_field", { }).get("effects", [])
 	return []
@@ -3950,13 +4095,12 @@ func _fire_target(uid: int, confirmed := false) -> void:
 			_confirm_room_banish_target.bind(int(targeting["uid"]), uid),
 		)
 		return
-	if targeting["kind"] in ["hand", "field_equip"] and not confirmed \
-			and (targeting["kind"] == "field_equip" or CardDB.is_equipment(CardDB.card(targeting["card_id"]))):
+	if targeting["kind"] == "field_equip" and not confirmed:
 		var unit := g.find_unit(uid)
 		if unit != null and not unit.has_equipment_room():
 			table_overlays.ask_confirm(
 				"SUBSTITUIR EQUIPAMENTO?",
-				"Esta criatura já tem um Equipamento. Se continuar, o mais antigo volta para a mão do dono.",
+				"Esta criatura já está no limite de Equipamentos. Se continuar, o mais antigo volta à área de artefatos.",
 				"EQUIPAR ASSIM MESMO",
 				"CANCELAR",
 				_confirm_equipment_target.bind(int(targeting["uid"]), uid),
@@ -4049,7 +4193,7 @@ func _confirm_room_banish_target(hand_uid: int, target_uid: int) -> void:
 func _confirm_equipment_target(hand_uid: int, target_uid: int) -> void:
 	table_overlays.close_concede()
 	if (
-		g == null or not viewer_can_act() or targeting.get("kind") not in ["hand", "field_equip"] \
+		g == null or not viewer_can_act() or targeting.get("kind") != "field_equip" \
 				or int(targeting.get("uid", 0)) != hand_uid
 		or not _is_target(target_uid)
 	):
@@ -4070,6 +4214,44 @@ func _on_leader_click(p: int) -> void:
 ## A click on a unit on the field does its job (fire a target, pick an attacker/blocker...);
 ## when it has nothing to do there it opens the card overlay instead, like a click in the hand.
 ## During an animation the click waits and runs when it ends (see _queued_inputs).
+func _worn_targets(unit: Card) -> Array[int]:
+	var legal: Array[int] = []
+	if unit == null or targeting.get("spec", "") != "enemy_artifact" or not viewer_can_act():
+		return legal
+	for worn: Card in unit.equipped_cards:
+		if _is_target(worn.uid):
+			legal.append(worn.uid)
+	return legal
+
+
+func _pick_worn_target(unit: Card) -> bool:
+	var legal := _worn_targets(unit)
+	if legal.is_empty():
+		return false
+	if legal.size() == 1 and not _is_target(unit.uid):
+		_fire_target(legal[0])
+	else:
+		table_overlays.show_equipment_collection(unit, unit.owner, true)
+	return true
+
+
+func _equipment_badge_clicked(bearer_uid: int) -> void:
+	var unit := g.find_unit(bearer_uid)
+	if unit == null:
+		return
+	if not targeting.is_empty():
+		if viewer_can_act() and not _wait_for_table(_equipment_badge_clicked.bind(bearer_uid)):
+			_pick_worn_target(unit)
+		return
+	table_overlays.show_equipment_collection(unit, unit.owner)
+
+
+func _click_worn_preview(uid: int) -> void:
+	if _wait_for_table(_click_worn_preview.bind(uid)):
+		return
+	_pick_target_when_settled(uid)
+
+
 func _on_unit_click(v: CardView) -> void:
 	if _input_must_wait() and _click_should_wait(v.uid):
 		_queue_card_click(v.uid)
@@ -4156,6 +4338,8 @@ func _unit_click_acted(v: CardView) -> bool:
 	if combat.in_blockers_window(viewer) and (targeting.is_empty() or targeting.get("kind") == "block"):
 		return _block_click(unit)
 	if not targeting.is_empty():
+		if _pick_worn_target(unit):
+			return true
 		if _is_target(v.uid):
 			_fire_target(v.uid)
 			return true
@@ -4437,7 +4621,7 @@ func _render_provocation_warning() -> void:
 
 func _pack_combat_row(p: int) -> void:
 	var entries: Array = []
-	for card: Card in g.players[p]["board"] + g.players[p]["relics"]:
+	for card: Card in g.players[p]["board"]:
 		var view: Control = views.get(card.uid)
 		if not is_instance_valid(view):
 			continue

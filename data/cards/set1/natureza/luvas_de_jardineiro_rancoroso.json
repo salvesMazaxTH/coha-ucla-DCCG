@@ -11,17 +11,13 @@
   "cost": 2,
   "durability": 1,
   "art": "natureza/luvas_de_jardineiro_rancoroso.webp",
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "buff",
-      "target": "ally_unit",
-      "atk": 1,
-      "keywords": [
-        "toxico"
-      ]
-    }
-  ],
-  "text": "Equipar: concede +1 de Ataque e Tóxico à criatura equipada.",
+  "equip_from_field": {
+    "cost": 1,
+    "speed": "lento",
+    "effects": [{"action": "equip_self", "target": "ally_unit"}]
+  },
+  "equipped_grant": {"atk": 1, "keywords": ["toxico"]},
+  "effects": [],
+  "text": "Equipar (1): concede +1 de Ataque e Tóxico à criatura equipada.",
   "flavor": "Ele jura que as plantas começaram."
 }

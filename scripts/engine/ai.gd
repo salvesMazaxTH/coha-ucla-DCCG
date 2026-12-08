@@ -441,7 +441,20 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			return first_incarnation_events
 	var incarnation_rank := _incarnation_rank_against_hand(g, p)
 	var incarnation_was_tried := false
-	# hand first; Réquiem spells in the graveyard are the fallback (they cost 2 more)
+	# Gear already on the table can be equipped before buying another card.
+	for artifact: Card in g.players[p]["relics"]:
+		if not g.can_equip_from_field(p, artifact.uid):
+			continue
+		var best: Card = null
+		for uid in g.equip_targets_from_field(p, artifact.uid):
+			var ally := g.find_unit(uid)
+			if ally != null and ally.has_equipment_room() and (best == null or g.atk_of(ally) > g.atk_of(best)):
+				best = ally
+		if best != null:
+			var equipped := g.equip_from_field(p, artifact.uid, best.uid)
+			if not equipped.is_empty():
+				return equipped
+	# hand first; Réquiem spells in the graveyard are the fallback (they cost 1 more)
 	var candidates: Array = g.playable_prepared_cards(p) + _hand_most_expensive_first(g, p) + g.requiem_cards(p)
 	for card: Card in candidates:
 		if not incarnation_was_tried and incarnation_rank >= _base_cost(card):
@@ -593,10 +606,6 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 			else _pick_target(g, p, spec2, card_data, 0, true))
 		if second_target == 0:
 			return { }
-	if CardDB.is_equipment(card_data):
-		var equipment_target := g.find_unit(target)
-		if equipment_target == null or not equipment_target.has_equipment_room():
-			return { } # never bounce existing gear back to hand just to play another one
 	var kept_cast := { }
 	if (card_data["type"] == "spell" and not _spell_changes_the_game(g, p, card.uid, target, second_target, kept_cast)):
 		return { } # it would resolve and change nothing: keep the Momentum (and the card)

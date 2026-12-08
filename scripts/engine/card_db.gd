@@ -303,8 +303,8 @@ static func _validate_card(id: String, cd: Dictionary) -> void:
 		_validate_effects(err, act.get("effects", []))
 	if cd.has("equip_from_field"):
 		var equip_action: Dictionary = cd["equip_from_field"]
-		if type != "artifact" or not (cd.get("subtypes", []) as Array).is_empty():
-			err.call("equip_from_field só pode ser usado por artefatos sem subtipo")
+		if type != "artifact" or is_local(cd):
+			err.call("equip_from_field só pode ser usado por artefatos que não sejam Locais")
 		if not equip_action.has("cost"):
 			err.call("equip_from_field sem \"cost\"")
 		if equip_action.has("speed") and equip_action["speed"] not in SPEEDS:
@@ -622,10 +622,9 @@ static func is_local(cd: Dictionary) -> bool:
 	return is_artifact(cd) and cd.get("subtypes", []).has("local")
 
 
-## A free-standing artifact (an artifact that is not Equipar): it stays on its owner's side of the
-## field, taking one of the BOARD_LIMIT slots, until an effect destroys it. It never fights.
+## All noncreature artifacts enter play loose; they never need a creature slot.
 static func is_relic(cd: Dictionary) -> bool:
-	return is_artifact(cd) and not is_equipment(cd)
+	return is_artifact(cd)
 
 
 static func is_leader_card(id: String) -> bool:

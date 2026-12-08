@@ -165,11 +165,6 @@ func resolve_stack() -> void:
 			return
 		var p: int = item["player"]
 		var effects := effects_of(item)
-		# For equipment: the unit's stats before the buff, to work out what the equipment gave it
-		var stats_before_equip := {}
-		var equip_target := game.find_unit(int(item.get("target", 0)))
-		if item["kind"] == "card" and CardDB.is_equipment(CardDB.card(item["card_id"])) and equip_target != null:
-			stats_before_equip = unit_stats(equip_target)
 		var is_enter: bool = item["kind"] == "enter_trigger"
 		if is_enter and game.consume_entry_interdiction(p, String(item["card_id"]), int(item["uid"]), "enter"):
 			game.check_state()
@@ -178,8 +173,8 @@ func resolve_stack() -> void:
 		# an Ao Entrar never fizzles: a target that left is simply skipped by the effect itself
 		var spec := "" if is_enter else game.target_spec(effects)
 		var gone := spec != "" and not game.valid_targets(p, spec).has(int(item["target"]))
-		if item["kind"] == "artifact_equip" and game.find_relic(int(item["uid"])) == null:
-			gone = true # the source artifact must still be free-standing when Equipar resolves
+		if item["kind"] == "artifact_equip":
+			gone = not game.equip_targets_from_field(p, int(item["uid"])).has(int(item["target"]))
 		if item.get("forced_target", false):
 			gone = int(item["target"]) > 0 and game.find_unit(int(item["target"])) == null # only a unit that left the board is lost
 		if gone and item["kind"] == "card" and CardDB.card(item["card_id"]).get("same_target_ok", false) and game.valid_targets(p, spec).has(int(item.get("target2", 0))):
@@ -206,9 +201,9 @@ func resolve_stack() -> void:
 				game._run_effects(resolve_context, effects)
 				game._spell_resolving = false
 		if game.phase == "effect_choice":
-			_choice_resolution = {"item": item, "spec": spec, "gone": gone, "stats": stats_before_equip, "lower": lower_stack_sids}
+			_choice_resolution = {"item": item, "gone": gone, "lower": lower_stack_sids}
 			return
-		_complete_resolved_item(item, spec, gone, stats_before_equip)
+		_complete_resolved_item(item, gone)
 	_finish_resolution_priority(lower_stack_sids)
 
 ## A triggered ability (Ao Morrer, "quando você conjura", Ao Atacar...) resolves from the stack: its PendingTrigger
@@ -219,9 +214,9 @@ func _resolve_trigger_item(item: Dictionary, lower_stack_sids: Dictionary) -> vo
 	if trigger != null and not game._chain_stopped():
 		trigger.resolve(game)
 	if game.phase == "effect_choice":
-		_choice_resolution = {"item": item, "spec": "", "gone": false, "stats": {}, "lower": lower_stack_sids}
+		_choice_resolution = {"item": item, "gone": false, "lower": lower_stack_sids}
 		return
-	_complete_resolved_item(item, "", false, {})
+	_complete_resolved_item(item, false)
 	_finish_resolution_priority(lower_stack_sids)
 
 func resume_choice_resolution() -> void:
@@ -229,24 +224,16 @@ func resume_choice_resolution() -> void:
 		return
 	var waiting := _choice_resolution
 	_choice_resolution = {}
-	_complete_resolved_item(waiting["item"], waiting["spec"], waiting["gone"], waiting["stats"])
+	_complete_resolved_item(waiting["item"], waiting["gone"])
 	_finish_resolution_priority(waiting["lower"])
 
-func _complete_resolved_item(item: Dictionary, spec: String, gone: bool, stats_before_equip: Dictionary) -> void:
+func _complete_resolved_item(item: Dictionary, gone: bool) -> void:
 	var p: int = item["player"]
 	if item.get("virtual", false):
 		pass # cast by a unit: there is no card to send anywhere
 	elif item["kind"] == "card":
-		var holder := game.find_unit(int(item["target"]))
 		var played := take_stack_card(item)
-		if CardDB.is_equipment(CardDB.card(item["card_id"])) and holder != null and spec != "" and game.valid_targets(p, spec).has(int(item["target"])):
-			var granted := stat_gain_since(holder, stats_before_equip)
-			# The equipment row owns these changes; they must not survive as permanent unit modifiers.
-			for source_entry in granted["stat_sources"]:
-				holder.stat_sources.erase(source_entry)
-			granted.erase("stat_sources")
-			attach(holder, played, granted)
-		elif CardDB.is_relic(CardDB.card(item["card_id"])) and not gone:
+		if CardDB.is_relic(CardDB.card(item["card_id"])) and not gone:
 			game._place_relic(p, played)
 		elif item.get("requiem", false) or played.banish_after_cast:
 			game._banish_requiem(played)
@@ -264,8 +251,7 @@ func _complete_resolved_item(item: Dictionary, spec: String, gone: bool, stats_b
 ## echo_next_spell (Mali Magarc's Dragão Primordial): a spell cast while the echo was armed (play_card stamps
 ## "echo_source" on its stack item) is cast again right after it resolves, aimed at the same target(s). The echo is a
 ## virtual item (no card behind it, so it never reaches the graveyard) and it carries no "echo_source" (no loop).
-## It DOES count as a cast for the spell_cast listeners (Mali Primordial's own +1 Ataque / Escudo Mágico counter, Pipoca
-## Arcana), announced through a throwaway Card because the event needs one. The opponent can respond to it, and it fizzles by itself
+## It DOES count as a cast for spell_cast listeners (Pipoca Arcana), announced through a throwaway Card. The opponent can respond to it, and it fizzles by itself
 ## if a target is gone. A countered original never gets here, so it leaves no echo behind.
 func _queue_spell_echo(item: Dictionary, gone: bool) -> void:
 	var echo_source := int(item.get("echo_source", 0))
@@ -318,52 +304,27 @@ func take_stack_card(item: Dictionary) -> Card:
 	return Card.new(uid, item["card_id"], int(item["player"]), "stack")
 
 ## Equipment stays on the board under its unit. A unit normally holds only one (see Card.equipment_capacity):
-## equipping a full unit sends its oldest equipment back to its owner's hand (not to the graveyard),
+## equipping a full unit leaves its oldest equipment loose in its owner's artifact area,
 ## and the unit loses what that equipment had given it. `granted` is what the new one gave.
 func attach(holder: Card, eq: Card, granted: Dictionary = {}) -> void:
 	while not holder.has_equipment_room():
-		return_equipment_to_hand(holder, holder.equipped_cards[0])
+		detach_equipment(holder, false, holder.equipped_cards[0])
 	eq.worn_grant = granted
 	holder.equipped_cards.append(eq)
 	game._move(eq, "equipped")
 	game.emit_event({"type": "attach", "uid": holder.uid, "equip_uid": eq.uid, "card_id": eq.card_id})
 
-## The stats an equipment's buff can change, as they are right now.
-func unit_stats(unit: Card) -> Dictionary:
-	return {
-		"atk": unit.atk, "hp": unit.hp, "armor": unit.armor, "critico": unit.critico,
-		"rapidez": unit.rapidez, "cap_atk_gain": unit.cap_atk_gain,
-		"keywords": unit.keywords.duplicate(), "shield": unit.shield,
-		"magic_shield": unit.magic_shield, "supreme_shield": unit.supreme_shield,
-		"stat_sources": unit.stat_sources.duplicate(true),
-	}
+## Printed grant for this bearer. Robots and artifact creatures qualify once, even if they are both.
+func equipment_grant_for(bearer: Card, equipment: Card) -> Dictionary:
+	var data := equipment.data()
+	var grant: Dictionary = data.get("equipped_grant", {})
+	var mechanical_hp := int(data.get("equipped_mechanical_hp", 0))
+	var bearer_data := bearer.data()
+	if mechanical_hp > 0 and (CardDB.is_unit_artifact(bearer_data) or "robo" in bearer_data.get("tribe", [])):
+		grant = grant.duplicate()
+		grant["hp"] = int(grant.get("hp", 0)) + mechanical_hp
+	return grant
 
-## What the unit gained since `before` (a unit_stats snapshot). Keywords the unit already had are not
-## counted. New stat-source notes are returned separately so equipment can own and remove those changes too.
-func stat_gain_since(unit: Card, before: Dictionary) -> Dictionary:
-	if before.is_empty():
-		return {}
-	var gained_keywords: Array = []
-	for keyword in unit.keywords:
-		if not before["keywords"].has(keyword):
-			gained_keywords.append(keyword)
-	var unmatched_sources: Array = before["stat_sources"].duplicate(true)
-	var gained_sources: Array = []
-	for source_entry in unit.stat_sources:
-		var previous_index := unmatched_sources.find(source_entry)
-		if previous_index >= 0:
-			unmatched_sources.remove_at(previous_index)
-		else:
-			gained_sources.append(source_entry.duplicate(true))
-	return {
-		"atk": unit.atk - before["atk"], "hp": unit.hp - before["hp"], "armor": unit.armor - before["armor"],
-		"critico": maxi(0, unit.critico - before["critico"]), "rapidez": maxi(0, unit.rapidez - before["rapidez"]),
-		"cap_atk_gain": maxi(0, unit.cap_atk_gain - before["cap_atk_gain"]),
-		"keywords": gained_keywords, "shield": unit.shield and not before["shield"],
-		"magic_shield": unit.magic_shield and not before["magic_shield"],
-		"supreme_shield": unit.supreme_shield and not before["supreme_shield"],
-		"stat_sources": gained_sources,
-	}
 
 ## Gives the unit what an equipment's `granted` says (the mirror of remove_equipment_bonus), for an equipment that
 ## changes hands: a Nina taking the equipment of a fallen ally. Returns what the unit really gained, which
@@ -436,27 +397,45 @@ func _equipment_leaving(c: Card, only: Card) -> Array[Card]:
 		leaving.append(only)
 	return leaving
 
-## Gives one of the unit's equipment back to its owner's hand, to be played again (all of them when `only` is null).
-func return_equipment_to_hand(c: Card, only: Card = null) -> void:
-	var leaving := _equipment_leaving(c, only)
-	for old_equipment in leaving:
-		if not c.equipped_cards.has(old_equipment):
+## Unlinks an artifact from its bearer and withdraws its grants, without leaving play.
+func unlink_equipment(c: Card, equipment: Card) -> void:
+	c.equipped_cards.erase(equipment)
+	remove_equipment_bonus(c, equipment)
+
+
+## Gear falls loose, maintaining Durability, unless its own rule attaches it to another bearer.
+func detach_equipment(c: Card, unit_died := false, only: Card = null) -> void:
+	for equipment in _equipment_leaving(c, only):
+		if not c.equipped_cards.has(equipment):
 			continue
-		c.equipped_cards.erase(old_equipment)
-		remove_equipment_bonus(c, old_equipment)
-		game.players[c.owner]["hand"].append(old_equipment)
-		game._move(old_equipment, "hand")
-		game.emit_event({"type": "equipment_returned", "uid": c.uid, "equip_uid": old_equipment.uid, "card_id": old_equipment.card_id})
+		var next_bearer: Card = null
+		if unit_died and equipment.data().get("reequip_random_ally_on_bearer_death", false):
+			var eligible: Array[Card] = []
+			for ally: Card in game.players[equipment.owner]["board"]:
+				if ally != c and game.hp_left(ally) > 0 and ally.equipment_capacity() != 0:
+					eligible.append(ally)
+			if not eligible.is_empty():
+				next_bearer = eligible[game.rng.randi_range(0, eligible.size() - 1)]
+		unlink_equipment(c, equipment)
+		if next_bearer != null:
+			while not next_bearer.has_equipment_room():
+				detach_equipment(next_bearer, false, next_bearer.equipped_cards[0])
+			attach(next_bearer, equipment, apply_equipment_bonus(next_bearer, equipment_grant_for(next_bearer, equipment)))
+			continue
+		game.players[equipment.owner]["relics"].append(equipment)
+		game._move(equipment, "relics", {"unit_died": unit_died})
+		game.emit_event({"type": "equipment_detached", "uid": c.uid, "equip_uid": equipment.uid, "card_id": equipment.card_id, "player": equipment.owner})
+
 
 ## Sends one of the unit's equipment to its owner's graveyard (all of them when `only` is null). `unit_died` is true
-## only when the unit died (not on a bounce or a banish): the equipment's card_moved event carries it so Mala Sem Alça can tell.
+## only when the unit died (not on a bounce or a banish): the equipment's card_moved event carries it for listeners.
 func release_equipment(c: Card, unit_died := false, only: Card = null) -> void:
 	var leaving := _equipment_leaving(c, only)
 	for eq in leaving:
 		if not c.equipped_cards.has(eq):
 			continue
 		c.equipped_cards.erase(eq)
-		game.players[c.owner]["graveyard"].append(eq)
+		game.players[eq.owner]["graveyard"].append(eq)
 		game._move(eq, "graveyard", {"unit_died": unit_died})
 		game.emit_event({"type": "equipment_break", "uid": c.uid, "equip_uid": eq.uid, "card_id": eq.card_id})
 
@@ -602,8 +581,11 @@ func has_play(p: int) -> bool:
 		if game.can_play(p, c.uid):
 			return true
 	for c in game.players[p]["board"] + game.players[p]["relics"]:
-		if game.can_activate(p, c.uid):
+		if game.can_activate(p, c.uid) or game.can_equip_from_field(p, c.uid):
 			return true
+		for equipment: Card in c.equipped_cards:
+			if game.can_equip_from_field(p, equipment.uid):
+				return true
 	for c in game.players[p]["graveyard"]:
 		if game.is_requiem(c) and game.can_play(p, c.uid):
 			return true
