@@ -1,0 +1,36 @@
+{
+  "name": "Quebra-Linha",
+  "set": 3,
+  "type": "artifact",
+  "subtypes": [
+    "equipment"
+  ],
+  "rarity": "epic",
+  "essence": [
+    "furia",
+    "montanha"
+  ],
+  "element": "metal",
+  "cost": 4,
+  "art": "montanha/quebra_linha.webp",
+  "equip_from_field": {
+    "cost": 2,
+    "speed": "lento",
+    "effects": [
+      {
+        "action": "equip_self",
+        "target": "ally_unit"
+      }
+    ]
+  },
+  "equipped_grant": {
+    "atk": 2,
+    "armor": 1,
+    "keywords": [
+      "sobrepujanca"
+    ]
+  },
+  "effects": [],
+  "text": "Equipar (2): concede +2 de Ataque, Armadura 1 e Sobrepujança à criatura equipada.",
+  "flavor": "A muralha não cede de uma vez. Basta abrir uma brecha."
+}

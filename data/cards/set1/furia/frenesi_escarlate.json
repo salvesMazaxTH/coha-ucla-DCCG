@@ -4,7 +4,7 @@
   "type": "spell",
   "rarity": "uncommon",
   "essence": "furia",
-  "cost": 3,
+  "cost": 2,
   "speed": "instantaneo",
   "art": "furia/frenesi_escarlate.webp",
   "effects": [
@@ -23,8 +23,14 @@
       "action": "damage",
       "target": "ally_unit",
       "amount": 1
+    },
+    {
+      "trigger": "on_play",
+      "action": "damage",
+      "target": "own_leader",
+      "amount": 2
     }
   ],
-  "text": "Uma criatura aliada à sua escolha recebe +4 de Ataque e Sobrepujança até o fim do turno. Ela sofre 1 de dano.",
+  "text": "Uma criatura aliada à sua escolha recebe +4 de Ataque e Sobrepujança até o fim do turno. Ela sofre 1 de dano e seu Líder sofre 2.",
   "flavor": "A última chama abre caminho."
 }

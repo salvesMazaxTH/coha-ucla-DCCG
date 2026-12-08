@@ -67,10 +67,12 @@ func _battery_equip() -> void:
 	_orbs(g, 0)
 	g.players[0]["battery"] = 2
 	_check(not g.can_play(0, axe.uid), "Bateria does not pay to play a loose artifact")
-	g.players[0]["battery"] = 3
+	g.players[0]["battery"] = 4
 	_check(not g.can_play(0, axe.uid), "even enough Bateria does not pay to play the artifact")
 	g.players[0]["battery"] = 2
 	_orbs(g, 3)
+	_check(not g.can_play(0, axe.uid), "three orbs cannot cover a printed cost of four")
+	_orbs(g, 4)
 	_play(g, axe)
 	_check(g.players[0]["momentum"] == 0 and g.players[0]["battery"] == 2, "playing a loose artifact spends only orbs")
 	_check(g.can_equip_from_field(0, axe.uid), "Lento Equipar is legal with Bateria and no orbs")
@@ -270,13 +272,13 @@ func _run() -> void:
 	_check(g.room_banish_options(0).size() == GameState.BOARD_LIMIT, "artifacts cannot free a creature slot")
 	var axe := _hand(g, "machado_duas_alvoradas")
 	_play(g, axe)
-	_check(g.players[0]["momentum"] == 7 and g.find_relic(axe.uid) == axe and a.atk == atk_a, "Axe costs 3 to play loose without granting stats")
+	_check(g.players[0]["momentum"] == 6 and g.find_relic(axe.uid) == axe and a.atk == atk_a, "Axe costs 4 to play loose without granting stats")
 	_equip(g, axe, a)
-	_check(g.players[0]["momentum"] == 5 and a.first_equipment() == axe and a.atk == atk_a + 4, "Axe costs 2 to equip and grants +4")
+	_check(g.players[0]["momentum"] == 4 and a.first_equipment() == axe and a.atk == atk_a + 4, "Axe costs 2 to equip and grants +4")
 	_check(not g.equip_targets_from_field(0, axe.uid).has(a.uid), "cannot pay to equip a card to its existing bearer")
 	axe.durability_used = 1
 	_equip(g, axe, b)
-	_check(g.players[0]["momentum"] == 3 and a.equipped_cards.is_empty() and a.atk == atk_a and b.atk == atk_b + 4 and axe.durability_left() == 1,
+	_check(g.players[0]["momentum"] == 2 and a.equipped_cards.is_empty() and a.atk == atk_a and b.atk == atk_b + 4 and axe.durability_left() == 1,
 		"re-equip moves same object and stat grant, preserving damage to gear")
 	b.damage = 50
 	g.check_state()

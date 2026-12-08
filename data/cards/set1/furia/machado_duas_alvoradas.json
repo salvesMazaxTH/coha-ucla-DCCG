@@ -5,7 +5,7 @@
   "subtypes": ["equipment"],
   "rarity": "mythic",
   "essence": "furia",
-  "cost": 3,
+  "cost": 4,
   "durability": 2,
   "art": "furia/machado_duas_alvoradas.webp",
   "equip_from_field": {
