@@ -194,7 +194,10 @@ func resolve_stack() -> void:
 				var entering := game.find_unit(int(item["uid"]))
 				if entering != null:
 					game._announce(entering, effects, "on_enter")
-				game.run_enter_effects(game._enter_context(p, int(item["uid"]), int(item["target"]), int(item.get("target2", 0))), effects)
+				var enter_context := game._enter_context(p, int(item["uid"]), int(item["target"]), int(item.get("target2", 0)))
+				if game._has_action(effects, "pay_to_destroy"):
+					enter_context.source_card_id = String(item["card_id"])
+				game.run_enter_effects(enter_context, effects)
 			else:
 				var resolve_context := EffectContext.new(game, p, "on_play" if item["kind"] == "card" else "")
 				resolve_context.source_card_id = String(item.get("card_id", "")) if item["kind"] == "card" else ""

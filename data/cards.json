@@ -230,7 +230,7 @@
   "keywords": {
     "requiem": {
       "name": "Réquiem",
-      "text": "Você pode lançar este feitiço do seu cemitério pagando 1 orbe de Momentum a mais. Depois de lançado, ele é banido."
+      "text": "Você pode jogar esta carta do seu cemitério pelo custo de Réquiem. Feitiços custam 1 orbe de Momentum a mais e são banidos depois de lançados. Criaturas seguem o texto da carta."
     },
     "sobrepujanca": {
       "name": "Sobrepujança",

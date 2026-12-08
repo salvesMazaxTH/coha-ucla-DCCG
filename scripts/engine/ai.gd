@@ -49,7 +49,13 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			if target == 0:
 				target = _pick_target(g, p, asked_spec, card_data, int(g.pending_enter["uid"]))
 			var events := g.choose_enter_target(p, target)
-			return events if not events.is_empty() else g.choose_enter_target(p, 0)
+			if not events.is_empty():
+				return events
+			if g.pending_enter.get("required", false):
+				var options := g.affordable_aims(p, g.valid_targets(p, asked_spec, int(g.pending_enter["uid"]), false, card_data["effects"]), 0, false)
+				if not options.is_empty():
+					return g.choose_enter_target(p, int(options[0]))
+			return g.choose_enter_target(p, 0)
 		"effect_choice":
 			return _choose_effect_option(g, p)
 		"discard":
@@ -168,6 +174,15 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 	if g.pending_effect_choice.get("sofi_forecast", false):
 		return g.choose_effect_option(p, _predict_opening_event(g, p))
 	var options: Array = g.pending_effect_choice.get("options", [])
+	if options.any(func(o): return o.has("payment_zone")):
+		var target := g.find_unit(g._effect_choice_context.chosen_target)
+		if target == null or target.owner == p or target.has_kw("indestrutivel") or target.supreme_shield or target.magic_shield:
+			for index in options.size():
+				if options[index].get("skip", false):
+					return g.choose_effect_option(p, index)
+		for index in options.size(): # the offered graveyard mode comes first: prefer not to lose a hand card
+			if options[index].has("payment_zone") and g.effect_choice_available(index):
+				return g.choose_effect_option(p, index)
 	var best_index := -1
 	var best_target := 0
 	var best_score := -INF
@@ -316,6 +331,25 @@ static func _choose_search(g: GameState) -> int:
 				best_value = value
 				best_option = int(option["uid"])
 		return best_option
+	if g.pending_search.get("destroy_payment", "") == "graveyard":
+		var lowest := 999
+		for option: Dictionary in g.pending_search.get("cards", []):
+			var cd := CardDB.card(option["card_id"])
+			var value := int(cd.get("cost", 0)) + (10 if cd.get("keywords", []).has("requiem") else 0)
+			if value < lowest:
+				lowest = value
+				best_uid = int(option["uid"])
+		return best_uid
+	if g.pending_search.get("either_grave", false):
+		for option: Dictionary in g.pending_search.get("cards", []):
+			var cd := CardDB.card(option["card_id"])
+			var score := int(cd.get("cost", 0)) + (10 if cd.get("keywords", []).has("requiem") else 0)
+			if int(option["owner"]) == g.decider():
+				score -= 100
+			if best_uid == 0 or score > best_score:
+				best_uid = int(option["uid"])
+				best_score = score
+		return best_uid
 	# search options are plain dicts {uid, card_id}
 	for option in g.pending_search.get("cards", []):
 		var card_data := CardDB.card(option["card_id"])
@@ -492,6 +526,22 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 	for unit: Card in g.players[p]["board"]:
 		# untargeted Ao Ativar, before attacking (e.g. Yuki's temporary attack)
 		var activated_effects: Array = unit.data().get("activated", { }).get("effects", [])
+		if unit.card_id == "coveira_do_expediente" and g.can_activate(p, unit.uid) and not g.survival_ward_active(p) and not g.players[p]["deck"].is_empty():
+			var fodder: Array = []
+			for uid in g.valid_targets(p, "other_ally_unit", unit.uid, false, activated_effects):
+				var ally := g.find_unit(uid)
+				if ally.supreme_shield:
+					continue
+				# Scry 1 is not worth a live attacker: prefer a body that replaces itself or must die anyway.
+				if ally.requiem_sacrifice_turn == g.turn or g._has_trigger_effect(ally.effect_list(), "on_death") or g.atk_of(ally) == 0:
+					fodder.append(uid)
+			var sacrifice := _pick_weakest_sacrifice(g, fodder)
+			if sacrifice != 0:
+				return g.activate(p, unit.uid, sacrifice)
+		if g._has_action(activated_effects, "rebuild_artifact") and g.can_activate(p, unit.uid):
+			var payer := _rebuild_artifact_pick(g, p, unit, activated_effects)
+			if payer != 0:
+				return g.activate(p, unit.uid, payer)
 		if (
 			g.can_activate(p, unit.uid) and g.target_spec(activated_effects) == "" and g.can_attack(unit)
 			and _revive_is_worth_it(g, p, activated_effects) and _filtered_banish_is_worth_it(g, p, unit, activated_effects)
@@ -592,6 +642,10 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	if card.card_id == LADEIRA_CARD_ID and not _ladeira_has_playable_finisher(g, p, card):
 		return { }
 	var card_data := CardDB.card(card.card_id)
+	if card.zone == "graveyard" and card_data.get("requiem_end_sacrifice", false):
+		var aim_spec := g.enter_spec(card_data)
+		if aim_spec != "" and g.valid_targets(p, aim_spec, card.uid, false, card_data["effects"]).is_empty():
+			return {} # do not spend resources on a temporary body that cannot affect anything now
 	if g.takes_field_slot(card_data, g.is_subito_play(p, card_data)) and not g.has_free_slot(p):
 		return { } # the AI never banishes its own permanents to make room
 	var is_unit: bool = card_data["type"] == "unit"

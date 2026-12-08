@@ -15,6 +15,7 @@ var cost_zero_turn := -1 ## this copy costs 0 during this turn; -1 = no turn-spe
 var cost_mod := 0 ## added to the cost in every zone and never reset (A Vagante Sombria: -1 per card of yours sent to the graveyard)
 var permanent_buffs: Dictionary = {} ## permanent unit upgrades that survive a non-death return to hand or the Santuário
 var banish_after_cast := false ## taken back from the graveyard by "grave_retrieve": it is banished when its next cast ends
+var requiem_sacrifice_turn := -1 ## A creature cast via Réquiem must be sacrificed at this turn's end step.
 var banish_at_turn_end := false ## put into play by "summon_hand_pick" (Dona Gertrudes): banished when the turn ends
 var home_owner := -1 ## set only while the unit is under borrowed control ("take_control"): the player it really belongs to; -1 = it is under its own owner's control
 var over: Dictionary = {} ## per-instance overrides of the card data (atk, hp, keywords, effects, text...)
@@ -123,7 +124,7 @@ var stored_momentum := 0 ## Momentum held by an artifact with "momentum_store": 
 ## Fields copy_modifiers_from leaves alone: who the card is and where it is, what only matters in other zones, and
 ## what a unit DID (not what was done to it).
 const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnation", "equipped_cards", "worn_grant",
-		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "home_owner", "plunder_until", "plunder_group", "plunder_home",
+		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "requiem_sacrifice_turn", "home_owner", "plunder_until", "plunder_group", "plunder_home",
 		"intrinsic_atk", "intrinsic_hp",
 		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
@@ -209,6 +210,7 @@ func enter_board(is_incarnation: bool, overrides: Dictionary = {}) -> void:
 	var kws: Array = cd.get("keywords", []).duplicate()
 	incarnation = is_incarnation
 	banish_at_turn_end = false # a revived copy is a normal unit again
+	requiem_sacrifice_turn = -1
 	atk = int(cd["atk"])
 	hp = int(cd["hp"])
 	intrinsic_atk = 0
@@ -634,6 +636,8 @@ func to_dict() -> Dictionary:
 		d["cost_mod"] = cost_mod
 	if not permanent_buffs.is_empty():
 		d["permanent_buffs"] = permanent_buffs.duplicate(true)
+	if requiem_sacrifice_turn >= 0 and zone == "board":
+		d["requiem_sacrifice_turn"] = requiem_sacrifice_turn
 	if banish_after_cast:
 		d["banish_after_cast"] = true # so the client can warn that the next cast banishes it
 	if death_ward_armed:
@@ -806,6 +810,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 		return c
 	if in_zone != "board":
 		return c
+	c.requiem_sacrifice_turn = int(d.get("requiem_sacrifice_turn", -1))
 	c.incarnation = bool(d["incarnation"])
 	c.atk = int(d["atk"])
 	c.hp = int(d["hp"])

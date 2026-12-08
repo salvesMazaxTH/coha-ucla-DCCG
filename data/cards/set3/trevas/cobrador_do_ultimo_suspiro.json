@@ -1,0 +1,30 @@
+{
+  "name": "Cobrador do Último Suspiro",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "morto_vivo"
+  ],
+  "essence": "trevas",
+  "cost": 3,
+  "atk": 3,
+  "hp": 3,
+  "keywords": [
+    "requiem"
+  ],
+  "requiem_cost": 4,
+  "requiem_end_sacrifice": true,
+  "enter_target_required": true,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "damage",
+      "target": "enemy_unit",
+      "amount": 2
+    }
+  ],
+  "text": "Réquiem (4). Se jogado por Réquiem, sacrifica-se no início da sua etapa final neste turno.\nAo Entrar: causa 2 de dano a uma criatura inimiga à sua escolha.",
+  "flavor": "Ele nunca perdeu a conta. Nem quando entrou nela.",
+  "art": "trevas/cobrador_do_ultimo_suspiro.webp"
+}

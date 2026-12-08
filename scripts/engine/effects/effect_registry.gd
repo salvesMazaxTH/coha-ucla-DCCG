@@ -102,6 +102,8 @@ static var ACTIONS: Dictionary = {
 	"revive_self_delayed": ReviveEffect,
 	"revive_pick": ReviveEffect,
 	"destroy": RemoveEffect,
+	"pay_to_destroy": preload("res://scripts/engine/effects/pay_to_destroy_effect.gd"),
+	"pay_destroy_from_zone": preload("res://scripts/engine/effects/pay_to_destroy_effect.gd"),
 	"destroy_artifact": RemoveEffect,
 	"destroy_enchantment": RemoveEffect,
 	"destroy_artifact_or_enchantment": RemoveEffect,

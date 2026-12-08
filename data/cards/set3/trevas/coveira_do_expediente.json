@@ -1,0 +1,35 @@
+{
+  "name": "Coveira do Expediente",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "trevas",
+  "cost": 2,
+  "atk": 1,
+  "hp": 3,
+  "effects": [],
+  "activated": {
+    "cost": 0,
+    "speed": "lento",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "sacrifice",
+        "target": "other_ally_unit",
+        "then": [
+          {
+            "action": "scry",
+            "target": "none",
+            "count": 1
+          }
+        ]
+      }
+    ]
+  },
+  "text": "Ao Ativar (0) (Lenta) (1x por turno): sacrifica outra criatura aliada. Se fizer isso, Vislumbra 1.",
+  "flavor": "Mais uma? Se chegar depois das seis, fica pra amanhã.",
+  "art": "trevas/coveira_do_expediente.webp"
+}

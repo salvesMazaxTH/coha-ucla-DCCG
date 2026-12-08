@@ -3503,6 +3503,8 @@ func _action_buttons() -> Array:
 			out.append(_action_button("ENTRAR EXAURIDA", func(): handle_action_result(g.choose_enter_tapped(viewer, true)), true))
 			out.append(_action_button("ENTRAR PRONTA", func(): handle_action_result(g.choose_enter_tapped(viewer, false)), true))
 		"enter_target":
+			if g.pending_enter.get("required", false):
+				return out
 			out.append(
 				_action_button(
 					"PULAR EFEITO",

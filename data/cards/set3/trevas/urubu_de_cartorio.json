@@ -1,0 +1,27 @@
+{
+  "name": "Urubu de Cartório",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "fera",
+    "ave"
+  ],
+  "essence": "trevas",
+  "cost": 5,
+  "atk": 2,
+  "hp": 3,
+  "keywords": [
+    "toque_letal"
+  ],
+  "art": "trevas/urubu_de_cartorio.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "pay_to_destroy",
+      "target": "any_unit"
+    }
+  ],
+  "text": "Ao Entrar: você pode escolher uma criatura. Se escolher, descarta uma carta ou bane uma carta do seu cemitério para destruí-la.",
+  "flavor": "A certidão de óbito sai na hora. Às vezes antes."
+}

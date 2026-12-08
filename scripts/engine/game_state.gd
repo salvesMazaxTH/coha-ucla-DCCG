@@ -718,6 +718,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		players[c.owner]["incarnation"]["permanent_buffs"] = c.permanent_buffs.duplicate(true)
 		players[c.owner]["incarnation"]["in_zone"] = true
 	if from_zone == "board" and to_zone != "board":
+		c.requiem_sacrifice_turn = -1
 		c.fragments = 0 # a unit that leaves the board loses its Fragmentos (a death hands them on first)
 		c.clear_counters()
 	if to_zone != "graveyard":
@@ -1708,7 +1709,9 @@ func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 	c += opponent_cost_tax(p, cd) # a curse from the other side of the board; it is a cost, not a discount, so no floor applies
 	if card != null and card.zone == "hand" and play_discount_applies(p, card):
 		c = GrantPlayDiscountEffect.discounted_cost(c, players[p]["play_discount"])
-	var requiem_extra := REQUIEM_EXTRA_COST if card != null and card.zone == "graveyard" else 0
+	var requiem_extra := 0
+	if card != null and card.zone == "graveyard":
+		requiem_extra = int(cd.get("requiem_cost", int(cd["cost"]) + REQUIEM_EXTRA_COST)) - int(cd["cost"])
 	return c + requiem_extra
 
 
@@ -2921,7 +2924,7 @@ func _hand_card(p: int, uid: int) -> Card:
 ## True for a spell with Réquiem (it can be cast from the graveyard).
 func is_requiem(c: Card) -> bool:
 	var cd := CardDB.card(c.card_id)
-	return cd["type"] == "spell" and (cd.get("keywords", []) as Array).has("requiem")
+	return (cd.get("keywords", []) as Array).has("requiem") and (cd["type"] == "spell" or (cd["type"] == "unit" and cd.has("requiem_cost")))
 
 
 ## The card a play action with this uid refers to: from the hand, or a Réquiem spell in the graveyard.
@@ -3100,7 +3103,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 			stack_system().settle()
 			return flush_events()
 	if cd["type"] == "unit":
-		_enter_played_creature(p, inst, slot, paid_cost)
+		_enter_played_creature(p, inst, slot, paid_cost, from_graveyard)
 	else:
 		_stack_cards[hand_uid] = inst
 		_move(inst, "stack")
@@ -3131,8 +3134,11 @@ func _pay_extra_cost(extra_cost: Dictionary, payer_uid: int) -> void:
 
 
 ## Invocations do not occupy the stack. The ordinary queued Ao Entrar still opens its own response window.
-func _enter_played_creature(p: int, c: Card, slot: int, paid_cost: int) -> void:
-	_summon(p, c, c.incarnation, 0, {}, false, slot, false, false, {"paid_cost": paid_cost})
+func _enter_played_creature(p: int, c: Card, slot: int, paid_cost: int, via_requiem := false) -> void:
+	var summon_data := {"paid_cost": paid_cost}
+	if via_requiem:
+		summon_data["requiem"] = true
+	_summon(p, c, c.incarnation, 0, {}, false, slot, false, false, summon_data)
 	check_state()
 
 
@@ -3660,6 +3666,8 @@ func choose_enter_target(p: int, target: int) -> Array:
 	var uid := int(pending_enter["uid"])
 	var asking_second: bool = pending_enter.has("first")
 	var asked_spec: String = pending_enter["spec2"] if asking_second else pending_enter["spec"]
+	if target == 0 and pending_enter.get("required", false):
+		return []
 	var entering_effects: Array = CardDB.card(pending_enter["card_id"]).get("effects", [])
 	if target != 0 and not valid_targets(p, asked_spec, uid, false, entering_effects).has(target):
 		return []
@@ -3758,6 +3766,8 @@ func choose_search(p: int, card_uid: int) -> Array:
 		return [] # a scry is answered by resolve_scry
 	if pending_search.get("inventory_artifacts", false):
 		return _finish_inventory_pick(p, card_uid)
+	if pending_search.has("destroy_payment"):
+		return _finish_destroy_payment(p, card_uid)
 	if pending_search.has("enemy_grave_banish"):
 		return _finish_enemy_grave_banish(p, card_uid)
 	if pending_search.get("summon_from", false):
@@ -4039,6 +4049,63 @@ func _counter(p: int, sid: int) -> void:
 	stack_system().counter(p, sid)
 
 
+## Pay-to-destroy first targets on the stack, then chooses a payment mode and a specific card.
+func begin_destroy_payment(context: EffectContext, zone: String) -> void:
+	var p := context.controller
+	if phase == "search" or zone not in ["hand", "graveyard"]:
+		return
+	if not valid_targets(p, "any_unit", context.self_uid).has(context.chosen_target):
+		return
+	var options: Array = []
+	for card: Card in players[p][zone]:
+		options.append({"uid": card.uid, "card_id": card.card_id})
+	if options.is_empty():
+		return
+	pending_search = {
+		"player": p, "source_uid": context.self_uid, "source_card_id": context.source_id(),
+		"cards": options, "destroy_payment": zone, "destroy_target": context.chosen_target,
+		"discard_hand": zone == "hand", "grave": zone == "graveyard",
+	}
+	search_return = phase
+	phase = "search"
+	emit_event({"type": "search_reveal", "player": p, "source_uid": context.self_uid, "cards": options, "private": zone == "hand"})
+
+
+func _finish_destroy_payment(p: int, card_uid: int) -> Array:
+	var zone := String(pending_search["destroy_payment"])
+	var source_uid := int(pending_search["source_uid"])
+	var source_id := String(pending_search["source_card_id"])
+	var target_uid := int(pending_search["destroy_target"])
+	if valid_targets(p, "any_unit", source_uid).has(target_uid):
+		var payer: Card = null
+		for card: Card in players[p][zone]:
+			if card.uid == card_uid:
+				payer = card
+				break
+		if payer == null:
+			return []
+		players[p][zone].erase(payer)
+		if zone == "hand":
+			players[p]["graveyard"].append(payer)
+			_move(payer, "graveyard")
+			emit_event({"type": "discard", "player": p, "uid": card_uid, "card_id": payer.card_id})
+		else:
+			players[p]["banished"].append(payer)
+			_move(payer, "banished")
+			_emit_banish(payer, p, 0)
+		var context := EffectContext.new(self, p)
+		context.self_uid = source_uid
+		context.source_card_id = source_id
+		context.chosen_target = target_uid
+		EffectRegistry.parse({"action": "destroy", "target": "any_unit"}).apply_to(context, target_uid)
+	pending_search.clear()
+	phase = search_return
+	check_state()
+	stack_system().after_search()
+	stack_system().settle()
+	return flush_events()
+
+
 ## A loose artifact resolves into its own unlimited zone, not a creature slot.
 func _place_relic(p: int, c: Card) -> void:
 	players[p]["relics"].append(c)
@@ -4197,6 +4264,8 @@ func _summon(
 		return # never occupied the board: no unit_entered, Ao Entrar, or Ao Morrer
 	c.enter_board(incarnation or c.incarnation, over) # an Encarnação played back from the hand is still the Encarnação
 	var cd := c.data()
+	if summon_data.get("requiem", false) and cd.get("requiem_end_sacrifice", false):
+		c.requiem_sacrifice_turn = turn
 	if card_id == "eletroad" and not respond and not summon_data.has("paid_cost"):
 		c.remove_meta("eletroad_paid_temporary")
 	_move(c, "board")
@@ -4262,7 +4331,7 @@ func _begin_enter(p: int, c: Card, target: int, ask: bool, respond: bool) -> voi
 	var only_itself: bool = enter_options.size() == 1 and enter_options[0] == uid
 	if only_itself and target == 0:
 		target = uid
-	if ask and spec != "" and not enter_options.is_empty() and not only_itself:
+	if ask and spec != "" and not enter_options.is_empty() and (not only_itself or _has_action(cd["effects"], "pay_to_destroy")):
 		pending_enter = {
 			"player": p,
 			"uid": uid,
@@ -4270,6 +4339,7 @@ func _begin_enter(p: int, c: Card, target: int, ask: bool, respond: bool) -> voi
 			"spec": spec,
 			"spec2": enter_second_spec(cd),
 			"respond": respond,
+			"required": bool(cd.get("enter_target_required", false)),
 		}
 		_enter_target_return = phase
 		phase = "enter_target"
@@ -4284,6 +4354,8 @@ func _begin_enter(p: int, c: Card, target: int, ask: bool, respond: bool) -> voi
 ## True when an Ao Entrar pick can have no effect: a return that is only paid for by an earlier discounted draw
 ## (Naelys), while the deck has no card that draw could take. The pick is asked before the draw happens, so this checks the deck now.
 func _enter_pick_is_moot(p: int, effects: Array) -> bool:
+	if _has_action(effects, "pay_to_destroy") and players[p]["hand"].is_empty() and players[p]["graveyard"].is_empty():
+		return true
 	var draw_min_base_cost := -1
 	for effect in effects:
 		if effect.get("trigger", "") == "on_enter" and effect.get("action", "") == "draw_discounted":
@@ -4609,6 +4681,9 @@ func _begin_search(p: int, e: Dictionary, source_uid: int, fragment_receiver_uid
 	var looked_but_found_nothing := matches.is_empty() and not searched.is_empty()
 	if matches.is_empty() and not looked_but_found_nothing:
 		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
+		if not top_only:
+			_shuffle(searched)
+			emit_event({ "type": "search_shuffle", "player": p })
 		if fragment_receiver_uid != 0:
 			# Partir-se never whiffs: with an empty deck the Fragmento is conjured
 			_give_fragment_with_health(fragment_receiver_uid, String(e.get("card_ids", [""])[0]), int(e.get("attach_fragment_hp", 0)))
@@ -7712,6 +7787,16 @@ func _begin_end_step() -> void:
 	priority = active
 	if not end_step_triggers_done:
 		end_step_triggers_done = true
+		# Remove temporary Réquiem returns before the remaining permanents see the end step.
+		var had_requiem_returns := false
+		for seat in [active, opponent(active)]:
+			for card: Card in players[seat]["board"].duplicate():
+				if card.requiem_sacrifice_turn == turn:
+					card.requiem_sacrifice_turn = -1
+					_sacrifice_unit(seat, card)
+					had_requiem_returns = true
+		if had_requiem_returns:
+			_move_dead_units()
 		var began := GameEvent.new("step_began", active)
 		began.data["step"] = "end"
 		bus().emit(began)

@@ -1,0 +1,22 @@
+{
+  "name": "Ao Verme que Roer Primeiro",
+  "set": 3,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "trevas",
+  "cost": 3,
+  "speed": "lento",
+  "art": "trevas/ao_verme_que_roer_primeiro.webp",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "search_deck",
+      "target": "none",
+      "type": "unit",
+      "essence": "trevas",
+      "printed_trigger": "on_death"
+    }
+  ],
+  "text": "Você procura uma criatura de Trevas com Ao Morrer no seu deck, revela a carta e a coloca na sua mão. Depois, embaralha o deck.",
+  "flavor": "A crítica foi unânime. A primeira página desapareceu na estreia."
+}

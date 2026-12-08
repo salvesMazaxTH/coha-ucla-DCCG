@@ -294,11 +294,11 @@ func show_overlay(v: CardView) -> void:
 		equip_btn.custom_minimum_size = Vector2(action_width, 96)
 		host.overlay.add_child(equip_btn)
 	if host.g != null and host.viewer_can_act() and requiem_uids(host.viewer).has(v.uid):
-		# a Réquiem spell opened from the graveyard viewer: cast it from here (it is banished afterwards)
+		# cast a Réquiem card directly from its graveyard viewer
 		var requiem_uid := v.uid
 		var requiem_card_id := v.card_id
 		var requiem_btn: Button = host.make_button(
-			"Lançar Réquiem (%d)" % v.cost_override,
+			("Invocar via Réquiem (%d)" if CardDB.card(v.card_id)["type"] == "unit" else "Lançar Réquiem (%d)") % v.cost_override,
 			func():
 				close_overlay()
 				close_graveyard()
@@ -668,7 +668,7 @@ func close_graveyard() -> void:
 		grave_panel = null
 
 
-## Uids of the Réquiem spells the viewer can cast from the own graveyard right now (empty for the opponent's).
+## Uids of the Réquiem cards the viewer can cast from the own graveyard right now (empty for the opponent's).
 func requiem_uids(p: int) -> Array:
 	var uids: Array = []
 	if p != host.viewer or host.is_ai(p) or host.g.phase not in ["main", "combat"]:
@@ -798,7 +798,7 @@ func refresh_graveyard() -> void:
 			cv.snowball_level = int(host.g.players[grave_owner]["snowball"])
 			cv.text_suffix = scale_suffix(grave_owner, CardDB.card(grave_card.card_id), grave_card.card_id)
 			if grave_owner == host.viewer and host.g.is_requiem(grave_card):
-				# Réquiem shows what it costs from here (base + 1) and glows when it can be cast now
+				# Réquiem shows the actual cost from here and glows when it can be cast now
 				cv.cost_override = host.g.cost_of(host.viewer, CardDB.card(grave_card.card_id), grave_card)
 				if castable_uids.has(grave_card.uid):
 					cv.highlight = host.OK
@@ -1316,6 +1316,10 @@ func render_search_reveal() -> void:
 		)
 	elif summoning:
 		hint = summon_hint
+	elif host.g.pending_search.get("destroy_payment", "") == "graveyard":
+		hint = "Escolha uma carta do seu cemitério para banir e pagar pela destruição."
+	elif either_grave:
+		hint = "Escolha uma carta de qualquer cemitério para banir."
 	elif enemy_grave_banish > 0:
 		hint = CommanderWordingScript.render("Depois do banimento, o Líder inimigo recupera %d de Vida." % int(host.g.pending_search["leader_heal"]), host.commander_rules_enabled())
 	elif host.g.pending_search.get("grave_copy_to_hand", false) and host.g.pending_search.get("grave_owner", host.g.pending_search["player"]) != host.g.pending_search["player"]:
@@ -1369,6 +1373,8 @@ func render_search_reveal() -> void:
 			hint = "Nenhuma das cartas olhadas pode ser escolhida; o deck será embaralhado."
 		else:
 			hint = "Clique em uma carta que brilha para adicioná-la à sua mão; as outras vão para o fundo do deck."
+			if optional_deck_pick:
+				hint += " Você também pode não pegar nenhuma."
 	elif whole_deck:
 		hint = whole_deck_hint
 	else:
