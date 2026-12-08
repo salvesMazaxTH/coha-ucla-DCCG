@@ -5,7 +5,7 @@ extends RefCounted
 ## from anywhere ("listen": "leader_damaged", see Effect and TriggerBus).
 
 ## Events a card can listen to with "listen" (the unit triggers of cards.json work too).
-const LISTENABLE := ["leader_damaged", "leader_healed", "card_moved", "unit_entered", "unit_damaged", "unit_healed", "card_drawn", "turn_started", "turn_ended", "spell_cast", "spell_resolved", "snowball_cast", "snowball_grande", "unit_readied", "unit_stunned", "unit_targeted", "unit_attacked", "unit_blocked", "attackers_declared", "step_began", "unit_frozen", "unit_frozen_batch", "combat_damage_dealt", "unit_died", "deck_or_hand_loss"]
+const LISTENABLE := ["leader_damaged", "leader_healed", "card_moved", "unit_entered", "artifact_entered", "unit_damaged", "unit_healed", "card_drawn", "turn_started", "turn_ended", "spell_cast", "spell_resolved", "snowball_cast", "snowball_grande", "unit_readied", "unit_stunned", "unit_targeted", "unit_attacked", "unit_blocked", "attackers_declared", "step_began", "unit_frozen", "unit_frozen_batch", "combat_damage_dealt", "unit_died", "deck_or_hand_loss"]
 
 var trigger := "" ## the event name: "on_attack", "leader_damaged", "card_moved"...
 var player := -1 ## whose leader / card / unit it happened to

@@ -19,7 +19,10 @@ const DEFAULT_LEADER_HP := 25
 
 
 ## Old identifiers are accepted only when reading persisted decks or deck codes.
-const LEGACY_CARD_IDS := {"sahrya_garra_escarlate": "sahyra_garra_escarlate"}
+const LEGACY_CARD_IDS := {
+	"sahrya_garra_escarlate": "sahyra_garra_escarlate",
+	"naevor_costura_ossadas": "apolinario_costura_ossadas",
+}
 
 
 static func canonical_card_id(id: String) -> String:
@@ -402,6 +405,8 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 				or triggers_with_effect_choice.has(String(e.get("trigger", e.get("listen", ""))))
 			)
 			and EffectRegistry.parse(e).opens_choice()
+			# This graveyard picker resumes effect_choice continuations after the required return.
+			and not (inside_effect_choice and action == "summon_from" and e.get("source") == "graveyard" and e.get("required", false))
 		):
 			err.call("choose_effect ainda não pode ser combinado com outra tela de escolha")
 		if action not in EffectRegistry.STATIC_ACTIONS:

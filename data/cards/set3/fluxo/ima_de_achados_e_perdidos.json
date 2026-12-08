@@ -1,0 +1,24 @@
+{
+  "name": "Ímã de Achados e Perdidos",
+  "set": 3,
+  "essence": "fluxo",
+  "art": "fluxo/ima_de_achados_e_perdidos.webp",
+  "type": "artifact",
+  "rarity": "epic",
+  "cost": 2,
+  "durability": 2,
+  "speed": "lento",
+  "effects": [],
+  "activated": {
+    "cost": 1,
+    "speed": "lento",
+    "effects": [
+      {
+        "action": "any_grave_banish",
+        "target": "none",
+        "source_wear": 1
+      }
+    ]
+  },
+  "text": "Ao Ativar (1) {lento}: bane uma carta de um cemitério à sua escolha. Este artefato perde 1 de Durabilidade."
+}

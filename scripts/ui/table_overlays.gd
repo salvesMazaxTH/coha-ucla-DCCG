@@ -1040,7 +1040,9 @@ func render_search_reveal() -> void:
 	var inventory: bool = host.g.pending_search.get("inventory_artifacts", false)
 	var inventory_first: int = int(host.g.pending_search.get("inventory_first_uid", 0))
 	var enemy_grave_banish: int = int(host.g.pending_search.get("enemy_grave_banish", 0))
+	var either_grave := bool(host.g.pending_search.get("either_grave", false))
 	var scry_interactive: bool = scry and host.viewer_can_act()
+	var summon_required: bool = host.g.pending_search.get("summon_required", false)
 	var title := "BUSCA NO DECK"
 	if vision:
 		title = "VISÃO DE SOFI"
@@ -1051,7 +1053,7 @@ func render_search_reveal() -> void:
 	elif sacrifice_pick:
 		title = "SACRIFÍCIO"
 	elif summoning:
-		title = "INVOCAÇÃO GRATUITA"
+		title = "VOLTAR DO CEMITÉRIO" if host.g.pending_search.get("grave", false) else "INVOCAÇÃO GRATUITA"
 	elif hand_summon:
 		title = "CAMPEÃ DA MÃO"
 	elif hand_bottom:
@@ -1133,7 +1135,7 @@ func render_search_reveal() -> void:
 		if host.viewer_can_act():
 			sub = "Escolha %d cartas para banir" % enemy_grave_banish if enemy_grave_banish > 1 else "Escolha uma carta para banir"
 		else:
-			sub = "%s escolhe cartas do seu cemitério para banir" % host.player_name(owner)
+			sub = "%s escolhe uma carta de um cemitério para banir" % host.player_name(owner) if either_grave else "%s escolhe cartas do seu cemitério para banir" % host.player_name(owner)
 	if inventory:
 		sub = ("Escolha dois artefatos para devolver à mão" if inventory_first == 0 else "Escolha o segundo artefato para devolver à mão") if host.viewer_can_act() else "%s decide o que preservar" % host.player_name(owner)
 	box.add_child(host.make_label(sub, 20, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
@@ -1205,6 +1207,8 @@ func render_search_reveal() -> void:
 		var eligible: bool = eligible_uids.has(card_uid)
 		var zone := String(option.get("vision_zone", ""))
 		var shown_owner := 1 - owner if enemy_grave_banish > 0 or (vision and zone != "own_top") else owner
+		if either_grave:
+			shown_owner = int(option.get("owner", shown_owner))
 		var display: Dictionary = host.display_instance_for_id(String(option["card_id"]), shown_owner, card_uid)
 		if inventory:
 			if option.get("inventory_kind") == "equipped":
@@ -1283,7 +1287,8 @@ func render_search_reveal() -> void:
 			card_row.add_child(cell)
 		else:
 			card_row.add_child(cv)
-	var summon_hint := "Clique na carta que brilha para invocá-la de graça, ou escolha não invocar nenhuma."
+	var summon_hint := "Escolha uma criatura para colocá-la em campo." if summon_required \
+		else "Clique na carta que brilha para invocá-la de graça, ou escolha não invocar nenhuma."
 	if host.g.pending_search.has("looked_cards") and host.g.pending_search.get("leftover", "bottom") == "bottom":
 		summon_hint += " As outras cartas reveladas vão para o fundo do deck."
 	var grave_optional: bool = host.g.pending_search.get("grave_optional", false) # "grave_to_hand" (Rebobinar): the pick may be skipped
@@ -1297,7 +1302,9 @@ func render_search_reveal() -> void:
 		else "Clique em uma carta que brilha para adicioná-la à sua mão; depois o deck é embaralhado."
 	)
 	if optional_deck_pick and not host.g.pending_search.get("cards", []).is_empty():
-		whole_deck_hint = "Escolha um feitiço ou não pegue nenhum. Depois, o deck é embaralhado."
+		whole_deck_hint = "Escolha uma carta elegível ou não pegue nenhuma. Depois, o deck é embaralhado."
+	if host.g.pending_search.has("rebuild_artifact_cost") and not host.g.pending_search.get("cards", []).is_empty():
+		whole_deck_hint = "Escolha um artefato de custo (%d) para colocá-lo em campo. Depois, embaralhe o deck e recarregue 1 de Bateria." % int(host.g.pending_search["rebuild_artifact_cost"])
 	if row_overflows and whole_deck:
 		whole_deck_hint += " Deslize para o lado para ver o deck todo."
 	var hand_tax_amount: int = int(host.g.pending_search.get("cost_increase", 0))
@@ -1392,7 +1399,7 @@ func render_search_reveal() -> void:
 	)
 	if (
 		(hand_summon or deck_search or summoning or grave_optional or hand_bottom or own_hand_bottom)
-		and host.viewer_can_act() and not mandatory_deck_look
+		and host.viewer_can_act() and not mandatory_deck_look and not summon_required
 	):
 		# these picks are optional: uid 0 means "take no card" (Dona Gertrudes puts no champion in play)
 		# in a deck search that found nothing, the button shuffles the deck

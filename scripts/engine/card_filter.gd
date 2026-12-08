@@ -26,6 +26,8 @@ static func matches(card_id: String, filter: Dictionary) -> bool:
 		return false
 	if filter.has("min_cost") and int(card_data.get("cost", 0)) < int(filter["min_cost"]):
 		return false
+	if filter.has("exact_type") and card_data.get("type", "") != filter["exact_type"]:
+		return false
 	if filter.has("type") and not CardDB.has_type(card_data, String(filter["type"])):
 		return false
 	if filter.has("types_any") and not _has_any_type(card_data, filter["types_any"]):

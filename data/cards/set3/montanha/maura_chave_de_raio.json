@@ -1,0 +1,44 @@
+{
+  "name": "Maura Chave de Raio",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "humano"
+  ],
+  "essence": [
+    "montanha",
+    "tormenta",
+    "fluxo"
+  ],
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "armadura:1"
+  ],
+  "art": "montanha/maura_chave_de_raio.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "search_deck",
+      "target": "none",
+      "type": "artifact",
+      "top": 4,
+      "optional": true
+    }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "lento",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "rebuild_artifact",
+        "target": "ally_artifact"
+      }
+    ]
+  },
+  "text": "Ao Entrar: olha as 4 cartas do topo. Pode revelar 1 artefato dali e pô-lo na mão. As demais vão ao fundo.\nAo Ativar (1) {lento} (1x por turno): sacrifica um artefato seu (não criatura) para pôr em campo outro do deck (não criatura), que custe exatamente 1 de Momentum a mais que o artefato sacrificado. Embaralha. Se o artefato entrar, recarrega 1 de Bateria.",
+  "flavor": "Se der faísca, tá pronto. Se não der, me passa a chave maior."
+}

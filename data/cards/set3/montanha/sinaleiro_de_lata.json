@@ -1,0 +1,25 @@
+{
+  "name": "Sinaleiro de Lata",
+  "set": 3,
+  "essence": "montanha",
+  "art": "montanha/sinaleiro_de_lata.webp",
+  "type": "unit",
+  "rarity": "uncommon",
+  "cost": 1,
+  "atk": 0,
+  "hp": 3,
+  "counts_as_artifact": true,
+  "tribe": [
+    "robo"
+  ],
+  "keywords": [],
+  "effects": [
+    {
+      "trigger": "on_death",
+      "action": "put_artifact",
+      "target": "none",
+      "card": "engrenagem_solta"
+    }
+  ],
+  "text": "Ao Morrer: coloca uma Engrenagem Solta em campo."
+}

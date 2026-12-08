@@ -1,0 +1,64 @@
+{
+  "name": "Apolinário Costura-Ossadas",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "humano"
+  ],
+  "essence": [
+    "trevas",
+    "furia",
+    "natureza"
+  ],
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "prontidao"
+  ],
+  "art": "trevas/apolinario_costura_ossadas.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Sacrificar",
+          "detail": "Sacrifique outra criatura aliada. Se fizer isso, coloque em campo uma criatura de custo (3) ou menos do seu cemitério.",
+          "effects": [
+            {
+              "action": "sacrifice",
+              "target": "other_ally_unit",
+              "then": [
+                {
+                  "action": "summon_from",
+                  "target": "none",
+                  "source": "graveyard",
+                  "pick": "choose",
+                  "required": true,
+                  "max_cost": 3,
+                  "token": false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Pular Efeito",
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ],
+          "skip": true
+        }
+      ]
+    }
+  ],
+  "text": "Ao Atacar: você pode sacrificar outra criatura aliada. Se fizer isso, coloca em campo uma criatura de custo (3) ou menos do seu cemitério.",
+  "flavor": "Sepultar é um ponto-final. Apolinário prefere vírgulas."
+}

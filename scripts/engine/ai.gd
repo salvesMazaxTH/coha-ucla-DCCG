@@ -507,6 +507,8 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 	for artifact: Card in g.players[p]["relics"]:
 		# free-standing artifacts' untargeted Ao Ativar (e.g. Ossuário Sem Fundo's revive)
 		var artifact_effects: Array = CardDB.card(artifact.card_id).get("activated", { }).get("effects", [])
+		if g._has_action(artifact_effects, "any_grave_banish") and not g.players[g.opponent(p)]["graveyard"].is_empty() and g.can_activate(p, artifact.uid):
+			return g.activate(p, artifact.uid)
 		# The Bateria refills even when empty; stored Momentum is released whenever there is room.
 		if artifact.data().has("momentum_store"):
 			var player: Dictionary = g.players[p]
@@ -553,6 +555,28 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 ## Plays one card of the hand (or a Réquiem spell of the graveyard) the way the AI would: picks its targets,
 ## skips it when it would change nothing, and returns the events, or [] when the card is not played.
 ## Used both for the real game and for plans made on a copy of it.
+static func _rebuild_artifact_pick(g: GameState, p: int, unit: Card, effects: Array) -> int:
+	var costs_in_deck := {}
+	for candidate: Card in g.players[p]["deck"]:
+		var cd := CardDB.card(candidate.card_id)
+		if CardDB.is_artifact(cd):
+			costs_in_deck[int(cd["cost"])] = true
+	var best_uid := 0
+	var best_loss := 10000
+	for uid in g.valid_targets(p, "ally_artifact", unit.uid, false, effects):
+		var artifact := g.find_equip_artifact(uid)
+		if artifact == null or artifact.supreme_shield or artifact.has_kw("indestrutivel"):
+			continue
+		var cost := int(CardDB.card(artifact.card_id)["cost"])
+		if not costs_in_deck.has(cost + 1):
+			continue
+		var loss := cost * 8 + maxi(0, artifact.durability_left()) + (12 if artifact.zone == "equipped" else 0)
+		if loss < best_loss:
+			best_uid = uid
+			best_loss = loss
+	return best_uid
+
+
 static func _try_play_card(g: GameState, p: int, card: Card) -> Array:
 	var plan := _plan_card_play(g, p, card)
 	if plan.is_empty():

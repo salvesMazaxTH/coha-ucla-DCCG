@@ -1,0 +1,28 @@
+{
+  "name": "Vigília dos Sem-Túmulo",
+  "set": 3,
+  "art": "trevas/vigilia_dos_sem_tumulo.webp",
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "trevas",
+  "cost": 3,
+  "speed": "lento",
+  "effects": [
+    {
+      "listen": "unit_died",
+      "display_trigger": "on_ally_death",
+      "scope": "ally",
+      "zones": [
+        "enchantments"
+      ],
+      "when": {
+        "was_token": false
+      },
+      "once_per_turn": true,
+      "action": "summon",
+      "card": "vulto_da_vigilia",
+      "target": "none"
+    }
+  ],
+  "text": "Ao Morrer um Aliado (1x por turno) (exceto ficha): invoca um Vulto da Vigília 1/1."
+}

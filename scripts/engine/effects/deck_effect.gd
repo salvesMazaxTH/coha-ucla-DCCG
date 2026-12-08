@@ -88,6 +88,8 @@ func open_choice(context: EffectContext) -> void:
 		context.game._begin_grave_to_hand(context.controller, raw, context.self_uid)
 	elif action == "enemy_grave_banish":
 		context.game._begin_enemy_grave_banish(context.controller, context.self_uid, int(raw.get("amount", 2)), int(raw.get("leader_heal", 0)))
+	elif action == "any_grave_banish":
+		context.game._begin_enemy_grave_banish(context.controller, context.self_uid, 1, 0, true, int(raw.get("source_wear", 0)))
 	elif action == "grave_copy_to_hand":
 		context.game._begin_grave_copy_to_hand(context.controller, raw, context.self_uid)
 	elif action == "enemy_hand_bottom":

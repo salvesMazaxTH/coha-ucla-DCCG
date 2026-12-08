@@ -2058,6 +2058,12 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 		"ally_artifact": # a free-standing artifact on the player's own side (a unit-artifact is not one: it cannot be worn)
 			for c: Card in players[p]["relics"]:
 				out.append(c.uid)
+			if _has_action(effects, "rebuild_artifact"):
+				for player in players:
+					for bearer: Card in player["board"]:
+						for worn: Card in bearer.equipped_cards:
+							if worn.owner == p and CardDB.is_artifact(worn.data()):
+								out.append(worn.uid)
 		"any_artifact": # a free-standing artifact on either side, or a unit that is also an artifact
 			var artifacts: Array = players[p]["relics"] + players[opponent(p)]["relics"]
 			artifacts += _unit_artifacts_on_board(p) + _unit_artifacts_on_board(opponent(p))
@@ -2128,6 +2134,8 @@ func begin_effect_choice(context: EffectContext, effect: Dictionary) -> void:
 		return
 	var available := false
 	for index in pending_effect_choice["options"].size():
+		if effect.get("skip_if_only_pass", false) and pending_effect_choice["options"][index].get("skip", false):
+			continue
 		if effect_choice_available(index):
 			available = true
 			break
@@ -2663,6 +2671,8 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 		return false # one team ward at a time
 	if _has_action(ab["effects"], "arm_death_ward") and c.death_ward_armed:
 		return false # rearming an already active death shield would only waste Momentum
+	if _has_action(ab["effects"], "any_grave_banish") and players[p]["graveyard"].is_empty() and players[opponent(p)]["graveyard"].is_empty():
+		return false
 	if _has_action(ab["effects"], "revive_pick") and (not has_free_slot(p) or revive_options(p).is_empty()):
 		return false # nothing to bring back, or no slot for it
 	for effect: Dictionary in ab["effects"]:
@@ -3913,6 +3923,8 @@ func choose_search(p: int, card_uid: int) -> Array:
 		stack_system().settle()
 		return flush_events()
 	var deck: Array = players[p]["deck"]
+	var rebuild_cost := int(pending_search.get("rebuild_artifact_cost", -1))
+	var rebuilt := false
 	if not declined:
 		var found: Card = null
 		for c: Card in deck:
@@ -3921,9 +3933,14 @@ func choose_search(p: int, card_uid: int) -> Array:
 				break
 		if found == null:
 			return []
+		if rebuild_cost >= 0 and (not CardDB.is_artifact(CardDB.card(found.card_id)) or int(CardDB.card(found.card_id)["cost"]) != rebuild_cost):
+			return []
 		deck.erase(found)
 		var fragment_receiver_uid := int(pending_search.get("attach_fragment_to", 0))
-		if fragment_receiver_uid != 0:
+		if rebuild_cost >= 0:
+			_place_relic(p, found)
+			rebuilt = found.zone == "relics"
+		elif fragment_receiver_uid != 0:
 			# Partir-se: the Fragmento never reaches the hand, it is banished and attached to the unit the player chose
 			players[p]["banished"].append(found)
 			_move(found, "banished")
@@ -3986,11 +4003,14 @@ func choose_search(p: int, card_uid: int) -> Array:
 	if declined and not nothing_was_offered:
 		emit_event({ "type": "search_decline", "player": p })
 	elif not declined:
-		emit_event({ "type": "search_take", "player": p, "uid": card_uid, "card_id": chosen["card_id"] })
+		emit_event({ "type": "enter_from_deck" if rebuilt else "search_take", "player": p, "uid": card_uid, "card_id": chosen["card_id"] })
 	if not stays_in_deck:
 		emit_event(
 			{ "type": "look_bottom" if (look or top_search) and not reshuffle and not whiff else "search_shuffle", "player": p }
 		)
+	if rebuilt:
+		var context := EffectContext.new(self, p)
+		EffectRegistry.parse({"action": "gain_battery", "target": "none", "amount": 1}).apply(context, 0)
 	if nothing_was_offered and fallback_draw > 0:
 		_draw(p, fallback_draw)
 	check_state() # resumes the triggers that waited for this choice
@@ -4192,6 +4212,8 @@ func _summon(
 	var entered := GameEvent.new("unit_entered", p, c)
 	entered.data["plant"] = CardDB.card(c.card_id).get("tribe", []).has("planta")
 	bus().emit(entered)
+	if CardDB.is_unit_artifact(cd):
+		bus().emit(GameEvent.new("artifact_entered", p, c))
 	# Leaders may react to their first token entering each turn. The card is already on the
 	# board, so a passive buff can include the newly summoned token among its legal targets.
 	if cd.get("token", false):
@@ -4606,6 +4628,8 @@ func _begin_search(p: int, e: Dictionary, source_uid: int, fragment_receiver_uid
 		"turn_discount_min_cost": int(e.get("turn_discount_min_cost", 1)),
 		"fallback_draw": int(e.get("fallback_draw", 0)),
 	}
+	if e.has("rebuild_artifact_cost"):
+		pending_search["rebuild_artifact_cost"] = int(e["rebuild_artifact_cost"])
 	if fragment_receiver_uid != 0:
 		pending_search["attach_fragment_to"] = fragment_receiver_uid # the card taken is banished onto this unit, not put in hand
 		pending_search["attach_fragment_card_id"] = String(e.get("card_ids", [""])[0])
@@ -5114,15 +5138,22 @@ func _destroy_inventory_artifacts(source_uid: int) -> void:
 		destroy.apply(context, creature.uid)
 
 
-func _begin_enemy_grave_banish(p: int, source_uid: int, amount: int, leader_heal: int) -> void:
+func _begin_enemy_grave_banish(p: int, source_uid: int, amount: int, leader_heal: int, either := false, wear := 0) -> void:
 	if phase == "search" or amount <= 0:
 		return
 	var options := _grave_copy_options(opponent(p), {})
+	if either:
+		for option: Dictionary in options:
+			option["owner"] = opponent(p)
+		for option: Dictionary in _grave_copy_options(p, {}):
+			option["owner"] = p
+			options.append(option)
 	if options.is_empty():
 		return
 	pending_search = {
 		"player": p, "source_uid": source_uid, "cards": options,
 		"enemy_grave_banish": mini(amount, options.size()), "leader_heal": leader_heal,
+		"either_grave": either, "banish_source_wear": wear,
 		"picked_uids": [],
 	}
 	search_return = phase
@@ -5147,20 +5178,28 @@ func _finish_enemy_grave_banish(p: int, card_uid: int) -> Array:
 
 	var enemy := opponent(p)
 	var leader_heal := int(pending_search["leader_heal"])
-	var source := find_card(int(pending_search["source_uid"]))
+	var source_uid := int(pending_search["source_uid"])
+	var source := find_card(source_uid)
+	var wear := int(pending_search.get("banish_source_wear", 0))
+	var grave_owners := [enemy, p] if pending_search.get("either_grave", false) else [enemy]
 	pending_search.clear()
 	phase = search_return
 	var targets: Array[Card] = []
-	for c: Card in players[enemy]["graveyard"]:
-		if picked.has(c.uid):
-			targets.append(c)
+	for seat in grave_owners:
+		for c: Card in players[seat]["graveyard"]:
+			if picked.has(c.uid):
+				targets.append(c)
 	for c: Card in targets:
-		players[enemy]["graveyard"].erase(c)
-		players[enemy]["banished"].append(c)
+		players[c.owner]["graveyard"].erase(c)
+		players[c.owner]["banished"].append(c)
 		_move(c, "banished")
 		_emit_banish(c, c.owner, 0)
 	if not targets.is_empty() and leader_heal > 0:
 		_heal_leader(enemy, leader_heal, "", source)
+	if not targets.is_empty() and wear > 0:
+		var source_artifact := find_equip_artifact(source_uid)
+		if source_artifact != null:
+			lose_durability(source_artifact, wear)
 	check_state()
 	stack_system().after_search()
 	stack_system().settle()
@@ -5325,6 +5364,7 @@ func _begin_summon_from(p: int, e: Dictionary, source_uid: int) -> void:
 		"source_uid": source_uid,
 		"cards": options,
 		"summon_from": true,
+		"summon_required": bool(e.get("required", false)),
 		"source": source,
 		"banish_at_turn_end": bool(e.get("banish_at_turn_end", false)),
 		"leftover": leftover_mode,
@@ -5363,6 +5403,8 @@ func _begin_summon_from(p: int, e: Dictionary, source_uid: int) -> void:
 ## The controller answered a "summon_from" choice: card_uid 0 summons nothing.
 func _finish_summon_from(p: int, card_uid: int) -> Array:
 	var pending: Dictionary = pending_search.duplicate()
+	if card_uid == 0 and pending.get("summon_required", false):
+		return []
 	var source: String = pending["source"]
 	var summoned: Card = null
 	if card_uid != 0:

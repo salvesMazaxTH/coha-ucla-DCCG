@@ -1,0 +1,24 @@
+{
+  "name": "Oficina de Portas Abertas",
+  "set": 3,
+  "art": "montanha/oficina_de_portas_abertas.webp",
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "montanha",
+  "cost": 3,
+  "speed": "lento",
+  "effects": [
+    {
+      "listen": "artifact_entered",
+      "scope": "other_ally",
+      "zones": [
+        "enchantments"
+      ],
+      "once_per_turn": true,
+      "action": "draw",
+      "amount": 1,
+      "target": "own_leader"
+    }
+  ],
+  "text": "Condicional (1x por turno): quando um artefato entra sob seu controle, você compra 1 carta."
+}
