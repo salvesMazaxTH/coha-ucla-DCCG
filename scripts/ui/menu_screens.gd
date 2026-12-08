@@ -19,7 +19,7 @@ var _google_logo_texture: Texture2D
 var code_entry := ""
 var hub_format := "standard"
 var sel_deck := "" ## deck picked in the hub (a prebuilt id, or a DeckDB.PLAYER_PREFIX id for one of the player's own)
-var commander_deck_store: DeckStore
+var commander_deck_stores := {}
 var deck_store: DeckStore ## the player's saved decks (MEUS DECKS), listed in the hub; created on first use
 var incomplete_player_decks := 0 ## saved decks that are not ready to play, so the hub leaves them out
 var _hub_args: Array = [] ## the arguments of the last show_hub call, to redraw it when the player's decks arrive
@@ -527,12 +527,12 @@ func show_online(msg := "") -> void:
 
 func _show_format_switch(ai: bool) -> void:
 	var row := HBoxContainer.new()
-	row.position = Vector2(HUB_MARGIN, 40)
+	row.position = Vector2((host.stage_w - (165.0 * 2 + 220.0 + 16.0)) / 2.0, 86)
 	row.add_theme_constant_override("separation", 8)
 	host.layer.add_child(row)
-	for format in ["standard", DeckDB.COMMANDER_FORMAT]:
+	for format: String in DeckDB.FORMATS:
 		var selected: bool = hub_format == format
-		var b: Button = host.make_button("PADRÃO" if format == "standard" else "COMANDANTE", func():
+		var b: Button = host.make_button(DeckDB.format_label(format).to_upper(), func():
 			if hub_format == format:
 				return
 			hub_format = format
@@ -540,23 +540,25 @@ func _show_format_switch(ai: bool) -> void:
 			ai_deck = ""
 			hub_scroll_y = 0
 			show_hub.call_deferred(ai), selected)
-		b.custom_minimum_size = Vector2(165, 56)
+		b.custom_minimum_size = Vector2(220 if format == DeckDB.GRAND_COMMANDER_FORMAT else 165, 38)
 		b.disabled = selected
 		row.add_child(b)
 
 
 func _commander_deck_ids() -> Array[String]:
-	DeckDB.clear_custom(DeckDB.COMMANDER_PREFIX)
+	DeckDB.clear_custom(DeckDB.commander_prefix(hub_format))
 	incomplete_player_decks = 0
-	var ids := DeckDB.commander_prebuilt_ids()
-	if commander_deck_store == null:
-		commander_deck_store = DeckStore.new()
-		commander_deck_store.deck_format = DeckDB.COMMANDER_FORMAT
-		host.add_child(commander_deck_store)
-		commander_deck_store.changed.connect(_on_commander_decks_changed)
-	for deck: Dictionary in commander_deck_store.list():
+	var ids := DeckDB.commander_prebuilt_ids(hub_format)
+	if not commander_deck_stores.has(hub_format):
+		var created := DeckStore.new()
+		created.deck_format = hub_format
+		host.add_child(created)
+		commander_deck_stores[hub_format] = created
+		created.changed.connect(_on_commander_decks_changed.bind(hub_format))
+	var store: DeckStore = commander_deck_stores[hub_format]
+	for deck: Dictionary in store.list():
 		var deck_id := str(deck.get("id", ""))
-		if not deck_id.begins_with(DeckDB.COMMANDER_PREBUILT_PREFIX) and DeckDB.register_commander_deck(deck_id, deck):
+		if not deck_id.begins_with(DeckDB.commander_prefix(hub_format) + "prebuilt:") and DeckDB.register_commander_deck(deck_id, deck):
 			ids.append(deck_id)
 		else:
 			incomplete_player_decks += 1
@@ -565,7 +567,7 @@ func _commander_deck_ids() -> Array[String]:
 
 # Read the Commander's own portrait and domains in the gallery; never display a Leader here.
 func _deck_portrait_data(deck: Dictionary) -> Dictionary:
-	if deck.get("format", "") != DeckDB.COMMANDER_FORMAT:
+	if not DeckDB.is_commander_format(deck.get("format", "")):
 		return CardDB.leader(deck["leader"])
 	var commander := CardDB.card(deck["commander"])
 	return {"name": commander["name"], "essences": CardDB.essences_of(commander),
@@ -585,7 +587,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	host.set_background_tints(Color("#3f7bd9"), Color("#e0572b"), 1.6)
 	_hub_args = [ai, msg, choosing_ai_deck]
 	refresh_hub_stats_if_due()
-	var commander_mode := hub_format == DeckDB.COMMANDER_FORMAT
+	var commander_mode := DeckDB.is_commander_format(hub_format)
 	var ids: Array[String] = []
 	if commander_mode:
 		ids = _commander_deck_ids()
@@ -614,7 +616,8 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	host.layer.add_child(title)
 	if not choosing_ai_deck:
 		_show_format_switch(ai)
-	host.layer.add_child(ornament(Vector2(host.stage_w / 2.0, 108), 240))
+	else:
+		host.layer.add_child(ornament(Vector2(host.stage_w / 2.0, 108), 240))
 	var subtitle := "Jogador 1: escolha o seu deck" if hub_hotseat else "Escolha o seu deck"
 	if choosing_ai_deck:
 		subtitle = "Jogador 2: escolha o seu deck" if hub_hotseat else "Escolha o deck da IA (ou deixe no aleatório)"
@@ -625,7 +628,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 		sub = host.make_label(msg, 28, Color("#ff9d7a"), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
 	else:
 		sub = host.make_label(subtitle, 22, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold")
-	sub.position = Vector2(0, 120)
+	sub.position = Vector2(0, 127)
 	sub.size = Vector2(host.stage_w, 40)
 	host.layer.add_child(sub)
 
@@ -665,7 +668,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 		if commander_mode and section_id == DeckDB.SECTION_LEADERS:
 			if choosing_ai_deck and not hub_hotseat:
 				prebuilt_ids.push_front("")
-			gallery_sections.append({"id": section_id, "title": "DECKS PRÉ-PRONTOS DE COMANDANTE", "ids": prebuilt_ids,
+			gallery_sections.append({"id": section_id, "title": "DECKS PRÉ-PRONTOS · " + DeckDB.format_label(hub_format).to_upper(), "ids": prebuilt_ids,
 				"hint": "Nenhum deck pré-pronto está disponível."})
 			continue
 		if section_id == DeckDB.SECTION_MINE and incomplete_player_decks > 0:
@@ -683,7 +686,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 				}
 			)
 		else:
-			gallery_sections.append({ "id": section_id, "title": section_title, "ids": player_ids, "hint": "Monte um deck em Meus Decks no menu inicial: 39 cartas mais o Comandante." if commander_mode else section.get("hint", "") })
+			gallery_sections.append({ "id": section_id, "title": section_title, "ids": player_ids, "hint": "Monte um deck em Meus Decks: %d cartas mais o Comandante." % DeckDB.commander_deck_size(hub_format) if commander_mode else section.get("hint", "") })
 	var columns := maxi(1, int((gallery_w + HUB_TILE_GAP) / (HUB_TILE.x + HUB_TILE_GAP)))
 	var content_h := 2.0 * HUB_TILE_PAD
 	for i in gallery_sections.size():
@@ -978,7 +981,7 @@ func _hub_prebuilt_subsections(deck_ids: Array[String]) -> Array:
 
 
 func _hub_macro_key(section_id: String) -> String:
-	return ("commander:macro:" if hub_format == DeckDB.COMMANDER_FORMAT else "macro:") + section_id
+	return (DeckDB.commander_prefix(hub_format) + "macro:" if DeckDB.is_commander_format(hub_format) else "macro:") + section_id
 
 
 func _hub_subsection_key(subsection_id: String) -> String:
@@ -1098,8 +1101,8 @@ func use_deck_store(store: DeckStore) -> void:
 
 
 ## The account's decks arrive (or change) after the hub was drawn: draw it again with them.
-func _on_commander_decks_changed() -> void:
-	if hub_format == DeckDB.COMMANDER_FORMAT:
+func _on_commander_decks_changed(format: String) -> void:
+	if hub_format == format:
 		_on_player_decks_changed()
 
 
@@ -1234,11 +1237,11 @@ func _deck_showcase(id: String, size: Vector2, choosing_ai_deck: bool) -> Contro
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(art)
 	p.add_child(_art_fade(bg, Vector2(4, 4 + art_h * 0.45), Vector2(size.x - 8, art_h * 0.55 + 1)))
-	var leader_line := "25 de Vida do Jogador · %s" % CardDB.leader_essence_names(ld) if d.get("format", "") == DeckDB.COMMANDER_FORMAT \
+	var leader_line := "%d de Vida do Jogador · %s" % [DeckDB.commander_starting_hp(d.get("format", "")), CardDB.leader_essence_names(ld)] if DeckDB.is_commander_format(d.get("format", "")) \
 		else "%s · %d de vida · %s" % [ld["name"], CardDB.leader_starting_hp(ld), CardDB.leader_essence_names(ld)]
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
 	var footer := "%d cartas · %s: %s" % [DeckDB.card_count(id),
-		"Comandante" if d.get("format", "") == DeckDB.COMMANDER_FORMAT else "Encarnação", CardDB.card(incarnation_id)["name"]]
+		"Comandante" if DeckDB.is_commander_format(d.get("format", "")) else "Encarnação", CardDB.card(incarnation_id)["name"]]
 	_showcase_text(p, size, who, String(d["name"]), leader_line, col, String(d.get("description", "")), footer, art_h - 30.0)
 	p.add_child(_decklist_button(id, size))
 	return p
@@ -1284,7 +1287,7 @@ func _open_decklist(deck_id: String) -> void:
 	close_decklist()
 	host.decklist_view = DecklistView.new().open(deck_id, Vector2(host.stage_w, host.STAGE_H))
 	host.decklist_view.closed.connect(close_decklist)
-	host.decklist_view.card_chosen.connect(_show_decklist_card.bind(DeckDB.get_deck(deck_id).get("format", "") == DeckDB.COMMANDER_FORMAT))
+	host.decklist_view.card_chosen.connect(_show_decklist_card.bind(DeckDB.is_commander_format(DeckDB.get_deck(deck_id).get("format", ""))))
 	host.add_child(host.decklist_view)
 
 
@@ -1457,7 +1460,7 @@ func deck_tile(id: String, size: Vector2, selected: bool) -> Control:
 			String(domain_deck["leader"]),
 			String(domain_deck.get("incarnation_id", "")),
 		)
-		var domains: Array = domain_deck["domains"] if domain_deck.get("format", "") == DeckDB.COMMANDER_FORMAT else DeckDB.domains_in(
+		var domains: Array = domain_deck["domains"] if DeckDB.is_commander_format(domain_deck.get("format", "")) else DeckDB.domains_in(
 			String(domain_deck["leader"]), domain_deck.get("cards", {}), incarnation_id, DeckDB.domain_selection_in(domain_deck))
 		DeckLeaderTooltipScript.attach(p, leader_name)
 		_add_deck_tile_stats(p, nm, id)

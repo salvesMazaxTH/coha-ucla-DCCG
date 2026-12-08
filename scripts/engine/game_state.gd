@@ -195,9 +195,9 @@ func bus() -> TriggerBus:
 
 func _make_player(i: int, deck_id: String) -> Dictionary:
 	var d := DeckDB.get_deck(deck_id)
-	var leaderless: bool = d.get("format", "") == DeckDB.COMMANDER_FORMAT
+	var leaderless: bool = DeckDB.is_commander_format(d.get("format", ""))
 	var ld := CardDB.leader(d["leader"])
-	var starting_hp := 25 if leaderless else CardDB.leader_starting_hp(ld)
+	var starting_hp := DeckDB.commander_starting_hp(d.get("format", "")) if leaderless else CardDB.leader_starting_hp(ld)
 	var incarnation_id := String(d["commander"]) if leaderless else DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
 	var deck: Array = []
 	var incarnation_reserved := leaderless # in Comandante the sanctuary copy is outside the 39
@@ -214,6 +214,8 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"leader_id": d["leader"],
 		"leader_hp": starting_hp,
 		"leader_max": starting_hp,
+		"deck_format": String(d.get("format", "standard")),
+		"commander_combat_damage": 0,
 		# once true, no effect changes this Leader's maximum Vida anymore (Mirela Vance)
 		"leader_max_locked": false,
 		"mana_sources": [true, true],
@@ -1063,6 +1065,28 @@ func leader_is_undying(p: int) -> bool:
 ## Leader Vida at 0 or less that nothing protects: the Leader is down.
 func leader_is_down(p: int) -> bool:
 	return players[p]["leader_hp"] <= 0 and not leader_is_undying(p)
+
+
+## Grande Comandante tracks actual combat damage separately from Vida or healing.
+func commander_damage_limit(p: int) -> int:
+	return DeckDB.GRAND_COMMANDER_DAMAGE_LIMIT if players[p].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT else 0
+
+
+func commander_damage_defeat(p: int) -> bool:
+	var limit := commander_damage_limit(p)
+	return limit > 0 and int(players[p].get("commander_combat_damage", 0)) >= limit
+
+
+## The actual opposing Commander keeps its identity through transformations. Other
+## cards can contribute only if their printed name matches the opposing Commander exactly.
+func _counts_as_opposing_commander(victim: int, source: Card) -> bool:
+	if source == null or source.owner != opponent(victim):
+		return false
+	if source.incarnation and source.rightful_owner() == source.owner:
+		return true
+	var commander_id: String = players[source.owner]["incarnation"]["card_id"]
+	var printed_name := String(CardDB.card(source.card_id).get("name", ""))
+	return not printed_name.is_empty() and printed_name == String(CardDB.card(commander_id).get("name", ""))
 
 
 ## 2 while the player has a "double_constants" unit (Contador Exagerado), else 1. It never stacks: two of them still give 2.
@@ -5596,7 +5620,11 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		players[tp]["leader_hp"] -= amount
 		dealt = amount
 		# "hp_after": the life left once this hit landed (the Chronicle shows it next to the damage)
-		emit_event({ "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": players[tp]["leader_hp"] })
+		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": players[tp]["leader_hp"] }
+		if is_combat_hit and commander_damage_limit(tp) > 0 and _counts_as_opposing_commander(tp, source):
+			players[tp]["commander_combat_damage"] += amount
+			damage_event["commander_damage_delta"] = amount
+		emit_event(damage_event)
 		var damaged := GameEvent.new("leader_damaged", tp, source)
 		damaged.amount = amount
 		damaged.hp_before = hp_before
@@ -6019,13 +6047,25 @@ func leader_negations_left(p: int) -> int:
 	return int(players[p]["damage_negated_left"])
 
 
+## Vida inicial is a starting point, not a recovery ceiling, in both Commander formats.
+func leader_life_uncapped(p: int) -> bool:
+	return DeckDB.is_commander_format(players[p].get("deck_format", "")) and not bool(players[p].get("leader_max_locked", false))
+
+
+## Amount a normal heal can gain before heal-blocking is considered.
+func potential_leader_heal(p: int, amount: int) -> int:
+	if leader_life_uncapped(p):
+		return maxi(0, amount)
+	return clampi(amount, 0, maxi(0, int(players[p]["leader_max"]) - int(players[p]["leader_hp"])))
+
+
 ## `healed_by` says who is healing (see EffectContext.heal_origin); "" for heals with no effect behind them
 ## (the lifesteal keyword counts as a unit healing: "unit"). `healer` is the unit whose lifesteal heals, if any.
 func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null) -> void:
 	if leader_heal_prevented(p, amount):
 		return
 	var pl: Dictionary = players[p]
-	var healed: int = min(amount, pl["leader_max"] - pl["leader_hp"])
+	var healed := potential_leader_heal(p, amount)
 	if healed > 0:
 		var hp_before: int = pl["leader_hp"]
 		pl["leader_hp"] += healed
@@ -6082,7 +6122,10 @@ func set_leader_max_hp(p: int, new_max: int, lock: bool, heal_full: bool, healed
 	var pl: Dictionary = players[p]
 	if not pl["leader_max_locked"]:
 		pl["leader_max"] = new_max
+		var hp_before := int(pl["leader_hp"])
 		pl["leader_hp"] = mini(int(pl["leader_hp"]), new_max)
+		if hp_before > new_max:
+			emit_event({"type": "leader_life_set", "uid": LEADER_UID[p], "hp_before": hp_before, "hp_after": new_max})
 		pl["leader_max_locked"] = lock
 	if heal_full:
 		_heal_leader(p, int(pl["leader_max"]) - int(pl["leader_hp"]), healed_by)
@@ -6528,11 +6571,12 @@ func _save_unit_with_survival_ward(unit: Card, cause: String) -> bool:
 func check_leaders() -> void:
 	if phase == "over":
 		return
-	var dead := [leader_is_down(0), leader_is_down(1)]
+	var commander_defeats := [commander_damage_defeat(0), commander_damage_defeat(1)]
+	var dead := [leader_is_down(0) or commander_defeats[0], leader_is_down(1) or commander_defeats[1]]
 	if dead[0] or dead[1]:
 		winner = 2 if dead[0] and dead[1] else (1 if dead[0] else 0)
 		phase = "over"
-		emit_event({ "type": "game_over", "winner": winner })
+		emit_event({ "type": "game_over", "winner": winner, "commander_defeats": commander_defeats })
 
 
 ## Leader passive ("passive": true in the leader's ability): runs its effects when `trigger` happens,
@@ -7051,8 +7095,7 @@ func unit_heal_blocked(unit: Card) -> bool:
 func leader_heal_prevented(p: int, amount: int) -> bool:
 	if not leader_heal_blocked(p):
 		return false
-	var pl: Dictionary = players[p]
-	if amount > 0 and int(pl["leader_max"]) - int(pl["leader_hp"]) > 0:
+	if potential_leader_heal(p, amount) > 0:
 		emit_event({ "type": "heal_prevented", "uid": LEADER_UID[p] })
 	return true
 

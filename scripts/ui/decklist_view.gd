@@ -17,7 +17,7 @@ const CURVE_MAX_COST := 7 ## costs above this are counted in the last bar ("7+")
 const CURVE_BAR_WIDTH := 34.0
 const CURVE_HEIGHT := 92.0
 
-const TYPE_NAMES := {"unit": "Criaturas", "spell": "Feitiços", "artifact": "Artefatos"}
+const TYPE_NAMES := {"unit": "Criaturas", "spell": "Feitiços", "artifact": "Artefatos", "enchantment": "Encantamentos"}
 
 var deck_id := ""
 var scroll: ScrollContainer
@@ -65,10 +65,10 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 	var cards: Dictionary = DeckDB.sorted_cards(DeckDB.get_deck(deck_id)["cards"])
 	var deck := DeckDB.get_deck(deck_id)
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))
-	var is_commander: bool = deck.get("format", "") == DeckDB.COMMANDER_FORMAT
+	var is_commander: bool = DeckDB.is_commander_format(deck.get("format", ""))
 	if is_commander:
 		var commander_row := DecklistRow.new().setup(incarnation_id, 1, false)
-		commander_row.tooltip_text = "Comandante no Santuário (fora das 39 cartas de compra)"
+		commander_row.tooltip_text = "Comandante no Santuário (fora das %d cartas de compra)" % DeckDB.commander_deck_size(deck.get("format", ""))
 		commander_row.tapped.connect(func(tapped_card_id: String): card_chosen.emit(tapped_card_id))
 		var heading := _text("COMANDANTE · SANTUÁRIO", 16, UITheme.GOLD_LIGHT, "bold")
 		column.add_child(heading)
@@ -98,7 +98,7 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 func _header() -> Control:
 	var deck := DeckDB.get_deck(deck_id)
 	var leader := CardDB.leader(deck["leader"])
-	var commander_mode: bool = deck.get("format", "") == DeckDB.COMMANDER_FORMAT
+	var commander_mode: bool = DeckDB.is_commander_format(deck.get("format", ""))
 	var domains: Array = deck["domains"] if commander_mode else CardDB.leader_essences(leader)
 	var accent := Color(String(CardDB.essence(domains[0]).get("color", "#8a8f98")))
 
@@ -110,7 +110,7 @@ func _header() -> Control:
 	row.add_child(texts)
 	texts.add_child(_text("LISTA DO DECK", 15, Color(UITheme.GOLD, 0.9), "title_bold"))
 	texts.add_child(_text(String(deck["name"]), 40, UITheme.GOLD_LIGHT, "title_bold"))
-	var identity := "%s · 25 de Vida do Jogador" % CardDB.essence_names(CardDB.card(deck["commander"])) if commander_mode \
+	var identity := "%s · %d de Vida do Jogador" % [CardDB.essence_names(CardDB.card(deck["commander"])), DeckDB.commander_starting_hp(deck.get("format", ""))] if commander_mode \
 		else "%s · %d de vida · %s" % [leader["name"], CardDB.leader_starting_hp(leader), CardDB.leader_essence_names(leader)]
 	texts.add_child(_text(identity,
 			19, accent.lightened(0.35), "bold"))
@@ -137,7 +137,7 @@ func _counts_line() -> String:
 	var cards: Dictionary = deck["cards"]
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))
 	for card_id in cards:
-		var copies := int(cards[card_id]) - (1 if card_id == incarnation_id and deck.get("format", "") != DeckDB.COMMANDER_FORMAT else 0)
+		var copies := int(cards[card_id]) - (1 if card_id == incarnation_id and not DeckDB.is_commander_format(deck.get("format", "")) else 0)
 		if copies <= 0:
 			continue
 		var type := String(CardDB.card(card_id)["type"])
@@ -194,7 +194,7 @@ func _cost_counts() -> Array:
 	for card_id in cards:
 		var slot := mini(int(CardDB.card(card_id)["cost"]), CURVE_MAX_COST)
 		var copies := int(cards[card_id])
-		if String(card_id) == incarnation_id and deck.get("format", "") != DeckDB.COMMANDER_FORMAT:
+		if String(card_id) == incarnation_id and not DeckDB.is_commander_format(deck.get("format", "")):
 			copies -= 1
 		counts[slot] += maxi(0, copies)
 	return counts

@@ -9,7 +9,7 @@ extends SceneTree
 ##   {t:"join", code, format, deck:<deck>}           -> {t:"room", code, seat, token}   (mirror matches allowed)
 ##     <deck> is a prebuilt id (DeckDB.ids()) or the player's own deck {name, description, leader, cards},
 ##     which is validated with DeckDB.check_incoming and kept per room as "room:<code>:<seat>"
-##     format is "standard" (the default if missing) or "commander" (requires a matching deck payload).
+##     format is "standard" (the default if missing) or a Commander variant (requires the corresponding deck payload).
 ##   {t:"resume", code, token}               -> {t:"start", ...} again (reconnect)
 ##   {t:"act", a:<action>, ...args}          -> broadcast {t:"events"} or {t:"reject"} to the sender
 ## create/join/resume also carry version (the app's application/config/version); a different one gets error{msg}.
@@ -126,14 +126,14 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 			return
 	var format: Variant = m.get("format", "standard")
 	if m.get("t", "") in ["create", "join"]:
-		if format not in ["standard", DeckDB.COMMANDER_FORMAT]:
+		if format not in DeckDB.FORMATS:
 			_send(ws, {"t": "error", "msg": "Formato de partida inválido."})
 			peer["identifying"] = false
 			return
 		if m.get("t") == "join":
 			var requested: Variant = rooms.get(str(m.get("code", "")).to_upper())
 			if requested != null and requested.get("format", "standard") != format:
-				var required := "Comandante" if requested["format"] == DeckDB.COMMANDER_FORMAT else "Padrão"
+				var required := DeckDB.format_label(requested["format"])
 				_send(ws, {"t": "error", "msg": "Esta sala é do formato %s. Selecione esse formato para entrar." % required})
 				peer["identifying"] = false
 				return
@@ -239,7 +239,7 @@ func _accept_deck(code: String, seat: int, raw: Variant, format: String) -> Dict
 	var payload_format: Variant = raw.get("format", "standard") if raw is Dictionary else "standard"
 	if payload_format != format:
 		return {"id": "", "error": "O deck não corresponde ao formato escolhido."}
-	if format == DeckDB.COMMANDER_FORMAT:
+	if DeckDB.is_commander_format(format):
 		var check := DeckDB.check_commander_deck(raw)
 		if not check.errors.is_empty():
 			return {"id": "", "error": "Deck inválido: %s" % check.errors[0]}
@@ -348,7 +348,7 @@ func _record_if_over(r: Dictionary) -> void:
 	var g: GameState = r["g"]
 	if g == null or g.phase != "over" or bool(r.get("stats_queued", false)):
 		return
-	if r.get("format", "standard") == DeckDB.COMMANDER_FORMAT or DeckDB.development_mode_enabled():
+	if DeckDB.is_commander_format(r.get("format", "standard")) or DeckDB.development_mode_enabled():
 		r["stats_queued"] = true
 		return
 	if stats.enqueue(r["match_id"], r["identities"], g.winner, _profile_data(r)):

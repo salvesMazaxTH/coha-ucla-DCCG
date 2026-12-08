@@ -24,10 +24,11 @@ const MATCH_HISTORY_COLUMNS := MATCH_HISTORY_BASE_COLUMNS + ",leader_id,deck_car
 
 var project_url := ""
 var publishable_key := ""
-var state: Dictionary = {"ready": true, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "commander_decks": [], "deck_stats": [], "stats_status": "guest", "error": "", "action": {}}
+var state: Dictionary = {"ready": true, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "commander_decks": [], "grand_commander_decks": [], "deck_stats": [], "stats_status": "guest", "error": "", "action": {}}
 
 var _decks_revision := 0
 var _commander_revision := 0
+var _grand_commander_revision := 0
 var _session: Dictionary = {} ## access_token, refresh_token, expires_at (unix seconds), user
 var _callback_server: TCPServer
 var _callback_connection: StreamPeerTCP
@@ -104,6 +105,7 @@ func sign_out() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
 	state.signed_in = false
 	state.commander_decks = []
+	state.grand_commander_decks = []
 	state.user = {}
 	state.profile = {}
 	state.decks = []
@@ -194,6 +196,7 @@ func _refresh_session() -> bool:
 	_session = {}
 	state.signed_in = false
 	state.commander_decks = []
+	state.grand_commander_decks = []
 	state.user = {}
 	state.deck_stats = []
 	state.stats_status = "guest"
@@ -208,6 +211,7 @@ func _store_session(token_response: Dictionary) -> void:
 	if String(state.user.get("id", "")) != String(user_data.get("id", "")):
 		state.decks = []
 		state.commander_decks = []
+		state.grand_commander_decks = []
 		state.deck_stats = []
 		state.stats_status = "loading"
 	var expires_at := float(token_response.get("expires_at", 0))
@@ -256,6 +260,7 @@ func refresh_account_data() -> void:
 	var user_id := String(state.user.get("id", ""))
 	var decks_revision := _decks_revision
 	var commander_revision := _commander_revision
+	var grand_commander_revision := _grand_commander_revision
 	state.stats_status = "loading"
 	_publish()
 	var profile_response := await _send(HTTPClient.METHOD_GET, "/rest/v1/profiles?select=id,username,display_name",
@@ -264,6 +269,8 @@ func refresh_account_data() -> void:
 		"/rest/v1/decks?select=id,name,content,created_at,updated_at&order=updated_at.desc")
 	var commander_response := await _send(HTTPClient.METHOD_GET,
 		"/rest/v1/commander_decks?select=id,name,content,created_at,updated_at&order=updated_at.desc")
+	var grand_commander_response := await _send(HTTPClient.METHOD_GET,
+		"/rest/v1/grand_commander_decks?select=id,name,content,created_at,updated_at&order=updated_at.desc")
 	var stats_response := await _send(HTTPClient.METHOD_GET,
 		"/rest/v1/deck_match_stats?select=deck_key,games,wins,losses,draws&order=deck_key.asc")
 	if not state.signed_in or String(state.user.get("id", "")) != user_id:
@@ -279,6 +286,8 @@ func refresh_account_data() -> void:
 		state.error = decks_response.error
 	if commander_response.ok and commander_revision == _commander_revision and commander_response.data is Array:
 		state.commander_decks = commander_response.data
+	if grand_commander_response.ok and grand_commander_revision == _grand_commander_revision and grand_commander_response.data is Array:
+		state.grand_commander_decks = grand_commander_response.data
 	if stats_response.ok:
 		state.deck_stats = stats_response.data
 		state.stats_status = "ready"
@@ -331,13 +340,15 @@ func load_match_history() -> void:
 	_publish()
 
 func _bump_deck_revision(format: String) -> void:
-	if format == DeckDB.COMMANDER_FORMAT:
+	if format == DeckDB.GRAND_COMMANDER_FORMAT:
+		_grand_commander_revision += 1
+	elif format == DeckDB.COMMANDER_FORMAT:
 		_commander_revision += 1
 	else:
 		_decks_revision += 1
 
 func _decks_table(format: String) -> String:
-	return "commander_decks" if format == DeckDB.COMMANDER_FORMAT else "decks"
+	return format + "_decks" if DeckDB.is_commander_format(format) else "decks"
 
 func save_deck(deck_id: String, deck_name: String, content: Dictionary, format := "standard") -> void:
 	if not state.signed_in:

@@ -10,7 +10,7 @@ func setup(card_id: String, title: String, subtitle: String, options: Array, pic
 	var source := String(CardDB.card(card_id).get("name", card_id)).to_upper()
 	add_child(_label(source, 16, Color("#cbb8e1"), "bold"))
 	add_child(_label(title, 35, UITheme.GOLD_LIGHT, "title_bold"))
-	add_child(_label(subtitle, 19, UITheme.TEXT_DIM, "body"))
+	add_child(_label(CommanderWording.render(subtitle, commander_rules), 19, UITheme.TEXT_DIM, "body"))
 	var rail := ColorRect.new()
 	rail.custom_minimum_size = Vector2(144, 1)
 	rail.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -36,7 +36,7 @@ func setup(card_id: String, title: String, subtitle: String, options: Array, pic
 func _tile(card_id: String, option: Dictionary, index: int, count: int, on_pick: Callable, commander_rules := false) -> Button:
 	var accent: Color = ACCENTS[index % ACCENTS.size()]
 	var selectable := bool(option.get("enabled", true))
-	var note := String(option.get("detail", ""))
+	var note := CommanderWording.render(String(option.get("detail", "")), commander_rules)
 	var heading := String(option.get("title", ""))
 	var why := String(option.get("reason", "Indisponível."))
 	var width := 284.0 if count >= 3 else 338.0

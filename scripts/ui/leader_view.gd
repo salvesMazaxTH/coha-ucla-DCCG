@@ -27,6 +27,8 @@ const DECK_BASE_TOP_LEFT := Vector2(206, 17) ## bottom card of the pile (the "ta
 ## [minimum cards, thickness]. The pile drops to the next step as the deck runs low.
 const DECK_THICKNESS_CHECKPOINTS := [[26, 14], [18, 11], [10, 8], [4, 5], [1, 2]]
 const HP_C := Vector2(180, 118) ## HP gem center
+const COMMANDER_DAMAGE_RECT := Rect2(0, 29, 50, 42)
+const COMMANDER_DAMAGE_COLOR := Color("#f5b299")
 const RAD := 10.0
 const ART := Rect2(58, 7, 128, 84)
 ## UCLA 2's seat-colored oval avatar, scaled to fit this HUD's art window.
@@ -47,6 +49,11 @@ const CUT_BASE_Y := 64.0 ## the cut wanders around the plate's middle
 var leader_id := ""
 var hp := 0
 var hp_max := 0
+var commander_damage := 0
+var commander_damage_limit := 0
+var _commander_damage_hitbox: Control
+var _commander_damage_flash := 0.0
+var _commander_damage_tween: Tween
 var deck := 0
 var fatigue := 0 ## damage of the next draw with the deck empty, shown in place of the 0
 var grave := 0
@@ -144,6 +151,33 @@ func play_ward_forge(delay: float, hits: int) -> void:
 		ward_flash = 0.9)
 	tw.tween_property(self, "ward_forge", 1.0, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(self, "ward_flash", 0.0, 0.9)
+
+func set_commander_damage(points: int, limit: int, flash := false) -> void:
+	commander_damage = points
+	commander_damage_limit = limit
+	if limit <= 0:
+		if is_instance_valid(_commander_damage_hitbox):
+			_commander_damage_hitbox.hide()
+		return
+	if not is_instance_valid(_commander_damage_hitbox):
+		_commander_damage_hitbox = Control.new()
+		_commander_damage_hitbox.position = COMMANDER_DAMAGE_RECT.position
+		_commander_damage_hitbox.size = COMMANDER_DAMAGE_RECT.size
+		_commander_damage_hitbox.mouse_filter = Control.MOUSE_FILTER_PASS
+		add_child(_commander_damage_hitbox)
+	_commander_damage_hitbox.show()
+	_commander_damage_hitbox.tooltip_text = "Dano de combate de Comandante: %d/%d. Ao atingir %d, você perde a partida, mesmo com Vida restante." % [points, limit, limit]
+	if flash and is_inside_tree():
+		if _commander_damage_tween != null and _commander_damage_tween.is_valid():
+			_commander_damage_tween.kill()
+		_commander_damage_flash = 1.0
+		_commander_damage_tween = create_tween()
+		_commander_damage_tween.tween_method(func(weight: float):
+			_commander_damage_flash = weight
+			queue_redraw()
+		, 1.0, 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	queue_redraw()
+
 
 func setup(id: String, player_seat := 0) -> LeaderView:
 	leader_id = id
@@ -255,7 +289,7 @@ static func deck_thickness(count: int) -> int:
 
 ## Only the plate, the HP gem, the ability gem and the graveyard counter take input.
 func _has_point(pt: Vector2) -> bool:
-	return PLATE.has_point(pt) or (shows_graveyard and GRAVE_RECT.has_point(pt)) or (leader_id != CardDB.LEADERLESS_ID and pt.distance_to(AC) <= AR + 4) or pt.distance_to(HP_C) <= 22
+	return PLATE.has_point(pt) or (shows_graveyard and GRAVE_RECT.has_point(pt)) or (leader_id != CardDB.LEADERLESS_ID and pt.distance_to(AC) <= AR + 4) or pt.distance_to(HP_C) <= 22 or (commander_damage_limit > 0 and COMMANDER_DAMAGE_RECT.has_point(pt))
 
 func _process(delta: float) -> void:
 	if targetable or target_selected or ability_ready or active or requiem > 0 or ward_hits > 0 or _status_count() > CardView.MAX_STATUS_MEDALLIONS:
@@ -428,7 +462,10 @@ func _draw() -> void:
 	draw_colored_polygon(sh, UITheme.HP.darkened(0.25))
 	draw_colored_polygon(PackedVector2Array([sh[0], sh[1], hc + Vector2(16, -6), hc + Vector2(-16, -6)]), Color(1, 1, 1, 0.12))
 	draw_polyline(sh + PackedVector2Array([sh[0]]), UITheme.GOLD if not low else Color(1, 0.5, 0.4, 0.6 + 0.4 * pulse), 2, true)
-	_text(f_num, str(hp), hc + Vector2(0, 9), 26, Color.WHITE)
+	var hp_text := str(hp)
+	var hp_width := f_num.get_string_size(hp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x
+	var hp_font_size := clampi(floori(26.0 * 37.0 / maxf(37.0, hp_width)), 5, 26)
+	_text(f_num, hp_text, hc + Vector2(0, hp_font_size * 0.34), hp_font_size, Color.WHITE)
 
 	_draw_dot_badges(pulse)
 
@@ -466,6 +503,19 @@ func _draw() -> void:
 		if ability_uses >= 0:
 			gem_label += " (%d/%d)" % [ability_uses, int(CardDB.leader(leader_id)["ability"]["max_per_turn"])]
 		_text(UITheme.font("bold"), gem_label, AC + Vector2(0, AR + 16), 12, Color(UITheme.TEXT, 0.7))
+
+	if commander_damage_limit > 0:
+		var r := COMMANDER_DAMAGE_RECT
+		var danger := commander_damage >= commander_damage_limit - 3
+		var ink := Color("#ffd4b7") if danger else COMMANDER_DAMAGE_COLOR
+		_rrect_fill(r, 6.0, Color("#341d24") if danger else Color("#19212d"))
+		var rim_alpha := lerpf(0.8 if danger else 0.42, 1.0, _commander_damage_flash)
+		_rrect_line(r.grow(-0.5), 6.0, Color(ink, rim_alpha), 1.2)
+		_text(f_num, "DANO", r.get_center() + Vector2(0, -7), 9, Color("#d4cbd0"))
+		_text(f_num, "%d/%d" % [commander_damage, commander_damage_limit], r.get_center() + Vector2(0, 11), 18,
+			ink.lerp(Color.WHITE, _commander_damage_flash * 0.65))
+		var filled := clampf(float(commander_damage) / commander_damage_limit, 0.0, 1.0)
+		draw_line(r.position + Vector2(7, 37), r.position + Vector2(7 + (r.size.x - 14) * filled, 37), ink, 1.4, true)
 
 	# deck pile (its own child node, rebuilt here) and graveyard counter
 	_deck_pile.visible = shows_deck_pile

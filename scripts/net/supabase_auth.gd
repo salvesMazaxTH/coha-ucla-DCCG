@@ -14,7 +14,7 @@ const POLL_INTERVAL := 0.4
 ## network), the entry screen stops waiting and shows its buttons anyway.
 const SESSION_CHECK_TIMEOUT := 6.0
 
-var state: Dictionary = {"ready": false, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "commander_decks": [], "deck_stats": [], "stats_status": "guest", "error": ""}
+var state: Dictionary = {"ready": false, "session_checked": false, "signed_in": false, "user": {}, "profile": {}, "decks": [], "commander_decks": [], "grand_commander_decks": [], "deck_stats": [], "stats_status": "guest", "error": ""}
 var _poll_elapsed := 0.0
 var _seconds_since_start := 0.0
 var _session_check_gave_up := false

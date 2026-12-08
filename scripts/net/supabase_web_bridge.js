@@ -10,8 +10,8 @@
 		statsRefreshing: false,
 		// session_checked turns true once Supabase has looked for a saved session (or failed to load),
 		// so the game knows whether to show the entry screen or go straight to the menu.
-		deckRevisions: { decks: 0, commander_decks: 0 },
-		state: { ready: false, session_checked: false, signed_in: false, user: {}, profile: {}, decks: [], commander_decks: [], deck_stats: [], stats_status: "guest", error: "", action: {} },
+		deckRevisions: { decks: 0, commander_decks: 0, grand_commander_decks: 0 },
+		state: { ready: false, session_checked: false, signed_in: false, user: {}, profile: {}, decks: [], commander_decks: [], grand_commander_decks: [], deck_stats: [], stats_status: "guest", error: "", action: {} },
 		configure(url, key) {
 			if (!this.sdkReady || this.client) return;
 			this.client = window.supabaseCreateClient(url, key, {
@@ -22,6 +22,7 @@
 				if ((session?.user?.id || "") !== (this.state.user.id || "")) {
 					this.state.decks = [];
 					this.state.commander_decks = [];
+					this.state.grand_commander_decks = [];
 					this.state.deck_stats = [];
 					this.state.stats_status = session ? "loading" : "guest";
 				}
@@ -40,6 +41,7 @@
 					this.state.profile = {};
 					this.state.decks = [];
 					this.state.commander_decks = [];
+					this.state.grand_commander_decks = [];
 					this.state.deck_stats = [];
 					this.state.stats_status = "guest";
 					this.state.match_history = [];
@@ -99,11 +101,12 @@
 			const userId = this.state.user.id;
 			this.state.stats_status = "loading";
 			const revisions = { ...this.deckRevisions };
-			const [profileResult, decksResult, statsResult, commanderResult] = await Promise.all([
+			const [profileResult, decksResult, statsResult, commanderResult, grandCommanderResult] = await Promise.all([
 				this.client.from("profiles").select("id,username,display_name").single(),
 				this.client.from("decks").select("id,name,content,created_at,updated_at").order("updated_at", { ascending: false }),
 				this.client.from("deck_match_stats").select("deck_key,games,wins,losses,draws").order("deck_key"),
-				this.client.from("commander_decks").select("id,name,content,created_at,updated_at").order("updated_at", { ascending: false })
+				this.client.from("commander_decks").select("id,name,content,created_at,updated_at").order("updated_at", { ascending: false }),
+				this.client.from("grand_commander_decks").select("id,name,content,created_at,updated_at").order("updated_at", { ascending: false })
 			]);
 			if (!this.state.signed_in || this.state.user.id !== userId) return;
 			if (profileResult.error) this.state.error = profileResult.error.message;
@@ -111,6 +114,7 @@
 			if (decksResult.error) this.state.error = decksResult.error.message;
 			else if (revisions.decks === this.deckRevisions.decks) this.state.decks = decksResult.data || [];
 			if (!commanderResult.error && revisions.commander_decks === this.deckRevisions.commander_decks) this.state.commander_decks = commanderResult.data || [];
+			if (!grandCommanderResult.error && revisions.grand_commander_decks === this.deckRevisions.grand_commander_decks) this.state.grand_commander_decks = grandCommanderResult.data || [];
 			if (statsResult.error) {
 				this.state.deck_stats = [];
 				this.state.stats_status = "error";
@@ -174,7 +178,7 @@
 		async saveDeck(id, name, content, format = "standard") {
 			if (!this.client || !this.state.signed_in) return this.finishAction("save_deck", null, "Entre com Google para salvar decks.", format);
 			const userId = this.state.user.id;
-			const table = format === "commander" ? "commander_decks" : "decks";
+			const table = ["commander", "grand_commander"].includes(format) ? format + "_decks" : "decks";
 			try {
 				const db = this.client.from(table);
 				const { data, error } = await (id
@@ -193,7 +197,7 @@
 		async deleteDeck(id, format = "standard") {
 			if (!this.client || !this.state.signed_in) return this.finishAction("delete_deck", null, "Entre com Google para gerenciar decks.", format);
 			const userId = this.state.user.id;
-			const table = format === "commander" ? "commander_decks" : "decks";
+			const table = ["commander", "grand_commander"].includes(format) ? format + "_decks" : "decks";
 			try {
 				const { error } = await this.client.from(table).delete().eq("id", id);
 				if (!this.state.signed_in || this.state.user.id !== userId) throw new Error("A conta mudou durante a operação.");

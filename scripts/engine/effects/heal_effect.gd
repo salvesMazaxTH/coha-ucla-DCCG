@@ -113,11 +113,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		"heal_unit":
 			if target_uid < 0: # a Leader was picked: heal the controller's Leader
 				var leader_player := context.controller
-				var leader_missing: int = context.game.players[leader_player]["leader_max"] - context.game.players[leader_player]["leader_hp"]
+				var potential_heal := context.game.potential_leader_heal(leader_player, amount)
 				context.game._heal_leader(leader_player, amount, context.heal_origin(), healer)
 				if cleanse:
 					context.game.cleanse_leader_markers(leader_player)
-				if overflow_max_hp > 0 and amount > leader_missing and not context.game.leader_heal_blocked(leader_player):
+				if overflow_max_hp > 0 and amount > potential_heal and not context.game.leader_heal_blocked(leader_player):
 					context.game._raise_leader_max(leader_player, overflow_max_hp, context.heal_origin())
 				return
 			var unit := context.game.find_unit(target_uid)

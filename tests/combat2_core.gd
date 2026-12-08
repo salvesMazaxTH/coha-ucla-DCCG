@@ -338,6 +338,69 @@ func _prudencia_only_blocks() -> void:
 		"Escolher Todos nao inclui criaturas com Prudencia")
 
 
+func _grand_test_game(format: String) -> GameState:
+	var id := "test_port_grand:" + format
+	DeckDB._custom_decks[id] = {"name": "Test", "format": format,
+		"leader": CardDB.LEADERLESS_ID, "commander": "aren_marevoth", "cards": {"labareda": 20}}
+	var g := GameState.new(id, id, 42)
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	g.phase = "main"
+	g.step = "main1"
+	g.window = ""
+	g.stack.clear()
+	g.summon_window = false
+	return g
+
+
+func _grand_commander_damage() -> void:
+	var regular := _grand_test_game(DeckDB.COMMANDER_FORMAT)
+	_check(regular.players[0].leader_hp == 25 and regular.players[0].leader_max == 25,
+		"Comandante comum conserva 25 de Vida")
+	var regular_commander := _existing_unit(regular, "aren_marevoth", regular.active)
+	regular_commander.incarnation = true
+	var other := regular.opponent(regular.active)
+	regular.deal_combat_damage(GameState.LEADER_UID[other], 18, regular_commander)
+	regular.check_leaders()
+	_check(regular.phase != "over" and int(regular.players[other].commander_combat_damage) == 0,
+		"Comandante comum não perde com 18 de dano de Comandante")
+	var grand := _grand_test_game(DeckDB.GRAND_COMMANDER_FORMAT)
+	var p := grand.active
+	var q := grand.opponent(p)
+	var uid: int = GameState.LEADER_UID[q]
+	_check(grand.players[q].leader_hp == 35 and grand.players[q].leader_max == 35,
+		"Grande Comandante abre com 35 de Vida e limite de 18 de dano de Comandante")
+	var original := _unit(grand, "port_renamed_commander", p, 12, 5, [])
+	original.incarnation = true
+	grand.deal_damage(uid, 1, original)
+	var wrong := _unit(grand, "port_off_name", p, 1, 5, [])
+	CardDB.card(wrong.card_id)["name"] = String(CardDB.card("aren_marevoth")["name"]) + "."
+	grand.deal_combat_damage(uid, 1, wrong)
+	_check(int(grand.players[q].commander_combat_damage) == 0,
+		"Dano de habilidade e nome quase igual não contam")
+	_check(_declare(grand, [original]), "Comandante original transformado declara combate")
+	_resolve_basic_combat(grand)
+	_check(int(grand.players[q].commander_combat_damage) == 12 and grand.phase != "over",
+		"Golpe verdadeiro do original transformado soma 12")
+	grand.players[p].board.erase(original)
+	var clone := _unit(grand, "port_same_name_clone", p, 6, 5, [])
+	CardDB.card(clone.card_id)["name"] = CardDB.card("aren_marevoth")["name"]
+	grand.phase = "main"
+	grand.step = "main1"
+	grand.window = ""
+	_check(_declare(grand, [clone]), "Cópia com o mesmo nome impresso declara combate")
+	_resolve_basic_combat(grand)
+	_check(int(grand.players[q].commander_combat_damage) == 18 and grand.players[q].leader_hp == 15
+		and grand.phase == "over" and grand.winner == p, "12 + 6 causam derrota mesmo restando Vida")
+	var state := JSON.parse_string(JSON.stringify(StateView.snapshot(grand, q))) as Dictionary
+	_check(int(state.players[q].commander_combat_damage) == 18 and state.players[q].deck_format == DeckDB.GRAND_COMMANDER_FORMAT
+		and int(state.winner) == p, "Estado online transmite o total e o resultado de Grande Comandante")
+	var remote := RemoteState.new()
+	remote.apply_snapshot(state)
+	_check(remote.commander_damage_defeat(q) and remote.commander_damage_limit(q) == 18,
+		"Cliente reconstrói o contador e o motivo de derrota pelo snapshot")
+
+
 func _run() -> void:
 	_prudencia_only_blocks()
 	_intimidation_and_damage()
@@ -349,4 +412,5 @@ func _run() -> void:
 	_provocation_relay()
 	_provocation_response_replacements()
 	_provocation_additional_blockers()
+	_grand_commander_damage()
 	quit(1 if failures else 0)

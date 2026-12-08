@@ -38,7 +38,7 @@ func setup(card_id: String, detail: String, callback: Callable, instance: Dictio
 	row.add_child(column)
 	column.add_child(_label(title, "title_bold", 28, UITheme.GOLD_LIGHT, 5))
 	if not detail.strip_edges().is_empty():
-		column.add_child(_label(detail, "bold", 23, UITheme.TEXT, 2))
+		column.add_child(_label(CommanderWording.render(detail, commander_rules), "bold", 23, UITheme.TEXT, 2))
 	_accept = _choice_button("ATIVAR EFEITO", true, can_activate)
 	_skip = _choice_button("PULAR EFEITO", false, can_skip)
 	column.add_child(_accept)

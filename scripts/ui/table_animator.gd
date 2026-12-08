@@ -362,6 +362,10 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			if not leader_hp.has(e["uid"]):
 				leader_hp[e["uid"]] = views[e["uid"]].hp
 			leader_hp[e["uid"]] += int(e["hp_before"])
+		elif e["type"] == "leader_life_set" and views.get(e["uid"]) is LeaderView:
+			if not leader_hp.has(e["uid"]):
+				leader_hp[e["uid"]] = views[e["uid"]].hp
+			leader_hp[e["uid"]] += int(e["hp_before"]) - int(e["hp_after"])
 		elif e["type"] in ["damage", "heal"] and e["uid"] < 0 and views.get(e["uid"]) is LeaderView:
 			if not leader_hp.has(e["uid"]):
 				leader_hp[e["uid"]] = views[e["uid"]].hp
@@ -1075,6 +1079,17 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					baluarte_ghost.z_index = 20
 				fx_library.ward_fx(saved_unit_view, baluarte_ghost, saved_t, elem_color(e["ward_card_id"]).lightened(0.3))
 				cursor = maxf(cursor, saved_t + FxLibraryScript.WARD_FADE_DELAY + FxLibraryScript.WARD_FADE_TIME)
+			"leader_life_set":
+				var uid := int(e["uid"])
+				if leader_hp.has(uid):
+					var delta := int(e["hp_after"]) - int(e["hp_before"])
+					leader_hp[uid] += delta
+					var lv: LeaderView = views[uid]
+					var life_change := lv.create_tween()
+					life_change.tween_interval(cursor)
+					life_change.tween_callback(func(): lv.hp += delta; lv.queue_redraw())
+					fx_library.hit_impact(lv, "Vida: %d" % int(e["hp_after"]), Color("#e8c691"), cursor, false)
+					cursor += 0.24
 			"leader_executed":
 				# a card effect killed the Leader outright: not a hit, so it gets its own animation
 				var doomed_leader = views.get(e["uid"])
@@ -1124,6 +1139,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					leader_hp[dst] += -e["amount"] if e["type"] == "damage" else e["amount"]
 					var lv: LeaderView = views[dst]
 					var hp_change: int = -e["amount"] if e["type"] == "damage" else e["amount"]
+					var commander_damage_change := int(e.get("commander_damage_delta", 0))
 					var ltw := lv.create_tween()
 					ltw.tween_interval(t)
 					host.leader_ko_time = maxf(host.leader_ko_time, t)
@@ -1136,6 +1152,8 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					ltw.tween_callback(
 						func():
 							lv.hp += hp_change
+							if commander_damage_change > 0:
+								lv.set_commander_damage(lv.commander_damage + commander_damage_change, lv.commander_damage_limit, true)
 							lv.queue_redraw(),
 					)
 				if unit_damage.has(dst) and e["type"] in ["damage", "heal"]:

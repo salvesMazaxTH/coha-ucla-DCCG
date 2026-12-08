@@ -937,14 +937,14 @@ static func _healing_projection(g: GameState) -> GameState:
 static func _heal_is_worth_it(g: GameState, p: int, effect: Dictionary) -> bool:
 	var amount := int(effect.get("amount", 99))
 	var projected := _healing_projection(g)
-	var leader_missing: int = projected.players[p]["leader_max"] - projected.players[p]["leader_hp"]
+	var leader_missing := 0 if projected.leader_heal_blocked(p) else projected.potential_leader_heal(p, amount)
 	var most_missing := 0
 	var total_unit_missing := 0
 	for unit: Card in projected.players[p]["board"]:
 		most_missing = maxi(most_missing, unit.damage)
 		total_unit_missing += unit.damage
 	var target: String = effect.get("target", "")
-	if target == "own_leader":
+	if target == "own_leader" or (projected.leader_life_uncapped(p) and effect.get("action", "") == "heal_leader"):
 		most_missing = leader_missing
 	elif target == "all_ally_units":
 		most_missing = total_unit_missing
@@ -1418,7 +1418,7 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 	if _has_sacrifice_effect({ "effects": effects }):
 		return _pick_weakest_sacrifice(g, options) # Jeff, Eryon, Esther...: the weakest ally goes, never the best one
 	if spec == "ally_or_own_leader":
-		return _most_damaged(g, p, options)
+		return _most_damaged(g, p, options, effects)
 	if spec == "any_leader":
 		return _pick_leader_to_reset_max(g, p, options, effects)
 	if spec in ["enemy_artifact", "ally_artifact", "any_artifact"]:
@@ -2342,6 +2342,8 @@ static func _pick_leader_to_reset_max(g: GameState, p: int, options: Array, effe
 		var gain: int = new_max - int(g.players[owner]["leader_hp"])
 		if owner != p:
 			gain = -gain
+		elif g.leader_life_uncapped(p) and g.leader_heal_blocked(p):
+			gain = 0
 		if gain > best_gain:
 			best_gain = gain
 			best_uid = int(uid)
@@ -2350,14 +2352,20 @@ static func _pick_leader_to_reset_max(g: GameState, p: int, options: Array, effe
 
 ## The healing pick: whichever option (own Leader or ally unit) has the most damage to heal.
 ## Ties go to the Leader, which is listed last.
-static func _most_damaged(g: GameState, p: int, options: Array) -> int:
+static func _most_damaged(g: GameState, p: int, options: Array, effects: Array = []) -> int:
 	var projected := _healing_projection(g)
+	var leader_heal_amount := 0
+	for effect: Dictionary in effects:
+		if effect.get("action", "") in ["heal_unit", "heal_leader"]:
+			leader_heal_amount += int(effect.get("amount", 0))
 	var best_uid := 0
 	var most_damage := -1
 	for uid in options:
 		var damage := 0
 		if uid < 0:
-			damage = projected.players[p]["leader_max"] - projected.players[p]["leader_hp"]
+			if projected.leader_heal_blocked(p):
+				continue
+			damage = projected.potential_leader_heal(p, leader_heal_amount) if projected.leader_life_uncapped(p) else int(projected.players[p]["leader_max"]) - int(projected.players[p]["leader_hp"])
 		else:
 			var unit := projected.find_unit(uid)
 			if unit == null:

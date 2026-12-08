@@ -21,6 +21,7 @@ const STORAGE_KEY := "csa_user_decks_v1"
 ## Per format per account (or per device for a guest). The database enforces the same number on its own
 ## (supabase/migrations/202610250003_deck_limit.sql); keep the two in sync.
 const MAX_DECKS := 24
+const MAX_COMMANDER_DECKS := 18
 const DECK_LIMIT_ERROR := "deck_limit_reached" ## what the database trigger raises
 const MAX_NAME := 60
 const MAX_CARD_COPIES := 99
@@ -28,10 +29,13 @@ const OPERATION_TIMEOUT := 20.0
 const LOCAL_PREFIX := "local-"
 const COMMANDER_STORAGE_KEY := "csa_commander_decks_v1"
 const COMMANDER_LOCAL_PATH := "user://commander_decks.json"
+const GRAND_COMMANDER_STORAGE_KEY := "csa_grand_commander_decks_v1"
+const GRAND_COMMANDER_LOCAL_PATH := "user://grand_commander_decks.json"
 
 ## Where guest decks are kept outside the web export. Tests point this somewhere disposable.
 var local_path := "user://decks.json"
 var commander_local_path := COMMANDER_LOCAL_PATH
+var grand_commander_local_path := GRAND_COMMANDER_LOCAL_PATH
 var deck_format := "standard"
 var use_web_storage := OS.has_feature("web")
 ## Tests switch this off so they stay on disposable local files even when a Google session is saved on this
@@ -71,7 +75,16 @@ func is_cloud() -> bool:
 
 ## "Conta Google" name for the banner; empty for a guest.
 func _is_commander() -> bool:
-	return deck_format == DeckDB.COMMANDER_FORMAT
+	return DeckDB.is_commander_format(deck_format)
+
+func deck_limit() -> int:
+	return MAX_COMMANDER_DECKS if _is_commander() else MAX_DECKS
+
+func _commander_path() -> String:
+	return grand_commander_local_path if deck_format == DeckDB.GRAND_COMMANDER_FORMAT else commander_local_path
+
+func _commander_storage_key() -> String:
+	return GRAND_COMMANDER_STORAGE_KEY if deck_format == DeckDB.GRAND_COMMANDER_FORMAT else COMMANDER_STORAGE_KEY
 
 func account_name() -> String:
 	var auth := _auth()
@@ -91,7 +104,7 @@ func account_name() -> String:
 func list() -> Array[Dictionary]:
 	var decks: Array[Dictionary] = []
 	if is_cloud():
-		for row in _auth().state.get("commander_decks" if _is_commander() else "decks", []):
+		for row in _auth().state.get((deck_format + "_decks") if _is_commander() else "decks", []):
 			if row is Dictionary:
 				decks.append(_normalize(row, true))
 	else:
@@ -117,7 +130,7 @@ func local_decks() -> Array[Dictionary]:
 	return decks
 
 func is_full() -> bool:
-	return list().size() >= MAX_DECKS
+	return list().size() >= deck_limit()
 
 func _normalize(row: Dictionary, cloud: bool) -> Dictionary:
 	if not _is_commander():
@@ -142,10 +155,10 @@ func _normalize(row: Dictionary, cloud: bool) -> Dictionary:
 			problems.append("O Comandante salvo não está mais disponível.")
 		commander = ""
 	var id := String(row.get("id", ""))
-	if not id.is_empty() and not id.begins_with(DeckDB.COMMANDER_PREFIX):
-		id = DeckDB.COMMANDER_PREFIX + id
+	if not id.is_empty() and not id.begins_with(DeckDB.commander_prefix(deck_format)):
+		id = DeckDB.commander_prefix(deck_format) + id
 	return {"id": id, "name": String(row.get("name", "Deck sem nome")), "description": String(content.get("description", "")),
-		"format": DeckDB.COMMANDER_FORMAT, "commander": commander, "incarnation_id": commander, "leader": "",
+		"format": deck_format, "commander": commander, "incarnation_id": commander, "leader": "",
 		"domains": CardDB.essences_of(CardDB.card(commander)) if not commander.is_empty() else [], "cards": DeckDB.sorted_cards(clean_cards), "cloud": cloud,
 		"problems": problems, "created_at": String(row.get("created_at", row.get("updated_at", ""))),
 		"updated_at": String(row.get("updated_at", row.get("created_at", "")))}
@@ -221,12 +234,12 @@ func save_commander_deck(deck_id: String, deck_name: String, commander: String, 
 	if not DeckDB.commander_eligible(commander):
 		failed.emit("Escolha uma criatura Mítica ou Campeã como Comandante antes de salvar.")
 		return
-	_save_content(deck_id, deck_name, {"commander": commander, "cards": DeckDB.sorted_cards(cards), "description": description})
+	_save_content(deck_id, deck_name, {"format": deck_format, "commander": commander, "cards": DeckDB.sorted_cards(cards), "description": description})
 
 func _save_content(deck_id: String, deck_name: String, content: Dictionary) -> void:
 	var clean := clean_name(deck_name)
 	if deck_id == "" and is_full():
-		failed.emit("Limite de %d decks atingido. Exclua algum para criar outro." % MAX_DECKS)
+		failed.emit("Limite de %d decks atingido. Exclua algum para criar outro." % deck_limit())
 		return
 	if is_cloud():
 		_enqueue({"kind": "save_deck", "id": deck_id, "name": clean, "content": content})
@@ -254,7 +267,7 @@ func import_local_decks() -> void:
 	_importing = true
 	_import_ok = 0
 	_import_failed = 0
-	var free_slots := maxi(0, MAX_DECKS - list().size())
+	var free_slots := maxi(0, deck_limit() - list().size())
 	for row in rows:
 		if free_slots <= 0:
 			_import_failed += 1 # stays on the device; it can be imported after the account frees a slot
@@ -294,11 +307,11 @@ func _read_local() -> Array[Dictionary]:
 func _read_commander_local() -> Array[Dictionary]:
 	var text := ""
 	if use_web_storage:
-		var value: Variant = JavaScriptBridge.eval("(function(){try{return window.localStorage.getItem(%s)||''}catch(e){return ''}})()" % JSON.stringify(COMMANDER_STORAGE_KEY))
+		var value: Variant = JavaScriptBridge.eval("(function(){try{return window.localStorage.getItem(%s)||''}catch(e){return ''}})()" % JSON.stringify(_commander_storage_key()))
 		text = String(value) if value != null else ""
 	# Older builds already use this path; keep their decks and never move them implicitly.
-	if text.is_empty() and FileAccess.file_exists(commander_local_path):
-		text = FileAccess.get_file_as_string(commander_local_path)
+	if text.is_empty() and FileAccess.file_exists(_commander_path()):
+		text = FileAccess.get_file_as_string(_commander_path())
 	var parsed: Variant = JSON.parse_string(text) if not text.is_empty() else []
 	var rows: Array[Dictionary] = []
 	if parsed is Array:
@@ -306,11 +319,11 @@ func _read_commander_local() -> Array[Dictionary]:
 		for entry in parsed:
 			if not entry is Dictionary or not entry.get("id") is String or not entry.get("name") is String \
 					or not entry.get("commander") is String or not entry.get("cards") is Dictionary \
-					or not String(entry["id"]).begins_with(DeckDB.COMMANDER_PREFIX) or seen.has(entry["id"]):
+					or not String(entry["id"]).begins_with(DeckDB.commander_prefix(deck_format)) or seen.has(entry["id"]):
 				continue
 			seen[entry["id"]] = true
 			rows.append({"id": entry["id"], "name": entry["name"], "created_at": String(entry.get("created_at", "")),
-				"updated_at": String(entry.get("updated_at", "")), "content": {"commander": entry["commander"],
+				"updated_at": String(entry.get("updated_at", "")), "content": {"format": deck_format, "commander": entry["commander"],
 				"cards": entry["cards"], "description": String(entry.get("description", ""))}})
 	return rows
 
@@ -339,8 +352,8 @@ func _write_local(rows: Array) -> bool:
 				entry[key] = row.get(key, "")
 			legacy_rows.append(entry)
 		text = JSON.stringify(legacy_rows)
-		path = commander_local_path
-		storage_key = COMMANDER_STORAGE_KEY
+		path = _commander_path()
+		storage_key = _commander_storage_key()
 	if use_web_storage:
 		var ok: Variant = JavaScriptBridge.eval("(function(){try{window.localStorage.setItem(%s,%s);return true}catch(e){return false}})()" % [JSON.stringify(storage_key), JSON.stringify(text)])
 		if not bool(ok):
@@ -369,6 +382,9 @@ func _save_local(deck_id: String, deck_name: String, content: Dictionary) -> voi
 			row = existing
 			break
 	if row.is_empty():
+		if rows.size() >= deck_limit():
+			failed.emit("Limite de %d decks atingido. Exclua algum para criar outro." % deck_limit())
+			return
 		row = {"id": _new_local_id(), "created_at": now}
 		rows.append(row)
 	elif String(row.get("created_at", "")) == "":
@@ -382,7 +398,7 @@ func _save_local(deck_id: String, deck_name: String, content: Dictionary) -> voi
 	changed.emit()
 
 func _new_local_id() -> String:
-	return "%s%s%d-%08x" % [DeckDB.COMMANDER_PREFIX if _is_commander() else "", LOCAL_PREFIX, Time.get_unix_time_from_system(), randi()]
+	return "%s%s%d-%08x" % [DeckDB.commander_prefix(deck_format) if _is_commander() else "", LOCAL_PREFIX, Time.get_unix_time_from_system(), randi()]
 
 # ---------------------------------------------------------------- cloud queue
 
@@ -410,7 +426,7 @@ func _pump() -> void:
 			if _operation_serial == serial and not _current.is_empty():
 				_finish_current("O servidor demorou demais para responder. Tente novamente.", {}))
 	if _is_commander():
-		var id := String(_current["id"]).trim_prefix(DeckDB.COMMANDER_PREFIX)
+		var id := String(_current["id"]).trim_prefix(DeckDB.commander_prefix(deck_format))
 		if _current["kind"] == "save_deck":
 			auth.save_deck(id, _current["name"], _current["content"], deck_format)
 		else:
@@ -455,10 +471,10 @@ func _finish_current(error: String, data: Dictionary) -> void:
 		import_finished.emit(_import_ok, _import_failed)
 	_pump()
 
-static func _friendly_error(error: String) -> String:
+func _friendly_error(error: String) -> String:
 	var lowered := error.to_lower()
 	if lowered.contains(DECK_LIMIT_ERROR):
-		return "Limite de %d decks atingido. Exclua algum para criar outro." % MAX_DECKS
+		return "Limite de %d decks atingido. Exclua algum para criar outro." % deck_limit()
 	if lowered.contains("failed to fetch") or lowered.contains("network") or lowered.contains("conex"):
 		return "Sem conexão com a conta. Verifique sua internet e tente de novo."
 	return "Não foi possível concluir: %s" % error

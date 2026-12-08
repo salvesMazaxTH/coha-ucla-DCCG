@@ -8,15 +8,14 @@ const HIT_TRIGGER := "Ao Atingir o Adversário"
 const AGREEMENT := [
 	["às criaturas e ao Líder inimigos", "às criaturas inimigas e ao jogador adversário"],
 	["do domínio do seu Líder", "do domínio Neutra"],
-	["seu Líder e todas as suas criaturas recuperam 3 de Vida", "você e todas as suas criaturas recuperam 3 de Vida"],
-	["seu Líder e cada criatura aliada recuperam 2 de Vida", "você e cada criatura aliada recuperam 2 de Vida"],
-	["1 de dano ao Líder inimigo para cada Vida que seu Líder e suas criaturas recuperaram", "1 de dano ao jogador adversário para cada ponto de Vida que você e suas criaturas recuperaram"],
-	["Uma criatura aliada ou o seu Líder, à sua escolha, recupera 3 de Vida e é purificado (perde os marcadores de Veneno e Sangramento e, se for uma criatura, perde Queimadura).", "Escolhe você ou uma criatura aliada. O alvo recupera 3 de Vida e perde Veneno e Sangramento. Se for uma criatura, também perde Queimadura."],
-	["Escolhe você ou uma criatura aliada.", "Você escolhe o alvo: você ou uma criatura aliada."],
-	["Uma criatura aliada ou o seu Líder, à sua escolha, recupera 1 de Vida.", "Você escolhe quem recupera 1 de Vida: você ou uma criatura aliada."],
-	["uma criatura aliada ou seu Líder, à sua escolha, recupera ", "você escolhe quem recupera "],
-	["você escolhe quem recupera 2 de Vida.", "você escolhe quem recupera 2 de Vida: você ou uma criatura aliada."],
-	["você escolhe quem recupera 3 de Vida.", "você escolhe quem recupera 3 de Vida: você ou uma criatura aliada."],
+	["seu Líder e todas as suas criaturas recuperam 3 de Vida", "você ganha 3 de Vida e todas as suas criaturas recuperam 3 de Vida"],
+	["seu Líder e cada criatura aliada recuperam 2 de Vida", "você ganha 2 de Vida e cada criatura aliada recupera 2 de Vida"],
+	["1 de dano ao Líder inimigo para cada Vida que seu Líder e suas criaturas recuperaram", "1 de dano ao jogador adversário para cada ponto de Vida que você ganhou ou que suas criaturas recuperaram"],
+	["Uma criatura aliada ou o seu Líder, à sua escolha, recupera 3 de Vida e é purificado (perde os marcadores de Veneno e Sangramento e, se for uma criatura, perde Queimadura). Se a cura passar do que faltava, concede +1 de Vida máxima permanente ao alvo.", "Você ganha 3 de Vida ou uma criatura aliada à sua escolha recupera 3 de Vida. O alvo perde Veneno e Sangramento. Se for uma criatura, também perde Queimadura e, se a cura exceder a Vida que faltava, recebe +1 de Vida máxima permanente."],
+	["você pode escolher uma criatura aliada ou o seu Líder; o alvo recupera 6 de Vida", "você pode ganhar 6 de Vida ou fazer uma criatura aliada à sua escolha recuperar 6 de Vida"],
+	["seu Líder ou uma criatura aliada recuperar Vida", "você ganhar Vida ou uma criatura aliada recuperar Vida"],
+	["Uma criatura inimiga ou o Líder inimigo não pode recuperar Vida pelos próximos 2 turnos de quem o controla.", "Escolhe o jogador adversário ou uma criatura inimiga. O jogador escolhido não pode ganhar Vida; a criatura escolhida não pode recuperar Vida. Dura 2 turnos de quem controla o alvo."],
+	["você pode escolher um Líder; a Vida máxima dele passa a ser 15 e nenhum efeito pode alterá-la pelo resto da partida. Depois, ele recupera toda a Vida.", "você pode escolher um jogador; a Vida máxima dele passa a ser 15 e nenhum efeito pode alterá-la pelo resto da partida. Depois, ele recupera toda a Vida."],
 	["o próximo dano que uma criatura aliada ou seu Líder, à sua escolha, sofreria neste turno", "o próximo dano que você ou uma criatura aliada sofreria neste turno (você escolhe o alvo)"],
 	["a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso", "a próxima criatura aliada que fosse morrer, ser banida ou ser sacrificada fica com 1 de Vida em vez disso. Se você fosse morrer antes dela, fica com 1 de Vida no lugar"],
 	["Seu Líder e essas criaturas são purificados (perdem todos os marcadores de Veneno, Queimadura e Sangramento)", "Remove de você e dessas criaturas todos os marcadores de Veneno, Queimadura e Sangramento"],
@@ -25,8 +24,9 @@ const AGREEMENT := [
 	["ao seu Líder, sem deixá-lo com menos de 1 de Vida", "a você, sem reduzir sua Vida a menos de 1"],
 	["com o seu Líder em 10 ou menos de Vida", "se você tiver 10 ou menos de Vida"],
 	["de criaturas e de Líderes", "de criaturas e jogadores"],
-	["O dano que esta criatura causa cura seu Líder (até a Vida inicial ou máxima dele).", "Você recupera Vida igual ao dano que esta criatura causa (até a sua Vida inicial ou máxima)."],
-	["Uma criatura ou Líder Sem cura", "Uma criatura ou jogador Sem cura"],
+	["O dano que esta criatura causa cura seu Líder (até a Vida inicial ou máxima dele).", "Você ganha Vida igual ao dano causado por esta criatura."],
+	["Uma criatura ou Líder Sem cura não recupera Vida: curas, Roubo de Vida e Regeneração não fazem nada nele. O número é quantos turnos de quem o controla ainda faltam. Purificar e aumentar a Vida máxima ainda funcionam.", "Uma criatura Sem cura não recupera Vida. Um jogador Sem cura não ganha Vida, nem com Roubo de Vida. O número indica quantos turnos ainda faltam. Purificar ainda funciona; aumentar a Vida máxima de uma criatura também."],
+	["Máximo de 10 de Vida recuperada por turno", "Máximo de 10 de Vida ganha por turno"],
 	["Não afeta Líderes", "Não afeta jogadores"],
 	["O efeito acontece quando a criatura causa dano a um Líder.", "O efeito acontece quando a criatura causa dano ao jogador adversário."],
 	["cada Líder", "cada jogador"],
@@ -51,22 +51,39 @@ const REFERENCES := [
 	["Líder oponente", "jogador adversário"], ["ambos os Líderes", "ambos os jogadores"],
 ]
 
+# A player gaining life is distinct from healing a creature or returning a card.
+const PLAYER_LIFE_VERBS := {
+	"recupera": "ganha", "recuperar": "ganhar", "recuperou": "ganhou",
+	"cura": "ganha", "curar": "ganhar", "curou": "ganhou",
+}
+
+static var _player_heal := RegEx.create_from_string("(?i)(você|(?:o )?jogador adversário|cada jogador) (não pode )?(recupera|recuperar|recuperou|cura|curar|curou)(?= (?:[0-9]+(?: ou mais)? de |a mesma quantidade de )?Vida\\b)")
+static var _mixed_heal := RegEx.create_from_string("(?i)uma criatura aliada ou (?:o )?seu líder, à sua escolha, recupera ([0-9]+) de Vida")
 static var _cache := {}
 
 
 static func render(text: String, enabled := true) -> String:
-	if not enabled or not text.containsn("líder"):
+	if not enabled or not (text.containsn("líder") or text.containsn("recuper") or text.containsn("cura")):
 		return text
 	if _cache.has(text):
 		return String(_cache[text])
 	var result := text
 	for row in AGREEMENT:
 		result = _replace_sentence_case(result, row[0], row[1])
-	# Target selection and healing are worded as the player's action, not healing something "de você".
-	result = result.replace("Recupera 3 de Vida do seu Líder ou de uma criatura aliada à sua escolha.",
-		"Você escolhe quem recupera 3 de Vida: você ou uma criatura aliada.")
+	result = _replace_sentence_case(result, "Recupera 3 de Vida do seu Líder ou de uma criatura aliada à sua escolha.",
+		"Você ganha 3 de Vida ou uma criatura aliada à sua escolha recupera 3 de Vida.")
+	# The same single-target choice appears on several cards at different amounts.
+	for matched in _mixed_heal.search_all(result):
+		var amount := matched.get_string(1)
+		result = _replace_sentence_case(result, matched.get_string(),
+			"você ganha %s de Vida ou uma criatura aliada à sua escolha recupera %s de Vida" % [amount, amount])
 	for row in REFERENCES:
 		result = _replace_sentence_case(result, row[0], row[1])
+	for matched in _player_heal.search_all(result):
+		var verb := matched.get_string(3).to_lower()
+		var prefix := matched.get_string(1) + " " + matched.get_string(2)
+		result = result.replace(matched.get_string(), prefix + String(PLAYER_LIFE_VERBS[verb]))
+	result = _replace_sentence_case(result, "você pode comprar 1 carta e recuperar 5 de Vida", "você pode comprar 1 carta e ganhar 5 de Vida")
 	result = result.replace("quande você", "quando você")
 	if _cache.size() > 512:
 		_cache.clear()

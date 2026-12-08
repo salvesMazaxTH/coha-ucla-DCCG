@@ -25,6 +25,7 @@ const PREFIX_V2 := "CSA2."
 const PREFIX_V3 := "CSA3."
 const PREFIX_V4 := "CSA4."
 const PREFIX_COMMANDER := "CSAC1."
+const PREFIX_GRAND_COMMANDER := "CSAG1."
 # Protocol order is fixed; do not use the UI sorting order to encode a domain.
 const DOMAIN_CODES := ["furia", "fluxo", "tormenta", "devocao", "natureza", "montanha", "trevas"]
 const INDEX_BYTES := 3
@@ -144,10 +145,11 @@ static func _append_index(bytes: PackedByteArray, number: int) -> void:
 	bytes.append(number & 0xFF)
 
 ## Separate payload: a creature supplies the Comandante identity, not the Leader code slot.
-static func encode_commander(deck_name: String, commander: String, cards: Dictionary) -> String:
+static func encode_commander(deck_name: String, commander: String, cards: Dictionary, format := DeckDB.COMMANDER_FORMAT) -> String:
 	var payload := {"name": deck_name.strip_edges().left(DeckDB.MAX_CUSTOM_NAME),
 		"commander": commander, "cards": DeckDB.sorted_cards(cards)}
-	return PREFIX_COMMANDER + _to_base64url(JSON.stringify(payload).to_utf8_buffer())
+	var prefix := PREFIX_GRAND_COMMANDER if format == DeckDB.GRAND_COMMANDER_FORMAT else PREFIX_COMMANDER
+	return prefix + _to_base64url(JSON.stringify(payload).to_utf8_buffer())
 
 
 static func _to_base64url(bytes: PackedByteArray) -> String:
@@ -160,7 +162,8 @@ static func _to_base64url(bytes: PackedByteArray) -> String:
 ## checked here (known ids, readable code): whether the deck is legal is up to the caller.
 static func decode(code: String) -> Dictionary:
 	var cleaned := code.strip_edges()
-	var commander := cleaned.begins_with(PREFIX_COMMANDER)
+	var grand := cleaned.begins_with(PREFIX_GRAND_COMMANDER)
+	var commander := grand or cleaned.begins_with(PREFIX_COMMANDER)
 	if commander and cleaned.length() > 16384:
 		return {"error": "DeckCode de Comandante longo demais."}
 	var has_domains := cleaned.begins_with(PREFIX_V4)
@@ -186,7 +189,9 @@ static func decode(code: String) -> Dictionary:
 				raw_cards[id] = raw_cards[old_id]
 				raw_cards.erase(old_id)
 	if commander:
-		parsed["format"] = DeckDB.COMMANDER_FORMAT
+		parsed["format"] = DeckDB.GRAND_COMMANDER_FORMAT if grand else DeckDB.COMMANDER_FORMAT
+	else:
+		parsed["format"] = "standard"
 	return {"payload": parsed}
 
 static func _from_base64url(text: String) -> PackedByteArray:

@@ -73,8 +73,8 @@ static func deck_payload(deck_id: String) -> Variant:
 	if not DeckDB.has(deck_id):
 		return deck_id
 	var deck: Dictionary = DeckDB.get_deck(deck_id)
-	if deck.get("format", "") == DeckDB.COMMANDER_FORMAT:
-		return {"format": DeckDB.COMMANDER_FORMAT, "name": deck["name"], "description": deck.get("description", ""),
+	if DeckDB.is_commander_format(deck.get("format", "")):
+		return {"format": deck["format"], "name": deck["name"], "description": deck.get("description", ""),
 			"commander": deck["commander"], "cards": deck["cards"]}
 	if not deck_id.begins_with(DeckDB.PLAYER_PREFIX):
 		return deck_id

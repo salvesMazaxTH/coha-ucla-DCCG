@@ -499,7 +499,7 @@ func _register_room_decks(deck_data: Variant) -> void:
 	for deck_id in deck_data:
 		var deck: Variant = deck_data[deck_id]
 		if String(deck_id).begins_with(DeckDB.ROOM_PREFIX) and deck is Dictionary:
-			if deck.get("format", "standard") == DeckDB.COMMANDER_FORMAT:
+			if DeckDB.is_commander_format(deck.get("format", "")):
 				DeckDB.register_commander_deck(String(deck_id), deck)
 				continue
 			DeckDB.register_custom(
@@ -1224,10 +1224,13 @@ func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> vo
 	var ability_uses := int(pl.get("passive_uses", 0)) if leader_ability.has("max_per_turn") else -1
 	# an ability paid in Vida that grows with the player's own turns (Sengoku) tells its current price in the tooltip
 	var life_cost_now: int = g.ability_life_cost(p, leader_ability) if leader_ability.has("life_cost") else -1
+	var commander_damage := int(pl.get("commander_combat_damage", 0))
+	var commander_limit: int = g.commander_damage_limit(p)
 	var leader_signature := [
 		pl["leader_id"], hp, shown, pl["leader_max"], dot_markers, g.leader_negations_left(p), requiem,
 		p == viewer and g.can_use_ability(p, true) and not is_ai(p), ability_uses, life_cost_now,
 		_is_target(uid), _is_first_target(uid), g.active == p and g.phase != "mulligan",
+		commander_damage, commander_limit,
 	]
 	var leader_piece := "leader%d" % p
 	var lv: LeaderView = _kept_piece(leader_piece, leader_signature)
@@ -1241,6 +1244,7 @@ func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> vo
 		lv.top_destroyed = down
 		lv.visible = shown
 		lv.hp_max = pl["leader_max"]
+		lv.set_commander_damage(commander_damage, commander_limit)
 		lv.shows_deck_pile = false # both decks and graveyards sit by the right edge of the table (see _render_piles)
 		lv.shows_graveyard = false
 		lv.dot_markers = dot_markers
@@ -3512,9 +3516,14 @@ func _render_game_over() -> void:
 		var sub := "%s triunfa na arena" % CardDB.leader(g.players[g.winner]["leader_id"])["name"]
 		if conceded >= 0:
 			sub = "%s desistiu da partida" % ("Você" if (vs_ai and conceded == 0) else player_name(conceded))
+		elif g.commander_damage_defeat(g.opponent(g.winner)):
+			sub = "Derrota por %d de dano de combate de Comandante" % g.commander_damage_limit(g.opponent(g.winner))
 		box.add_child(make_label(sub, 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	else:
-		box.add_child(make_label("Os dois Líderes caíram juntos", 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+		var draw_reason := "Os dois Líderes caíram juntos"
+		if g.commander_damage_defeat(0) or g.commander_damage_defeat(1):
+			draw_reason = "Os dois jogadores perderam no mesmo combate"
+		box.add_child(make_label(draw_reason, 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	var b := make_button("VOLTAR AO MENU", menu_screens.show_menu, true)
 	b.custom_minimum_size = Vector2(520, 54)
 	box.add_child(b)

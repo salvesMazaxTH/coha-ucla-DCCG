@@ -8,6 +8,12 @@ extends RefCounted
 ## Cards that are drawn: the deck list without the Encarnação, which waits in the Sanctuary instead.
 const DECK_SIZE := 29
 const COMMANDER_FORMAT := "commander"
+const GRAND_COMMANDER_FORMAT := "grand_commander"
+const COMMANDER_STARTING_HP := 25
+const GRAND_COMMANDER_STARTING_HP := 35
+const GRAND_COMMANDER_DAMAGE_LIMIT := 18
+const FORMATS := ["standard", COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
+const GRAND_COMMANDER_DECK_SIZE := 59
 const COMMANDER_DECK_SIZE := 39
 const COMMANDER_MAX_COPIES := 3
 const COMMANDER_PREFIX := "commander:"
@@ -19,6 +25,7 @@ const MAX_ELITE_CARDS := 16
 const PREBUILT_DIR := "res://data/decks/prebuilt"
 const COMMANDER_PREBUILT_DIR := "res://data/decks/commander"
 const COMMANDER_PREBUILT_PREFIX := "commander:prebuilt:"
+const GRAND_COMMANDER_PREBUILT_DIR := "res://data/decks/grand_commander"
 const SECTION_LEADERS := "essencia"
 ## The player's own decks (built in MEUS DECKS) share the hub with the prebuilt ones.
 const SECTION_MINE := "meus"
@@ -33,6 +40,7 @@ const MAX_CUSTOM_COPIES := 99
 static var _decks: Dictionary = {}
 static var _ids: Array[String] = []
 static var _commander_ids: Array[String] = []
+static var _grand_commander_ids: Array[String] = []
 static var _loaded := false
 ## Decks added at run time with register_custom, in the order they were registered.
 static var _custom_decks: Dictionary = {}
@@ -54,23 +62,31 @@ static func _load() -> void:
 	for id in _decks:
 		_ids.append(String(id))
 	_ids.sort_custom(_prebuilt_order)
-	for file_name in DirAccess.get_files_at(COMMANDER_PREBUILT_DIR):
+	_load_commander_prebuilts(COMMANDER_PREBUILT_DIR, COMMANDER_FORMAT, _commander_ids)
+	_load_commander_prebuilts(GRAND_COMMANDER_PREBUILT_DIR, GRAND_COMMANDER_FORMAT, _grand_commander_ids)
+
+
+static func _load_commander_prebuilts(path: String, format: String, ordered: Array[String]) -> void:
+	for file_name in DirAccess.get_files_at(path):
 		if not file_name.ends_with(".json"):
 			continue
-		var f := FileAccess.open(COMMANDER_PREBUILT_DIR + "/" + file_name, FileAccess.READ)
+		var f := FileAccess.open(path + "/" + file_name, FileAccess.READ)
 		if f == null:
 			continue
 		var parsed: Variant = JSON.parse_string(f.get_as_text())
+		if not parsed is Dictionary or parsed.get("format", COMMANDER_FORMAT) != format:
+			push_warning("Prebuilt com formato incorreto (%s/%s)" % [path, file_name])
+			continue
 		var checked := check_commander_deck(parsed)
 		if not checked.errors.is_empty():
-			push_warning("Prebuilt de Comandante inválido (%s): %s" % [file_name, checked.errors[0]])
+			push_warning("Prebuilt de %s inválido (%s): %s" % [format_label(format), file_name, checked.errors[0]])
 			continue
-		var id := COMMANDER_PREBUILT_PREFIX + file_name.trim_suffix(".json")
+		var id := commander_prefix(format) + "prebuilt:" + file_name.trim_suffix(".json")
 		_decks[id] = checked.deck
 		_decks[id]["order"] = int(parsed.get("order", 999))
 		_decks[id]["ai_profile"] = String(parsed.get("ai_profile", "midrange"))
-		_commander_ids.append(id)
-	_commander_ids.sort_custom(_prebuilt_order)
+		ordered.append(id)
+	ordered.sort_custom(_prebuilt_order)
 
 
 static func _prebuilt_order(a: String, b: String) -> bool:
@@ -78,9 +94,9 @@ static func _prebuilt_order(a: String, b: String) -> bool:
 	var ob := int(_decks[b].get("order", 999))
 	return oa < ob if oa != ob else a < b
 
-static func commander_prebuilt_ids() -> Array[String]:
+static func commander_prebuilt_ids(format := COMMANDER_FORMAT) -> Array[String]:
 	_load()
-	return _commander_ids.duplicate()
+	return (_grand_commander_ids if format == GRAND_COMMANDER_FORMAT else _commander_ids).duplicate()
 
 
 ## Standard prebuilt deck ids in display order (decks registered at run time are not included: see custom_ids).
@@ -113,7 +129,7 @@ static func is_deck_visible(deck_id: String) -> bool:
 	if development_mode_enabled():
 		return true
 	var deck: Dictionary = get_deck(deck_id)
-	if deck.get("format", "") == COMMANDER_FORMAT:
+	if is_commander_format(deck.get("format", "")):
 		return commander_eligible(String(deck.get("commander", "")))
 	return not bool(deck.get("unreleased", false)) and is_leader_visible(String(deck.get("leader", "")))
 
@@ -200,6 +216,38 @@ static func register_custom(
 
 ## Comandante uses its own format, not a Leader that is listed in the catalog.
 ## Stored cards are the draw pile; the sanctuary copy is represented separately.
+static func is_commander_format(format: Variant) -> bool:
+	return format in [COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
+
+
+static func format_label(format: Variant) -> String:
+	match format:
+		COMMANDER_FORMAT: return "Comandante"
+		GRAND_COMMANDER_FORMAT: return "Grande Comandante"
+		_: return "Padrão"
+
+
+static func commander_starting_hp(format: Variant) -> int:
+	return GRAND_COMMANDER_STARTING_HP if format == GRAND_COMMANDER_FORMAT else COMMANDER_STARTING_HP
+
+
+static func commander_deck_size(format: Variant) -> int:
+	return GRAND_COMMANDER_DECK_SIZE if format == GRAND_COMMANDER_FORMAT else COMMANDER_DECK_SIZE
+
+
+static func commander_max_copies(format: Variant) -> int:
+	return 1 if format == GRAND_COMMANDER_FORMAT else COMMANDER_MAX_COPIES
+
+
+static func commander_prefix(format: Variant) -> String:
+	return "grand_commander:" if format == GRAND_COMMANDER_FORMAT else COMMANDER_PREFIX
+
+
+static func card_name_key(card_id: String) -> String:
+	var printed := String(CardDB.card(card_id).get("name", "")).strip_edges()
+	return printed.to_lower() if not printed.is_empty() else card_id
+
+
 static func commander_eligible(card_id: String) -> bool:
 	if not CardDB.data()["cards"].has(card_id):
 		return false
@@ -230,14 +278,18 @@ static func commander_card_fits(card_id: String, commander_id: String) -> bool:
 	return card_domains.has("neutra") or card_domains.any(func(domain): return domains.has(domain))
 
 
-static func commander_copy_limit(card_id: String, commander_id: String) -> int:
-	return 0 if commander_name_reserved(card_id, commander_id) else COMMANDER_MAX_COPIES
+static func commander_copy_limit(card_id: String, commander_id: String, format := COMMANDER_FORMAT) -> int:
+	return 0 if commander_name_reserved(card_id, commander_id) else commander_max_copies(format)
 
 
 static func check_commander_deck(raw: Variant) -> Dictionary:
 	var errors: Array[String] = []
 	if not raw is Dictionary or not raw.get("commander", "") is String or not raw.get("cards") is Dictionary:
 		return {"deck": {}, "errors": ["Deck de Comandante malformado."]}
+	var format := String(raw.get("format", COMMANDER_FORMAT))
+	if not is_commander_format(format):
+		return {"deck": {}, "errors": ["Formato de Comandante inválido."]}
+	var seen_names := {}
 	var commander_id := CardDB.canonical_card_id(String(raw.get("commander", "")))
 	if not commander_eligible(commander_id):
 		return {"deck": {}, "errors": ["Escolha uma criatura Mítica ou Campeã válida como Comandante."]}
@@ -246,23 +298,30 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 	for raw_id in raw["cards"]:
 		var id := CardDB.canonical_card_id(String(raw_id))
 		var count: Variant = raw["cards"][raw_id]
-		if commander_name_reserved(id, commander_id):
+		if commander_name_reserved(id, commander_id) or (format == GRAND_COMMANDER_FORMAT and card_name_key(id) == card_name_key(commander_id)):
 			errors.append("%s: a criatura tem o mesmo nome do Comandante. Remova do deck de compra; ela já está no Santuário." % id)
 			continue
 		if cards.has(id) or not (count is int or count is float) or not is_finite(float(count)) \
-				or float(count) != floorf(float(count)) or count < 1 or count > commander_copy_limit(id, commander_id):
+				or float(count) != floorf(float(count)) or count < 1 or count > commander_copy_limit(id, commander_id, format):
 			errors.append("%s: quantidade inválida." % id)
 			continue
 		if not commander_card_fits(id, commander_id):
 			errors.append("%s: carta indisponível ou fora dos domínios do Comandante." % id)
 			continue
+		if format == GRAND_COMMANDER_FORMAT:
+			var name_key := card_name_key(id)
+			if seen_names.has(name_key):
+				errors.append("%s: só pode haver uma carta de cada nome." % id)
+				continue
+			seen_names[name_key] = true
 		cards[id] = int(count)
 		total += int(count)
-	if total != COMMANDER_DECK_SIZE:
-		errors.append("O deck precisa ter 39 cartas além do Comandante (tem %d)." % total)
+	var required := commander_deck_size(format)
+	if total != required:
+		errors.append("O deck precisa ter %d cartas além do Comandante (tem %d)." % [required, total])
 	var title := str(raw.get("name", "")).strip_edges().left(MAX_CUSTOM_NAME)
 	return {"deck": {
-		"format": COMMANDER_FORMAT,
+		"format": format,
 		"name": title if not title.is_empty() else String(CardDB.card(commander_id)["name"]),
 		"description": str(raw.get("description", "")).strip_edges().left(MAX_CUSTOM_DESCRIPTION),
 		"leader": CardDB.LEADERLESS_ID,
@@ -366,7 +425,7 @@ static func card_count(id: String) -> int:
 	var total := 0
 	for cid in cards:
 		total += int(cards[cid])
-	return total if deck.get("format", "") == COMMANDER_FORMAT else total - mini(1, int(cards.get(incarnation_id, 0)))
+	return total if is_commander_format(deck.get("format", "")) else total - mini(1, int(cards.get(incarnation_id, 0)))
 
 ## The declared pair, not the incidental domains printed on guest cards.
 static func domains_in(leader_id: String, cards: Dictionary, selected_incarnation_id := "", chosen_domains: Variant = null) -> Array[String]:
@@ -398,7 +457,7 @@ static func _comes_before(first_id: String, second_id: String) -> bool:
 ## Returns a list of rule violations; empty means the deck is legal.
 static func validate(deck_id: String) -> Array[String]:
 	var d := get_deck(deck_id)
-	if d.get("format", "") == COMMANDER_FORMAT:
+	if is_commander_format(d.get("format", "")):
 		var errors: Array[String] = []
 		errors.assign(check_commander_deck(d).errors)
 		return errors

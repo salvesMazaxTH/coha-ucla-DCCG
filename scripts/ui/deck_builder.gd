@@ -150,6 +150,7 @@ func _ready() -> void:
 	if local_deck_path != "":
 		store.local_path = local_deck_path
 		store.commander_local_path = local_deck_path
+		store.grand_commander_local_path = local_deck_path
 		store.use_web_storage = false
 		store.allow_cloud = false # a test file means a test: never touch the signed-in account
 	add_child(store)
@@ -171,7 +172,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		_back()
 
 func _commander_mode() -> bool:
-	return deck_format == DeckDB.COMMANDER_FORMAT
+	return DeckDB.is_commander_format(deck_format)
+
+
+func _grand_commander_mode() -> bool:
+	return deck_format == DeckDB.GRAND_COMMANDER_FORMAT
+
+
+func _commander_deck_size() -> int:
+	return DeckDB.commander_deck_size(deck_format)
+
+
+func _commander_max_copies() -> int:
+	return DeckDB.commander_max_copies(deck_format)
 
 
 func _pick_format(format: String) -> void:
@@ -224,14 +237,14 @@ static func _commander_errors(deck: Dictionary) -> Array[String]:
 
 
 static func _missing_commander_item(error: String) -> bool:
-	return error.begins_with("Escolha uma criatura") or error.begins_with("O deck precisa ter 39 cartas")
+	return error.begins_with("Escolha uma criatura") or error.begins_with("O deck precisa ter ")
 
 
 func _classify_commander(deck: Dictionary) -> Dictionary:
 	var errors := _commander_errors(deck)
 	var status := "legal"
 	if not errors.is_empty():
-		var over := _count_copies(deck["cards"]) > DeckDB.COMMANDER_DECK_SIZE
+		var over := _count_copies(deck["cards"]) > _commander_deck_size()
 		status = "illegal" if over or errors.any(func(error: String) -> bool: return not _missing_commander_item(error)) else "draft"
 	return {"status": status, "errors": errors}
 
@@ -241,7 +254,7 @@ func _commander_totals() -> Dictionary:
 	for card_id in _cards:
 		if _outside_deck_domain(card_id):
 			outside += int(_cards[card_id])
-	return {"total": _count_copies(_cards), "required_total": DeckDB.COMMANDER_DECK_SIZE, "incompatible_copies": outside}
+	return {"total": _count_copies(_cards), "required_total": _commander_deck_size(), "incompatible_copies": outside}
 
 
 func _pick_commander(title: String, on_pick: Callable) -> void:
@@ -310,22 +323,27 @@ func _pick_commander(title: String, on_pick: Callable) -> void:
 	_open_modal(panel, false)
 
 
+func _fits_replacement_commander(card_id: String, commander_id: String) -> bool:
+	return DeckDB.commander_card_fits(card_id, commander_id) and (
+		not _grand_commander_mode() or DeckDB.card_name_key(card_id) != DeckDB.card_name_key(commander_id))
+
+
 func _set_commander(id: String) -> void:
 	var invalid := 0
 	for card_id in _cards:
 		var copies := int(_cards[card_id])
-		if not DeckDB.commander_card_fits(card_id, id):
+		if not _fits_replacement_commander(card_id, id):
 			invalid += copies
 		else:
-			invalid += maxi(0, copies - DeckDB.commander_copy_limit(card_id, id))
+			invalid += maxi(0, copies - DeckDB.commander_copy_limit(card_id, id, deck_format))
 	var change := func():
 		_commander = id
 		_deck_domains = _commander_domains(id)
 		for card_id in _cards.keys():
-			if not DeckDB.commander_card_fits(card_id, id):
+			if not _fits_replacement_commander(card_id, id):
 				_cards.erase(card_id)
 			else:
-				_cards[card_id] = mini(int(_cards[card_id]), DeckDB.commander_copy_limit(card_id, id))
+				_cards[card_id] = mini(int(_cards[card_id]), DeckDB.commander_copy_limit(card_id, id, deck_format))
 		_dirty = true
 		_show_editor()
 	if invalid > 0:
@@ -394,12 +412,12 @@ func _autofill_commander() -> void:
 	if _commander.is_empty():
 		_toast("Adicione uma criatura Mítica ou Campeã para definir o Comandante primeiro.", WARN)
 		return
-	var missing := DeckDB.COMMANDER_DECK_SIZE - _count_copies(_cards)
+	var missing := _commander_deck_size() - _count_copies(_cards)
 	if missing <= 0:
-		_toast("O deck já tem as 39 cartas de compra.", WARN)
+		_toast("O deck já tem as %d cartas de compra." % _commander_deck_size(), WARN)
 		return
 	var legal := _pool.filter(func(id: String) -> bool: return DeckDB.commander_card_fits(id, _commander))
-	var slots := [5, 9, 9, 7, 5, 4]
+	var slots := [8, 13, 13, 11, 8, 6] if _grand_commander_mode() else [5, 9, 9, 7, 5, 4]
 	for id in _cards:
 		var slot := clampi(int(CardDB.card(id).get("cost", 1)), 1, slots.size()) - 1
 		slots[slot] -= int(_cards[id])
@@ -407,7 +425,7 @@ func _autofill_commander() -> void:
 	legal.shuffle()
 	# Place curve-appropriate additions first, then use the remaining legal copies if a bucket is sparse.
 	for use_curve in [true, false]:
-		for round_index in range(DeckDB.COMMANDER_MAX_COPIES):
+		for round_index in range(_commander_max_copies()):
 			for id in legal:
 				var slot := clampi(int(CardDB.card(id).get("cost", 1)), 1, slots.size()) - 1
 				var current := int(_cards.get(id, 0))
@@ -794,22 +812,22 @@ func _show_list() -> void:
 	titles.add_child(_lbl("Monte, edite e guarde seus decks com as mesmas regras das partidas.", 17, UITheme.TEXT_DIM, "body"))
 	header.add_child(titles)
 	var decks := store.list()
-	header.add_child(_lbl("%d / %d decks" % [decks.size(), DeckStore.MAX_DECKS], 20, UITheme.GOLD, "bold"))
+	header.add_child(_lbl("%d / %d decks" % [decks.size(), store.deck_limit()], 20, UITheme.GOLD, "bold"))
 	header.add_child(_btn("IMPORTAR CÓDIGO", _open_import_code, false, 16))
 	page.add_child(header)
 	if show_format_toggle:
 		var formats := HBoxContainer.new()
 		formats.add_theme_constant_override("separation", 8)
-		for choice in [["standard", "PADRÃO"], [DeckDB.COMMANDER_FORMAT, "COMANDANTE"]]:
-			var format := String(choice[0])
+		for format: String in DeckDB.FORMATS:
 			var selected := format == deck_format
-			var button := _btn(String(choice[1]), _pick_format.bind(format), selected, 16)
-			button.custom_minimum_size = Vector2(164, 42)
+			var button := _btn(DeckDB.format_label(format).to_upper(), _pick_format.bind(format), selected, 16)
+			button.custom_minimum_size = Vector2(198 if format == DeckDB.GRAND_COMMANDER_FORMAT else 150, 42)
 			if selected:
 				button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				button.focus_mode = Control.FOCUS_NONE
 			formats.add_child(button)
-		var help := "39 cartas + 1 Comandante · 25 de Vida · Sem Líder" if _commander_mode() else "Formato Padrão"
+		var help := "%d cartas + 1 Comandante · %s · %d de Vida" % [
+			_commander_deck_size(), "1 por nome" if _grand_commander_mode() else "até 3 por carta", DeckDB.commander_starting_hp(deck_format)] if _commander_mode() else "Formato Padrão"
 		var description := _lbl(help, 17, UITheme.TEXT_DIM, "body")
 		description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		formats.add_child(description)
@@ -931,7 +949,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(name_label)
 	var drawn: int = _count_copies(deck["cards"]) if commander_mode else (DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0)
-	var required: int = DeckDB.COMMANDER_DECK_SIZE if commander_mode else DeckDB.required_deck_size(deck["cards"])
+	var required: int = _commander_deck_size() if commander_mode else DeckDB.required_deck_size(deck["cards"])
 	var leader_line := "%d/%d cartas" % [drawn, required]
 	if commander_mode and leader != "":
 		leader_line += " + Comandante"
@@ -1017,7 +1035,7 @@ func _new_deck_tile() -> Control:
 
 func _new_deck() -> void:
 	if store.is_full():
-		_toast("Limite de %d decks atingido. Exclua algum para criar outro." % DeckStore.MAX_DECKS, WARN)
+		_toast("Limite de %d decks atingido. Exclua algum para criar outro." % store.deck_limit(), WARN)
 		return
 	if _commander_mode():
 		_open_editor({"id": "", "name": "Novo deck", "commander": "", "cards": {}})
@@ -1044,7 +1062,7 @@ func _new_deck() -> void:
 
 func _duplicate(deck: Dictionary) -> void:
 	if store.is_full():
-		_toast("Limite de %d decks atingido." % DeckStore.MAX_DECKS, WARN)
+		_toast("Limite de %d decks atingido." % store.deck_limit(), WARN)
 		return
 	var copy_name := ("Cópia de " + String(deck["name"])).left(DeckStore.MAX_NAME)
 	if _commander_mode():
@@ -1467,8 +1485,8 @@ func _build_deck_panel() -> Control:
 
 	var type_row := HBoxContainer.new()
 	type_row.tooltip_text = "Cartas de compra por tipo, sem o Comandante." if _commander_mode() else "Cartas no deck por tipo, sem a Encarnação reservada."
-	for definition in [["unit", "Criaturas"], ["spell", "Feitiços"], ["artifact", "Artefatos"]]:
-		var label := _lbl("", 17, UITheme.TEXT_DIM)
+	for definition in [["unit", "Criaturas"], ["spell", "Feitiços"], ["artifact", "Artefatos"], ["enchantment", "Encantamentos"]]:
+		var label := _lbl("", 15 if compact else 17, UITheme.TEXT_DIM)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		type_row.add_child(label)
@@ -1716,7 +1734,7 @@ func _ask_assistant_focus() -> void:
 ## Shareable, versioned deck code (the compact format lives in DeckCode).
 func _make_deck_code() -> String:
 	if _commander_mode():
-		return DeckCode.encode_commander(_deck_name, _commander, _cards)
+		return DeckCode.encode_commander(_deck_name, _commander, _cards, deck_format)
 	return DeckCode.encode(_deck_name.strip_edges(), _leader, _incarnation_id, _cards, _deck_domains)
 
 func _decode_deck_code(code: String) -> Dictionary:
@@ -1724,10 +1742,10 @@ func _decode_deck_code(code: String) -> Dictionary:
 	if decoded.has("error"):
 		return decoded
 	var parsed: Dictionary = decoded["payload"]
-	var commander_code := code.strip_edges().begins_with(DeckCode.PREFIX_COMMANDER)
-	if commander_code != _commander_mode():
+	var code_format := String(parsed.get("format", "standard"))
+	if code_format != deck_format:
 		return {"error": "Este código pertence a outro formato. Troque de formato em Meus Decks para importá-lo."}
-	if commander_code:
+	if _commander_mode():
 		return _decode_commander_deck_code(parsed)
 	var leader := String(parsed.get("leader", ""))
 	if not CardDB.data()["leaders"].has(leader):
@@ -1782,8 +1800,8 @@ func _decode_commander_deck_code(parsed: Dictionary) -> Dictionary:
 	for error in errors:
 		if not _missing_commander_item(error):
 			return {"error": _humanize(error)}
-	if _count_copies(parsed["cards"]) > DeckDB.COMMANDER_DECK_SIZE:
-		return {"error": "Um deck de Comandante pode ter no máximo 39 cartas de compra."}
+	if _count_copies(parsed["cards"]) > _commander_deck_size():
+		return {"error": "%s permite até %d cartas de compra." % [DeckDB.format_label(deck_format), _commander_deck_size()]}
 	var cards: Dictionary = {}
 	for raw_id in parsed["cards"]:
 		cards[CardDB.canonical_card_id(String(raw_id))] = int(parsed["cards"][raw_id])
@@ -1975,10 +1993,10 @@ func _build_meters() -> Control:
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]
 	if _commander_mode():
-		rules = [["total", "Cartas", "39 cartas de compra, além do Comandante."],
+		rules = [["total", "Cartas", "%d cartas de compra, além do Comandante." % _commander_deck_size()],
 			["domains", "Domínios", "Neutras ou cartas que compartilham um domínio com o Comandante."],
 			["commander", "Comandante", "Uma criatura Mítica ou Campeã reservada no Santuário. O deck de compra não pode ter criaturas com o mesmo nome."],
-			["limit", "Cópias", "Até três cópias por carta nas 39 de compra, sem limite de Campeãs. O Comandante fica só no Santuário."]]
+			["limit", "Cópias", "Uma carta por nome, incluindo o Comandante." if _grand_commander_mode() else "Até três cópias por carta, sem limite de Campeãs."]]
 	for definition in rules:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2053,7 +2071,14 @@ func _draw_curve() -> void:
 # ---------------------------------------------------------------- editing
 
 func _copy_limit(card_id: String) -> int:
-	return DeckDB.commander_copy_limit(card_id, _commander) if _commander_mode() else DeckDB.copy_limit(card_id)
+	if _grand_commander_mode():
+		var name := DeckDB.card_name_key(card_id)
+		if not _commander.is_empty() and DeckDB.card_name_key(_commander) == name:
+			return 0
+		for id in _cards:
+			if id != card_id and DeckDB.card_name_key(id) == name:
+				return 0
+	return DeckDB.commander_copy_limit(card_id, _commander, deck_format) if _commander_mode() else DeckDB.copy_limit(card_id)
 
 
 func _outside_deck_domain(card_id: String) -> bool:
@@ -2073,7 +2098,7 @@ func _add_card(card_id: String) -> void:
 			_deck_domains = _commander_domains(card_id)
 			_populate_commander_header()
 			_cards_changed(card_id)
-			return # reserved copy goes straight to the Sanctuary, not into the 39 draws
+			return # reserved copy goes straight to the Sanctuary, not into the draw pile
 	if _outside_deck_domain(card_id):
 		_toast("Esta carta não compartilha domínio com o Comandante." if _commander_mode()
 			else ("Escolha o primeiro domínio do deck." if _deck_domains.is_empty() else "Esta carta não compartilha domínio com o deck."), BAD)
@@ -2085,8 +2110,14 @@ func _add_card(card_id: String) -> void:
 	if card_id == _incarnation_id:
 		_toast("A Encarnação escolhida fica limitada a 1 cópia.", WARN)
 		return
+	if _grand_commander_mode() and _count_copies(_cards) >= _commander_deck_size():
+		_toast("O deck já tem as %d cartas de compra." % _commander_deck_size(), WARN)
+		return
 	var limit := _copy_limit(card_id)
 	if copies >= limit:
+		if _grand_commander_mode() and limit == 0:
+			_toast("Grande Comandante: só pode haver uma carta de cada nome.", WARN)
+			return
 		_toast("%s: o máximo é %d cópia%s." % [CardDB.card(card_id)["name"], limit, "" if limit == 1 else "s"], WARN)
 		return
 	_cards[card_id] = copies + 1
@@ -2192,7 +2223,7 @@ func _refresh_deck_panel() -> void:
 	_set_meter("total", total, required, GOOD if total == required else (WARN if total < required else BAD))
 	if _commander_mode():
 		_set_meter("commander", int(not _commander.is_empty()), 1, WARN if _commander.is_empty() else GOOD)
-		_set_meter("limit", DeckDB.COMMANDER_MAX_COPIES, DeckDB.COMMANDER_MAX_COPIES, GOOD, "Até %d" % DeckDB.COMMANDER_MAX_COPIES)
+		_set_meter("limit", _commander_max_copies(), _commander_max_copies(), GOOD, "Até %d" % _commander_max_copies())
 	else:
 		var exempt: int = totals["elite_exempt"]
 		var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
@@ -2206,7 +2237,7 @@ func _refresh_deck_panel() -> void:
 	_curve_counts = []
 	_curve_counts.resize(CURVE_SLOTS)
 	_curve_counts.fill(0)
-	var type_counts := {"unit": 0, "spell": 0, "artifact": 0}
+	var type_counts := {"unit": 0, "spell": 0, "artifact": 0, "enchantment": 0}
 	var incarnation := _incarnation_id
 	for card_id in _cards:
 		var card: Dictionary = CardDB.card(card_id)
@@ -2225,7 +2256,7 @@ func _refresh_deck_panel() -> void:
 	_curve.queue_redraw()
 
 	_refresh_incarnation_label()
-	var errors := _commander_errors({"commander": _commander, "cards": _cards}) if _commander_mode() else DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains)
+	var errors := _commander_errors({"format": deck_format, "commander": _commander, "cards": _cards}) if _commander_mode() else DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains)
 	_refresh_warnings(errors, totals)
 	_refresh_list(incarnation)
 	_update_save_state()
@@ -2431,7 +2462,7 @@ func _coach_notes() -> Array[Dictionary]:
 					"color": WARN,
 					"tag": "MÉDIO",
 				})
-			if _assistant_focus == "pressure" and middle_units < ceili((DeckDB.COMMANDER_DECK_SIZE if _commander_mode() else DeckDB.required_deck_size(_cards)) * 0.30):
+			if _assistant_focus == "pressure" and middle_units < ceili((_commander_deck_size() if _commander_mode() else DeckDB.required_deck_size(_cards)) * 0.30):
 				notes.append({
 					"text": "Pressão constante precisa de ameaças no meio da curva: há só %d criaturas de custo 3 a 5." % middle_units,
 					"color": WARN,
