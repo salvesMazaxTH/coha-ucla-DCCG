@@ -1,0 +1,20 @@
+{
+  "name": "Sentinela do Coro",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "token": true,
+  "tribe": [
+    "humano"
+  ],
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 0,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [],
+  "art": "devocao/sentinela_do_coro.webp",
+  "effects": [],
+  "text": "Ficha.",
+  "flavor": "«Quando ela erguer a batuta, fique a postos.»"
+}

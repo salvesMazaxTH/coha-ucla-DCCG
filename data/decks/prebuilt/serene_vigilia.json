@@ -1,0 +1,32 @@
+{
+  "name": "Vigília da Serene",
+  "description": "Dispute o campo cedo com o Vigia do Primeiro Sino e o Guardião do Piso Encerado. O Voto Harmônico mantém suas ameaças de pé, e a Regente de Asa Engomada recompõe a linha com Sentinelas do Coro.",
+  "order": 30,
+  "leader": "serene",
+  "ai_profile": "midrange",
+  "domains": [
+    "devocao"
+  ],
+  "cards": {
+    "acolito_do_canto_baixo": 2,
+    "vigia_do_primeiro_sino": 2,
+    "rito_do_ultimo_repouso": 1,
+    "veu_sagrado": 2,
+    "eliel_vigia_da_aurora": 1,
+    "guardiao_do_piso_encerado": 2,
+    "sineiro_sem_pressa": 2,
+    "bencao_de_ferro_batido": 1,
+    "consagracao": 2,
+    "intercessao": 2,
+    "luz_transbordante": 2,
+    "manto_da_ladainha": 1,
+    "lucien": 1,
+    "serene": 1,
+    "seymour": 1,
+    "maria_helena": 2,
+    "nerithia": 1,
+    "ultima_badalada": 1,
+    "regente_de_asa_engomada": 2,
+    "expurgo_sagrado": 1
+  }
+}

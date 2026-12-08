@@ -1,0 +1,34 @@
+{
+  "name": "Regente de Asa Engomada",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "anjo"
+  ],
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 6,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "prontidao"
+  ],
+  "art": "devocao/regente_de_asa_engomada.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "sentinela_do_coro"
+    },
+    {
+      "trigger": "on_attack",
+      "action": "summon",
+      "target": "none",
+      "card": "sentinela_do_coro"
+    }
+  ],
+  "text": "Ao Entrar e Ao Atacar: invoca uma Sentinela do Coro (ficha 2/2).",
+  "flavor": "Na véspera do concerto, só as penas tinham permissão para estar armadas."
+}

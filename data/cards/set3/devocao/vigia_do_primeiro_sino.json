@@ -1,0 +1,27 @@
+{
+  "name": "Vigia do Primeiro Sino",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 1,
+  "atk": 1,
+  "hp": 3,
+  "keywords": [],
+  "art": "devocao/vigia_do_primeiro_sino.webp",
+  "effects": [
+    {
+      "trigger": "on_block",
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "temp": true
+    }
+  ],
+  "text": "Ao Bloquear: esta criatura ganha +1 de Ataque neste turno.",
+  "flavor": "Quando o primeiro sino toca, ele já está de pé."
+}

@@ -1,0 +1,25 @@
+{
+  "name": "Serene",
+  "set": 3,
+  "art": "devocao/serene_lider.webp",
+  "incarnation": "serene",
+  "ability": {
+    "name": "Voto Harmônico",
+    "cost": 3,
+    "once_per_cycle": true,
+    "speed": "instantaneo",
+    "effects": [
+      {
+        "action": "buff",
+        "target": "ally_unit",
+        "keywords": [
+          "escudo"
+        ]
+      }
+    ],
+    "text": "Instantânea. 3 orbes de Momentum: concede Escudo a uma criatura aliada. Recarrega no início do seu próximo turno."
+  },
+  "essences": [
+    "devocao"
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "Guardião do Piso Encerado",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 2,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [],
+  "art": "devocao/guardiao_do_piso_encerado.webp",
+  "effects": [
+    {
+      "trigger": "on_turn_start",
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "hp": 1,
+      "if": "source_unhurt"
+    }
+  ],
+  "text": "No Início da Sua Manutenção: se estiver ileso, ganha +1/+1 permanente.",
+  "flavor": "«Não pisa aí. Eu acabei de encerar.»"
+}
