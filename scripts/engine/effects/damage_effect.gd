@@ -13,7 +13,9 @@ extends Effect
 ## "amount_if_stunned": same for a target that is already Atordoada (Layla's Ao Atacar).
 ## "amount_from": "momentum_left" deals `amount` damage per `divisor` Momentum the controller still has (Antena de Varal, Curto-Circuito).
 ## "amount_from": "own_graveyard_cards" deals `amount` damage per `divisor` cards in the controller's graveyard (Ossada Rancorosa).
-## "graveyard_kind": with own_graveyard_cards, only cards of that type (unit/spell/artifact) in the graveyard count (Quem Guarda, Tem).
+## "graveyard_kind": with own_graveyard_cards, only cards of that type (unit/spell/artifact) in the graveyard count.
+## "amount_from": "distinct_spells_cast_this_turn" counts other names cast by the controller this turn.
+## "requires_allied_unit": a card ID (or any ID in a list) must be on the controller's board at resolution.
 ## "spend_momentum": true (with momentum_left) also spends all that Momentum (Curto-Circuito).
 ## "amount_from": "healing_this_round" deals `amount` damage per Vida the controller's Leader and units recovered this turn (Banquete Carmesim).
 ## "lifesteal": true heals the controller's Leader by the damage this effect really dealt (Rália).
@@ -40,6 +42,7 @@ var graveyard_kind := ""
 var attacker_tribe := ""
 var spends_own_armor := false
 var is_non_lethal := false
+var required_allied_units: Array = []
 
 func _read_parameters(data: Dictionary) -> void:
 	divisor = maxi(1, int(data.get("divisor", 1)))
@@ -60,9 +63,19 @@ func _read_parameters(data: Dictionary) -> void:
 	attacker_tribe = String(data.get("attacker_tribe", ""))
 	spends_own_armor = bool(data.get("spend_own_armor", false))
 	is_non_lethal = bool(data.get("non_lethal", false))
+	var requirement: Variant = data.get("requires_allied_unit", [])
+	required_allied_units = requirement if requirement is Array else ([requirement] if requirement is String and not requirement.is_empty() else [])
 
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
+	if not required_allied_units.is_empty():
+		var has_required_unit := false
+		for ally: Card in game.players[context.controller]["board"]:
+			if ally.card_id in required_allied_units:
+				has_required_unit = true
+				break
+		if not has_required_unit:
+			return
 	var damage_amount := context.sacrificed_attack if amount_from == "sacrificed_atk" else amount
 	if amount_from == "self_half_armor":
 		var source_unit := game.find_unit(context.self_uid)
@@ -88,6 +101,10 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if amount_from == "own_graveyard_cards":
 		var graveyard_size: int = game.graveyard_size_of_kind(context.controller, graveyard_kind)
 		damage_amount = amount * (graveyard_size / divisor)
+		if damage_amount <= 0:
+			return
+	if amount_from == "distinct_spells_cast_this_turn":
+		damage_amount = amount * game.distinct_spell_names_cast(context.controller, context.source_id())
 		if damage_amount <= 0:
 			return
 	if amount_from == "healing_this_round":

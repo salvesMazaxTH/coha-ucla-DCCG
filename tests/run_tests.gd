@@ -23,7 +23,7 @@ func _init() -> void:
 	_test_card_sets()
 	_test_flavor()
 	_test_cristal_do_poder_equipado()
-	_test_engrenagem_solta_free_equip()
+	_test_engrenagem_solta_equip()
 	_test_equipment_modifier_sources()
 	_test_porca_frouxa_herda_equipamento()
 	_test_zulmira_ferro_velho()
@@ -895,7 +895,7 @@ func _test_cristal_do_poder_equipado() -> void:
 	check(not g2.can_equip_from_field(p, loose.uid, true), "cristal com o Equipar na pilha: não pode ser equipado de novo")
 
 
-func _test_engrenagem_solta_free_equip() -> void:
+func _test_engrenagem_solta_equip() -> void:
 	var g := _new_game()
 	_quiet(g)
 	var p := g.active
@@ -907,20 +907,21 @@ func _test_engrenagem_solta_free_equip() -> void:
 	_tcard("t_gear_target", 1, 5, [])
 	_put(g, p, "t_gear_target")
 	check(
-		int(gear_data["cost"]) == 1 and int(gear_data["equip_from_field"]["cost"]) == 0,
-		"Engrenagem Solta continua custando 1 para jogar e custa 0 para equipar",
+		int(gear_data["cost"]) == 1 and int(gear_data["equip_from_field"]["cost"]) == 1,
+		"Engrenagem Solta custa 1 para jogar e 1 para equipar",
 	)
-	check(g.can_equip_from_field(p, gear.uid), "Engrenagem Solta pode ser equipada sem Momentum adicional")
+	check(not g.can_equip_from_field(p, gear.uid), "Engrenagem Solta não equipa sem recursos")
+	g.players[p]["battery"] = 1
+	check(g.can_equip_from_field(p, gear.uid), "Engrenagem Solta pode ser equipada com 1 da Bateria")
 
 
-## An equipment's on_play buff belongs to the equipment, not to the unit after it returns to hand.
+## Equipment grants belong to the artifact, not to the creature after detachment.
 func _test_equipment_modifier_sources() -> void:
 	var g := _new_game()
 	var p: int = g.active
 	var unit := _put(g, p, "tyren")
 	g.players[p]["momentum"] = 10
-	g.play_card(p, _give(g, p, "coracao_da_montanha"), unit.uid)
-	g._resolve_stack()
+	_play_aimed(g, p, "coracao_da_montanha", unit.uid)
 	g.flush_events()
 	check(unit.atk == 4 and unit.hp == 7, "Coração da Montanha: Ao Jogar concede +2/+3")
 	check(unit.stat_sources.is_empty(), "Coração da Montanha: a fonte do buff passa a pertencer ao equipamento")
@@ -932,18 +933,16 @@ func _test_equipment_modifier_sources() -> void:
 
 	var first_heart: Card = unit.first_equipment()
 	g.players[p]["momentum"] = 10
-	g.play_card(p, _give(g, p, "coracao_da_montanha"), unit.uid)
-	g._resolve_stack()
+	_play_aimed(g, p, "coracao_da_montanha", unit.uid)
 	g.flush_events()
 	check(
-		unit.atk == 4 and unit.hp == 7 and g.players[p]["hand"].has(first_heart),
+		unit.atk == 4 and unit.hp == 7 and g.players[p]["relics"].has(first_heart),
 		"reequipar Coração da Montanha: só o bônus do equipamento atual fica",
 	)
 	check(unit.stat_sources.is_empty(), "reequipar Coração da Montanha: registros anteriores não se acumulam")
 
 	g.players[p]["momentum"] = 10
-	g.play_card(p, _give(g, p, "nucleo_de_geodo"), unit.uid)
-	g._resolve_stack()
+	_play_aimed(g, p, "nucleo_de_geodo", unit.uid)
 	g.flush_events()
 	check(unit.atk == 2 and unit.hp == 5 and unit.armor == 1, "trocar o Coração pelo Geodo remove só o bônus antigo")
 	check(unit.stat_sources.is_empty(), "trocar equipamento: fontes permanentes antigas não ficam no personagem")
@@ -1153,7 +1152,7 @@ func _test_porca_frouxa_herda_equipamento() -> void:
 	g.flush_events()
 	check(g.find_unit(fallen.uid) == null, "porca-frouxa: a aliada equipada morreu")
 	check(montadora.equipped_cards.has(amulet), "porca-frouxa: herda o equipamento da aliada morta")
-	check(not g.players[0]["graveyard"].has(amulet), "porca-frouxa: o equipamento sai do cemitério")
+	check(not g.players[0]["relics"].has(amulet), "porca-frouxa: o equipamento sai da área de artefatos")
 	check(
 		montadora.hp == hp_before + 2 and amulet.worn_grant.get("hp", 0) == 2,
 		"porca-frouxa: recebe o mesmo bônus de Vida (+2) e o registra",
@@ -1161,7 +1160,7 @@ func _test_porca_frouxa_herda_equipamento() -> void:
 	g.stack_system().remove_equipment_bonus(montadora, amulet)
 	check(montadora.hp == hp_before, "porca-frouxa: ao perder o equipamento herdado, o bônus é devolvido")
 
-	# already wearing something: nothing is inherited, the equipment stays in the graveyard
+	# already wearing something: nothing is inherited, the equipment stays loose
 	g = _new_game()
 	_quiet(g)
 	montadora = _put(g, 0, "gra_montadora_nina")
@@ -1176,8 +1175,8 @@ func _test_porca_frouxa_herda_equipamento() -> void:
 	g.check_state()
 	g.flush_events()
 	check(
-		montadora.equipped_cards == [own_cloak] and g.players[0]["graveyard"].has(amulet),
-		"porca-frouxa: já equipada, o equipamento da aliada fica no cemitério",
+		montadora.equipped_cards == [own_cloak] and g.players[0]["relics"].has(amulet),
+		"porca-frouxa: já equipada, o equipamento da aliada fica solto",
 	)
 
 	# the fallen ally wore nothing: nothing to inherit
@@ -1190,7 +1189,7 @@ func _test_porca_frouxa_herda_equipamento() -> void:
 	g.flush_events()
 	check(montadora.equipped_cards.is_empty(), "porca-frouxa: aliada sem equipamento não dá nada")
 
-	# Matusalém wears two equipment at once; a third pushes the oldest back to the hand
+	# Matusalém wears two equipment at once; a third makes the oldest loose
 	g = _new_game()
 	_quiet(g)
 	var tartaruga := _put(g, 0, "matusalem_tartaruga_relicario")
@@ -2567,8 +2566,8 @@ func _test_sagrada_board_control() -> void:
 	var g3 := _new_game()
 	var nerithia := _put(g3, 0, "nerithia")
 	var data := CardDB.card("nerithia")
-	check(g3.has_kw(nerithia, "rompante") and g3.has_kw(nerithia, "roubo_de_vida") and g3.armor_of(nerithia) == 1,
-		"Nerithia: Rompante, Roubo de Vida e Armadura 1")
+	check(not g3.has_kw(nerithia, "rompante") and not g3.has_kw(nerithia, "roubo_de_vida") and g3.armor_of(nerithia) == 1,
+		"Nerithia: Armadura 1, sem Rompante nem Roubo de Vida")
 	var effect: Effect = EffectRegistry.parse_list(data["effects"])[0]
 	effect.apply(EffectContext.new(g3, 0), nerithia.uid)
 	check(g3.atk_of(nerithia) == 4, "Nerithia mantém Ataque sem aliada mais forte")
@@ -3725,34 +3724,23 @@ func _test_room_banish() -> void:
 		"campo cheio: banir à esquerda do espaço escolhido desloca o espaço (entra na ponta)",
 	)
 
-	# free-standing artifact on a full field, banishing another artifact (no Ao Morrer, no fall timer)
+	# Artifacts use their own area: a full creature row never requires a banish.
 	var artifact_game := _new_game()
 	_quiet(artifact_game)
 	artifact_game.active = 0
 	artifact_game.players[0]["momentum"] = 10
-	for i in GameState.BOARD_LIMIT - 1:
+	for i in GameState.BOARD_LIMIT:
 		_put(artifact_game, 0, "t_room_body")
 	var old_artifact := Card.new(artifact_game._uid(), "t_room_artifact", 0)
 	artifact_game._place_relic(0, old_artifact)
 	artifact_game.flush_events()
-	check(not artifact_game.has_free_slot(0), "artefato solto ocupa espaço do campo")
+	check(not artifact_game.has_free_slot(0) and not artifact_game.room_banish_options(0).has(old_artifact.uid),
+		"campo cheio: artefato não é uma opção para liberar vaga de criatura")
 	var artifact_uid := _give(artifact_game, 0, "t_room_artifact")
-	check(artifact_game.play_card(0, artifact_uid).is_empty(), "campo cheio: artefato solto sem banimento é recusado")
-	check(
-		not artifact_game.play_card(0, artifact_uid, 0, 0, -1, old_artifact.uid).is_empty(),
-		"campo cheio: artefato solto entra banindo outro artefato",
-	)
+	check(not artifact_game.play_card(0, artifact_uid).is_empty(), "campo cheio: o artefato não precisa de banimento")
 	_resolve_stack(artifact_game)
-	check(
-		artifact_game.players[0]["banished"].has(old_artifact) and artifact_game.find_relic(old_artifact.uid) == null,
-		"artefato banido sai do campo e vai para os banidos",
-	)
-	check(
-		not artifact_game.players[0]["graveyard"].has(old_artifact)
-		and not artifact_game.players[0]["relic_fall_turns"].has("t_room_artifact"),
-		"artefato banido não passa pelo cemitério nem pelo contador de queda",
-	)
-	check(artifact_game.find_relic(artifact_uid) != null, "o novo artefato solto entra no campo")
+	check(artifact_game.find_relic(artifact_uid) != null and artifact_game.find_relic(old_artifact.uid) == old_artifact,
+		"os dois artefatos coexistem sem alterar o campo de criaturas")
 
 	# a spell never needs to banish, even on a full field
 	var spell_game := _new_game()
@@ -4167,13 +4155,16 @@ func _test_obscura() -> void:
 	g.flush_events()
 	check(not g.find_unit(af_ind.uid) == null, "afogar não destrói Indestrutível")
 	_kill(g, af_ind)
-	# Equipment: an artifact attached under the unit; dies with it
+	# Equipment: play loose, pay to attach, detach when the carrier leaves
 	var holder := _put(g, 0, "rato_do_ossuario")
 	var eqid := _give(g, 0, "manoplas_incandescentes")
 	g.players[0]["momentum"] = 10
 	var atk0: int = holder.atk
-	g.play_card(0, eqid, holder.uid)
-	g._resolve_stack()
+	g.play_card(0, eqid)
+	_resolve_stack(g)
+	g.players[0]["momentum"] = 10
+	g.equip_from_field(0, eqid, holder.uid)
+	_resolve_stack(g)
 	g.flush_events()
 	check(
 		CardDB.is_equipment(CardDB.card("manoplas_incandescentes")) and CardDB.is_artifact(CardDB.card("manoplas_incandescentes")),
@@ -4183,13 +4174,16 @@ func _test_obscura() -> void:
 		holder.first_equipment().card_id == "manoplas_incandescentes" and holder.atk == atk0 + 3,
 		"equipamento anexado e buff aplicado",
 	)
-	# equipping an already equipped unit returns the old equipment to the hand (it does not go to the graveyard)
+	# equipping a full unit puts its oldest equipment back in the artifact area
 	var second_equipment_uid := _give(g, 0, "manoplas_incandescentes")
 	var first_equipment: Card = holder.first_equipment()
 	g.players[0]["momentum"] = 10
 	var graveyard_before_swap: int = g.players[0]["graveyard"].size()
-	g.play_card(0, second_equipment_uid, holder.uid)
-	g._resolve_stack()
+	g.play_card(0, second_equipment_uid)
+	_resolve_stack(g)
+	g.players[0]["momentum"] = 10
+	g.equip_from_field(0, second_equipment_uid, holder.uid)
+	_resolve_stack(g)
 	g.flush_events()
 	check(
 		holder.first_equipment() != first_equipment
@@ -4197,8 +4191,8 @@ func _test_obscura() -> void:
 		"reequipar: a unidade passa a usar o novo equipamento",
 	)
 	check(
-		g.players[0]["hand"].has(first_equipment) and first_equipment.zone == "hand",
-		"reequipar: o equipamento anterior volta para a mão",
+		g.players[0]["relics"].has(first_equipment) and first_equipment.zone == "relics",
+		"reequipar: o equipamento anterior volta à área de artefatos",
 	)
 	check(g.players[0]["graveyard"].size() == graveyard_before_swap, "reequipar: o equipamento anterior não vai ao cemitério")
 	check(holder.atk == atk0 + 3, "reequipar: o bônus do equipamento anterior sai da unidade (só o do novo vale)")
@@ -4207,14 +4201,12 @@ func _test_obscura() -> void:
 	var swap_base_hp: int = swap_unit.hp
 	var swap_base_keywords: Array = swap_unit.keywords.duplicate()
 	g.players[0]["momentum"] = 10
-	g.play_card(0, _give(g, 0, "pingente_das_ondas"), swap_unit.uid)
-	g._resolve_stack()
+	_play_aimed(g, 0, "pingente_das_ondas", swap_unit.uid)
 	g.flush_events()
 	check(swap_unit.hp == swap_base_hp + 1 and swap_unit.keywords.has("roubo_de_vida"), "equipamento dá +1 Vida e Roubo de Vida")
 	swap_unit.damage = swap_unit.hp - 1 # one Vida left
 	g.players[0]["momentum"] = 10
-	g.play_card(0, _give(g, 0, "manoplas_incandescentes"), swap_unit.uid)
-	g._resolve_stack()
+	_play_aimed(g, 0, "manoplas_incandescentes", swap_unit.uid)
 	g.flush_events()
 	check(g.find_unit(swap_unit.uid) != null, "perder a Vida do equipamento não mata a unidade")
 	check(swap_unit.hp_left() == 1, "a unidade fica com 1 de Vida quando perder o equipamento a mataria")
@@ -4224,14 +4216,8 @@ func _test_obscura() -> void:
 	)
 	var gy0: int = g.players[0]["graveyard"].size()
 	_kill(g, holder)
-	var gy_ids: Array = g.players[0]["graveyard"].map(
-		func(e):
-			return e["card_id"],
-	)
-	check(
-		g.players[0]["graveyard"].size() == gy0 + 2 and gy_ids.has("manoplas_incandescentes"),
-		"equipamento vai ao cemitério com a unidade",
-	)
+	check(g.players[0]["graveyard"].size() == gy0 + 1 and g.find_relic(second_equipment_uid) != null,
+		"equipamento fica solto quando a criatura morre")
 	# Julgamento da Era Afogada: destroys every unit on both sides, whatever its size
 	var jeff := _put(g, 1, "jeff")
 	jeff.shield = true
@@ -4594,7 +4580,7 @@ func _test_bounce_permanent_buffs() -> void:
 	equipment.worn_grant = { "atk": 3, "shield": true }
 
 	check(g.return_to_hand(unit), "devolver unidade fortalecida à mão")
-	check(g.players[p]["hand"].has(equipment) and equipment.zone == "hand", "equipamento volta separado à mão")
+	check(g.players[p]["relics"].has(equipment) and equipment.zone == "relics", "equipamento do portador devolvido fica solto")
 	check(
 		unit.permanent_buffs.get("atk", 0) == 2 and unit.permanent_buffs.get("hp", 0) == 3,
 		"fortalecimentos permanentes próprios são guardados",
@@ -4972,10 +4958,11 @@ func _test_ai_equipment_targets() -> void:
 	full.players[p]["momentum"] = 10
 	var existing_equipment: Card = only_unit.first_equipment()
 	var candidate_uid := _give(full, p, "coracao_da_montanha")
-	SimpleAI.step(full, p)
+	SimpleAI._try_play_card(full, p, full._hand_card(p, candidate_uid))
+	_resolve_stack(full)
 	check(
-		_hand_has(full, p, candidate_uid) and only_unit.first_equipment() == existing_equipment,
-		"IA/equipamento: mantém o item na mão em vez de trocar o equipamento de unidade comum",
+		full.find_relic(candidate_uid) != null and only_unit.first_equipment() == existing_equipment,
+		"IA/equipamento: baixa solto sem trocar o equipamento atual",
 	)
 
 
@@ -6969,8 +6956,7 @@ func _test_overlay_keyword_immunities() -> void:
 		"overlay: a menção a Veneno não ensina imunidade inata",
 	)
 	check(
-		equipment_overlay.contains("Regra inata:") and equipment_overlay.contains("Uma unidade só pode ter um Equipamento por vez")
-		and equipment_overlay.contains("o anterior volta para a mão do dono"),
+		equipment_overlay.contains("Regra inata:") and equipment_overlay.contains("o anterior volta à área de artefatos"),
 		"overlay: equipamento explica a regra inata de um equipamento por unidade",
 	)
 	check(
@@ -11169,20 +11155,17 @@ func _test_set2_neutral_spells() -> void:
 	_resolve_whole_stack(g)
 	check(g.players[1]["leader_hp"] == leader_before, "Feitiço Indeferido: o feitiço anulado não causa dano")
 
-	# Quem Guarda, Tem: 1 damage per 2 SPELLS in the owner's graveyard, rounded down (units there do not count)
+	# Quem Guarda, Tem retrieves one of its controller's spells without dealing damage.
 	g = _rich_game()
-	for i in 5:
-		g.players[0]["graveyard"].append(Card.new(g._uid(), "t_nsp_cost1", 0, "graveyard"))
-	g.players[0]["graveyard"].append(Card.new(g._uid(), "t_nsp_unit", 0, "graveyard"))
+	var archived := Card.new(g._uid(), "t_nsp_cost1", 0, "graveyard")
+	g.players[0]["graveyard"].append(archived)
 	g.players[0]["graveyard"].append(Card.new(g._uid(), "t_nsp_unit", 0, "graveyard"))
 	leader_before = g.players[1]["leader_hp"]
-	g.play_card(0, _give(g, 0, "quem_guarda_tem"), GameState.LEADER_UID[1])
+	g.play_card(0, _give(g, 0, "quem_guarda_tem"))
 	_resolve_whole_stack(g)
-	check(
-		g.players[1]["leader_hp"] == leader_before - 2,
-		"Quem Guarda, Tem: 5 feitiços no cemitério = 2 de dano (1 a cada 2, arredonda para baixo); as unidades não contam (%d)"
-		% (leader_before - g.players[1]["leader_hp"]),
-	)
+	check(g.phase == "search" and g.pending_search.get("cards", []).size() == 1, "Quem Guarda, Tem: só oferece feitiços")
+	g.choose_search(0, archived.uid)
+	check(archived.zone == "hand" and g.players[1]["leader_hp"] == leader_before, "Quem Guarda, Tem: recupera sem causar dano")
 
 	# Arco Informe: 2 damage to the enemy Leader or to an enemy unit
 	g = _rich_game()
@@ -11303,122 +11286,7 @@ func _test_mali_and_ottilia() -> void:
 	_tcard("t_mali_side", 1, 9, [])
 	_tcard("t_mali_deck_unit", 1, 1, [])
 
-	# Ao Entrar: spells in the HAND cost 1 less, never below 1; the deck, units and cost-0 spells are untouched
-	var g := _new_game()
-	_quiet(g)
-	var p: int = g.active
-	var hand_spell := Card.new(g._uid(), "t_mali_hit", p, "hand")
-	var hand_cheap := Card.new(g._uid(), "t_mali_cost1", p, "hand")
-	var hand_free := Card.new(g._uid(), "t_mali_plain", p, "hand")
-	var hand_unit := Card.new(g._uid(), "t_mali_deck_unit", p, "hand")
-	var deck_spell := Card.new(g._uid(), "t_mali_hit", p, "deck")
-	g.players[p]["hand"] = [hand_spell, hand_cheap, hand_free, hand_unit]
-	g.players[p]["deck"] = [deck_spell]
-	var before_unit: int = g.cost_of(p, hand_unit.data(), hand_unit)
-	_put(g, p, "mali_magarc")
-	check(
-		g.cost_of(p, hand_spell.data(), hand_spell) == 2,
-		"Mali: feitiço na mão custa 1 a menos (%d)" % g.cost_of(p, hand_spell.data(), hand_spell),
-	)
-	check(
-		g.cost_of(p, deck_spell.data(), deck_spell) == 3,
-		"Mali: feitiço no deck NÃO é afetado (%d)" % g.cost_of(p, deck_spell.data(), deck_spell),
-	)
-	check(g.cost_of(p, hand_cheap.data(), hand_cheap) == 1, "Mali: feitiço de custo 1 não cai abaixo de 1")
-	check(g.cost_of(p, hand_free.data(), hand_free) == 0, "Mali: feitiço de custo 0 continua em 0 (nunca é encarecido)")
-	check(g.cost_of(p, hand_unit.data(), hand_unit) == before_unit, "Mali: unidade na mão não é afetada")
-	g._draw(p, 1)
-	check(
-		g.players[p]["hand"].has(deck_spell) and g.cost_of(p, deck_spell.data(), deck_spell) == 3,
-		"Mali: feitiço comprado depois de Mali entrar vem sem desconto",
-	)
-	# a second Mali (bounce/revive/another copy) only discounts what is in hand at that moment, stacking on the hand copies
-	_put(g, p, "mali_magarc")
-	check(
-		g.cost_of(p, hand_spell.data(), hand_spell) == 1,
-		"Mali: segunda entrada desconta de novo só o que está na mão (%d)" % g.cost_of(p, hand_spell.data(), hand_spell),
-	)
-	check(
-		g.cost_of(p, deck_spell.data(), deck_spell) == 2,
-		"Mali: a segunda entrada alcança o feitiço agora na mão (%d)" % g.cost_of(p, deck_spell.data(), deck_spell),
-	)
-
-	# Condicional: every 2nd spell of EACH side (separate counts) gives +1 Ataque (permanent) AND Escudo Mágico until the end of the turn
-	var g2 := _new_game()
-	_quiet(g2)
-	var caster: int = g2.active
-	var owner: int = 1 - caster
-	g2.players[caster]["momentum"] = 10 # t_mali_hit costs 3 and _quiet zeroes the pool
-	var mali := _put(g2, owner, "mali_magarc")
-	var attack_before: int = g2.atk_of(mali)
-	check(not mali.magic_shield, "Mali: começa sem Escudo Mágico")
-	_cast_and_resolve(g2, caster, "t_mali_hit", GameState.LEADER_UID[owner])
-	check(
-		g2.atk_of(mali) == attack_before and not mali.magic_shield,
-		"Mali: o 1º feitiço do oponente não dá nada (conta 1/2) (%d)" % g2.atk_of(mali),
-	)
-	_cast_and_resolve(g2, caster, "t_mali_plain")
-	check(
-		g2.atk_of(mali) == attack_before + 1 and mali.magic_shield,
-		"Mali: o 2º feitiço do oponente dá +1 de Ataque e Escudo Mágico juntos (%d)" % g2.atk_of(mali),
-	)
-	_cast_and_resolve(g2, caster, "t_mali_plain") # leaves the opponent's count at 1/2 for the separation check below
-	check(
-		g2.atk_of(mali) == attack_before + 1 and mali.magic_shield,
-		"Mali: a contagem recomeça (3º feitiço não dá Ataque) e o escudo segue até o fim do turno",
-	)
-	_next_turn(g2)
-	check(not mali.magic_shield and g2.atk_of(mali) == attack_before + 1, "Mali: o Escudo Mágico some no fim do turno e o Ataque fica")
-	var mali_attack_now: int = g2.atk_of(mali)
-	_cast_and_resolve(g2, owner, "t_mali_plain")
-	check(
-		g2.atk_of(mali) == mali_attack_now and not mali.magic_shield,
-		"Mali: o 1º feitiço do próprio dono não dá nada, e não completa a contagem do oponente (%d)" % g2.atk_of(mali),
-	)
-	_cast_and_resolve(g2, owner, "t_mali_plain")
-	check(
-		g2.atk_of(mali) == mali_attack_now + 1 and mali.magic_shield,
-		"Mali: o 2º feitiço do próprio dono completa a contagem própria: +1 de Ataque e Escudo Mágico (%d)" % g2.atk_of(mali),
-	)
-
-	# UI counters: one live "N/2" per every_n_events effect, in the card's order (own spells, then the opponent's)
-	var counters_now: Array = mali.event_counters()
-	check(
-		counters_now.size() == 2 and counters_now[0]["scope"] == "ally" and counters_now[1]["scope"] == "enemy",
-		"Mali: expõe duas contagens para a interface (suas, do oponente)",
-	)
-	check(
-		int(counters_now[0]["count"]) == 0 and int(counters_now[1]["count"]) == 1 and int(counters_now[0]["goal"]) == 2,
-		"Mali: as contagens mostram 0/2 (suas, recém completada) e 1/2 (oponente) (%s)" % str(counters_now),
-	)
-	_cast_and_resolve(g2, owner, "t_mali_plain")
-	check(
-		int(mali.event_counters()[0]["count"]) == 1 and int(mali.event_counters()[1]["count"]) == 1,
-		"Mali: um feitiço seu sobe só a contagem dele (1/2 · 1/2)",
-	)
-
-	# Timing: the trigger is queued when the spell is cast, but it only resolves AFTER the spell leaves the stack. So the
-	# 2nd spell of a pair, even aimed at Mali, still hits him (no immortal Mali: the opponent can remove him with a spell);
-	# the shield he gains then blocks the NEXT targeted spell of the turn.
-	var g_timing := _new_game()
-	_quiet(g_timing)
-	var timing_caster: int = g_timing.active
-	var timing_mali := _put(g_timing, 1 - timing_caster, "mali_magarc")
-	_cast_and_resolve(g_timing, timing_caster, "t_mali_aim", timing_mali.uid)
-	check(
-		timing_mali.damage == 1 and not timing_mali.magic_shield,
-		"Mali: o 1º feitiço que o mira o atinge e ainda não há escudo (dano %d)" % timing_mali.damage,
-	)
-	_cast_and_resolve(g_timing, timing_caster, "t_mali_aim", timing_mali.uid)
-	check(
-		timing_mali.damage == 2 and timing_mali.magic_shield,
-		"Mali: o 2º feitiço ainda o atinge e só depois ele ganha o escudo (dano %d)" % timing_mali.damage,
-	)
-	_cast_and_resolve(g_timing, timing_caster, "t_mali_aim", timing_mali.uid)
-	check(
-		timing_mali.damage == 2 and not timing_mali.magic_shield,
-		"Mali: o 3º feitiço mirado é anulado e consome o escudo (dano %d)" % timing_mali.damage,
-	)
+	# Mali base and Ruptura de Magarc are exercised in tests/mali_ruptura.gd.
 
 	# Transformar (4): vira a forma Primordial 4/7 com Voo
 	var g3 := _new_game()
@@ -11465,22 +11333,6 @@ func _test_mali_and_ottilia() -> void:
 	check(
 		g_mirror.atk_of(mirror_form) == mirror_attack + 2 and mirror_form.magic_shield,
 		"Primordial: o 2º feitiço do dono dá +1 de Ataque e escudo, com contagem separada (%d)" % g_mirror.atk_of(mirror_form),
-	)
-
-	# Transformar zera as contagens (as chaves são por índice de efeito e mudam de dono na carta nova)
-	var g_carry := _new_game()
-	_quiet(g_carry)
-	var carry_owner: int = g_carry.active
-	g_carry.players[carry_owner]["momentum"] = 10
-	var carry_mali := _put(g_carry, carry_owner, "mali_magarc")
-	_cast_and_resolve(g_carry, carry_owner, "t_mali_plain")
-	check(int(carry_mali.event_counters()[0]["count"]) == 1, "Mali: 1/2 antes de transformar")
-	g_carry.transform(carry_owner, carry_mali.uid)
-	_resolve_stack(g_carry)
-	check(
-		carry_mali.card_id == "mali_magarc_primordial" and int(carry_mali.event_counters()[0]["count"]) == 0
-		and int(carry_mali.event_counters()[1]["count"]) == 0,
-		"Mali: transformar zera as contagens de feitiços",
 	)
 
 	# Transformar herda o que há de bom: bônus permanentes de Ataque/Vida e palavras-chave concedidas; debuffs não
@@ -11538,11 +11390,7 @@ func _test_mali_and_ottilia() -> void:
 	)
 	check(g4.players[r]["graveyard"].size() == graveyard_before + 1, "Eco: só o original vai ao cemitério")
 	check(int(g4.players[r]["spell_echo_source"]) == 0, "Eco: depois de usado, não fica armado")
-	check(
-		g4.atk_of(primordial) == attack_start + 1,
-		"Eco: o eco conta como um lançamento (original + eco = 2 feitiços = +1 de Ataque) (%d)"
-		% (g4.atk_of(primordial) - attack_start),
-	)
+	check(g4.atk_of(primordial) == attack_start and not primordial.magic_shield, "Eco não fortalece Mali Primordial")
 	life_before = g4.players[o]["leader_hp"]
 	_cast_and_resolve(g4, r, "t_mali_hit", GameState.LEADER_UID[o])
 	check(g4.players[o]["leader_hp"] == life_before - 2, "Eco: o feitiço seguinte, sem eco armado, causa o dano normal")
@@ -14906,9 +14754,12 @@ func _test_saraya_kovan_package() -> void:
 	var collar_human := _put(g, 0, "t_saraya_human")
 	var collar_beast := _put(g, 0, "t_saraya_beast")
 	var collar_uid := _give(g, 0, "coleira_de_bronze_gigante")
-	check(g.play_card(0, collar_uid, collar_human.uid).is_empty(), "Coleira: não pode ser equipada num humano")
-	check(_hand_has(g, 0, collar_uid) and int(g.players[0]["momentum"]) == 10, "Coleira: recusada, continua na mão e nada é pago")
-	g.play_card(0, collar_uid, collar_beast.uid)
+	g.play_card(0, collar_uid)
+	_resolve_stack(g)
+	g.players[0]["momentum"] = 10
+	check(g.equip_from_field(0, collar_uid, collar_human.uid).is_empty(), "Coleira: não pode ser equipada num humano")
+	check(g.find_relic(collar_uid) != null and int(g.players[0]["momentum"]) == 10, "Coleira: recusada, continua solta e nada é pago")
+	g.equip_from_field(0, collar_uid, collar_beast.uid)
 	_resolve_stack(g)
 	check(g.atk_of(collar_beast) == 4 and collar_beast.hp_left() == 4, "Coleira: a Fera equipada fica 4/4")
 
@@ -15459,17 +15310,17 @@ func _test_overkill() -> void:
 	check(g2._chain_stopped(), "cadeia: acima do limite de eventos os gatilhos param")
 
 
-## Réquiem: a spell in the graveyard can be cast for its cost + 2, then it is banished (resolved, fizzled or countered).
+## Réquiem: a spell in the graveyard can be cast for its cost + 1, then it is banished (resolved, fizzled or countered).
 func _test_requiem() -> void:
 	var g := _new_game()
 	g.auto_pass = [false, false] # keep the stack open so the test can look at it
 	var p := g.active
 	var cova := Card.new(g._uid(), "cova_rasa", p, "graveyard")
 	g.players[p]["graveyard"].append(cova)
-	g.players[p]["momentum"] = 3
-	check(g.cost_of(p, CardDB.card("cova_rasa"), cova) == 4, "réquiem: custa o custo base + 2 no cemitério")
+	g.players[p]["momentum"] = 2
+	check(g.cost_of(p, CardDB.card("cova_rasa"), cova) == 3, "réquiem: custa o custo base + 1 no cemitério")
 	check(not g.can_play(p, cova.uid) and g.requiem_cards(p).is_empty(), "réquiem: sem Momentum para o custo extra não dá para lançar")
-	g.players[p]["momentum"] = 4
+	g.players[p]["momentum"] = 3
 	check(g.can_play(p, cova.uid) and g.requiem_cards(p) == [cova], "réquiem: com Momentum suficiente a carta é jogável do cemitério")
 	var plain := Card.new(g._uid(), "bola_de_fogo", p, "graveyard")
 	g.players[p]["graveyard"].append(plain)
@@ -15480,7 +15331,7 @@ func _test_requiem() -> void:
 		func(e):
 			return e["type"] == "play",
 	)[0]
-	check(play_event.get("requiem", false) and g.players[p]["momentum"] == 0, "réquiem: paga 4 e o evento de jogada marca réquiem")
+	check(play_event.get("requiem", false) and g.players[p]["momentum"] == 0, "réquiem: paga 3 e o evento de jogada marca réquiem")
 	check(g.stack.size() == 1 and g.stack[0].get("requiem", false) and cova.zone == "stack", "réquiem: a carta vai para a pilha")
 	check(not g.players[p]["graveyard"].has(cova), "réquiem: sai do cemitério ao ser lançada")
 	for i in 5:
@@ -15500,9 +15351,9 @@ func _test_requiem() -> void:
 	var chamado := Card.new(g2._uid(), "chamado_do_alem", p2, "graveyard")
 	g2.players[p2]["graveyard"].append(chamado)
 	g2.players[p2]["graveyard"].append(Card.new(g2._uid(), "t_s_att", p2, "graveyard"))
-	g2.players[p2]["momentum"] = 5
+	g2.players[p2]["momentum"] = 4
 	g2.play_card(p2, chamado.uid)
-	check(g2.stack.size() == 1 and g2.players[p2]["momentum"] == 0, "réquiem: Chamado do Além custa 5 do cemitério")
+	check(g2.stack.size() == 1 and g2.players[p2]["momentum"] == 0, "réquiem: Chamado do Além custa 4 do cemitério")
 	g2._counter(1 - p2, g2.stack[0]["sid"])
 	check(chamado.zone == "banished" and g2.players[p2]["banished"].has(chamado), "réquiem: anulada também é banida")
 
@@ -16376,7 +16227,7 @@ func _test_ossuario() -> void:
 
 func _test_ciclo_da_carpideira() -> void:
 	# Urna (Ao Ativar 1) + Carpideira + Espírito: cada volta sacrifica o Espírito, a Carpideira causa 2 de dano
-	# e a Urna invoca outro Espírito, mesmo com o campo cheio (1 artefato + 7 unidades = 8 espaços).
+	# e a Urna invoca outro Espírito, mesmo com o campo cheio (8 unidades; a Urna não ocupa vaga).
 	_tcard("t_filler", 1, 5, [])
 	var g := _new_game()
 	_quiet(g)
@@ -16385,7 +16236,7 @@ func _test_ciclo_da_carpideira() -> void:
 	g.flush_events()
 	_put(g, 0, "carpideira_soluco_curto")
 	var spirit := _put(g, 0, "espirito_choroso")
-	for filler_number in 5:
+	for filler_number in 6:
 		_put(g, 0, "t_filler")
 	check(g.slots_used(0) == 8, "ciclo: campo cheio com 8 espaços")
 	g.players[0]["momentum"] = 3
@@ -20747,7 +20598,15 @@ func _play_aimed(g: GameState, p: int, card_id: String, target_uid: int) -> int:
 		if g.phase == "enter_target":
 			g.choose_enter_target(p, target_uid)
 	else:
-		g.play_card(p, hand_uid, target_uid)
+		if CardDB.is_equipment(CardDB.card(card_id)):
+			var budget_before: int = g.players[p]["momentum"]
+			g.play_card(p, hand_uid)
+			_resolve_stack(g)
+			# Legacy fixture inputs use the displayed play cost; top up the new separate Equipar cost.
+			g.players[p]["momentum"] = maxi(int(g.players[p]["momentum"]), budget_before - int(CardDB.card(card_id)["cost"]))
+			g.equip_from_field(p, hand_uid, target_uid)
+		else:
+			g.play_card(p, hand_uid, target_uid)
 	_resolve_stack(g)
 	return hand_uid
 
@@ -20885,7 +20744,7 @@ func _test_tech_cards() -> void:
 	_play_aimed(g, 0, "capa_de_ultima_hora", plain.uid)
 	check(plain.shield, "Capa de Última Hora: a unidade ganha Escudo")
 
-	# Mala Sem Alça: +1/+1, returns to the hand only when the unit DIES
+	# Mala Sem Alça: +1/+1, passes to another ally on death or stays loose
 	g = _new_game()
 	_quiet(g)
 	g.players[0]["momentum"] = 10
@@ -20894,7 +20753,7 @@ func _test_tech_cards() -> void:
 	check(g.atk_of(plain) == 2 and g.hp_left(plain) == 5, "Mala: a unidade ganha +1/+1")
 	plain.damage = 99
 	g.check_state()
-	check(_zone_has(g, 0, "hand", "mala_sem_alca"), "Mala: volta para a mão quando a unidade morre")
+	check(_zone_has(g, 0, "relics", "mala_sem_alca"), "Mala: fica solta quando a última criatura morre")
 	check(not _zone_has(g, 0, "graveyard", "mala_sem_alca"), "Mala: não fica no cemitério")
 	g = _new_game()
 	_quiet(g)
@@ -20905,8 +20764,8 @@ func _test_tech_cards() -> void:
 	g._release_equipment(second) # the unit leaves without dying (a bounce or a banish)
 	g.check_state()
 	check(
-		_zone_has(g, 0, "graveyard", "mala_sem_alca") and not _zone_has(g, 0, "hand", "mala_sem_alca"),
-		"Mala: se a unidade só sai (sem morrer), a Mala fica no cemitério",
+		_zone_has(g, 0, "relics", "mala_sem_alca") and not _zone_has(g, 0, "hand", "mala_sem_alca"),
+		"Mala: se a unidade só sai (sem morrer), a Mala fica solta",
 	)
 
 	# Arauto Repeteco: other units' Ao Entrar happen twice, two Arautos still only twice

@@ -12,9 +12,7 @@
   "atk": 4,
   "hp": 5,
   "max_copies": 1,
-  "keywords": [
-    "roubo_de_vida"
-  ],
+  "keywords": [],
   "art": "devocao/nerithia.webp",
   "effects": [
     {
@@ -25,13 +23,19 @@
       "temp": true
     },
     {
+      "trigger": "on_challenge",
+      "action": "heal_leader",
+      "target": "own_leader",
+      "amount": 3
+    },
+    {
       "trigger": "on_death",
       "action": "return_to_hand",
       "target": "self_card",
       "cost_increase": 2
     }
   ],
-  "text": "Ao Ser Bloqueada: até o fim do turno, copie o maior Ataque entre suas outras criaturas, se for maior que o dela.\nAo Morrer: volta para a sua mão. Seu custo aumenta em 2.",
+  "text": "Ao Ser Bloqueada: até o fim do turno, copie o maior Ataque entre suas outras criaturas, se for maior que o dela. Seu Líder recupera 3 de Vida.\nAo Morrer: volta para a sua mão. Seu custo aumenta em 2.",
   "flavor": "Cada oração rezada por alguém é um degrau a menos que a separa do chão.",
   "armor": 1
 }

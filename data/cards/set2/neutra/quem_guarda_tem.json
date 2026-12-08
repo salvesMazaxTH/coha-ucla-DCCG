@@ -5,19 +5,17 @@
   "rarity": "epic",
   "essence": "neutra",
   "art": "neutra/quem_guarda_tem.webp",
-  "cost": 4,
+  "cost": 3,
   "speed": "lento",
   "effects": [
     {
       "trigger": "on_play",
-      "action": "damage",
-      "target": "enemy_leader",
-      "amount": 1,
-      "amount_from": "own_graveyard_cards",
-      "graveyard_kind": "spell",
-      "divisor": 2
+      "action": "grave_to_hand",
+      "target": "none",
+      "type": "spell",
+      "optional_pick": false
     }
   ],
-  "text": "causa 1 de dano ao Líder inimigo para cada 2 feitiços no seu cemitério.",
+  "text": "Devolve 1 feitiço à sua escolha do seu cemitério à sua mão.",
   "flavor": "Mali nunca jogou fora um feitiço sequer. Nenhum deles, por mais que o pedissem."
 }

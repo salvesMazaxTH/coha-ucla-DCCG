@@ -131,7 +131,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 | Ao Morrer         | O efeito acontece quando a unidade morre.                                                                                                                                                                                                                                                     |
 | Sobrepujança | O excesso depois de atribuir dano letal a todos os bloqueadores pode atingir o Líder. |
 | Roubo de Vida     | O dano causado pela unidade cura o seu Líder.                                                                                                                                                                                                                                                 |
-| Rompante | Ignora o enjoo de invocação para atacar e ativar habilidades com custo de exaurir. |
+| Rompante | A criatura pode atacar e ativar habilidades que exigem virá-la já no turno em que entra em campo. |
 | Voo | Só pode ser bloqueada por Voo ou Longo Alcance. |
 | Longo Alcance | Pode bloquear unidades com Voo. |
 | Furtividade | Só pode ser bloqueada por Furtividade ou Vigilância. |

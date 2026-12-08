@@ -26,7 +26,7 @@ const SNOWBALL_GRANDE_AT := 7 ## Bola de Neve level at which every Bola de Neve 
 const SNOWBALL_BASE_LEVEL := 2
 const SNOWBALL_CARD_ID := "bola_de_neve"
 const GRANDE_SNOWBALL_CARD_ID := "grande_bola_de_neve" ## a card of its own (transform_only): it only exists through that evolution
-const REQUIEM_EXTRA_COST := 2 ## Réquiem: a spell cast from the graveyard costs this much more, then is banished
+const REQUIEM_EXTRA_COST := 1 ## Réquiem: a spell cast from the graveyard costs this much more, then is banished
 const ChoiceOptions = preload("res://scripts/engine/choice_options.gd")
 
 ## Periodic marker rules. New marker types reuse add_dot/resolve_dot; only their damage policy differs.
@@ -240,6 +240,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"momentum_lock_turn": -1,
 		"healing_this_round": 0,
 		"last_spell_cast_turn": -1,
+		"spell_names_cast_this_turn": {},
 		"healing_last_round": 0,
 		"damage_this_round": 0,
 		"damage_last_round": 0,
@@ -4256,8 +4257,22 @@ func _has_enter_effects(effects: Array) -> bool:
 ## Tells the listening cards (Mestra do Gelo Frígido) that p cast a spell. The event's data says
 ## which essences and elements the spell has, one "essence_<id>" / "element_<id>": true fact each, for the "when" filter.
 func _announce_spell_cast(p: int, spell: Card, cd: Dictionary) -> void:
-	players[p]["last_spell_cast_turn"] = turn
+	var player: Dictionary = players[p]
+	if int(player["last_spell_cast_turn"]) != turn:
+		player["spell_names_cast_this_turn"] = {}
+	player["last_spell_cast_turn"] = turn
+	var names: Dictionary = player["spell_names_cast_this_turn"]
+	names[spell.card_id] = true
 	_emit_spell_event("spell_cast", p, spell, cd)
+
+
+## Each current-turn card ID counts once; an echo of a spell does not add a name.
+func distinct_spell_names_cast(p: int, exclude_card_id := "") -> int:
+	var player: Dictionary = players[p]
+	if int(player["last_spell_cast_turn"]) != turn:
+		return 0
+	var names: Dictionary = player["spell_names_cast_this_turn"]
+	return names.size() - int(names.has(exclude_card_id))
 
 
 ## Tells the listening cards that p's spell has just finished resolving (it was not countered and did not fizzle).

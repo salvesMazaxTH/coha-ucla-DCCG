@@ -145,7 +145,7 @@
       "text": "O efeito acontece no fim de cada turno, seja do dono da criatura ou do oponente."
     },
     "on_ally_death": {
-      "name": "Aliado Morre",
+      "name": "Ao Morrer um Aliado",
       "text": "O efeito acontece quando outra criatura que você controla morre, mesmo que ela volte logo em seguida (Revivente Eterno, Fênix, Mítica voltando ao Santuário). A que morreu não ativa o próprio efeito (para isso existe Ao Morrer)."
     },
     "on_ally_token_summon": {
@@ -230,7 +230,7 @@
   "keywords": {
     "requiem": {
       "name": "Réquiem",
-      "text": "Você pode lançar este feitiço do seu cemitério pagando 2 a mais. Depois de lançado, ele é banido."
+      "text": "Você pode lançar este feitiço do seu cemitério pagando 1 orbe de Momentum a mais. Depois de lançado, ele é banido."
     },
     "sobrepujanca": {
       "name": "Sobrepujança",
@@ -301,7 +301,7 @@
     },
     "rompante": {
       "name": "Rompante",
-      "text": "Ignora o enjoo de invocação ao atacar ou ativar habilidade que exaure a própria criatura."
+      "text": "A criatura pode atacar e ativar habilidades que exigem virá-la já no turno em que entra em campo."
     },
     "voo": {
       "name": "Voo",

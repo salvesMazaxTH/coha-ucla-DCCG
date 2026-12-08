@@ -14,6 +14,7 @@ func _run() -> void:
 	_check(CardDB.errors().is_empty(), "catalog validates")
 	_drex()
 	_nerithia()
+	_nerithia_block_combat()
 	quit(1 if failures else 0)
 
 func _game() -> GameState:
@@ -106,18 +107,20 @@ func _nerithia() -> void:
 	var q := g.opponent(p)
 	var ner := _place(g, "nerithia", p)
 	_check(int(ner.data().get("cost")) == 5 and ner.atk == 4 and ner.hp == 5 and ner.armor == 1
-		and ner.has_kw("rompante") and ner.has_kw("roubo_de_vida") and not ner.has_kw("imunidade_trevas"), "Nerithia costs 5 and has the approved 4/5, Armor 1 and keywords")
+		and not ner.has_kw("rompante") and not ner.has_kw("roubo_de_vida") and not ner.has_kw("imunidade_trevas"), "Nerithia costs 5 and has the approved 4/5, Armor 1 and keywords")
 	g.fire_trigger(ner, "on_challenge")
 	_drain(g)
 	_check(ner.atk_total() == 4, "no stronger ally leaves her Attack unchanged")
+	_check(g.players[p].leader_hp == 13 and g.players[q].leader_hp == 10, "being blocked heals only her Leader for 3 even with no stronger ally")
 	var ally := _place(g, "torren", p)
 	ally.atk = 7
 	g.fire_trigger(ner, "on_challenge")
 	_drain(g)
 	_check(ner.atk_total() == 7 and ner.atk == 4 and ner.temp_atk == 3, "being blocked copies the highest allied Attack temporarily")
+	_check(g.players[p].leader_hp == 16, "healing still resolves alongside the Attack copy")
 	g.deal_combat_damage(GameState.LEADER_UID[q], 7, ner)
 	_drain(g)
-	_check(g.players[p].leader_hp == 17, "Lifesteal heals for damage dealt, without rounding or separate healing effect")
+	_check(g.players[p].leader_hp == 16, "Nerithia no longer heals her Leader on combat damage")
 	ner.damage = 30
 	_drain(g)
 	_check(ner.zone == "hand" and ner.cost_mod == 2, "dies and returns to hand costing 7")
@@ -125,3 +128,23 @@ func _nerithia() -> void:
 	ner.damage = 30
 	_drain(g)
 	_check(ner.zone == "hand" and ner.cost_mod == 4, "second death increases the cost to 9")
+	_check(g.players[p].leader_hp == 16, "death does not heal her Leader")
+
+func _nerithia_block_combat() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var ner := _place(g, "nerithia", p)
+	ner.sick = false
+	var blocker := _place(g, "rato_de_esgoto", q)
+	var combat := g.combat_system()
+	combat.start_combat(p)
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	_check(combat.toggle_attacker(p, ner.uid) and combat.declare_attackers(p), "Nerithia attacks through the combat flow")
+	g.stack_system().pass_once()
+	g.stack_system().pass_once()
+	_check(g.players[p].leader_hp == 10, "declaring Nerithia as attacker does not heal")
+	_check(combat.assign_blocker(q, ner.uid, blocker.uid) and combat.confirm_blockers(q), "opponent confirms a block on Nerithia")
+	_drain(g)
+	_check(g.players[p].leader_hp == 13, "confirmed combat block heals her Leader for 3 before combat damage")

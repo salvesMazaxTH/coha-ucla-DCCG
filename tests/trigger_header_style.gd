@@ -25,4 +25,10 @@ func _run() -> void:
 	var long_name := "No Início da Manutenção do Oponente"
 	_check(CardView.colorize_rules(long_name + " e Ao Morrer: algo.").begins_with(color + long_name + END + " e "), "long names match as a unit")
 	_check(CardView.colorize_rules("Se um efeito Ao Entrar acontecer, compre.").count(color) == 0, "mentions in plain rules text are not headers")
+	var action_color := CardView.ACTION_KEYWORD_COL.to_html(false)
+	var equipment := CardOverlay.describe("engrenagem_solta", {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+	_check(equipment.contains("[b][color=#%s]Equipar[/color][/b] (1):" % action_color),
+		"Equipar is blue in the actual card's rules")
+	_check(equipment.contains("[color=#%s][b]Equipar[/b][/color] —" % action_color),
+		"Equipar is explained in blue in the glossary")
 	quit(1 if failures else 0)

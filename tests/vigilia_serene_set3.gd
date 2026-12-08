@@ -114,6 +114,7 @@ func _tokens(g: GameState) -> Array:
 func _test_regente() -> void:
 	var g := _game()
 	var regente := _put(g, 0, REGENTE, "hand")
+	_check(regente.data().keywords.has("voo") and regente.data().keywords.has("prontidao") and int(regente.data()["atk"]) == 4 and int(regente.data()["hp"]) == 5 and int(regente.data()["cost"]) == 6, "Regente retains 6 orbs, 4/5 and Prontidao, and gains Voo")
 	g.play_card(0, regente.uid)
 	_resolve(g)
 	# A janela de invocação também pode ter prioridade sem item na pilha.
