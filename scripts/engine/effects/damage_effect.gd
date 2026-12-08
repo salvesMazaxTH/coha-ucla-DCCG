@@ -37,6 +37,7 @@ var divisor := 1
 var spends_momentum := false
 var source_gain_per_kill := 0
 var graveyard_kind := ""
+var attacker_tribe := ""
 var spends_own_armor := false
 var is_non_lethal := false
 
@@ -56,6 +57,7 @@ func _read_parameters(data: Dictionary) -> void:
 	heals_source_too = bool(data.get("lifesteal_self", false))
 	source_gain_per_kill = int(data.get("source_gain_per_kill", 0))
 	graveyard_kind = String(data.get("graveyard_kind", ""))
+	attacker_tribe = String(data.get("attacker_tribe", ""))
 	spends_own_armor = bool(data.get("spend_own_armor", false))
 	is_non_lethal = bool(data.get("non_lethal", false))
 
@@ -90,6 +92,16 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			return
 	if amount_from == "healing_this_round":
 		damage_amount = amount * int(game.players[context.controller]["healing_this_round"])
+		if damage_amount <= 0:
+			return
+	if amount_from == "other_allied_attackers":
+		damage_amount = 0
+		for uid in game.combat_system().declared_attackers:
+			if uid == context.self_uid:
+				continue
+			var ally := game.find_unit(uid)
+			if ally != null and ally.owner == context.controller and (attacker_tribe == "" or attacker_tribe in ally.data().get("tribe", [])):
+				damage_amount += amount
 		if damage_amount <= 0:
 			return
 	var victim := game.find_unit(target_uid)

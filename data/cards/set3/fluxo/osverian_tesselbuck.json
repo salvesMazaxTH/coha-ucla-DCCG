@@ -1,0 +1,28 @@
+{
+  "name": "Osvérian Tesselbück",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "vampiro"
+  ],
+  "essence": "fluxo",
+  "cost": 3,
+  "atk": 2,
+  "hp": 4,
+  "keywords": [],
+  "art": "fluxo/osverian_tesselbuck.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "grave_copy_to_hand",
+      "target": "none",
+      "type": "spell",
+      "enemy_graveyard": true,
+      "keep_cost": true,
+      "optional_pick": false
+    }
+  ],
+  "text": "Ao Entrar: copia um feitiço à sua escolha do cemitério do oponente para a sua mão.",
+  "flavor": "Há trezentos anos, eu teria chamado isso de impossível. Hoje chamo de capítulo dois."
+}

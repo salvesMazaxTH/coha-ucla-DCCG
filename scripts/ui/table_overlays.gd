@@ -1214,6 +1214,10 @@ func render_search_reveal() -> void:
 		hint = summon_hint
 	elif enemy_grave_banish > 0:
 		hint = "Depois do banimento, o Líder inimigo recupera %d de Vida." % int(host.g.pending_search["leader_heal"])
+	elif host.g.pending_search.get("grave_copy_to_hand", false) and host.g.pending_search.get("grave_owner", host.g.pending_search["player"]) != host.g.pending_search["player"]:
+		hint = "Escolha um feitiço do cemitério do oponente para copiar. A carta original fica no cemitério."
+	elif host.g.pending_search.get("grave", false) and not grave_optional:
+		hint = "Escolha uma carta do seu cemitério para devolver à sua mão."
 	elif grave_optional:
 		hint = "Clique em uma carta para levá-la à sua mão, ou escolha não pegar nenhuma; as outras ficam no cemitério."
 	elif hand_summon:

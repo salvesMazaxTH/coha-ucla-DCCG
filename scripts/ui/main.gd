@@ -2969,6 +2969,10 @@ func _hint() -> String:
 		if g.pending_search.get("scry", false):
 			var scry_place := "o cemitério" if g.pending_search.get("send_to", "bottom") == "graveyard" else "o fundo do deck"
 			return "Toque nas cartas que vão para %s; as outras voltam ao topo, na ordem escolhida." % scry_place
+		if g.pending_search.get("grave_copy_to_hand", false) and g.pending_search.get("grave_owner", g.pending_search["player"]) != g.pending_search["player"]:
+			return "Escolha um feitiço do cemitério do oponente para copiar."
+		if g.pending_search.get("grave", false) and not g.pending_search.get("grave_optional", false):
+			return "Escolha uma carta do seu cemitério para devolver à sua mão."
 		if g.pending_search.get("grave_optional", false):
 			return "Rebobinar: escolha uma carta do cemitério para levar à mão, ou não pegue nenhuma."
 		if g.pending_search.get("discard_hand", false):

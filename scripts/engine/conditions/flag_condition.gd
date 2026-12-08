@@ -2,7 +2,7 @@ class_name FlagCondition
 extends Condition
 ## The simple string conditions: "if": "momentum_left" | "unspent_momentum" | "unspent_momentum_threshold" (UNSPENT_MOMENTUM_THRESHOLD or more unspent until this turn's untap) | "battery_full" | "played_two" | "oldest_of_its_name" | "no_snowball_in_hand_or_deck" | "gained_momentum_this_turn" | "lethal_attack" | "no_stunned_enemy" | "armor_spent_last_turn" (this unit spent its own Armadura since its owner's previous turn began; Farkoveth) | "struck_enemy_leader_this_turn" (this unit struck the enemy Leader in combat this turn, even for 0 damage; Rai, Imortal Imperfeito).
 
-const NAMES := ["momentum_left", "unspent_momentum", "unspent_momentum_threshold", "battery_full", "played_two", "oldest_of_its_name", "no_snowball_in_hand_or_deck", "gained_momentum_this_turn", "lethal_attack", "no_stunned_enemy", "armor_spent_last_turn", "struck_enemy_leader_this_turn", "source_unhurt", "source_has_seal"]
+const NAMES := ["momentum_left", "unspent_momentum", "unspent_momentum_threshold", "battery_full", "played_two", "oldest_of_its_name", "no_snowball_in_hand_or_deck", "gained_momentum_this_turn", "lethal_attack", "no_stunned_enemy", "armor_spent_last_turn", "struck_enemy_leader_this_turn", "source_unhurt", "source_has_seal", "cast_spell_this_turn"]
 
 var name := ""
 
@@ -16,6 +16,7 @@ func check(context: EffectContext) -> bool:
 		"unspent_momentum": return player["unspent"] > 0 # plain Momentum left over at the start of this turn
 		"unspent_momentum_threshold": return player["unspent"] >= GameState.UNSPENT_MOMENTUM_THRESHOLD
 		"battery_full": return player["battery"] >= context.game.battery_cap(context.controller)
+		"cast_spell_this_turn": return int(player.get("last_spell_cast_turn", -1)) == context.game.turn
 		"played_two": return player["played_two"]
 		"oldest_of_its_name": return _is_oldest_copy_on_board(context, player)
 		# an effect really raised Momentum earlier this turn (a refresh counts; the turn-start Momentum does not)

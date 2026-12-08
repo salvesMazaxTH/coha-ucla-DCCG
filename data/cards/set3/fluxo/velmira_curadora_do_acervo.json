@@ -1,0 +1,28 @@
+{
+  "name": "Velmira, Curadora do Acervo",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "vampiro"
+  ],
+  "essence": "fluxo",
+  "cost": 4,
+  "atk": 2,
+  "hp": 4,
+  "keywords": [],
+  "art": "fluxo/velmira_curadora_do_acervo.webp",
+  "effects": [
+    {
+      "trigger": "on_turn_end",
+      "action": "grave_to_hand",
+      "target": "none",
+      "type": "unit",
+      "tribe": "vampiro",
+      "if": "cast_spell_this_turn",
+      "optional_pick": false
+    }
+  ],
+  "text": "No Fim do Seu Turno: se você conjurou um feitiço neste turno, devolve um Vampiro à sua escolha do seu cemitério à sua mão.",
+  "flavor": "Nenhum nome se perde enquanto alguém souber onde procurá-lo."
+}

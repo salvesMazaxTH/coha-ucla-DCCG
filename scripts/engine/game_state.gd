@@ -239,6 +239,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		# while it equals the current turn, plain (non-refresh) Momentum gains do nothing (Bateria de Segunda Mão)
 		"momentum_lock_turn": -1,
 		"healing_this_round": 0,
+		"last_spell_cast_turn": -1,
 		"healing_last_round": 0,
 		"damage_this_round": 0,
 		"damage_last_round": 0,
@@ -2605,7 +2606,7 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 	if _has_action(ab["effects"], "revive_pick") and (not has_free_slot(p) or revive_options(p).is_empty()):
 		return false # nothing to bring back, or no slot for it
 	for effect: Dictionary in ab["effects"]:
-		if effect.get("action", "") == "grave_copy_to_hand" and _grave_copy_options(p, effect).is_empty():
+		if effect.get("action", "") == "grave_copy_to_hand" and _grave_copy_options(opponent(p) if effect.get("enemy_graveyard", false) else p, effect).is_empty():
 			return false # no matching card to copy from the graveyard
 	for fusion in ab["effects"]:
 		if fusion.get("action", "") == "fuse" and EffectRegistry.parse(fusion).available_parts(self, p) == 0:
@@ -3739,7 +3740,7 @@ func choose_search(p: int, card_uid: int) -> Array:
 			stack_system().settle()
 			return flush_events()
 		var original: Card = null
-		for grave_card: Card in players[p]["graveyard"]:
+		for grave_card: Card in players[int(pending_search.get("grave_owner", p))]["graveyard"]:
 			if grave_card.uid == card_uid:
 				original = grave_card
 				break
@@ -3748,7 +3749,8 @@ func choose_search(p: int, card_uid: int) -> Array:
 		var created := Card.new(_uid(), original.card_id, p)
 		players[p]["hand"].append(created)
 		_move(created, "hand")
-		created.cost_zero_turn = turn
+		if not pending_search.get("keep_cost", false):
+			created.cost_zero_turn = turn
 		last_search_took_card = true
 		pending_search.clear()
 		phase = search_return
@@ -4200,6 +4202,7 @@ func _has_enter_effects(effects: Array) -> bool:
 ## Tells the listening cards (Mestra do Gelo Frígido) that p cast a spell. The event's data says
 ## which essences and elements the spell has, one "essence_<id>" / "element_<id>": true fact each, for the "when" filter.
 func _announce_spell_cast(p: int, spell: Card, cd: Dictionary) -> void:
+	players[p]["last_spell_cast_turn"] = turn
 	_emit_spell_event("spell_cast", p, spell, cd)
 
 
@@ -4802,7 +4805,7 @@ func _begin_grave_to_hand(p: int, e: Dictionary, source_uid: int) -> void:
 		"source_uid": source_uid,
 		"cards": options,
 		"grave": true,
-		"grave_optional": true,
+		"grave_optional": bool(e.get("optional_pick", true)),
 		"cost_increase": int(e.get("cost_increase", 0)),
 	}
 	search_return = phase
@@ -4823,11 +4826,16 @@ func _begin_grave_copy_to_hand(p: int, e: Dictionary, source_uid: int) -> void:
 	if phase == "search":
 		return
 	last_search_took_card = false
-	var options := _grave_copy_options(p, e)
+	var grave_owner := opponent(p) if e.get("enemy_graveyard", false) else p
+	var options := _grave_copy_options(grave_owner, e)
 	if options.is_empty():
 		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
 		return
-	pending_search = { "player": p, "source_uid": source_uid, "cards": options, "grave_copy_to_hand": true, "grave_optional": true }
+	pending_search = {
+		"player": p, "source_uid": source_uid, "cards": options, "grave_copy_to_hand": true,
+		"grave_owner": grave_owner, "keep_cost": bool(e.get("keep_cost", false)),
+		"grave_optional": bool(e.get("optional_pick", true)),
+	}
 	search_return = phase
 	phase = "search"
 	emit_event({ "type": "search_reveal", "player": p, "source_uid": source_uid, "cards": options })
