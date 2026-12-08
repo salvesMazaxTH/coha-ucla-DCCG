@@ -437,7 +437,7 @@ func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0) ->
 	CardDB.reroll_flavor()
 	Sfx.play("card_shuffle")
 	Music.play_match()
-	chronicle_log.log_lines = ["Partida iniciada. Mantenha a mão ou troque as quatro cartas."]
+	chronicle_log.log_lines = ["Partida iniciada. Mantenha a mão inicial ou troque todas as cartas."]
 	chronicle_log.chronicle_entries.clear()
 	conceded = -1
 	viewer = 0
@@ -3279,7 +3279,7 @@ func _hint() -> String:
 						return "Fim do combate: jogue Rápido/Instantâneo ou passe para a Fase Principal 2."
 					return "Fim do combate: jogue um Instantâneo ou passe para a Fase Principal 2."
 		"mulligan":
-			return "Mantenha as %d cartas ou troque a mão toda, uma vez e sem penalidade." % GameState.START_HAND
+			return "Mantenha as %d cartas ou troque a mão toda, uma vez e sem penalidade." % g.opening_hand_size(viewer)
 		"discard":
 			return "Mão acima do limite: escolha %d para descartar." % (g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
 		"main":
@@ -3375,7 +3375,7 @@ func _action_buttons() -> Array:
 	match g.phase:
 		"mulligan":
 			var exchange := _action_button("MULLIGAR", func(): _choose_opening_hand(true))
-			exchange.tooltip_text = "Embaralhe a mão inicial no deck e compre %d cartas. Uma vez, sem penalidade." % GameState.START_HAND
+			exchange.tooltip_text = "Embaralhe a mão inicial no deck e compre %d cartas. Uma vez, sem penalidade." % g.opening_hand_size(viewer)
 			out.append(exchange)
 			out.append(_action_button("MANTER MÃO", func(): _choose_opening_hand(false), true))
 		"combat":

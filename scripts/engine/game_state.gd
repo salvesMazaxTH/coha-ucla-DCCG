@@ -5,6 +5,7 @@ extends RefCounted
 ## Invalid actions return [] and leave state untouched.
 
 const START_HAND := 4
+const GRAND_COMMANDER_START_HAND := 7
 const HAND_LIMIT := 7
 const STARTING_MANA_ORBS := 2
 const MAX_MANA_ORBS := 10
@@ -168,7 +169,7 @@ func _init(deck_a: String = "", deck_b: String = "", seed_value: int = 0, first_
 	for i in 2:
 		players.append(_make_player(i, [deck_a, deck_b][i]))
 	for i in 2:
-		_draw(i, START_HAND)
+		_draw(i, opening_hand_size(i))
 	_events.clear()
 
 
@@ -2981,6 +2982,10 @@ func _banish_requiem(c: Card) -> void:
 
 ## Both seats may independently make one opening decision. decider() still gives shared-screen
 ## and AI scheduling a stable order; it does not gate a player's mulligan.
+func opening_hand_size(p: int) -> int:
+	return GRAND_COMMANDER_START_HAND if players[p].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT else START_HAND
+
+
 func can_decide_opening_hand(p: int) -> bool:
 	return phase == "mulligan" and p >= 0 and p < players.size() and not players[p]["mulligan_done"]
 

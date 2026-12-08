@@ -55,6 +55,28 @@ func _run() -> void:
 		swap.pressed.emit()
 		await process_frame
 		check(board.g.players[0].mulligan_done and board.g.players[0].hand.size() == 4, "MULLIGAR button redraws four cards")
+	var commander := GameState.new("commander:prebuilt:mare_de_cerco", "commander:prebuilt:tempestade_de_brasa", 42)
+	check(commander.players[0].deck_format == DeckDB.COMMANDER_FORMAT and commander.players[0].hand.size() == 4 and commander.players[1].hand.size() == 4,
+		"regular Comandante still opens with four")
+	board.start_match(true, "grand_commander:prebuilt:rito_das_ossadas", "grand_commander:prebuilt:oficina_das_engrenagens")
+	board.ai_timer.stop()
+	await process_frame
+	var grand: GameState = board.g
+	check(grand.players[0].deck_format == DeckDB.GRAND_COMMANDER_FORMAT and grand.players[0].hand.size() == 7 and grand.players[1].hand.size() == 7 and grand.players[0].deck.size() == 82,
+		"Grande Comandante opens with seven drawn from the 89-card deck on both seats")
+	remote.apply_snapshot(StateView.snapshot(grand, 0))
+	check(remote.opening_hand_size(0) == 7 and remote.players[0].hand.size() == 7 and remote.players[1].hand.size() == 7,
+		"online snapshot presents seven opening cards")
+	swap = _button(board, "MULLIGAR")
+	check(swap != null and swap.tooltip_text.contains("7 cartas"), "Grande Comandante shows the seven-card tooltip")
+	if swap != null:
+		swap.pressed.emit()
+		await process_frame
+		check(grand.players[0].mulligan_done and grand.players[0].hand.size() == 7 and grand.players[0].deck.size() == 82,
+			"Grande Comandante mulligan redraws seven without penalty")
+	grand.choose_opening_hand(1, false)
+	check(grand.players[0].hand.size() == 7 and grand.players[1].hand.size() == 8 and grand.players[1].hand.back().card_id == GameState.SECOND_PLAYER_CRYSTAL_ID,
+		"Grande Comandante gives the Crystal separately without changing first-player draw")
 	board.queue_free()
 	await process_frame
 	quit(1 if failures else 0)
