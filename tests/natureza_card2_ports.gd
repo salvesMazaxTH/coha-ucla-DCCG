@@ -42,7 +42,7 @@ func _check_beemote() -> void:
 	var b := _put(g, p, "varkhess_o_implacavel")
 	var enemy := _put(g, 1 - p, "carneiro_das_copas")
 	var beemote := _put(g, p, "beemote_da_cratera_de_jade", "hand")
-	g.gain_momentum(p, 5)
+	g.gain_momentum(p, 8)
 	_check(not g.play_card(p, beemote.uid).is_empty(), "Beemote casts")
 	_flush(g)
 	_check(a.temp_atk == 2 and a.temp_hp == 2 and b.temp_atk == 2 and b.temp_hp == 2,

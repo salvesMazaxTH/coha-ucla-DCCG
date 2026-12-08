@@ -13,9 +13,7 @@
   "cost": 5,
   "atk": 5,
   "hp": 6,
-  "keywords": [
-    "rompante"
-  ],
+  "keywords": [],
   "art": "tormenta/layla_veyr.webp",
   "effects": [
     {

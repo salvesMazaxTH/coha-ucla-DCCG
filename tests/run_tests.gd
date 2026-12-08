@@ -6465,7 +6465,7 @@ func _test_vincent_e_vesper() -> void:
 		bounced.size() == 1 and bounced[0].turn_discount == 2 and g.cost_of(0, bounced[0].data(), bounced[0]) == 2,
 		"Vincent: a unidade devolvida custa 2 a menos neste turno",
 	)
-	check(CardDB.card("vincent_morvane")["keywords"].has("impeto"), "Vincent: tem Ímpeto")
+	check(not CardDB.card("vincent_morvane")["keywords"].has("rompante"), "Vincent: sem Rompante")
 
 	# Calvin (efeito trocado com a Vesper em 2026-11-22): Ao Atingir o Líder shows the whole enemy hand; only a card that is not a unit can go to the bottom of their deck, and it costs a discard
 	_tcard("t_vesper_foe", 1, 1, [])

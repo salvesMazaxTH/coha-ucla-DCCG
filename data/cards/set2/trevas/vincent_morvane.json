@@ -13,9 +13,7 @@
   "cost": 3,
   "atk": 3,
   "hp": 2,
-  "keywords": [
-    "rompante"
-  ],
+  "keywords": [],
   "art": "trevas/vincent_morvane.webp",
   "effects": [
     {

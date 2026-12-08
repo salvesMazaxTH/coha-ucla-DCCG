@@ -7,7 +7,7 @@
   "essence": "tormenta",
   "element": "raio",
   "cost": 4,
-  "atk": 4,
+  "atk": 3,
   "hp": 3,
   "keywords": ["rompante"],
   "art": "tormenta/caca_raios_sem_mira.webp",
