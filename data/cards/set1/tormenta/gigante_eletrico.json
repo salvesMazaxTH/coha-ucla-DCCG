@@ -9,6 +9,7 @@
   "cost": 9,
   "atk": 7,
   "hp": 7,
+  "rapidez": 1,
   "keywords": [
     "sobrepujanca"
   ],
@@ -21,6 +22,6 @@
       "amount": 5
     }
   ],
-  "text": "Custa (5) a menos se sobraram pelo menos 2 pontos de Momentum no seu turno anterior, sem contar a Bateria.",
+  "text": "Custa (5) a menos se sobraram pelo menos 2 orbes de Momentum no seu turno anterior, sem contar a Bateria.",
   "flavor": ""
 }

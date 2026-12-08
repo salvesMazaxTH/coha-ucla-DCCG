@@ -11,6 +11,6 @@
   "effects": [
     { "trigger": "on_play", "action": "gain_empty_mana_orbs", "target": "none", "amount": 1 }
   ],
-  "text": "Ganhe 1 orbe de Momentum vazio. Ele não fornece Momentum neste turno.",
+  "text": "Ganhe 1 orbe de Momentum vazio. Ele fica vazio até ser recarregado.",
   "flavor": ""
 }

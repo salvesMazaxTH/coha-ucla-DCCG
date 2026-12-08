@@ -21,6 +21,6 @@
       { "action": "gain_momentum", "target": "none", "per": "stored", "max": 1, "retain_stored": true }
     ]
   },
-  "text": "No início do seu turno, o Momentum que sobrou e seria perdido fica guardado neste artefato, até 3 no total.\nAo Ativar (0) {instantaneo} (1x por turno): a Bateria é recarregada em 1 e, se houver Momentum guardado neste artefato, você gasta 1 ponto para ganhar 1 orbe de Momentum temporário; perde 1 de Durabilidade.",
+  "text": "No início do seu turno, os orbes de Momentum que sobraram e seriam perdidos ficam guardados neste artefato, até 3 no total.\nAo Ativar (0) {instantaneo} (1x por turno): a Bateria é recarregada em 1 e, se houver orbes guardados neste artefato, você gasta 1 deles para ganhar 1 orbe de Momentum temporário; perde 1 de Durabilidade.",
   "flavor": ""
 }
