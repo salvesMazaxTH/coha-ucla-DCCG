@@ -51,6 +51,7 @@ func _run() -> void:
 	_check(stacker.stack_item(creature_sid).size() > 0, "direct counter also leaves the creature on the stack")
 	_test_trigger_order()
 	_test_real_cards()
+	_test_bob_resumes_turn()
 	quit(1 if failures > 0 else 0)
 
 
@@ -120,3 +121,32 @@ func _test_real_cards() -> void:
 	game.pass_priority(q)
 	_check(game.find_unit(unit.uid) != null and game.stack.size() == 1 and game.stack[-1]["kind"] == "enter_trigger",
 		"resolving the creature puts Ao Entrar on the stack as its own item")
+
+
+func _test_bob_resumes_turn() -> void:
+	for step in ["upkeep", "draw"]:
+		var g := GameState.new("fogo", "agua", 42)
+		g.mulligan(0, [])
+		g.mulligan(1, [])
+		g.phase = "main"
+		g.step = step
+		g.active = 1
+		g.priority = 1
+		g.auto_pass = [false, false]
+		var crystal := Card.new(g._uid(), "cristal_do_poder", 0, "hand")
+		var oracle := Card.new(g._uid(), "oraculo_de_quartzo", 0, "hand")
+		g.players[0]["hand"] = [crystal, oracle]
+		var bob := Card.new(g._uid(), "bob_veyr", 1, "board")
+		bob.enter_board(false)
+		g.players[1]["board"].append(bob)
+		bob.damage = 99
+		g.check_state()
+		g.stack_system().settle()
+		_check(not g.stack.is_empty() and g.priority == 1, "Bob's death goes on the stack (" + step + ")")
+		g.pass_priority(1)
+		g.pass_priority(0)
+		_check(g.phase == "search" and g.decider() == 1, "Bob's optional hand choice belongs to the AI (" + step + ")")
+		var events := SimpleAI.step(g, 1)
+		_check(not events.is_empty() and crystal.zone == "deck" and oracle.zone == "hand", "AI sends the Crystal to deck bottom (" + step + ")")
+		_check(g.phase == "main" and g.stack.is_empty() and g.decider() == 1, "empty step returns priority to the turn player (" + step + ")")
+		_check(not g.pass_priority(1).is_empty() and g.step != step, "turn continues instead of rejecting Pass (" + step + ")")

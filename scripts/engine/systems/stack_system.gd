@@ -630,6 +630,10 @@ func settle() -> void:
 			continue # a unit that entered by an effect: its Ao Entrar asks a target or goes on the stack
 		if game.stack.is_empty():
 			game.stack_passed = false
+			# A resolved effect can pause for a choice (e.g. Bob's hand pick), leaving the last
+			# responder as priority holder. Upkeep/draw have no off-turn priority without a stack.
+			if game.phase == "main" and not game.summon_window and game.step in ["upkeep", "draw"]:
+				game.priority = game.active
 		if game.stack.is_empty() and game.phase == "main" and not game.summon_window \
 				and game.priority == game.active and game.step in ["main1", "main2"] \
 				and not game.pending_combat and not game.pending_end_turn:
