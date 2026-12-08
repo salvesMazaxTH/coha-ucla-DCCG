@@ -1291,12 +1291,13 @@ func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> vo
 	var temporary := int(pl.get("temporary_mana", 0))
 	var battery := int(pl.get("battery", 0))
 	var battery_cap := g.battery_cap(p)
-	var mana_signature := [sources, temporary, battery, battery_cap]
+	var nature_mana := int(pl.get("nature_mana", 0))
+	var mana_signature := [sources, temporary, battery, battery_cap, nature_mana]
 	var mana_piece := "mana_orbs%d" % p
 	var mana_hud: Control = _kept_piece(mana_piece, mana_signature)
 	if mana_hud == null:
 		mana_hud = ManaOrbHudScript.new()
-		mana_hud.setup(sources, temporary, battery, battery_cap)
+		mana_hud.setup(sources, temporary, battery, battery_cap, nature_mana)
 		table_keeper.keep(layer, mana_piece, mana_hud, mana_signature)
 	# Keep both players' resources by their Leader, off the lane and clear of the ability label.
 	var hud_min := mana_hud.get_combined_minimum_size()
@@ -2152,6 +2153,8 @@ func _render_hand(p: int) -> void:
 			pos = Vector2(block_left + fan_w + exile_gap + (i - main_n) * exile_step, rest_y)
 			rot = 0.0
 			_mark_prepared_card(v, ready_prepared)
+		if card_data.get("type") == "provision" and not in_exile and g.provision_options(p, hand_card.uid).has(GameState.PROVISION_TRADE):
+			_tag(v, "TROCA DISPONÍVEL", Color("#639f91"))
 		var outline := Color.TRANSPARENT
 		if picked.has(hand_card.uid):
 			pos.y -= rise + 20.0 # selected / targeted cards are raised and show whole
@@ -3895,6 +3898,9 @@ func _play_from_hand(v: CardView, slot := -1) -> void:
 		show_toast("Não dá para jogar essa carta agora.")
 		render_table()
 		return
+	if CardDB.card(v.card_id).get("type") == "provision":
+		_open_provision_prompt(v.uid, v.card_id)
+		return
 	var spec := _hand_spec(v)
 	if spec != "":
 		targeting = { "kind": "hand", "uid": v.uid, "card_id": v.card_id, "spec": spec, "slot": slot }
@@ -3914,6 +3920,51 @@ func _play_from_hand(v: CardView, slot := -1) -> void:
 		_begin_room_banish(v.uid, v.card_id, slot)
 	else:
 		handle_action_result(g.play_card(viewer, v.uid, 0, 0, slot))
+
+
+func _open_provision_prompt(uid: int, card_id: String) -> void:
+	if not viewer_can_act():
+		return
+	var modes := g.provision_options(viewer, uid)
+	var options: Array = []
+	var cycle := g.provision_has_deck_copy(viewer, card_id)
+	var already_used := g.provision_mode_used(viewer, card_id)
+	var effect := String(CardDB.card(card_id).get("provision_effect", ""))
+	var effects := {
+		"nature_creature_momentum": ["Reservar para Natureza", "Ganhe 2 orbes temporários só para jogar criaturas de Natureza."],
+		"empty_battery": ["Recarregar Bateria", "Recarregue 2 de Bateria."],
+		"grave_stock": ["Alimentar o cemitério", "Ponha as 2 cartas do topo do seu deck no cemitério."],
+	}
+	for mode: int in modes:
+		var title := ""
+		var detail := ""
+		match mode:
+			GameState.PROVISION_DOMAIN:
+				if already_used:
+					title = "Só Ciclo"
+					detail = "O efeito deste nome já foi usado no turno."
+				else:
+					var option: Array = effects.get(effect, ["Efeito da Provisão", "Aplique o efeito impresso."])
+					title = option[0]
+					detail = option[1]
+			GameState.PROVISION_SCRY:
+				title = "Vislumbrar 2"
+				detail = "Veja as duas cartas do topo e decida quais ficam."
+			GameState.PROVISION_TRADE:
+				title = "Trocar por 1 carta"
+				detail = "Compre uma carta em vez de aplicar o efeito da Provisão."
+		if mode != GameState.PROVISION_TRADE:
+			detail += " Depois, faça o Ciclo." if cycle else " Não há cópia para o Ciclo."
+		options.append({"title": "%s · 1" % title, "detail": detail, "enabled": true, "callback": _commit_provision_mode.bind(uid, mode)})
+	if not options.is_empty():
+		_open_option_prompt("JOGAR PROVISÃO", options, card_id)
+
+
+func _commit_provision_mode(uid: int, mode: int) -> void:
+	if viewer_can_act() and g.provision_options(viewer, uid).has(mode):
+		handle_action_result(g.play_card(viewer, uid, mode))
+	else:
+		render_table()
 
 
 ## True when playing this card takes a field slot and the field is full: the player must banish one of

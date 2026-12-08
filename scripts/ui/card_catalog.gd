@@ -53,14 +53,14 @@ var _cost_buttons: Array[CostOrb] = []
 var _facet_buttons: Dictionary = {} ## facet id (or "sort") -> {header, chips, title}
 var _on_change := Callable()
 
-func _init() -> void:
-	_build_facets()
+func _init(include_provisions := true) -> void:
+	_build_facets(include_provisions)
 
-func _build_facets() -> void:
+func _build_facets(include_provisions: bool) -> void:
 	for facet in FACETS:
 		facet_values[facet["id"]] = {}
 	for card_id in CardDB.data()["cards"]:
-		if not DeckDB.is_card_visible(String(card_id)):
+		if not DeckDB.is_card_visible(String(card_id)) or (not include_provisions and DeckDB.is_provision(card_id)):
 			continue
 		var cd: Dictionary = CardDB.card(card_id)
 		for facet in FACETS:
@@ -180,7 +180,7 @@ static func facet_label(facet_id: String, value: String) -> String:
 		"tribe": return String(CardDB.data().get("tribe", {}).get(value, {}).get("name", value))
 		"keyword": return String(CardDB.data().get("keywords", {}).get(value, {}).get("name", value))
 		"rarity": return CardView.rarity_name(value)
-		"type": return {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento"}.get(value, value)
+		"type": return {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento", "provision": "Provisão"}.get(value, value)
 		"speed": return {"lento": "Lento", "rapido": "Rápido", "instantaneo": "Instantâneo"}.get(value, value)
 		"subtype": return {"equipment": "Equipamento", "local": "Local"}.get(value, value)
 		"action": return value

@@ -18,6 +18,7 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 	var deck_owner: int = game.opponent(context.controller) if mills_enemy else context.controller
 	var player: Dictionary = game.players[deck_owner]
 	var milled_ids: Array = []
+	var removed := 0
 	context.milled_cards = []
 	for i in amount:
 		if player["deck"].is_empty():
@@ -25,11 +26,13 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		var card: Card = player["deck"].pop_back()
 		player["graveyard"].append(card)
 		game._move(card, "graveyard")
-		context.milled_cards.append(card)
-		milled_ids.append(card.card_id)
+		removed += 1
+		if card.zone == "graveyard":
+			context.milled_cards.append(card)
+			milled_ids.append(card.card_id)
 	if not milled_ids.is_empty():
 		game.emit_event({"type": "mill", "player": deck_owner, "cards": milled_ids})
-	if mills_enemy and milled_ids.size() < amount:
+	if mills_enemy and removed < amount:
 		game.suffer_fatigue(deck_owner)
 
 func opens_choice() -> bool:

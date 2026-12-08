@@ -217,6 +217,19 @@ func show_overlay(v: CardView) -> void:
 	)
 	_add_base_card_button(v.card_id, commander_rules)
 	_add_full_art_button(String(cd.get("art", "")))
+	if cd.get("type") == "provision" and host.g != null and host.viewer_can_act() and not host.g.provision_options(host.viewer, v.uid).is_empty():
+		var provision_uid := v.uid
+		var provision_id := v.card_id
+		var play_button: Button = host.make_button(
+			"Jogar Provisão · 1",
+			func():
+				close_overlay()
+				host.run_or_queue_input(host._open_provision_prompt.bind(provision_uid, provision_id)),
+			true,
+		)
+		play_button.position = Vector2(rt_x, 820.0 + host.BOT)
+		play_button.custom_minimum_size = Vector2(520, 96)
+		host.overlay.add_child(play_button)
 	var show_activate: bool = cd.has("activated") and host.g != null and host.viewer_can_act() and host.g.can_activate(
 			host.viewer,
 			v.uid,

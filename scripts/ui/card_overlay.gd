@@ -110,7 +110,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		snowball_level: int, text_bonuses: Dictionary = {}, commander_rules := false) -> String:
 	var cd := CardDB.card_for(card_id, instance)
 	var txt := "[font_size=48][color=#e8c25a]%s[/color][/font_size]\n" % cd["name"]
-	var type_names := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento"}
+	var type_names := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento", "provision": "Provisão"}
 	var kind: String = type_names[cd["type"]]
 	if CardDB.is_unit_artifact(cd):
 		kind = "Criatura-Artefato"
@@ -231,6 +231,10 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		txt += "\n[color=#e8c25a]Elegível como Encarnação:[/color] pode ser escolhida no deck de um Líder com o mesmo nome. Se não for a cópia escolhida, é uma Campeã normal e pode ser jogada da mão.\n"
 	if cd.get("token", false):
 		txt += "\n[color=#9ad0c0]Ficha:[/color] não vai para o cemitério e nunca vai para a mão: se fosse, é apagada do jogo.\n"
+	if cd.get("type") == "provision":
+		txt += "\n[color=#c6cbd8][b]Provisão · Lenta[/b][/color] · Exclusiva de Grande Comandante. Não vai à Pilha nem ao cemitério.\n"
+		txt += "[color=#e8c25a][b]Ciclo:[/b][/color] depois do efeito, põe na mão a primeira cópia desta carta a partir do topo do seu deck. As demais Provisões com este nome jogadas neste turno só fazem o Ciclo.\n"
+		txt += "[color=#e8c25a][b]Troca (1x por turno):[/b][/color] se não houver nenhuma cópia no deck, pode pagar 1 de Momentum e comprar 1 carta em vez de jogar a Provisão.\n"
 	var flavor := CardDB.flavor_for(cd, true)
 	if flavor != "":
 		txt += "\n[i][color=#888888]%s[/color][/i]" % flavor

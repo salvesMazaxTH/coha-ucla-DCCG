@@ -220,6 +220,9 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"leader_max_locked": false,
 		"mana_sources": [true, true],
 		"temporary_mana": 0,
+		"nature_mana": 0,
+		"provision_name_turns": {},
+		"provision_trade_turn": -1,
 		# Read-only compatibility totals for existing abilities, AI and event logs.
 		"momentum": STARTING_MANA_ORBS,
 		"max_momentum": STARTING_MANA_ORBS,
@@ -704,7 +707,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	c.face_up_in_deck = false
 	if from_zone == "reservoir":
 		return # cards deposited there are permanent and cannot be moved by effects
-	if to_zone == "graveyard" and c.card_id == SECOND_PLAYER_CRYSTAL_ID:
+	if to_zone == "graveyard" and (c.card_id == SECOND_PLAYER_CRYSTAL_ID or c.data().get("type", "") == "provision"):
 		# The opening bonus leaves the match instead of becoming graveyard fuel.
 		players[c.owner]["graveyard"].erase(c)
 		to_zone = ""
@@ -1921,7 +1924,13 @@ func untap_reservoir_cards(p: int, amount := 1) -> int:
 	return refill_mana_orbs(p, amount)
 
 func budget(p: int, fast: bool, cd := { }) -> int:
-	return int(players[p]["momentum"]) + (int(players[p]["battery"]) if fast else 0)
+	return int(players[p]["momentum"]) + (int(players[p]["battery"]) if fast else 0) + _nature_play_budget(p, cd)
+
+
+func _nature_play_budget(p: int, cd: Dictionary) -> int:
+	if cd.get("type", "") == "unit" and CardDB.essences_of(cd).has("natureza"):
+		return int(players[p].get("nature_mana", 0))
+	return 0
 
 
 ## Effect gains are temporary; refills only restore spent permanent orbs.
@@ -1942,9 +1951,13 @@ func pay_momentum(p: int, amount: int, fast: bool) -> void:
 	_pay(p, amount, fast)
 
 ## Fast spells and abilities use Battery first. Other payments start with permanent orbs.
-func _pay(p: int, amount: int, fast: bool) -> void:
+func _pay(p: int, amount: int, fast: bool, play_cd := {}, non_card_cost := 0) -> void:
 	var pl: Dictionary = players[p]
 	var remaining := maxi(0, amount)
+	var nature_spent := mini(maxi(0, remaining - non_card_cost), _nature_play_budget(p, play_cd))
+	if nature_spent > 0:
+		pl["nature_mana"] -= nature_spent
+		remaining -= nature_spent
 	if fast:
 		var battery_spent := mini(remaining, int(pl["battery"]))
 		pl["battery"] -= battery_spent
@@ -2455,6 +2468,8 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 	if inst == null:
 		return false
 	var cd := CardDB.card(inst.card_id)
+	if cd.get("type", "") == "provision":
+		return inst.zone == "hand" and not provision_options(p, hand_uid).is_empty()
 	if inst.zone == "banished" and inst.prepared_turn >= 0 and not _sorcery_time(p):
 		return false # prepared cards are always cast at sorcery timing
 	if is_play_restricted(p, cd) or not play_condition_met(p, cd):
@@ -2540,7 +2555,7 @@ func can_cast_incarnation(p: int) -> bool:
 		return false
 	return (
 		_sorcery_time(p) and players[p]["incarnation"]["in_zone"] \
-				and incarnation_cost(p) <= budget(p, false)
+				and incarnation_cost(p) <= budget(p, false, CardDB.card(players[p]["incarnation"]["card_id"]))
 		and has_slot_or_banish(p)
 	)
 
@@ -3016,6 +3031,118 @@ func mulligan(p: int, hand_uids: Array) -> Array:
 
 ## slot: where a unit enters the board (0 = leftmost, -1 = rightmost); ignored for spells.
 ## banish_uid: with a full field, the permanent of p's own field banished to make room (part of the cost).
+## MODE_DOMAIN also represents the cycle-only play after the first copy this turn.
+const PROVISION_DOMAIN := 1
+const PROVISION_SCRY := 2
+const PROVISION_TRADE := 3
+
+
+func _provision_match_index(p: int, name_key: String) -> int:
+	var deck: Array = players[p]["deck"]
+	for i in range(deck.size() - 1, -1, -1):
+		var card: Card = deck[i]
+		if not card.card_id.is_empty() and card.data().get("type", "") == "provision" and DeckDB.card_name_key(card.card_id) == name_key:
+			return i
+	return -1
+
+
+func provision_has_deck_copy(p: int, card_id: String) -> bool:
+	var name_key := DeckDB.card_name_key(card_id)
+	var player: Dictionary = players[p]
+	if player.has("visible_provision_copies"):
+		return bool(player["visible_provision_copies"].get(name_key, false))
+	return _provision_match_index(p, name_key) >= 0
+
+
+func provision_mode_used(p: int, card_id: String) -> bool:
+	return int(players[p].get("provision_name_turns", {}).get(DeckDB.card_name_key(card_id), -1)) == turn
+
+
+func provision_options(p: int, hand_uid: int) -> Array:
+	var pl: Dictionary = players[p]
+	if pl.get("deck_format", "") != DeckDB.GRAND_COMMANDER_FORMAT or not _sorcery_time(p) or budget(p, false) < 1:
+		return []
+	var inst := _hand_card(p, hand_uid)
+	if inst == null or inst.card_id.is_empty():
+		return []
+	var cd := inst.data()
+	if cd.get("type", "") != "provision" or is_play_restricted(p, cd) or not play_condition_met(p, cd):
+		return []
+	var options: Array = []
+	if provision_mode_used(p, inst.card_id):
+		options.append(PROVISION_DOMAIN)
+	else:
+		match String(cd.get("provision_effect", "")):
+			"nature_creature_momentum":
+				if int(pl["momentum_lock_turn"]) != turn:
+					options.append(PROVISION_DOMAIN)
+			"empty_battery":
+				if int(pl["battery"]) == 0:
+					options.append(PROVISION_DOMAIN)
+			"grave_stock":
+				if not pl["deck"].is_empty():
+					options.append(PROVISION_DOMAIN)
+		options.append(PROVISION_SCRY)
+	if int(pl.get("provision_trade_turn", -1)) != turn and not provision_has_deck_copy(p, inst.card_id):
+		options.append(PROVISION_TRADE)
+	return options
+
+
+func _cycle_provision(p: int, name_key: String) -> void:
+	var index := _provision_match_index(p, name_key)
+	if index < 0:
+		return
+	var deck: Array = players[p]["deck"]
+	var c: Card = deck.pop_at(index)
+	players[p]["hand"].append(c)
+	_move(c, "hand")
+	# Animate it like a draw, but putting a specific card into hand is not buying it.
+	emit_event({"type": "draw", "player": p, "uid": c.uid, "provision_cycle": true})
+
+
+func _play_provision(p: int, c: Card, cd: Dictionary, mode: int) -> Array:
+	var options := provision_options(p, c.uid)
+	if options.is_empty():
+		return []
+	if mode == 0:
+		mode = int(options[0])
+	if not options.has(mode):
+		return []
+	var pl: Dictionary = players[p]
+	var name_key := DeckDB.card_name_key(c.card_id)
+	var first := not provision_mode_used(p, c.card_id)
+	_pay(p, 1, false)
+	pl["hand"].erase(c)
+	_move(c, "")
+	emit_event({"type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "cost": 1, "provision_mode": mode})
+	if mode == PROVISION_TRADE:
+		pl["provision_trade_turn"] = turn
+		_draw(p, 1)
+	else:
+		pl["provision_name_turns"][name_key] = turn
+		if first and mode == PROVISION_SCRY:
+			_begin_scry(p, 2, "bottom", c.uid)
+			if phase == "search":
+				pending_search["provision_cycle_name"] = name_key
+				return flush_events()
+		elif first:
+			match String(cd.get("provision_effect", "")):
+				"nature_creature_momentum":
+					pl["nature_mana"] += 2
+					pl["momentum_gain_turn"] = turn
+					refresh_scaling()
+					emit_event({"type": "momentum", "player": p})
+				"empty_battery":
+					pl["battery"] = mini(2, battery_cap(p))
+					emit_event({"type": "momentum", "player": p})
+				"grave_stock":
+					_apply_effect(p, {"action": "mill", "target": "none", "amount": 2}, 0, c.card_id)
+		_cycle_provision(p, name_key)
+	check_state()
+	stack_system().settle()
+	return flush_events()
+
+
 func play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
 	_trigger_hold += 1
 	return _end_action_hold(_play_card(p, hand_uid, target, target2, slot, banish_uid))
@@ -3030,6 +3157,8 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	var from_prepared := from_exile and inst.prepared_turn >= 0
 	var plunder_group := inst.plunder_group if from_exile else 0
 	var cd := CardDB.card(inst.card_id)
+	if cd.get("type", "") == "provision":
+		return _play_provision(p, inst, cd, target)
 	var as_subito := is_subito_play(p, cd)
 	var must_banish := takes_field_slot(cd, as_subito) and not has_free_slot(p)
 	if must_banish and not room_banish_options(p).has(banish_uid):
@@ -3053,11 +3182,11 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	if spec2 != "" and not cd.has("extra_cost"):
 		aimed.append(target2)
 	var tax := repulsao_tax(p, aimed)
-	if paid_cost + tax > budget(p, _battery_pays_card(cd), cd):
+	if tax > budget(p, _battery_pays_card(cd)) or paid_cost + tax > budget(p, _battery_pays_card(cd), cd):
 		return []
 	paid_cost += tax
 	var temp_before := int(pl["temporary_mana"])
-	_pay(p, paid_cost, _battery_pays_card(cd))
+	_pay(p, paid_cost, _battery_pays_card(cd), cd, tax)
 	if tax > 0:
 		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	if inst.card_id == "eletroad":
@@ -3150,7 +3279,7 @@ func _enter_played_creature(p: int, c: Card, slot: int, paid_cost: int, via_requ
 ## `banish_uid` (0 = none) is the creature banished from a full field to make room.
 func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0) -> Array:
 	var paid_cost := subito_cost(p, cd, inst)
-	_pay(p, paid_cost, true) # Súbito can spend Bateria first
+	_pay(p, paid_cost, true, cd) # Súbito can spend Bateria first
 	if not cd.get("subito_fixed", false) and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { }
 	players[p]["hand"].erase(inst)
@@ -3185,7 +3314,7 @@ func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int
 		return []
 	var pl: Dictionary = players[p]
 	var paid_cost := incarnation_cost(p)
-	_pay(p, paid_cost, false)
+	_pay(p, paid_cost, false, CardDB.card(pl["incarnation"]["card_id"]))
 	pl["incarnation"]["in_zone"] = false
 	pl["incarnation"]["casts"] += 1
 	var c := Card.new(_uid(), pl["incarnation"]["card_id"], p)
@@ -5596,6 +5725,7 @@ func resolve_scry(p: int, away_uids: Array, top_uids: Array) -> Array:
 			return []
 	var source_uid: int = int(pending_search.get("source_uid", 0))
 	var send_to: String = String(pending_search.get("send_to", "bottom"))
+	var cycle_name := String(pending_search.get("provision_cycle_name", ""))
 	pending_search.clear()
 	phase = search_return
 	var deck: Array = players[p]["deck"]
@@ -5619,6 +5749,8 @@ func resolve_scry(p: int, away_uids: Array, top_uids: Array) -> Array:
 	emit_event({ "type": "scry_done", "player": p, "source_uid": source_uid, "looked": looked_uids.size(), "away": away_uids.size(), "send_to": send_to })
 	if send_to == "graveyard" and not sent_ids.is_empty():
 		emit_event({ "type": "mill", "player": p, "cards": sent_ids })
+	if not cycle_name.is_empty():
+		_cycle_provision(p, cycle_name)
 	check_state()
 	stack_system().after_search()
 	stack_system().settle()
@@ -6911,8 +7043,9 @@ func _finish_turn() -> void:
 			return
 	emit_event({ "type": "end_turn", "player": active })
 	for owner in range(2):
-		if int(players[owner]["temporary_mana"]) > 0:
+		if int(players[owner]["temporary_mana"]) > 0 or int(players[owner].get("nature_mana", 0)) > 0:
 			players[owner]["temporary_mana"] = 0
+			players[owner]["nature_mana"] = 0
 			_sync_mana(owner)
 			emit_event({"type": "momentum", "player": owner})
 	refresh_scaling()
@@ -7037,6 +7170,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	if not first_own_turn and sources.size() < MAX_MANA_ORBS:
 		sources.append(true)
 	pl["temporary_mana"] = 0
+	pl["nature_mana"] = 0
 	pl["battery"] = battery_cap(p)
 	_sync_mana(p)
 	refresh_scaling()

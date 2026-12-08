@@ -48,6 +48,15 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 		for zone in CARD_ZONES:
 			player[zone] = _zone_to_dicts(source[zone])
 		player["deck"] = _mask(player["deck"])
+		if i == seat:
+			var visible_provision_copies := {}
+			for candidate: Card in source["hand"]:
+				if candidate.data().get("type", "") != "provision":
+					continue
+				var name_key := DeckDB.card_name_key(candidate.card_id)
+				if not visible_provision_copies.has(name_key):
+					visible_provision_copies[name_key] = g.provision_has_deck_copy(i, candidate.card_id)
+			player["visible_provision_copies"] = visible_provision_copies
 		if i != seat:
 			var banished_view: Array = []
 			for card_data: Dictionary in player["banished"]:

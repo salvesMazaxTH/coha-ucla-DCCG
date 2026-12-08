@@ -1,0 +1,13 @@
+{
+  "name": "Despojos do Velório",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "trevas",
+  "cost": 1,
+  "speed": "lento",
+  "art": "trevas/despojos_do_velorio.webp",
+  "provision_effect": "grave_stock",
+  "effects": [],
+  "text": "Na primeira vez a cada turno que você joga uma Provisão com este nome, pode Vislumbrar 2 em vez de aplicar seu efeito.\nPõe as 2 cartas do topo do seu deck no seu cemitério."
+}

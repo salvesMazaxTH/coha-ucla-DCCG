@@ -35,6 +35,7 @@ func _run() -> void:
 	_check_builder()
 	_check_mono_domain()
 	_check_commander_format()
+	_check_grand_commander_provisions()
 	await _check_commander_hub()
 	quit(1 if failures else 0)
 
@@ -340,6 +341,75 @@ func _check_commander_format() -> void:
 	_check(not DeckDB.check_commander_deck({"cards": cards}).errors.is_empty(), "missing commander is rejected")
 	_check(DeckDB.copy_limit("ronan") == 1 and DeckDB.required_deck_size({}) == 29, "Standard rule caps are unchanged")
 	DeckDB.clear_custom("commander:test")
+
+func _check_grand_commander_provisions() -> void:
+	var format := DeckDB.GRAND_COMMANDER_FORMAT
+	var provision := "carga_de_emergencia"
+	var commander := "maura_chave_de_raio"
+	var prebuilts := DeckDB.commander_prebuilt_ids(format)
+	_check(DeckDB.commander_deck_size(format) == 89 and prebuilts.size() == 2,
+		"Grande Comandante has 89 draw cards plus the Commander and two valid starters")
+	for id in prebuilts:
+		var deck := DeckDB.get_deck(id)
+		var game := GameState.new(id, id, 42)
+		_check(DeckDB.validate(id).is_empty() and DeckDB.provision_count(deck.cards) == 16
+			and (game.players[0].deck.size() + game.players[0].hand.size()) == 89
+			and game.players[0].incarnation.card_id == deck.commander
+			and DeckDB.check_commander_deck(NetClient.deck_payload(id)).errors.is_empty(),
+			"%s starts an actual match with the 89-card draw pile and round-trips via online payload" % id)
+	_check(DeckDB.commander_card_fits(provision, commander, format)
+		and not DeckDB.commander_card_fits(provision, commander)
+		and not DeckDB.commander_card_fits(provision, "apolinario_costura_ossadas", format)
+		and not DeckDB.is_deckable(provision, "drake")
+		and not DeckDB.commander_eligible(provision),
+		"Provisões are Grande Comandante only, respect domains and are never commanders")
+	var pool: Array[String] = []
+	var names := {}
+	for raw_id in CardDB.data()["cards"]:
+		var card_id := String(raw_id)
+		if DeckDB.is_provision(card_id) or not DeckDB.commander_card_fits(card_id, commander, format):
+			continue
+		var name_key := DeckDB.card_name_key(card_id)
+		if not names.has(name_key):
+			names[name_key] = true
+			pool.append(card_id)
+		if pool.size() == 80:
+			break
+	for count: int in [9, 10, 25, 26]:
+		var cards := {provision: count}
+		for i in range(89 - count):
+			cards[pool[i]] = 1
+		var payload := DeckCode.decode(DeckCode.encode_commander("Provisões", commander, cards, format)).get("payload", {}) as Dictionary
+		var errors: Array = DeckDB.check_commander_deck(payload).errors
+		var imported_cards: Dictionary = payload.get("cards", {})
+		var same_counts: bool = imported_cards.size() == cards.size() and cards.keys().all(
+			func(card_id): return int(imported_cards.get(card_id, 0)) == int(cards[card_id]))
+		_check(errors.is_empty() == (count in [10, 25]) and same_counts,
+			"Grande Comandante deckCode preserves %d copies and validates the 10–25 range (%s)" % [count, str(errors)])
+	var mixed := DeckDB.get_deck("grand_commander:prebuilt:rito_das_ossadas").duplicate(true)
+	mixed.cards["despojos_do_velorio"] = 20
+	_check(DeckDB.check_commander_deck(mixed).errors.any(func(error): return "até 25 Provisões" in error),
+		"the 25-copy limit also applies across different Provisões")
+	var deck := DeckDB.get_deck("grand_commander:prebuilt:oficina_das_engrenagens").duplicate(true)
+	deck.cards[pool[0]] = 2
+	_check(DeckDB.commander_copy_limit(pool[0], commander, format) == 1
+		and not DeckDB.check_commander_deck(deck).errors.is_empty(), "non-Provisões are still singleton")
+	var builder = load("res://scripts/ui/deck_builder.gd").new()
+	builder.deck_format = format
+	builder.local_deck_path = "user://test_grand_commander_provisions.json"
+	root.add_child(builder)
+	builder._open_editor({"id": "", "name": "Provisões", "commander": commander, "cards": {}})
+	_check(builder._pool.has(provision) and builder.catalog.facet_values.type.has("provision"),
+		"Grande Comandante builder lists Provisões and the Provisão filter")
+	for _i in range(26):
+		builder._add_card(provision)
+	_check(builder._cards.get(provision, 0) == 25 and builder._meters.provisions.value.text == "25 / 10–25",
+		"builder allows adding the twenty-fifth copy, blocks the twenty-sixth and updates the meter")
+	var imported: Dictionary = builder._decode_commander_deck_code(DeckCode.decode(
+		DeckCode.encode_commander("Provisões", commander, builder._cards, format)).payload)
+	_check(imported.get("deck", {}).get("cards", {}).get(provision, 0) == 25, "builder imports a draft with 25 copies")
+	builder.queue_free()
+
 
 func _check_commander_hub() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()

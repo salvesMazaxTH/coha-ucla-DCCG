@@ -13,7 +13,7 @@ static var _set_number_of_leader: Dictionary = { } ## Leader id -> number of its
 ## The effect vocabulary lives in EffectRegistry, TargetRegistry and ConditionRegistry; a typo is
 ## checked on load so it is an error, not a silent no-op.
 const DECK_ACTIONS := ["summon_self"]
-const TYPES := ["unit", "spell", "artifact", "enchantment"]
+const TYPES := ["unit", "spell", "artifact", "enchantment", "provision"]
 const SPEEDS := ["lento", "rapido", "instantaneo"]
 const DEFAULT_LEADER_HP := 25
 

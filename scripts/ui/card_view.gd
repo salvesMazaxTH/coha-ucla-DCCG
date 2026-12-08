@@ -1718,7 +1718,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 	_kw_badges(art, cd, s, full_art)
 
 	if full_art: # champions: tribe + element are just lettering on the shaded art, no plate
-		var tribe_label := "ENCANTAMENTO" if cd.get("type") == "enchantment" else CardDB.tribe_and_element_label(cd).to_upper()
+		var tribe_label := String({"enchantment": "ENCANTAMENTO", "provision": "PROVISÃO"}.get(cd.get("type"), CardDB.tribe_and_element_label(cd).to_upper()))
 		if tribe_label != "":
 			var tribe_font := UITheme.font("bold")
 			var tribe_size := _fit(tribe_font, tribe_label, 8.0 * s, art.size.x - 16 * s)
@@ -1885,7 +1885,7 @@ func _draw_bottom_type_plate(cd: Dictionary, look: Dictionary) -> void:
 	var art: Rect2 = look["art"]
 	var plate := Rect2(Vector2(art.position.x, art.end.y + PLATE_GAP * s), Vector2(art.size.x, BOTTOM_PLATE_HEIGHT * s))
 	_draw_plate(plate, look)
-	var label := String({"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento"}.get(String(cd["type"]), ""))
+	var label := String({"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento", "provision": "Provisão"}.get(String(cd["type"]), ""))
 	var details := CardDB.tribe_and_element_label(cd)
 	if CardDB.is_equipment(cd):
 		details = "Equipamento" if details == "" else "Equipamento · " + details

@@ -1,0 +1,13 @@
+{
+  "name": "Provisão de Natureza",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "natureza",
+  "cost": 1,
+  "speed": "lento",
+  "art": "natureza/provisao_da_natureza.webp",
+  "provision_effect": "nature_creature_momentum",
+  "effects": [],
+  "text": "Na primeira vez a cada turno que você joga uma Provisão com este nome, pode Vislumbrar 2 em vez de aplicar seu efeito.\nVocê ganha 2 orbes de Momentum temporários que só pode gastar para jogar criaturas de Natureza."
+}

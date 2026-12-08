@@ -9,7 +9,7 @@ const ORB_GAP := 1
 const FRAME_WIDTH := MAX_PIPS_PER_ROW * ORB_SIDE + (MAX_PIPS_PER_ROW - 1) * ORB_GAP
 const FRAME_BLEED := Vector2(8, 6)
 
-func setup(sources: Array, temporary: int, battery: int, battery_cap: int) -> void:
+func setup(sources: Array, temporary: int, battery: int, battery_cap: int, nature_mana := 0) -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size.x = FRAME_WIDTH
 	sort_children.connect(queue_redraw)
@@ -43,6 +43,21 @@ func setup(sources: Array, temporary: int, battery: int, battery_cap: int) -> vo
 	count.mouse_filter = Control.MOUSE_FILTER_PASS
 	count.tooltip_text = "Orbes de Momentum disponíveis / total; +N indica orbes de Momentum temporários disponíveis."
 	add_child(count)
+	if nature_mana > 0:
+		var badge := Label.new()
+		badge.name = &"NaturezaTemporaria"
+		badge.text = "+%d NAT" % nature_mana
+		badge.position = Vector2(102, 2)
+		badge.size = Vector2(59, 22)
+		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge.mouse_filter = Control.MOUSE_FILTER_PASS
+		badge.tooltip_text = "%d orbes de Momentum temporários, só para jogar criaturas de Natureza." % nature_mana
+		badge.add_theme_font_override("font", UITheme.font("bold"))
+		badge.add_theme_font_size_override("font_size", 14)
+		badge.add_theme_color_override("font_color", Color("#b5efd0"))
+		badge.add_theme_stylebox_override("normal", UITheme.box(Color("#133328"), 5, Color("#4e8c70"), 1))
+		count.add_child(badge)
 	var battery_meter := BatteryMeter.new()
 	battery_meter.setup(battery, battery_cap)
 	add_child(battery_meter)

@@ -9,7 +9,6 @@
     "ampola_curativa": 1,
     "amuleto_do_primeiro_floco": 1,
     "engrenagem_solta": 1,
-    "estrato_reforcado": 1,
     "mala_sem_alca": 1,
     "nucleo_de_geodo": 1,
     "rajada_de_quintal": 1,
@@ -47,6 +46,7 @@
     "naelys": 1,
     "oficina_de_portas_abertas": 1,
     "tyren": 1,
+    "quebra_linha": 1,
     "desabamento_oportuno": 1,
     "deslizamento_de_placas": 1,
     "farkoveth": 1,
@@ -64,6 +64,21 @@
     "tharox": 1,
     "kazeminus": 1,
     "otavio_rebite_quente": 1,
-    "vorn_omega": 1
+    "vorn_omega": 1,
+    "carga_de_emergencia": 16,
+    "moedor_de_sucata": 1,
+    "moenda_do_seu_belmiro": 1,
+    "prensa_hidraulica": 1,
+    "coleira_de_bronze_gigante": 1,
+    "fresadora_dona_cleide": 1,
+    "fundicao_de_emergencia": 1,
+    "hora_extra_compulsoria": 1,
+    "engenheiro_louco": 1,
+    "ajudante_de_gambiarra": 1,
+    "carga_acumulada": 1,
+    "curto_circuito": 1,
+    "agiota_das_nuvens": 1,
+    "remendeira_de_esquina": 1,
+    "trituracao_em_massa": 1
   }
 }

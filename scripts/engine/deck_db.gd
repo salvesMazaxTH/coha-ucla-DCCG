@@ -13,7 +13,9 @@ const COMMANDER_STARTING_HP := 25
 const GRAND_COMMANDER_STARTING_HP := 35
 const GRAND_COMMANDER_DAMAGE_LIMIT := 18
 const FORMATS := ["standard", COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
-const GRAND_COMMANDER_DECK_SIZE := 59
+const GRAND_COMMANDER_DECK_SIZE := 89
+const GRAND_COMMANDER_MIN_PROVISIONS := 10
+const GRAND_COMMANDER_MAX_PROVISIONS := 25
 const COMMANDER_DECK_SIZE := 39
 const COMMANDER_MAX_COPIES := 3
 const COMMANDER_PREFIX := "commander:"
@@ -255,9 +257,21 @@ static func commander_eligible(card_id: String) -> bool:
 	return card.get("type") == "unit" and card.get("rarity") in ["mythic", "champion"] and commander_card_available(card_id)
 
 
-static func commander_card_available(card_id: String) -> bool:
+static func is_provision(card_id: String) -> bool:
+	return CardDB.data()["cards"].get(card_id, {}).get("type", "") == "provision"
+
+
+static func provision_count(cards: Dictionary) -> int:
+	var total := 0
+	for id in cards:
+		if is_provision(String(id)):
+			total += int(cards[id])
+	return total
+
+
+static func commander_card_available(card_id: String, format := COMMANDER_FORMAT) -> bool:
 	return CardDB.data()["cards"].has(card_id) and is_card_visible(card_id) and not is_card_banned(card_id) \
-		and is_deckable(card_id, CardDB.LEADERLESS_ID)
+		and is_deckable(card_id, CardDB.LEADERLESS_ID, format)
 
 
 ## The creature's printed name is what matters: an alternate id with the same exact name is still reserved.
@@ -270,8 +284,8 @@ static func commander_name_reserved(card_id: String, commander_id: String) -> bo
 	return CardDB.has_type(card, "unit") and not name.is_empty() and name == String(cards[commander_id].get("name", ""))
 
 
-static func commander_card_fits(card_id: String, commander_id: String) -> bool:
-	if not commander_eligible(commander_id) or not commander_card_available(card_id) or commander_name_reserved(card_id, commander_id):
+static func commander_card_fits(card_id: String, commander_id: String, format := COMMANDER_FORMAT) -> bool:
+	if not commander_eligible(commander_id) or not commander_card_available(card_id, format) or commander_name_reserved(card_id, commander_id):
 		return false
 	var domains := CardDB.essences_of(CardDB.card(commander_id))
 	var card_domains := CardDB.essences_of(CardDB.card(card_id))
@@ -279,7 +293,11 @@ static func commander_card_fits(card_id: String, commander_id: String) -> bool:
 
 
 static func commander_copy_limit(card_id: String, commander_id: String, format := COMMANDER_FORMAT) -> int:
-	return 0 if commander_name_reserved(card_id, commander_id) else commander_max_copies(format)
+	if commander_name_reserved(card_id, commander_id):
+		return 0
+	if is_provision(card_id):
+		return GRAND_COMMANDER_MAX_PROVISIONS if format == GRAND_COMMANDER_FORMAT else 0
+	return commander_max_copies(format)
 
 
 static func check_commander_deck(raw: Variant) -> Dictionary:
@@ -301,14 +319,17 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 		if commander_name_reserved(id, commander_id) or (format == GRAND_COMMANDER_FORMAT and card_name_key(id) == card_name_key(commander_id)):
 			errors.append("%s: a criatura tem o mesmo nome do Comandante. Remova do deck de compra; ela já está no Santuário." % id)
 			continue
+		if is_provision(id) and format != GRAND_COMMANDER_FORMAT:
+			errors.append("%s: Provisões só podem entrar em Grande Comandante." % id)
+			continue
 		if cards.has(id) or not (count is int or count is float) or not is_finite(float(count)) \
 				or float(count) != floorf(float(count)) or count < 1 or count > commander_copy_limit(id, commander_id, format):
 			errors.append("%s: quantidade inválida." % id)
 			continue
-		if not commander_card_fits(id, commander_id):
+		if not commander_card_fits(id, commander_id, format):
 			errors.append("%s: carta indisponível ou fora dos domínios do Comandante." % id)
 			continue
-		if format == GRAND_COMMANDER_FORMAT:
+		if format == GRAND_COMMANDER_FORMAT and not is_provision(id):
 			var name_key := card_name_key(id)
 			if seen_names.has(name_key):
 				errors.append("%s: só pode haver uma carta de cada nome." % id)
@@ -319,6 +340,12 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 	var required := commander_deck_size(format)
 	if total != required:
 		errors.append("O deck precisa ter %d cartas além do Comandante (tem %d)." % [required, total])
+	if format == GRAND_COMMANDER_FORMAT:
+		var provisions := provision_count(cards)
+		if provisions < GRAND_COMMANDER_MIN_PROVISIONS:
+			errors.append("O deck precisa ter pelo menos %d Provisões (tem %d)." % [GRAND_COMMANDER_MIN_PROVISIONS, provisions])
+		elif provisions > GRAND_COMMANDER_MAX_PROVISIONS:
+			errors.append("O deck só pode ter até %d Provisões (tem %d)." % [GRAND_COMMANDER_MAX_PROVISIONS, provisions])
 	var title := str(raw.get("name", "")).strip_edges().left(MAX_CUSTOM_NAME)
 	return {"deck": {
 		"format": format,
@@ -655,7 +682,9 @@ static func is_in_leader_domain(leader_id: String, card_id: String) -> bool:
 ## Cards a player may put in a deck by hand. With no Leader context, canonical Encarnações are
 ## conservatively reserved; when a Leader is supplied, the other Leaders' Champions are draftable.
 ## Tokens and cards that only enter through effects or transformations are never draftable.
-static func is_deckable(card_id: String, leader_id := "") -> bool:
+static func is_deckable(card_id: String, leader_id := "", format := "standard") -> bool:
+	if is_provision(card_id) and format != GRAND_COMMANDER_FORMAT:
+		return false
 	var c := CardDB.card(card_id)
 	var leader_card_blocked := CardDB.is_leader_card(card_id) and leader_id == ""
 	return not (leader_card_blocked or c.get("token", false) or c.get("undraftable", false) or c.get("transform_only", false))
@@ -706,6 +735,8 @@ static func validate_cards(leader_id: String, cards: Dictionary, selected_incarn
 		var limit := copy_limit(id)
 		if n > limit:
 			errors.append("%s: mais de %d cópia%s" % [id, limit, "" if limit == 1 else "s"])
+		if is_provision(String(id)):
+			errors.append("%s: Provisões só podem entrar em Grande Comandante." % id)
 		if c.get("transform_only", false):
 			errors.append("%s: só entra em jogo por transformação" % id)
 		if c.get("undraftable", false):

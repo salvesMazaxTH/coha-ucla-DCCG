@@ -20,7 +20,7 @@ const TAP_SLOP := 14.0
 
 const COST_COLOR := UITheme.MOMENTUM
 const ENCARNATION_TAG := "ENCARNAÇÃO"
-const KIND_NAMES := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento"}
+const KIND_NAMES := {"unit": "Criatura", "spell": "Feitiço", "artifact": "Artefato", "enchantment": "Encantamento", "provision": "Provisão"}
 
 var card_id := ""
 var copies := 1

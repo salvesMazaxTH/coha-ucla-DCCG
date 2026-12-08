@@ -1,6 +1,6 @@
 {
   "name": "Rito das Ossadas",
-  "description": "Sacrifique criaturas que deixam algo para trás. A Coveira escolhe a hora do sacrifício e o Cobrador reaparece pelo Réquiem para desgastar a mesa inimiga. Apolinário traz de volta as peças baratas e a Investida da Manada transforma as fichas em pressão.",
+  "description": "Sacrifique criaturas que deixam algo para trás. A Coveira escolhe a hora do sacrifício e o Cobrador reaparece pelo Réquiem para desgastar a mesa inimiga. Apolinário traz de volta as peças baratas e o Ossuário Sem Fundo prolonga o fôlego do deck.",
   "order": 20,
   "format": "grand_commander",
   "commander": "apolinario_costura_ossadas",
@@ -63,7 +63,23 @@
     "cornelia_aldrovane": 1,
     "a_vagante_sombria": 1,
     "jeff": 1,
-    "o_inventariante": 1
+    "o_inventariante": 1,
+    "despojos_do_velorio": 10,
+    "provisao_da_natureza": 6,
+    "cova_rasa": 1,
+    "cutucada_no_defunto": 1,
+    "dlorafya": 1,
+    "coagulhao": 1,
+    "carpideira_janine_reis": 1,
+    "gaviao_de_vigilia": 1,
+    "eco_da_primavera": 1,
+    "pira_mundo": 1,
+    "dentadura_postica": 1,
+    "cortejo_de_cinzas": 1,
+    "fenix_da_chama_profana": 1,
+    "lorde_sanguessuga": 1,
+    "brann_guardiao_dos_cervos": 1,
+    "cultivador_da_clareira": 1
   },
   "ai_profile": "midrange"
 }

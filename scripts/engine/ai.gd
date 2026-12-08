@@ -482,6 +482,11 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		var snowball_events := _play_snowball_combo(g, p, held_card_ids)
 		if not snowball_events.is_empty():
 			return snowball_events
+		for card: Card in g.players[p]["hand"]:
+			if not held_card_ids.has(card.card_id) and card.data().get("provision_effect", "") == "nature_creature_momentum" and not g.provision_mode_used(p, card.card_id) and g.provision_options(p, card.uid).has(GameState.PROVISION_DOMAIN) and _provision_unlocks_nature_unit(g, p):
+				var ramp_events := g.play_card(p, card.uid, GameState.PROVISION_DOMAIN)
+				if not ramp_events.is_empty():
+					return ramp_events
 	# the untaxed Encarnação goes before the hand: the earlier the champion is out, the more it snowballs
 	if _untaxed_incarnation_should_come_first(g, p):
 		var first_incarnation_events := g.cast_incarnation(p)
@@ -627,6 +632,41 @@ static func _rebuild_artifact_pick(g: GameState, p: int, unit: Card, effects: Ar
 	return best_uid
 
 
+static func _provision_unlocks_nature_unit(g: GameState, p: int) -> bool:
+	if not g.has_free_slot(p):
+		return false
+	for candidate: Card in g.players[p]["hand"]:
+		var data := candidate.data()
+		if data.get("type", "") == "unit" and CardDB.essences_of(data).has("natureza") and not g.is_play_restricted(p, data) and g.play_condition_met(p, data):
+			var before := g.budget(p, false, data)
+			if g.cost_of(p, data, candidate) == before + 1:
+				return true
+	var commander := CardDB.card(g.players[p]["incarnation"]["card_id"])
+	return g.players[p]["incarnation"]["in_zone"] and commander.get("type", "") == "unit" and CardDB.essences_of(commander).has("natureza") and not g.is_play_restricted(p, commander) and g.incarnation_cost(p) == g.budget(p, false, commander) + 1
+
+
+static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
+	var options := g.provision_options(p, card.uid)
+	var already_used := g.provision_mode_used(p, card.card_id)
+	var can_cycle := g.provision_has_deck_copy(p, card.card_id)
+	if options.has(GameState.PROVISION_DOMAIN) and not already_used:
+		match card.data().get("provision_effect", ""):
+			"empty_battery":
+				if can_cycle or not options.has(GameState.PROVISION_TRADE):
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"nature_creature_momentum":
+				if _provision_unlocks_nature_unit(g, p):
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"grave_stock":
+				if can_cycle and g.players[p]["deck"].size() > 8:
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+	if options.has(GameState.PROVISION_TRADE) and not g.players[p]["deck"].is_empty():
+		return {"target": GameState.PROVISION_TRADE, "second_target": 0}
+	if options.has(GameState.PROVISION_SCRY) and can_cycle and g.players[p]["hand"].size() < 8:
+		return {"target": GameState.PROVISION_SCRY, "second_target": 0}
+	return {}
+
+
 static func _try_play_card(g: GameState, p: int, card: Card) -> Array:
 	var plan := _plan_card_play(g, p, card)
 	if plan.is_empty():
@@ -642,6 +682,8 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	if card.card_id == LADEIRA_CARD_ID and not _ladeira_has_playable_finisher(g, p, card):
 		return { }
 	var card_data := CardDB.card(card.card_id)
+	if card_data.get("type", "") == "provision":
+		return _plan_provision(g, p, card)
 	if card.zone == "graveyard" and card_data.get("requiem_end_sacrifice", false):
 		var aim_spec := g.enter_spec(card_data)
 		if aim_spec != "" and g.valid_targets(p, aim_spec, card.uid, false, card_data["effects"]).is_empty():

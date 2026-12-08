@@ -203,7 +203,9 @@ func log_event(e: Dictionary) -> void:
 	_chronicle_visual_context = _chronicle_visual_for_event(e)
 	match e["type"]:
 		"play":
-			if e.get("subito", false):
+			if int(e.get("provision_mode", 0)) == GameState.PROVISION_TRADE:
+				add_line("%s trocou %s" % [_pname(e["player"]), _cname(e["card_id"])])
+			elif e.get("subito", false):
 				add_line("%s invocou %s com Súbito" % [_pname(e["player"]), _cname(e["card_id"])])
 			elif e.has("source_uid"):
 				var caster_unit := g.find_unit(int(e["source_uid"]))
@@ -261,7 +263,9 @@ func log_event(e: Dictionary) -> void:
 				add_line("%s pilhou %s" % [_pname(e["player"]), ", ".join(names)])
 		"draw":
 			# the normal draw of the turn start is not listed; only draws caused by cards/effects (never shows which card)
-			if not e.get("routine", false):
+			if e.get("provision_cycle", false):
+				add_line("%s pegou uma cópia pelo Ciclo" % _pname(e["player"]))
+			elif not e.get("routine", false):
 				add_line("%s comprou uma carta" % _pname(e["player"]))
 		"heal":
 			if e.get("regeneration", false):

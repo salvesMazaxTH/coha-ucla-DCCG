@@ -17,7 +17,7 @@ const CURVE_MAX_COST := 7 ## costs above this are counted in the last bar ("7+")
 const CURVE_BAR_WIDTH := 34.0
 const CURVE_HEIGHT := 92.0
 
-const TYPE_NAMES := {"unit": "Criaturas", "spell": "Feitiços", "artifact": "Artefatos", "enchantment": "Encantamentos"}
+const TYPE_NAMES := {"unit": "Criaturas", "spell": "Feitiços", "artifact": "Artefatos", "enchantment": "Encantamentos", "provision": "Provisões"}
 
 var deck_id := ""
 var scroll: ScrollContainer
