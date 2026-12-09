@@ -160,7 +160,7 @@ func elem_color(card_id: String) -> Color:
 func _count_ghosts(old: Dictionary) -> int:
 	var n := 0
 	for k in old:
-		if k is int and k > 0 and not views.has(k) and not old[k]["hand"] and old[k]["inst"].has("damage"):
+		if k is int and k > 0 and not host._token_replay_hordes.has(k) and not views.has(k) and not old[k]["hand"] and old[k]["inst"].has("damage"):
 			n += 1
 	return n
 
@@ -173,6 +173,21 @@ func play_leader_death(leader_view: LeaderView, burst_time: float) -> float:
 	var burst_end: float = burst_time + host.fx_leader_death.play(leader_view, burst_time)
 	host.leader_ko_time = maxf(host.leader_ko_time, burst_end - host.KO_OVERLAY_DELAY)
 	return burst_end
+
+
+func _finish_combat_shatters(pending: Dictionary, dying: Dictionary, hp: Dictionary, cursor: float) -> float:
+	var after_combat := cursor + LEADER_DEATH_LAG
+	var end := cursor
+	for uid: int in pending:
+		if not dying.has(uid) or int(hp.get(uid, 1)) > 0:
+			continue
+		var leader: LeaderView = views.get(uid)
+		if is_instance_valid(leader):
+			dying.erase(uid)
+			end = maxf(end, play_leader_death(leader, after_combat))
+	pending.clear()
+	return end
+
 
 ## Plays the events out over the freshly rendered table: cards fly from where
 ## they were, attackers lunge, victims shake, numbers float, the dead dissolve.
@@ -265,6 +280,78 @@ func _lunge_token_reply(striker: CardView, target: Control, src: int, dst: int, 
 	return Vector2(timing["hit"], cursor + FxLibraryScript.LUNGE_TOTAL_TIME)
 
 
+## Build presentation-only strike groups. Keep one event per Leader and horde per
+## wave, and leave other effects, unit damage, and the original event stream intact.
+static func _group_horde_hits(events: Array, hidden: Dictionary) -> Array:
+	if hidden.is_empty():
+		return events
+	var grouped: Array = []
+	var pools := {}
+	var in_wave := false
+	for entry: Dictionary in events:
+		var kind := String(entry["type"])
+		if kind == "combat_damage" or kind == "combat_strike_wave":
+			in_wave = true
+			pools.clear()
+		elif kind in ["combat_damage_resolved", "combat_end", "start_turn", "end_turn"]:
+			in_wave = false
+			pools.clear()
+		var dst := int(entry.get("uid", 0))
+		if not in_wave or dst not in GameState.LEADER_UID:
+			grouped.append(entry)
+			continue
+		var src := int(entry.get("src", 0))
+		var combat_hit := kind == "damage" and bool(entry.get("combat_hit", false))
+		if combat_hit and hidden.has(src):
+			var key := Vector2i(int(hidden[src]), dst)
+			if pools.has(key):
+				var first: Dictionary = pools[key]
+				first["amount"] = int(first["amount"]) + int(entry["amount"])
+				first["commander_damage_delta"] = int(first.get("commander_damage_delta", 0)) + int(entry.get("commander_damage_delta", 0))
+				first["hp_after"] = entry.get("hp_after", first.get("hp_after", 0))
+			else:
+				var first := entry.duplicate()
+				pools[key] = first
+				grouped.append(first)
+			continue
+		# Individual blows stay individual, even after lethal. A change of life that
+		# isn't a combat strike keeps its own chronological beat.
+		if (kind == "damage" and not combat_hit) or kind in ["heal", "leader_executed", "leader_life_set", "lethal_ward", "death_prevented"]:
+			pools.erase(Vector2i(0, dst))
+			pools.erase(Vector2i(1, dst))
+		grouped.append(entry)
+	return grouped
+
+
+## Animate the visible horde itself, or a single representative if the row was removed
+## by the final snapshot. A later wave cannot start before this one has returned home.
+func _horde_strike(row: Control, target: Control, t: float) -> void:
+	var tw := row.create_tween()
+	tw.tween_interval(t)
+	tw.tween_callback(func():
+		if not is_instance_valid(target) or not row.visible:
+			return
+		var rest := row.position
+		var resting_z := row.z_index
+		row.z_index = 20
+		var toward := (fx_library.center_of(target) - fx_library.center_of(row)) * 0.72
+		var strike := row.create_tween()
+		strike.tween_property(row, "position", rest - toward * 0.18, FxLibraryScript.LUNGE_WINDUP_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		strike.tween_property(row, "position", rest + toward, FxLibraryScript.LUNGE_STRIKE_TIME).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		strike.tween_interval(FxLibraryScript.LUNGE_HOLD_TIME)
+		strike.tween_property(row, "position", rest, FxLibraryScript.LUNGE_RETURN_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		strike.tween_callback(func(): row.z_index = resting_z))
+
+
+func _horde_impact(owner: int, row: Control, target: Control, hits: Dictionary, cursor: float, together := -1.0) -> Vector2:
+	if not hits.has(owner):
+		var launch := cursor if together < 0.0 else maxf(0.0, together - FxLibraryScript.LUNGE_IMPACT_TIME)
+		_horde_strike(row, target, launch)
+		hits[owner] = launch + FxLibraryScript.LUNGE_IMPACT_TIME
+		cursor = maxf(cursor, launch + FxLibraryScript.LUNGE_TOTAL_TIME)
+	return Vector2(float(hits[owner]), cursor)
+
+
 const TOKEN_RETURN_TIME := 0.26
 
 
@@ -307,6 +394,24 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	fx_library.fx_chain_scale = 1.0 / maxf(1.0, (bursts + _count_ghosts(old)) / 3.0)
 	fx_library.fx_scale = fx_library.fx_chain_scale * GraphicsQuality.effect_detail
 	var actors := views.duplicate()
+	var horde_uids: Dictionary = host._token_replay_hordes
+	var horde_views := {}
+	var horde_ghosts: Array[CardView] = []
+	for owner: int in [0, 1]:
+		if not horde_uids.values().has(owner):
+			continue
+		var pose: Dictionary = host.horde_replay_pose(owner)
+		if pose.is_empty():
+			continue
+		var row: Control = pose.get("view") as Control
+		if not is_instance_valid(row) or row.is_queued_for_deletion():
+			var card_id := String(pose.get("card_id", ""))
+			if card_id.is_empty():
+				continue
+			var proxy := fx_library.make_ghost(card_id, pose.get("inst", {}), pose)
+			horde_ghosts.append(proxy)
+			row = proxy
+		horde_views[owner] = row
 	var ward_timeline := {}
 	for uid in GameState.LEADER_UID:
 		var visible_leader: LeaderView = actors.get(uid)
@@ -332,7 +437,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	var token_returns := {} # visual actors of tokens still on the board
 	var ghost_exiled: Array = [] ## parallel to ghosts
 	for k in old:
-		if k is int and k > 0 and not views.has(k) and not old[k]["hand"] and old[k]["inst"].has("damage"):
+		if k is int and k > 0 and not horde_uids.has(k) and not views.has(k) and not old[k]["hand"] and old[k]["inst"].has("damage"):
 			var gh := fx_library.make_ghost(old[k]["card_id"], old[k]["inst"], old[k]["pose"])
 			actors[k] = gh
 			var token: Card = g.find_unit(k)
@@ -361,7 +466,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	for e in events:
 		if (
 			e["type"] != "summon" or not died_uids.has(e["uid"])
-			or views.has(e["uid"]) or old.has(e["uid"]) or short_lived.has(e["uid"])
+			or horde_uids.has(e["uid"]) or views.has(e["uid"]) or old.has(e["uid"]) or short_lived.has(e["uid"])
 		):
 			continue
 		var owner_player: int = e["player"]
@@ -411,7 +516,9 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	host.sync_enemy_hand_count()
 	var placed_uids := { } ## units whose "card placed" sound already played with their "play" event
 	var in_combat := false
+	var pending_combat_shatters := {}
 	var strike_timing := {"src": 0, "dst": 0, "hit": 0.0, "token_reply": false}
+	var horde_hits := {}
 	var combat_token_uids := {}
 	var trig_src := 0 ## unit whose trigger caused the events that follow (0 = none)
 	var trig_style := "" ## how that unit's shots fly: its card's "hit_fx", or the chosen option's own "hit_fx"
@@ -457,7 +564,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	for uid in unit_damage:
 		views[uid].inst["damage"] = unit_damage[uid]
 		views[uid].queue_redraw()
-	for e in events:
+	for e: Dictionary in _group_horde_hits(events, horde_uids):
 		var et: String = e["type"]
 		var protected_exchange := false
 		if in_combat and et in ["dodge", "supreme_shield_break"]:
@@ -1069,9 +1176,12 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					dissolved_early[fallen] = true
 					Sfx.play_in("death", fall_t)
 					cursor = maxf(cursor, fall_t + 0.3)
-			"combat_damage":
+			"combat_damage", "combat_strike_wave":
 				in_combat = true
+				horde_hits.clear()
+				strike_timing = {"src": 0, "dst": 0, "hit": 0.0, "token_reply": false}
 			"start_turn", "end_turn", "combat_end", "combat_damage_resolved":
+				cursor = _finish_combat_shatters(pending_combat_shatters, dying_leaders, leader_hp, cursor)
 				in_combat = false
 				if et == "start_turn":
 					var new_turn := int(e["turn"])
@@ -1110,7 +1220,13 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var ward_leader: Control = actors.get(GameState.LEADER_UID[e["player"]])
 				var ward_src: int = e.get("src", 0)
 				var ward_t := cursor + 0.12
-				if in_combat and ward_src > 0 and actors.has(ward_src) and ward_leader != null:
+				var ward_horde_owner := int(horde_uids.get(ward_src, -1))
+				var ward_horde: Control = horde_views.get(ward_horde_owner)
+				if in_combat and is_instance_valid(ward_horde) and is_instance_valid(ward_leader):
+					var exchange := _horde_impact(ward_horde_owner, ward_horde, ward_leader, horde_hits, cursor)
+					ward_t = exchange.x
+					cursor = exchange.y
+				elif in_combat and ward_src > 0 and actors.has(ward_src) and ward_leader != null:
 					if ward_src == strike_timing["src"]:
 						ward_t = strike_timing["hit"]
 					else:
@@ -1133,7 +1249,13 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var negated_leader: Control = actors.get(e["uid"])
 				var negated_src: int = e.get("src", 0)
 				var negated_t := cursor + 0.12
-				if in_combat and negated_src > 0 and actors.has(negated_src) and negated_leader != null:
+				var negated_horde_owner := int(horde_uids.get(negated_src, -1))
+				var negated_horde: Control = horde_views.get(negated_horde_owner)
+				if in_combat and is_instance_valid(negated_horde) and is_instance_valid(negated_leader):
+					var exchange := _horde_impact(negated_horde_owner, negated_horde, negated_leader, horde_hits, cursor)
+					negated_t = exchange.x
+					cursor = exchange.y
+				elif in_combat and negated_src > 0 and actors.has(negated_src) and negated_leader != null:
 					if negated_src == strike_timing["src"]:
 						negated_t = strike_timing["hit"]
 					else:
@@ -1156,7 +1278,13 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var saved_unit_view: Control = actors.get(e["uid"])
 				var saved_src: int = e.get("src", 0)
 				var saved_t := cursor + 0.12
-				if in_combat and saved_src > 0 and actors.has(saved_src) and saved_unit_view != null:
+				var saved_horde_owner := int(horde_uids.get(saved_src, -1))
+				var saved_horde: Control = horde_views.get(saved_horde_owner)
+				if in_combat and is_instance_valid(saved_horde) and is_instance_valid(saved_unit_view):
+					var exchange := _horde_impact(saved_horde_owner, saved_horde, saved_unit_view, horde_hits, cursor)
+					saved_t = exchange.x
+					cursor = exchange.y
+				elif in_combat and saved_src > 0 and actors.has(saved_src) and saved_unit_view != null:
 					if saved_src == strike_timing["src"]:
 						saved_t = strike_timing["hit"]
 					else:
@@ -1213,7 +1341,22 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			"damage", "shield_break", "heal":
 				var dst: int = e["uid"]
 				var t := cursor
-				if (
+				var horde_src := int(horde_uids.get(int(e.get("src", 0)), -1))
+				var horde_dst := int(horde_uids.get(dst, -1))
+				var horde_combat_hit := in_combat and (et == "shield_break" or bool(e.get("combat_hit", false)))
+				var row: Control = horde_views.get(horde_src)
+				var defender_row: Control = horde_views.get(horde_dst)
+				var visible_target: Control = actors.get(dst, defender_row)
+				if horde_combat_hit and is_instance_valid(row) and is_instance_valid(visible_target):
+					var reciprocal: bool = dst == strike_timing["src"] and int(horde_uids.get(strike_timing["dst"], -1)) == horde_src
+					var exchange := _horde_impact(horde_src, row, visible_target, horde_hits, cursor, float(strike_timing["hit"]) if reciprocal else -1.0)
+					t = exchange.x
+					cursor = exchange.y
+				elif horde_combat_hit and is_instance_valid(defender_row) and actors.get(e.get("src", 0)) is CardView:
+					var exchange := _lunge_token_reply(actors[e["src"]], defender_row, int(e["src"]), dst, strike_timing, cursor)
+					t = exchange.x
+					cursor = exchange.y
+				elif (
 					e["type"] in ["damage", "shield_break"] and in_combat
 					and actors.get(e.get("src", 0)) is CardView and actors.has(dst)
 				):
@@ -1232,24 +1375,29 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					cursor += 0.12
 				if et == "shield_break":
 					statuses.at(e, actors.get(dst), t)
-				Sfx.play_event(e, t, in_combat)
+				if horde_dst == -1 or not horde_combat_hit:
+					Sfx.play_event(e, t, in_combat)
 				if leader_hp.has(dst) and e["type"] in ["damage", "heal"]:
 					leader_hp[dst] += -e["amount"] if e["type"] == "damage" else e["amount"]
 					var lv: LeaderView = views[dst]
 					var hp_change: int = -e["amount"] if e["type"] == "damage" else e["amount"]
 					var commander_damage_change := int(e.get("commander_damage_delta", 0))
+					var stops_at_ko: bool = not in_combat and dying_leaders.has(dst) and leader_hp[dst] <= 0
 					var ltw := lv.create_tween()
 					ltw.tween_interval(t)
 					host.leader_ko_time = maxf(host.leader_ko_time, t)
 					if leader_hp[dst] <= 0 and dying_leaders.has(dst):
-						dying_leaders.erase(dst)
-						cursor = maxf(cursor, play_leader_death(lv, t + LEADER_DEATH_LAG))
+						if in_combat:
+							pending_combat_shatters[dst] = true
+						else:
+							dying_leaders.erase(dst)
+							cursor = maxf(cursor, play_leader_death(lv, t + LEADER_DEATH_LAG))
 					# each hit adds its own change instead of writing a total: the hits are not always
 					# shown in event order (a retaliation lands with the blow, a reflection after it),
 					# and a total written late would overwrite the hits shown before it
 					ltw.tween_callback(
 						func():
-							lv.hp += hp_change
+							lv.hp = maxi(0, lv.hp + hp_change) if stops_at_ko else lv.hp + hp_change
 							if commander_damage_change > 0:
 								lv.set_commander_damage(lv.commander_damage + commander_damage_change, lv.commander_damage_limit, true)
 							lv.queue_redraw(),
@@ -1276,7 +1424,14 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 							fx_library.hit_impact(actors[dst], "+%d" % e["amount"], Color("#5dff8a"), t, false)
 						"shield_break":
 							fx_library.hit_impact(actors[dst], "Escudo!", Color("#9fe3ff"), t, false)
+	# A terminal combat has no damage-resolved marker; its burst follows the last replayed blow.
+	cursor = _finish_combat_shatters(pending_combat_shatters, dying_leaders, leader_hp, cursor)
 	var settle := cursor + 0.1
+	for proxy: CardView in horde_ghosts:
+		var retire := proxy.create_tween()
+		retire.tween_interval(settle)
+		retire.tween_property(proxy, "modulate:a", 0.0, 0.18)
+		retire.tween_callback(proxy.queue_free)
 	statuses.finish(actors, settle)
 	for card_view: CardView in token_returns:
 		_fly_token_to_stack(card_view, token_returns[card_view], settle)

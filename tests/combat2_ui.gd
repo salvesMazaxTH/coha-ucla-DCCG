@@ -89,9 +89,20 @@ func _run() -> void:
 	var b := put("guerreiro_igneo", p, 2, 8)
 	var c := put("rato_de_esgoto", q, 1, 2)
 	var d := put("rato_de_esgoto", q, 1, 2)
+	var ghost := put("espirito_choroso", q, 1, 1)
+	var pigeon := put("pombo_de_praca", q, 1, 1)
 	seat()
+	var piles_before: Array = main._token_shelf_plans[q]["keys"].duplicate()
+	check(piles_before.size() == 3 and main._token_shelf_plans[q]["hidden"] == 0, "three piles use separate spaces before combat")
 	check(push("IR PARA O COMBATE"), "combat button starts priority stage")
+	check(pass_until("pre_combat") and g.step == "begin_combat", "entered the real beginning-of-combat step")
+	check(main._token_shelf_plans[q]["keys"] == piles_before and main._token_shelf_plans[q]["hidden"] == 0,
+		"beginning of combat does not collapse piles that still fit")
 	check(pass_until("attacks"), "both players can pass toward selection")
+	check(main._token_shelf_plans[q]["keys"] == piles_before, "separate piles stay visible through attack selection")
+	g.players[q]["board"].erase(ghost)
+	g.players[q]["board"].erase(pigeon)
+	seat()
 	check(push("ESCOLHER TODOS"), "choose all attacks button")
 	seat()
 	check(g.combat_system().selected_attackers == [a.uid, b.uid], "both attacks selected without declaring")
@@ -155,6 +166,7 @@ func _run() -> void:
 	main.table_overlays.open_stops_menu()
 	check(is_instance_valid(main.concede_view), "configuration opens the priority stop menu")
 	main.table_overlays.close_concede()
+	_test_horde_overkill_grouping()
 	await _test_dense_combat()
 	quit(1 if failures else 0)
 
@@ -168,7 +180,7 @@ func _test_dense_combat() -> void:
 	for i in 16:
 		if g.step == "main1": break
 		g.pass_priority(g.decider())
-	for i in 8:
+	for i in 7:
 		put("guerreiro_igneo", 0, 2, 3)
 	var units: Array[Card] = []
 	for i in 28:
@@ -177,22 +189,21 @@ func _test_dense_combat() -> void:
 	if not push("IR PARA O COMBATE") or not pass_until("attacks"):
 		check(false, "dense test entered the attacker window")
 		return
-	check(push("ESCOLHER TODOS"), "all 36 combatants can be selected")
+	check(push("ESCOLHER TODOS"), "all 35 combatants can be selected")
 	seat()
-	var rows := {}
-	var rects: Array[Rect2] = []
-	var disjoint := true
-	for unit in units:
-		var card: CardView = main.views.get(unit.uid)
-		if card == null:
-			disjoint = false
-			continue
-		var r: Rect2 = main.visual_rect_of(card)
-		for previous in rects:
-			if previous.intersects(r): disjoint = false
-		rects.append(r)
-		rows[roundi(r.get_center().y)] = true
-	check(disjoint and rects.size() == 28 and rows.size() > 1, "each of 28 identical attackers has a distinct position in multiple rows")
+	var normal: Array = g.players[0]["board"].filter(func(c: Card): return not c.is_token())
+	var actors: Array = normal + units
+	var shown: Array = actors.filter(func(c: Card): return main.views.has(c.uid))
+	var wrapped: bool = main._token_multiline[0]
+	var horde: Control = main._token_horde_views[0]
+	check(shown.size() == 9 and not wrapped and is_instance_valid(horde), "the live horde is nine individual cards plus one stack in a single row")
+	check(main._token_horde_cards[0].size() == 26, "the horde represents exactly the unshown UIDs")
+	var promoted: Card = units.back()
+	main._open_horde_picker(0)
+	check(main._token_picker_horde and main._horde_picker_groups(0).size() == 1, "horde picker lists the actual hidden group")
+	main._select_token(promoted.uid, true)
+	check(main.views.has(promoted.uid) and main._token_horde_cards[0].size() == 26, "inspecting an exact hidden token promotes it without increasing the visible count")
+	var prior_views: Array = units.filter(func(c: Card): return main.views.has(c.uid))
 	var fallen: Card = units.pop_back()
 	g.players[0]["board"].erase(fallen)
 	g.phase = "main"
@@ -209,7 +220,7 @@ func _test_dense_combat() -> void:
 		elif units.any(func(c: Card): return c.uid == node.uid) and node.material == null:
 			returning += 1
 			traveler = node
-	check(returning == units.size(), "returning token actors remain intact instead of using the death shader")
+	check(returning == prior_views.size() - 1, "visible survivors return intact; hidden horde members do not spawn replay actors")
 	check(fallen_dissolves, "a token actually removed from the battlefield retains its dissolve")
 	if traveler != null:
 		var origin_distance: float = main.fx_library.center_of(traveler).distance_to(main._token_shelf_position(0) + Vector2(59.0, 77.0))
@@ -217,3 +228,23 @@ func _test_dense_combat() -> void:
 		check(is_instance_valid(traveler) and main.fx_library.center_of(traveler).distance_to(main._token_shelf_position(0) + Vector2(59.0, 77.0)) < origin_distance, "the live token actually moves toward its pile")
 		await create_timer(0.30).timeout
 		check(not is_instance_valid(traveler), "the flight actor is cleaned up on arrival")
+
+
+func _test_horde_overkill_grouping() -> void:
+	var uid: int = GameState.LEADER_UID[0]
+	var events := [{"type": "combat_damage"}, {"type": "combat_strike_wave"}]
+	events.append({"type": "damage", "src": 10, "uid": uid, "amount": 4, "combat_hit": true})
+	for source in range(100, 400):
+		events.append({"type": "damage", "src": source, "uid": uid, "amount": 1, "combat_hit": true})
+		if source == 201:
+			events.append({"type": "damage", "src": 11, "uid": uid, "amount": 5, "combat_hit": true})
+	var hidden := {}
+	for source in range(100, 400):
+		hidden[source] = 1
+	var playback: Array = main.table_animator._group_horde_hits(events, hidden)
+	var hits := playback.filter(func(e): return e["type"] == "damage")
+	check(hits.size() == 3, "horde overkill is one hit without swallowing individual blows")
+	if hits.size() == 3:
+		check(hits[0]["amount"] == 4 and hits[1]["amount"] == 300 and hits[2]["amount"] == 5,
+			"all 300 horde hits are counted, even after lethal")
+	check(events[3]["amount"] == 1, "grouping does not mutate any engine event")

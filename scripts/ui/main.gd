@@ -800,8 +800,13 @@ func reset_animation_state() -> void:
 		_settle_timer.stop()
 	combat_arrows.clear()
 	_token_replay_ids.clear()
+	_token_replay_hordes.clear()
+	_token_replay_visual = [{}, {}]
+	_token_focus_uid = 0
+	_token_picker_horde = false
 	_token_combat_ids.clear()
 	_token_idle_snapshots.clear()
+	_token_shelf_plans = [{}, {}]
 	if fx:
 		for c in fx.get_children():
 			c.queue_free()
@@ -840,6 +845,10 @@ func _on_table_settled() -> void:
 			if is_instance_valid(token_view):
 				token_poses[uid] = {"pose": fx_library.pose_of(token_view), "card_id": token_view.card_id, "inst": token_view.inst}
 		_token_replay_ids.clear()
+		_render_when_settled = true
+	if not _token_replay_hordes.is_empty():
+		_token_replay_hordes.clear()
+		_token_replay_visual = [{}, {}]
 		_render_when_settled = true
 	if _render_when_settled:
 		_render_now()
@@ -898,7 +907,7 @@ func _render_now(previous_wards: Dictionary = {}) -> void:
 	for p in 2:
 		for card: Card in g.players[p]["board"]:
 			if card.is_token() and not _token_combat_ids.has(card.uid):
-				_token_idle_snapshots[card.uid] = {"owner": p, "card_id": card.card_id, "inst": card.to_dict()}
+				_token_idle_snapshots[card.uid] = {"owner": p, "card_id": card.card_id, "inst": card.to_dict(), "key": card.token_stack_key()}
 	var me := viewer
 	var op := g.opponent(me)
 	set_background_tints(_leader_color(op), _leader_color(me), 1.0, true)
@@ -1560,6 +1569,8 @@ func sync_enemy_hand_count() -> void:
 ## The lane is centered, so adding a unit shifts every cell (used to open a gap while dragging).
 const TokenShelfScript := preload("res://scripts/ui/token_shelf.gd")
 var _token_side_has_piles := [false, false]
+var _token_shelf_plans := [{}, {}]
+const TOKEN_SHELF_GAP := 7.0
 var _token_picker_player := -1
 var _token_picker_key := ""
 var _token_picker_page := 0
@@ -1568,52 +1579,90 @@ var _token_replay_ids := {}
 var _token_idle_snapshots := {}
 var _token_multiline := [false, false]
 var _token_formation_active := false
+const COMBAT_ROW_CAP := 10
+var _token_formation_rows := [[], []]
+var _token_horde_cards := [[], []]
+var _token_horde_views := [null, null]
+var _token_focus_uid := 0
+var _token_picker_horde := false
+var _token_replay_hordes := {}
+var _token_replay_visual := [{}, {}]
 
 
 ## Combatants remain ordinary CardViews with their exact UID. Only uncommitted tokens are stacked.
 func _collect_combat_tokens() -> void:
 	_token_combat_ids = _token_replay_ids.duplicate()
+	for uid in _token_replay_hordes:
+		_token_combat_ids[uid] = true
+	var important := {}
 	if g.phase == "combat":
 		var combat := g.combat_system()
 		var attackers: Array = combat.declared_attackers if not combat.declared_attackers.is_empty() else combat.selected_attackers
 		for uid: int in attackers:
 			_token_combat_ids[uid] = true
-		for uid in combat.blocker_assignments:
-			_token_combat_ids[int(uid)] = true
-	_token_formation_active = false
+		for uid: int in combat.blocker_assignments:
+			_token_combat_ids[uid] = true
+			important[uid] = true
+		for uid: int in combat.block_assignments:
+			important[uid] = true
+		var focus := int(targeting.get("uid", _token_focus_uid))
+		if focus > 0:
+			important[focus] = 2
+			for uid: int in combat.block_assignments.get(focus, []):
+				important[uid] = 2
+			for uid: int in combat.blocker_assignments.get(focus, []):
+				important[uid] = 2
+			if focus == _token_focus_uid or targeting.get("kind") == "block":
+				_token_combat_ids[focus] = true
+	else:
+		_token_focus_uid = 0
+	_token_formation_active = not _token_replay_hordes.is_empty()
+	_token_horde_views = [null, null]
 	for p in 2:
+		var row: Array = []
+		var members: Array = []
+		var horde: Array = []
 		for card: Card in g.players[p]["board"]:
-			if _token_combat_ids.has(card.uid) and card.is_token():
-				_token_formation_active = true
-				return
+			if not card.is_token():
+				row.append(card)
+			elif _token_combat_ids.has(card.uid):
+				if _token_replay_hordes.has(card.uid):
+					horde.append(card)
+				else:
+					members.append(card)
+		if not members.is_empty():
+			_token_formation_active = true
+		var slots := maxi(0, COMBAT_ROW_CAP - int(g.players[p]["frozen_slots"]) - row.size())
+		if members.size() > slots or not horde.is_empty() or not _token_replay_visual[p].is_empty():
+			slots = maxi(0, slots - 1)
+		var selected := {}
+		# Stable order within each priority: focused pairs, blocked combatants, everyone else.
+		for priority in [2, 1, 0]:
+			for member: Card in members:
+				if selected.size() >= slots:
+					break
+				if int(important.get(member.uid, 0)) == priority:
+					selected[member.uid] = true
+		for member: Card in members:
+			if selected.has(member.uid):
+				row.append(member)
+			else:
+				horde.append(member)
+		_token_formation_rows[p] = row
+		_token_horde_cards[p] = horde
 
 
 func _combat_token_row(p: int) -> Array:
-	var row := _normal_row(p)
-	for card: Card in g.players[p]["board"]:
-		if card.is_token() and _token_combat_ids.has(card.uid):
-			row.append(card)
-	return row
+	return _token_formation_rows[p]
 
 
 func _combat_layout_plan(p: int, count: int, reserve_shelf := true) -> Dictionary:
 	var lane := TableView.MY_LANE if p == viewer else TableView.ENEMY_LANE
 	var width := (_board_available_width(p) if reserve_shelf else lane.size.x) - 20.0
-	var height := lane.size.y - 22.0
-	var best_scale := 0.0
-	var best_columns := count
-	var best_rows := 1
-	var minimum_rows := 2 if count > 10 else 1
-	for rows in range(minimum_rows, count + 1):
-		var cols := ceili(float(count) / rows)
-		var scale := minf(board_card_scale(), minf((width / cols - 6.0) / CardView.BASE.x, (height / rows - 6.0) / CardView.BASE.y))
-		if scale > best_scale:
-			best_scale = scale
-			best_columns = cols
-			best_rows = rows
-		if scale >= board_card_scale() or height / rows / CardView.BASE.y < best_scale:
-			break
-	return {"lane": lane, "width": width, "scale": best_scale, "columns": best_columns, "rows": best_rows, "count": count}
+	var cols := clampi(count, 1, COMBAT_ROW_CAP)
+	var pitch := width / cols
+	var scale := minf(board_card_scale(), minf((pitch - 7.0) / CardView.BASE.x, (lane.size.y - 22.0) / CardView.BASE.y))
+	return {"lane": lane, "width": width, "scale": scale, "columns": cols, "rows": 1, "count": cols}
 
 
 func _combat_column_pitch(plan: Dictionary) -> float:
@@ -1643,26 +1692,143 @@ func token_replay_pose(owner: int, slot: int, count: int) -> Dictionary:
 func _mark_replay_combat_tokens(events: Array, old: Dictionary) -> void:
 	if not events.any(func(e): return e.get("type") == "combat_damage"):
 		return
-	var hidden: Array = [[], []]
+	var live := {}
+	var candidates: Array = [{}, {}]
+	for p in 2:
+		for card: Card in g.players[p]["board"]:
+			live[card.uid] = card
+		for card: Card in _token_horde_cards[p]:
+			_token_replay_hordes[card.uid] = p
+		if not _token_horde_cards[p].is_empty():
+			_token_replay_visual[p] = _horde_face_data(_token_horde_cards[p])
 	var seen := {}
 	for event: Dictionary in events:
-		if event.get("type") in ["damage", "combat_damage", "attack", "block", "block_assigned", "combat_strike", "shield_break", "dodge", "supreme_shield_break", "death_prevented", "leader_hit_negated", "lethal_ward"]:
-			for k: String in ["src", "uid", "attacker", "blocker", "source", "target"]:
-				var uid := int(event.get(k, 0))
-				if uid <= 0 or seen.has(uid):
-					continue
-				seen[uid] = true
-				var card := g.find_unit(uid)
-				if card != null and card.is_token():
-					_token_replay_ids[uid] = true
-				if not old.has(uid) and _token_idle_snapshots.has(uid):
-					var row: Dictionary = _token_idle_snapshots[uid]
-					hidden[int(row["owner"])].append(uid)
+		if event.get("type") not in ["damage", "combat_damage", "attack", "block", "block_assigned", "combat_strike", "shield_break", "dodge", "supreme_shield_break", "death_prevented", "leader_hit_negated", "lethal_ward"]:
+			continue
+		for k: String in ["src", "uid", "attacker", "blocker", "source", "target"]:
+			var uid := int(event.get(k, 0))
+			if uid <= 0 or seen.has(uid) or _token_replay_hordes.has(uid):
+				continue
+			seen[uid] = true
+			var card: Card = live.get(uid)
+			if card != null and card.is_token():
+				candidates[card.owner][uid] = {"owner": card.owner, "card_id": card.card_id, "inst": card.to_dict(), "key": card.token_stack_key()}
+			elif _token_idle_snapshots.has(uid):
+				var data: Dictionary = _token_idle_snapshots[uid]
+				candidates[int(data["owner"])][uid] = data
 	for p in 2:
-		for i in hidden[p].size():
-			var uid: int = hidden[p][i]
-			var data: Dictionary = _token_idle_snapshots[uid]
-			old[uid] = {"pose": token_replay_pose(p, i, hidden[p].size()), "card_id": data["card_id"], "inst": data["inst"], "hand": false, "collapsed_token": true}
+		var normal_count := 0
+		for card: Card in _token_formation_rows[p]:
+			normal_count += int(not card.is_token())
+		var room := maxi(0, COMBAT_ROW_CAP - normal_count - int(g.players[p]["frozen_slots"]))
+		var found: Dictionary = candidates[p]
+		if found.size() > room or not _token_replay_visual[p].is_empty():
+			room = maxi(0, room - 1)
+		var kept := 0
+		var hidden := []
+		for on_table in [true, false]:
+			for uid: int in found:
+				if old.has(uid) != on_table:
+					continue
+				if kept >= room:
+					_token_replay_hordes[uid] = p
+					hidden.append(found[uid])
+					old.erase(uid)
+					continue
+				if live.has(uid):
+					_token_replay_ids[uid] = true
+				if not on_table:
+					var data: Dictionary = found[uid]
+					old[uid] = {"pose": token_replay_pose(p, normal_count + kept, normal_count + mini(room, found.size())), "card_id": data["card_id"], "inst": data["inst"], "hand": false, "collapsed_token": true}
+				kept += 1
+		if not hidden.is_empty():
+			if _token_replay_visual[p].is_empty():
+				_token_replay_visual[p] = {"card_id": hidden[0]["card_id"], "inst": _horde_stack_inst(hidden[0]["inst"]), "count": 0, "types": {}}
+			_token_replay_visual[p]["count"] += hidden.size()
+			for data: Dictionary in hidden:
+				_token_replay_visual[p]["types"][data.get("key", data["card_id"])] = true
+
+
+func _horde_stack_inst(inst: Dictionary) -> Dictionary:
+	return {"atk": inst.get("atk", 0), "hp": inst.get("hp", 1), "damage": 0, "temp_atk": 0, "over": inst.get("over", {})}
+
+
+func _horde_face_data(members: Array) -> Dictionary:
+	var types := {}
+	for c: Card in members:
+		types[c.token_stack_key()] = true
+	var top: Card = members[0]
+	return {"card_id": top.card_id, "inst": _token_stack_face(top), "count": members.size(), "types": types}
+
+
+func horde_replay_pose(owner: int) -> Dictionary:
+	var data: Dictionary = _token_replay_visual[owner].duplicate()
+	var v: Control = _token_horde_views[owner]
+	if is_instance_valid(v):
+		data.merge(fx_library.pose_of(v), true)
+		data["view"] = v
+	else:
+		var plan := _combat_layout_plan(owner, COMBAT_ROW_CAP, false)
+		data.merge({"c": _combat_card_center(owner, COMBAT_ROW_CAP - 1, plan), "rot": 0.0, "w": _combat_column_pitch(plan)}, true)
+	return data
+
+
+func _render_combat_horde(p: int, cell_index: int, plan: Dictionary) -> void:
+	var members: Array = _token_horde_cards[p]
+	var replay: Dictionary = _token_replay_visual[p]
+	if members.is_empty() and replay.is_empty():
+		return
+	var data := _horde_face_data(members) if replay.is_empty() else replay
+	var count := int(data["count"])
+	var types: int = data["types"].size()
+	var hot := not targeting.is_empty() and _horde_has_target(p)
+	var piece := "token_horde%d" % p
+	var sig := [data["card_id"], data["inst"], count, types, hot]
+	var widget: Control = _kept_piece(piece, sig)
+	if widget == null:
+		widget = TokenShelfScript.new()
+		var front := new_format_card(data["card_id"], data["inst"], 0.84)
+		var detail := "%d TIPOS" % types if types > 1 else ""
+		widget.setup(front, count, 0, detail, "Veja a composição da horda e escolha uma ficha individual.", hot, _leader_color(p))
+		var badge: Label = widget.get_node("TokenCount")
+		badge.text = "HORDA ×%d" % count
+		badge.add_theme_font_size_override("font_size", 21)
+		badge.size.y = 30.0
+		badge.position.y = -6.0
+		widget.name = "CombatHorde%d" % p
+		widget.open_requested.connect(_open_horde_picker.bind(p))
+		table_keeper.keep(layer, piece, widget, sig)
+	var factor := minf(1.0, (_combat_column_pitch(plan) - 5.0) / widget.size.x)
+	widget.scale = Vector2.ONE * factor
+	widget.position = (_combat_card_center(p, cell_index, plan) - Vector2(widget.size.x * 0.5, 77.0) * factor).round()
+	_token_horde_views[p] = widget
+
+
+func _horde_has_target(p: int) -> bool:
+	for c: Card in _token_horde_cards[p]:
+		if _is_target(c.uid):
+			return true
+	return false
+
+
+func _horde_picker_groups(p: int) -> Dictionary:
+	var piles := {}
+	for card: Card in _token_horde_cards[p]:
+		var key := card.token_stack_key()
+		if not piles.has(key):
+			piles[key] = []
+		piles[key].append(card)
+	return piles
+
+
+func _open_horde_picker(p: int) -> void:
+	if _token_horde_cards[p].is_empty() or g.phase != "combat":
+		return
+	_token_picker_horde = true
+	_token_picker_player = p
+	_token_picker_key = ""
+	_token_picker_page = 0
+	render_table()
 
 
 func _animate_token_deployment(previous: Dictionary, origins: Array) -> void:
@@ -1684,7 +1850,7 @@ func _animate_token_deployment(previous: Dictionary, origins: Array) -> void:
 
 
 func _board_available_width(p: int) -> float:
-	return TableView.ENEMY_LANE.size.x - (TokenShelfScript.WIDTH + 10 if p >= 0 and _token_side_has_piles[p] else 0.0)
+	return TableView.ENEMY_LANE.size.x - float(_token_shelf_plans[p].get("reserved", 0.0)) if p >= 0 else TableView.ENEMY_LANE.size.x
 
 
 func board_cell(count: int, index: int, p := -1) -> Vector2:
@@ -1696,7 +1862,8 @@ func board_cell(count: int, index: int, p := -1) -> Vector2:
 
 func _render_board(p: int, y: float) -> void:
 	var board := _combat_token_row(p)
-	var slots_taken: int = laid_out_slots(p) + board.size() - g.slots_used(p)
+	var has_horde: bool = not _token_horde_cards[p].is_empty() or not _token_replay_visual[p].is_empty()
+	var slots_taken: int = laid_out_slots(p) + board.size() - g.slots_used(p) + int(has_horde)
 	var expanded := _token_formation_active and slots_taken > 0
 	var plan := _combat_layout_plan(p, slots_taken) if expanded else {}
 	var grid := expanded
@@ -1705,6 +1872,8 @@ func _render_board(p: int, y: float) -> void:
 		_render_frozen_slots(p, y, slots_taken, board.size())
 	else:
 		_render_wrapped_frozen_slots(p, board.size(), plan)
+		if has_horde:
+			_render_combat_horde(p, slots_taken - 1, plan)
 	for i in board.size():
 		var unit: Card = board[i]
 		var unit_view_data := unit.to_dict()
@@ -2070,7 +2239,41 @@ func _token_groups(p: int) -> Dictionary:
 	return piles
 
 
-func _token_shelf_position(p: int) -> Vector2:
+## Idle piles use the free lane in every phase: only actual combat actors take
+## space away from them, never the transition into the combat phase by itself.
+func _token_shelf_plan(p: int, piles: Dictionary) -> Dictionary:
+	var keys: Array = piles.keys()
+	if keys.is_empty():
+		return {"keys": [], "hidden": 0, "reserved": 0.0}
+	var lane := TableView.ENEMY_LANE
+	var has_horde: bool = not _token_horde_cards[p].is_empty() or not _token_replay_visual[p].is_empty()
+	var creature_slots := laid_out_slots(p) + _combat_token_row(p).size() - g.slots_used(p) + int(has_horde)
+	var regular_pitch := CardView.BASE.x * board_card_scale() * 0.87
+	var available := lane.size.x - (creature_slots * regular_pitch + 20.0 if creature_slots > 0 else 18.0)
+	var capacity := maxi(1, floori((available + TOKEN_SHELF_GAP) / (TokenShelfScript.WIDTH + TOKEN_SHELF_GAP)))
+	var shown := mini(capacity, keys.size())
+	var span := shown * TokenShelfScript.WIDTH + (shown - 1) * TOKEN_SHELF_GAP
+	return {"keys": keys.slice(0, shown), "hidden": keys.size() - shown, "reserved": span + 10.0, "span": span}
+
+
+func _token_shelf_position(p: int, index := 0) -> Vector2:
+	var plan: Dictionary = _token_shelf_plans[p]
+	var y := board_lane_y(p) + (9.0 if p == viewer else 0.0)
+	if plan.has("span"):
+		var lane := TableView.ENEMY_LANE
+		var span := float(plan["span"])
+		var x := lane.end.x - span - 7.0
+		var count := laid_out_slots(p)
+		if not _token_formation_active and count == 0:
+			x = lane.get_center().x - span * 0.5
+		elif not _token_formation_active:
+			var last := board_cell(count, count - 1, p)
+			x = minf(x, last.x + last.y + 9.0)
+		return Vector2(x + index * (TokenShelfScript.WIDTH + TOKEN_SHELF_GAP), y)
+	return _combat_token_shelf_position(p)
+
+
+func _combat_token_shelf_position(p: int) -> Vector2:
 	var count := laid_out_slots(p) + _combat_token_row(p).size() - g.slots_used(p)
 	var right := TableView.ENEMY_LANE.end.x - TokenShelfScript.WIDTH - 7.0
 	var lane := TableView.ENEMY_LANE
@@ -2081,8 +2284,27 @@ func _token_shelf_position(p: int) -> Vector2:
 	return Vector2(x, board_lane_y(p) + (9 if p == viewer else 0))
 
 
-func _token_shelf_center(p: int) -> Vector2:
-	return layer.get_global_transform() * (_token_shelf_position(p) + Vector2(59, 77))
+func _token_shelf_center(p: int, uid := 0) -> Vector2:
+	var keys: Array = _token_shelf_plans[p].get("keys", [])
+	var c: Card = g.find_unit(uid) if uid > 0 else null
+	var index := keys.find(c.token_stack_key()) if c != null else 0
+	if index < 0:
+		index = maxi(0, keys.size() - 1)
+	return layer.get_global_transform() * (_token_shelf_position(p, index) + Vector2(59, 77))
+
+
+## Aiming bypasses normal GUI handling, so pick the actual pile under the pointer.
+func _token_shelf_hit(p: int, screen_pos: Vector2) -> int:
+	var plan: Dictionary = _token_shelf_plans[p]
+	var keys: Array = plan.get("keys", [])
+	var local_point := layer.get_global_transform().affine_inverse() * screen_pos
+	for i in keys.size():
+		var pos := _token_shelf_position(p, i)
+		if Rect2(pos, Vector2(TokenShelfScript.WIDTH, 166)).has_point(local_point):
+			return i
+		if i == keys.size() - 1 and int(plan["hidden"]) > 0 and Rect2(pos + Vector2(9, 168), Vector2(TokenShelfScript.WIDTH - 18, 29)).has_point(local_point):
+			return keys.size()
+	return -1
 
 
 func _token_states(c: Card) -> Array:
@@ -2107,16 +2329,25 @@ func _token_stack_face(c: Card) -> Dictionary:
 func _render_token_shelf(p: int) -> void:
 	var piles := _token_groups(p)
 	_token_side_has_piles[p] = not piles.is_empty()
-	if piles.is_empty():
-		return
-	var biggest: Array = []
-	var hot := false
+	var plan := _token_shelf_plan(p, piles)
+	_token_shelf_plans[p] = plan
+	var keys: Array = plan["keys"]
+	for index in keys.size():
+		var key: String = keys[index]
+		var is_last := index == keys.size() - 1
+		var remaining := int(plan["hidden"]) if is_last else 0
+		var hidden_hot := false
+		if remaining > 0:
+			for hidden_key: String in piles:
+				if hidden_key not in keys and (piles[hidden_key] as Array).any(func(c: Card): return _is_target(c.uid)):
+					hidden_hot = true
+					break
+		_render_token_pile(p, key, piles[key], index, remaining, hidden_hot, bool(plan.get("combat", false)))
+
+
+func _render_token_pile(p: int, key: String, biggest: Array, index: int, remaining: int, hidden_hot: bool, combat_shelf: bool) -> void:
+	var hot := biggest.any(func(c: Card): return _is_target(c.uid))
 	var state_counts := {}
-	for group: Array in piles.values():
-		if group.size() > biggest.size():
-			biggest = group
-		if not hot:
-			hot = group.any(func(c: Card): return _is_target(c.uid))
 	for card: Card in biggest:
 		for status: String in _token_states(card):
 			state_counts[status] = int(state_counts.get(status, 0)) + 1
@@ -2140,23 +2371,25 @@ func _render_token_shelf(p: int) -> void:
 	var representative: Card = biggest[0]
 	# Stack art is an identifier, never the live state of one arbitrary member.
 	var top := _top_combat_token(p, biggest)
-	var piece := "token_shelf%d" % p
+	var piece := "token_shelf%d_%s" % [p, key]
 	var stack_face := _token_stack_face(representative)
 	var wounds := _token_wound_text(biggest)
 	if not wounds.is_empty():
 		primary = wounds
-	var signature := [representative.card_id, stack_face, biggest.size(), piles.size(), primary, captions, hot, top, _leader_color(p)]
+	var signature := [representative.card_id, stack_face, biggest.size(), remaining, primary, captions, hot, hidden_hot, top, _leader_color(p), combat_shelf]
 	var shelf: Control = _kept_piece(piece, signature)
 	if shelf == null:
 		var front := new_format_card(representative.card_id, stack_face, 0.84)
 		shelf = TokenShelfScript.new()
 		shelf.name = "TokenShelf%d" % p
 		shelf.set_meta("token_shelf_owner", p)
+		shelf.set_meta("token_shelf_key", key)
 		var shortcut: Callable = _press_combat_token.bind(top) if top != 0 else Callable()
-		shelf.setup(front, biggest.size(), piles.size() - 1, primary, " · ".join(captions), hot, _leader_color(p), shortcut, "%d/%d" % [representative.atk, representative.hp])
-		shelf.open_requested.connect(_open_token_picker.bind(p))
+		shelf.setup(front, biggest.size(), remaining, primary, " · ".join(captions), hot, _leader_color(p), shortcut, "%d/%d" % [representative.atk, representative.hp], hidden_hot)
+		shelf.open_requested.connect(_open_token_picker.bind(p, "" if combat_shelf else key))
+		shelf.overflow_requested.connect(_open_token_picker.bind(p))
 		table_keeper.keep(layer, piece, shelf, signature)
-	shelf.position = _token_shelf_position(p)
+	shelf.position = _token_shelf_position(p, index)
 
 
 func _top_combat_token(p: int, group: Array) -> int:
@@ -2186,16 +2419,18 @@ func _press_combat_token(uid: int) -> void:
 		_unit_uid_click_acted(uid)
 
 
-func _open_token_picker(p: int) -> void:
+func _open_token_picker(p: int, key := "") -> void:
+	_token_picker_horde = false
 	if g == null or g.phase in ["mulligan", "search", "discard", "over"]:
 		return
 	_token_picker_player = p
-	_token_picker_key = ""
+	_token_picker_key = key
 	_token_picker_page = 0
 	render_table()
 
 
 func _close_token_picker() -> void:
+	_token_picker_horde = false
 	_token_picker_player = -1
 	_token_picker_key = ""
 	_token_picker_page = 0
@@ -2230,6 +2465,9 @@ func _select_token(uid: int, inspect: bool) -> void:
 	if c == null or not c.is_token():
 		_close_token_picker()
 		return
+	if _token_picker_horde and g.phase == "combat":
+		_token_focus_uid = uid
+	_token_picker_horde = false
 	_token_picker_player = -1
 	if not inspect and _unit_uid_click_acted(uid):
 		render_table()
@@ -2247,7 +2485,7 @@ func _render_token_picker() -> void:
 	if g.phase in ["mulligan", "search", "discard", "over"] or not option_prompt.is_empty():
 		_token_picker_player = -1
 		return
-	var piles := _token_groups(_token_picker_player)
+	var piles := _horde_picker_groups(_token_picker_player) if _token_picker_horde else _token_groups(_token_picker_player)
 	if piles.is_empty():
 		_token_picker_player = -1
 		return
@@ -4407,13 +4645,19 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 			_queued_inputs.append(_click_card_when_settled.bind(card_uid))
 		return
 	for p in 2:
-		if _token_side_has_piles[p]:
-			var hit := layer.get_global_transform() * Rect2(_token_shelf_position(p), Vector2(TokenShelfScript.WIDTH, TokenShelfScript.HEIGHT))
-			if hit.has_point(gp):
-				if targeting.get("kind") == "block" and p == viewer:
-					return # tapped the source: keep the arrow for a separate tap on the attacker
-				_open_token_picker(p)
-				return
+		var horde: Control = _token_horde_views[p]
+		if is_instance_valid(horde) and visual_rect_of(horde).has_point(gp):
+			_open_horde_picker(p)
+			return
+		var hit := _token_shelf_hit(p, gp)
+		if hit < 0:
+			continue
+		if targeting.get("kind") == "block" and p == viewer:
+			return # tapped the source: keep the arrow for a separate tap on the attacker
+		var plan: Dictionary = _token_shelf_plans[p]
+		var keys: Array = plan.get("keys", [])
+		_open_token_picker(p, String(keys[hit]) if hit < keys.size() and not plan.get("combat", false) else "")
+		return
 	var hovered_bearer := g.find_unit(_card_uid_at(gp))
 	if _pick_worn_target(hovered_bearer):
 		return
@@ -4782,7 +5026,8 @@ func _is_target(uid: int) -> bool:
 	if targeting["kind"] == "field_equip":
 		return g.equip_targets_from_field(viewer, int(targeting["uid"])).has(uid)
 	if targeting["kind"] == "block":
-		return g.combat_system().block_candidates_for(uid, viewer).has(int(targeting["uid"]))
+		var combat := g.combat_system()
+		return combat.in_blockers_window(viewer) and combat.declared_attackers.has(uid) and combat.can_assign_blocker_card(g.find_unit(uid), g.find_unit(int(targeting["uid"])))
 	if (
 		targeting.has("first") and not targeting.get("first_is_stack", false)
 		and uid == targeting["first"] and not CardDB.card(targeting["card_id"]).get("same_target_ok", false)
@@ -5204,7 +5449,8 @@ func _block_click(unit: Card) -> bool:
 		if blocker_view is Control and is_instance_valid(blocker_view):
 			begin_aim(visual_rect_of(blocker_view as Control).get_center())
 		elif unit.is_token():
-			begin_aim(_token_shelf_center(unit.owner))
+			var horde: Control = _token_horde_views[unit.owner]
+			begin_aim(visual_rect_of(horde).get_center() if _token_horde_cards[unit.owner].has(unit) and is_instance_valid(horde) else _token_shelf_center(unit.owner, unit.uid))
 		render_table()
 		return true
 	# a unit of theirs
@@ -5399,12 +5645,17 @@ func _sync_combat_arrows() -> void:
 		attackers = combat.declared_attackers if not combat.declared_attackers.is_empty() else combat.selected_attackers
 	if attackers.is_empty() and combat_arrows.is_empty():
 		return
+	var crowded := _token_formation_active and attackers.size() > 6
+	var hover_uid := _card_uid_at(get_global_mouse_position()) if crowded and not CardView.touch_ui() else 0
+	var focus := hover_uid if hover_uid > 0 else int(targeting.get("uid", _token_focus_uid))
 	var inv := fx.get_global_transform().affine_inverse()
 	var used := 0
 	for uid in attackers:
 		var view = views.get(int(uid))
+		if not view is Control or not is_instance_valid(view):
+			continue
 		var unit = g.find_unit(int(uid))
-		if not view is Control or not is_instance_valid(view) or unit == null:
+		if unit == null:
 			continue
 		if used >= combat_arrows.size():
 			combat_arrows.append(AttackArrowScript.new())
@@ -5431,6 +5682,8 @@ func _sync_combat_arrows() -> void:
 				lean = 12.0 if lean >= 0.0 else -12.0
 			finish = start + Vector2(lean, forward * 46.0)
 			arrow.blocked = false
+		var featured := focus > 0 and (int(uid) == focus or blockers.has(focus))
+		arrow.modulate.a = 1.0 if not crowded or featured else 0.30
 		arrow.color = SEL
 		arrow.visible = true
 		arrow.set_process(true)
@@ -5450,6 +5703,7 @@ func _sync_combat_arrows() -> void:
 				var br := visual_rect_of(second)
 				var next_finish := Vector2(br.get_center().x, (br.end.y if forward < 0 else br.position.y) - forward * 4.0)
 				branch.blocked = true
+				branch.modulate.a = 1.0 if not crowded or (focus > 0 and focus in [int(uid), int(blockers[wing])]) else 0.30
 				branch.color = Color(SEL, 0.72)
 				branch.visible = true
 				branch.set_process(true)

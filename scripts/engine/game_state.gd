@@ -6014,6 +6014,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		dealt = amount
 		# "hp_after": the life left once this hit landed (the Chronicle shows it next to the damage)
 		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": players[tp]["leader_hp"] }
+		if is_combat_hit:
+			damage_event["combat_hit"] = true
 		if is_combat_hit and commander_damage_limit(tp) > 0 and _counts_as_opposing_commander(tp, source):
 			players[tp]["commander_combat_damage"] += amount
 			damage_event["commander_damage_delta"] = amount
@@ -6084,6 +6086,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		dealt = amount
 		unit_victim = c
 		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": c.hp_left() }
+		if is_combat_hit:
+			damage_event["combat_hit"] = true
 		if damage_kind != "":
 			damage_event["dot"] = damage_kind
 		emit_event(damage_event)

@@ -342,16 +342,17 @@ func block_candidates_for(attacker_uid: int, player: int) -> Array[int]:
 	if attacker == null:
 		return out
 	for blocker: Card in game.players[player]["board"]:
-		if blocker.exhausted or not unit_can_block(blocker):
-			continue
-		var blocking: Array = blocker_assignments.get(blocker.uid, [])
-		var already_used := int(combat_block_counts.get(blocker.uid, 0)) + blocking.size()
-		if blocking.has(attacker_uid) or already_used >= 1:
-			continue
-		if not can_reach(blocker, attacker):
-			continue
-		out.append(blocker.uid)
+		if can_assign_blocker_card(attacker, blocker):
+			out.append(blocker.uid)
 	return out
+
+
+## Single pairing check for UI/AI callers that already hold the exact units.
+func can_assign_blocker_card(attacker: Card, blocker: Card) -> bool:
+	if attacker == null or blocker == null or attacker.owner == blocker.owner or blocker.exhausted or not unit_can_block(blocker):
+		return false
+	var blocking: Array = blocker_assignments.get(blocker.uid, [])
+	return int(combat_block_counts.get(blocker.uid, 0)) + blocking.size() < 1 and can_reach(blocker, attacker)
 
 
 func assign_blocker(player: int, attacker_uid: int, blocker_uid: int) -> bool:
@@ -703,6 +704,8 @@ func confirm_damage_assignments(player: int) -> bool:
 ## `second`: the Ataque Duplo exchange. An attacker with it strikes again and its blockers hit back
 ## again; a blocker with it strikes its attacker again and that attacker hits back at it.
 func _strike_at(step: int, second := false) -> void:
+	if not declared_attackers.is_empty():
+		game.emit_event({"type": "combat_strike_wave", "step": step, "second": second})
 	var defending_player := game.opponent(game.active)
 	var player_uid: int = GameState.LEADER_UID[defending_player]
 	for attacker_uid in declared_attackers:
