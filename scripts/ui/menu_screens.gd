@@ -526,23 +526,102 @@ func show_online(msg := "") -> void:
 
 
 func _show_format_switch(ai: bool) -> void:
-	var row := HBoxContainer.new()
-	row.position = Vector2((host.stage_w - (165.0 * 2 + 220.0 + 16.0)) / 2.0, 86)
-	row.add_theme_constant_override("separation", 8)
-	host.layer.add_child(row)
-	for format: String in DeckDB.FORMATS:
-		var selected: bool = hub_format == format
-		var b: Button = host.make_button(DeckDB.format_label(format).to_upper(), func():
-			if hub_format == format:
-				return
-			hub_format = format
-			sel_deck = ""
-			ai_deck = ""
-			hub_scroll_y = 0
-			show_hub.call_deferred(ai), selected)
-		b.custom_minimum_size = Vector2(220 if format == DeckDB.GRAND_COMMANDER_FORMAT else 165, 38)
-		b.disabled = selected
-		row.add_child(b)
+	# A compact control belongs to the deck gallery rather than competing with the screen title.
+	var button: Button = host.make_button(DeckDB.format_label(hub_format).to_upper(), func():
+		_open_format_picker(ai))
+	button.name = "FormatPickerButton"
+	button.position = Vector2(host.stage_w - HUB_MARGIN - 355.0, 102)
+	button.size = Vector2(355, 52)
+	button.tooltip_text = "Alterar formato de jogo"
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", UITheme.font("title_bold"))
+	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	button.add_theme_color_override("font_hover_color", Color.WHITE)
+	var normal := UITheme.box(Color("#181a26"), 7, Color("#a18750"), 2, 6)
+	normal.content_margin_left = 36
+	normal.content_margin_right = 38
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = Color("#302a30")
+	hover.border_color = UITheme.GOLD_LIGHT
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", hover)
+	button.add_theme_stylebox_override("focus", UITheme.box(Color.TRANSPARENT, 8, UITheme.GOLD_LIGHT, 2))
+	HubGlyphIconScript.attach_to_button(button, HubGlyphIconScript.Kind.ARROW_DOWN, 13, UITheme.GOLD_LIGHT, "right", 16)
+	# The small diamond signals a format control without relying on an unsupported font glyph.
+	var mark := Control.new()
+	mark.position = Vector2(18, 26)
+	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mark.draw.connect(func():
+		mark.draw_colored_polygon(PackedVector2Array([Vector2(0, -7), Vector2(6, 0), Vector2(0, 7), Vector2(-6, 0)]), UITheme.GOLD))
+	button.add_child(mark)
+	host.layer.add_child(button)
+
+
+func _open_format_picker(ai: bool) -> void:
+	var overlay := Control.new()
+	overlay.name = "FormatPickerOverlay"
+	overlay.position = Vector2.ZERO
+	overlay.size = Vector2(host.stage_w, host.STAGE_H)
+	overlay.z_index = 100
+	host.layer.add_child(overlay)
+	# The transparent scrim closes the panel on an outside click without activating the deck underneath.
+	var dismiss := Button.new()
+	dismiss.position = Vector2.ZERO
+	dismiss.size = overlay.size
+	dismiss.flat = true
+	dismiss.focus_mode = Control.FOCUS_NONE
+	dismiss.pressed.connect(overlay.queue_free)
+	overlay.add_child(dismiss)
+	var panel := Panel.new()
+	panel.position = Vector2(host.stage_w - HUB_MARGIN - 420.0, 160)
+	panel.size = Vector2(420, 300)
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color("#11131d"), 9, Color("#a78b52"), 2, 18))
+	overlay.add_child(panel)
+	var heading: Label = host.make_label("FORMATO DE JOGO", 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, "title_bold")
+	heading.position = Vector2(22, 16)
+	heading.size = Vector2(370, 28)
+	panel.add_child(heading)
+	var descriptions := {
+		"standard": "29 cartas + Encarnação",
+		DeckDB.COMMANDER_FORMAT: "39 cartas + Comandante",
+		DeckDB.GRAND_COMMANDER_FORMAT: "89 cartas + Comandante",
+	}
+	for i in DeckDB.FORMATS.size():
+		var format: String = DeckDB.FORMATS[i]
+		var selected := format == hub_format
+		var option: Button = host.make_button("", func():
+			if hub_format != format:
+				hub_format = format
+				sel_deck = ""
+				ai_deck = ""
+				hub_scroll_y = 0
+				show_hub.call_deferred(ai)
+			overlay.queue_free())
+		option.position = Vector2(12, 50 + i * 80)
+		option.size = Vector2(396, 72)
+		option.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		option.tooltip_text = DeckDB.mill_format_note(format)
+		var normal := UITheme.box(Color("#30291f") if selected else Color("#1b1d2a"), 5, Color("#c9a65a") if selected else Color("#41414a"), 1)
+		var hover := normal.duplicate() as StyleBoxFlat
+		hover.bg_color = Color("#3a3030")
+		hover.border_color = UITheme.GOLD_LIGHT
+		option.add_theme_stylebox_override("normal", normal)
+		option.add_theme_stylebox_override("hover", hover)
+		option.add_theme_stylebox_override("pressed", hover)
+		option.add_theme_stylebox_override("focus", UITheme.box(Color.TRANSPARENT, 5, UITheme.GOLD_LIGHT, 2))
+		var name_label: Label = host.make_label(DeckDB.format_label(format).to_upper(), 20, UITheme.GOLD_LIGHT if selected else UITheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "title_bold")
+		name_label.position = Vector2(18, 9)
+		name_label.size = Vector2(340, 28)
+		option.add_child(name_label)
+		var detail: Label = host.make_label(descriptions[format], 16, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "body")
+		detail.position = Vector2(18, 39)
+		detail.size = Vector2(340, 24)
+		option.add_child(detail)
+		if selected:
+			HubGlyphIconScript.attach_to_button(option, HubGlyphIconScript.Kind.CHECK, 17, UITheme.GOLD_LIGHT, "right", 18)
+		panel.add_child(option)
 
 
 func _commander_deck_ids() -> Array[String]:
@@ -628,7 +707,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 		sub = host.make_label(msg, 28, Color("#ff9d7a"), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
 	else:
 		sub = host.make_label(subtitle, 22, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold")
-	sub.position = Vector2(0, 127)
+	sub.position = Vector2(0, 127 if choosing_ai_deck else 107)
 	sub.size = Vector2(host.stage_w, 40)
 	host.layer.add_child(sub)
 

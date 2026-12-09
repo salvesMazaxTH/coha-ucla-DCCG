@@ -762,6 +762,10 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	elif to_zone == "sanctuary" and c.incarnation:
 		players[c.owner]["incarnation"]["permanent_buffs"] = c.permanent_buffs.duplicate(true)
 		players[c.owner]["incarnation"]["in_zone"] = true
+	if from_zone == "board" and to_zone in ["hand", "sanctuary"] and c.incarnation:
+		var l: Dictionary = players[c.owner]["incarnation"]
+		if int(l.get("provision_return_uid", 0)) == c.uid:
+			l.erase("provision_return_uid")
 	if from_zone == "board" and to_zone != "board":
 		c.requiem_sacrifice_turn = -1
 		c.fragments = 0 # a unit that leaves the board loses its Fragmentos (a death hands them on first)
@@ -1146,7 +1150,7 @@ func leader_is_undying(p: int) -> bool:
 
 ## Leader Vida at 0 or less that nothing protects: the Leader is down.
 func leader_is_down(p: int) -> bool:
-	return players[p]["leader_hp"] <= 0 and not leader_is_undying(p)
+	return bool(players[p].get("fatigue_defeat", false)) or (players[p]["leader_hp"] <= 0 and not leader_is_undying(p))
 
 
 ## Grande Comandante tracks actual combat damage separately from Vida or healing.
@@ -1536,11 +1540,19 @@ func window_progress(p: int, cd: Dictionary) -> Dictionary:
 ## a return to hand does NOT count: it stays a card in hand and keeps being the Encarnação).
 ## If its next cast would cost more than the Momentum cap, it retires: it goes to the bottom of
 ## the deck as a normal card at its base cost, for good. Otherwise it goes back to the Santuário.
-func _incarnation_leaves(p: int) -> void:
+func _incarnation_leaves(p: int, dead_uid := 0) -> void:
 	var l: Dictionary = players[p]["incarnation"]
+	var protected_death := dead_uid > 0 and int(l.get("provision_return_uid", 0)) == dead_uid
+	l.erase("provision_return_uid")
 	l["permanent_buffs"] = { } # dying or being banished resets the Encarnação before it returns
-	if incarnation_cost(p) <= MOMENTUM_CAP:
+	if incarnation_cost(p, false) <= MOMENTUM_CAP:
 		l["in_zone"] = true
+		return
+	if protected_death:
+		# Replace this retirement, even when the preceding tax tier is still over the cap.
+		l["casts"] = maxi(0, int(l["casts"]) - 1)
+		l["in_zone"] = true
+		emit_event({"type": "provision_commander_return", "player": p, "card_id": l["card_id"], "cost": incarnation_cost(p)})
 		return
 	l["retired"] = true
 	players[p]["deck"].insert(0, Card.new(_uid(), l["card_id"], p, "deck")) # draws pop the back
@@ -1555,11 +1567,24 @@ func incarnation_in_hand(p: int) -> bool:
 	return false
 
 
-func incarnation_cost(p: int) -> int:
+func incarnation_cost(p: int, include_provision := true) -> int:
 	var l: Dictionary = players[p]["incarnation"]
 	# the stored reduction may overshoot (no floor), the cost itself never goes below 0
 	var current_cost := maxi(0, cost_of(p, CardDB.card(l["card_id"])) + incarnation_cost_mod(p))
-	return current_cost + commander_tax(int(l["casts"]))
+	var total := current_cost + commander_tax(int(l["casts"]))
+	var applies := include_provision and incarnation_provision_discount_state(p) == "active"
+	return maxi(0, total - int(applies))
+
+
+## The UI can preview an armed discount, but only the active state changes payment.
+func incarnation_provision_discount_state(p: int) -> String:
+	var own_turn := int(players[p]["own_turns_started"])
+	var due := int(players[p]["incarnation"].get("provision_discount_own_turn", -1))
+	if due == own_turn + 1:
+		return "pending"
+	if due == own_turn and active == p:
+		return "active"
+	return ""
 
 
 ## Total modify_cost of p's Encarnação. The Santuário has no card to hold it, and a copy in hand or on the
@@ -3156,10 +3181,25 @@ func provision_options(p: int, hand_uid: int) -> Array:
 			"grave_stock":
 				if not pl["deck"].is_empty():
 					options.append(PROVISION_DOMAIN)
+			"commander_relief":
+				if not pl["incarnation"].get("retired", false):
+					options.append(PROVISION_DOMAIN)
 		options.append(PROVISION_SCRY)
 	if int(pl.get("provision_trade_turn", -1)) != turn and not provision_has_deck_copy(p, inst.card_id):
 		options.append(PROVISION_TRADE)
 	return options
+
+
+func _apply_neutral_provision(p: int) -> void:
+	var pl: Dictionary = players[p]
+	var l: Dictionary = pl["incarnation"]
+	l["provision_discount_own_turn"] = int(pl["own_turns_started"]) + 1
+	for side in 2:
+		for unit: Card in players[side]["board"]:
+			var original_owner := unit.home_owner if unit.home_owner >= 0 else unit.owner
+			if unit.incarnation and original_owner == p:
+				l["provision_return_uid"] = unit.uid
+				return
 
 
 func _cycle_provision(p: int, name_key: String) -> void:
@@ -3211,6 +3251,8 @@ func _play_provision(p: int, c: Card, cd: Dictionary, mode: int) -> Array:
 					emit_event({"type": "momentum", "player": p})
 				"grave_stock":
 					_apply_effect(p, {"action": "mill", "target": "none", "amount": 2}, 0, c.card_id)
+				"commander_relief":
+					_apply_neutral_provision(p)
 		_cycle_provision(p, name_key)
 	check_state()
 	stack_system().settle()
@@ -3392,6 +3434,7 @@ func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int
 	var paid_cost := incarnation_cost(p)
 	_pay(p, paid_cost, false, CardDB.card(pl["incarnation"]["card_id"]))
 	pl["incarnation"]["in_zone"] = false
+	pl["incarnation"].erase("provision_return_uid")
 	pl["incarnation"]["casts"] += 1
 	var c := Card.new(_uid(), pl["incarnation"]["card_id"], p)
 	c.permanent_buffs = pl["incarnation"].get("permanent_buffs", { }).duplicate(true)
@@ -6554,18 +6597,44 @@ func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", h
 
 ## Fadiga: damage of the next draw from an empty deck. Doubles each time: 2, 4, 8, 16…
 func fatigue_next(p: int) -> int:
+	if players[p].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT:
+		return maxi(0, int(players[p]["leader_hp"]))
+	return _progressive_fatigue_next(p)
+
+
+func _progressive_fatigue_next(p: int) -> int:
 	return 2 << int(players[p]["fatigue"])
 
 
 ## Player `p` suffers one Fadiga: damage to their Leader, and the next one doubles. A draw from an empty deck,
 ## milling an already-empty deck and Hora Extra Compulsória all end up here.
 func suffer_fatigue(p: int) -> void:
-	var damage_amount := fatigue_next(p)
-	players[p]["fatigue"] += 1
-	emit_event({ "type": "fatigue", "player": p, "amount": damage_amount })
+	if phase == "over":
+		return
+	var pl: Dictionary = players[p]
+	var grand_commander: bool = pl.get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT
+	if grand_commander and pl["deck"].is_empty():
+		var lethal_damage := fatigue_next(p)
+		pl["fatigue"] += 1
+		# This is a format loss, not a preventable card effect. Keep the normal
+		# damage animation, but don't run damage guards or reactive card effects.
+		emit_event({ "type": "fatigue", "player": p, "amount": lethal_damage })
+		pl["leader_hp"] -= lethal_damage
+		if lethal_damage > 0:
+			emit_event({ "type": "damage", "uid": LEADER_UID[p], "amount": lethal_damage, "src": 0, "hp_after": 0 })
+		pl["fatigue_defeat"] = true
+		check_leaders()
+		return
+	var damage_amount := _progressive_fatigue_next(p)
+	pl["fatigue"] += 1
+	# Hora Extra Compulsória can force the old scaling hit with cards left.
+	# In Grande Comandante this forced hit is not deck-out Fadiga.
+	if not grand_commander:
+		emit_event({ "type": "fatigue", "player": p, "amount": damage_amount })
+	var was_suffering_fatigue := _suffering_fatigue
 	_suffering_fatigue = true
 	deal_damage(LEADER_UID[p], damage_amount, null)
-	_suffering_fatigue = false
+	_suffering_fatigue = was_suffering_fatigue
 
 
 ## `routine` marks the normal draw of the turn start: the event carries it so the Crônica can skip it
@@ -6575,6 +6644,8 @@ func _draw(p: int, n: int, routine: bool = false) -> void:
 	for i in n:
 		if pl["deck"].is_empty():
 			suffer_fatigue(p)
+			if phase == "over":
+				return
 			continue
 		var c: Card = pl["deck"].pop_back()
 		pl["hand"].append(c)
@@ -6775,7 +6846,7 @@ func _move_dead_units() -> void:
 					var waits_to_revive: bool = c.incarnation and _incarnation_revives_after_death(effects)
 					if c.incarnation and not waits_to_revive:
 						_move(c, "")
-						_incarnation_leaves(p)
+						_incarnation_leaves(c.owner, dead_uid)
 					elif c.data().get("token", false):
 						_move(c, "") # a ficha dies without ever reaching the graveyard (Vagante, Jeff don't count it)
 					else:
@@ -6853,7 +6924,7 @@ func _send_stranded_incarnations_home() -> void:
 			if card.incarnation and card.pending_self_revive_turn <= 0:
 				players[p]["graveyard"].erase(card)
 				_move(card, "")
-				_incarnation_leaves(p)
+				_incarnation_leaves(p, card.uid)
 
 
 ## True when `source` is a unit whose card says "banish_what_it_kills", or that carries a Fragmento de Rai'Emofitir:

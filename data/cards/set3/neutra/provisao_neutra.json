@@ -1,0 +1,13 @@
+{
+  "name": "Lugar Guardado",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "neutra",
+  "cost": 1,
+  "speed": "lento",
+  "art": "neutra/provisao_neutra.webp",
+  "provision_effect": "commander_relief",
+  "effects": [],
+  "text": "Na primeira vez a cada turno que você joga uma Provisão com este nome, pode Vislumbrar 2 em vez de aplicar seu efeito.\nNo seu próximo turno, seu Comandante custa 1 de Momentum a menos para ser invocado do Santuário. Se ele estiver em campo agora, na próxima vez que morrer, se fosse se aposentar, volta ao Santuário como se tivesse sido invocado de lá uma vez a menos."
+}

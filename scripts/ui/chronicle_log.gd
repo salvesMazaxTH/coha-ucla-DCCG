@@ -453,6 +453,8 @@ func log_event(e: Dictionary) -> void:
 			var thawed := g.find_unit(e["uid"])
 			if thawed != null:
 				add_line("%s descongelou" % _cname(thawed.card_id))
+		"provision_commander_return":
+			add_line("%s voltou ao Santuário graças a Lugar Guardado (custo %d)." % [_cname(e["card_id"]), int(e["cost"])])
 		"incarnation_retired":
 			add_line("%s foi para o fundo do deck como carta comum" % _cname(e["card_id"]))
 		"enter_skip":

@@ -15,12 +15,14 @@ func _read_parameters(data: Dictionary) -> void:
 
 func apply(context: EffectContext, _target_uid: int) -> void:
 	var game := context.game
+	var source_id := context.listening_card_id if not context.listening_card_id.is_empty() else context.source_id()
+	var count := DeckDB.mill_amount(amount, source_id, DeckDB.is_commander_format(game.players[context.controller].get("deck_format", "")))
 	var deck_owner: int = game.opponent(context.controller) if mills_enemy else context.controller
 	var player: Dictionary = game.players[deck_owner]
 	var milled_ids: Array = []
 	var removed := 0
 	context.milled_cards = []
-	for i in amount:
+	for i in count:
 		if player["deck"].is_empty():
 			break
 		var card: Card = player["deck"].pop_back()
@@ -32,7 +34,7 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 			milled_ids.append(card.card_id)
 	if not milled_ids.is_empty():
 		game.emit_event({"type": "mill", "player": deck_owner, "cards": milled_ids})
-	if mills_enemy and removed < amount:
+	if mills_enemy and removed < count:
 		game.suffer_fatigue(deck_owner)
 
 func opens_choice() -> bool:

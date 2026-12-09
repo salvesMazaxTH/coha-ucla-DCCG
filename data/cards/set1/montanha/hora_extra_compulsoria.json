@@ -14,7 +14,7 @@
       "target": "none"
     }
   ],
-  "text": "O oponente sofre agora a próxima Fadiga dele (2, 4, 8, 16…), mesmo com cartas no deck. A seguinte vem dobrada.",
+  "text": "O oponente sofre agora a próxima Fadiga dele (2, 4, 8, 16…), mesmo com cartas no deck. A seguinte vem dobrada. No Grande Comandante, esse dano só vira Fadiga letal se o deck estiver vazio.",
   "flavor": "Cláusula 14: o expediente só termina quando o último funcionário cair.",
   "art": "montanha/hora_extra_compulsoria.webp"
 }

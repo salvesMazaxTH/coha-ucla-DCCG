@@ -996,9 +996,17 @@ static func keyword_ranges(text: String) -> Array:
 		out.append([m.get_start(1), end])
 	return out
 
+func cost_number_color(cost: int, printed: int) -> Color:
+	if inst.has("sanctuary_provision_state") or cost < printed:
+		return Color("#a8ffa0")
+	if cost > printed:
+		return Color("#ff8a80")
+	return Color.WHITE
+
+
 func face_rules_text(cd: Dictionary) -> String:
 	var raw := String(cd.get("face_text", cd.get("text", "")))
-	return fill_live_numbers(CommanderWordingScript.render(raw, commander_rules), snowball_level, text_bonuses)
+	return fill_live_numbers(CommanderWordingScript.render_card(raw, card_id, commander_rules), snowball_level, text_bonuses)
 
 
 ## Like UCLA 2: each trigger in a shared header is orange and bold, but the joiners stay plain.
@@ -1774,11 +1782,7 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 
 	# gems
 	var cost: int = cost_override if cost_override >= 0 else int(cd["cost"])
-	var cost_col := Color.WHITE
-	if cost < int(cd["cost"]):
-		cost_col = Color("#a8ffa0")
-	elif cost > int(cd["cost"]):
-		cost_col = Color("#ff8a80")
+	var cost_col := cost_number_color(cost, int(cd["cost"]))
 	if is_token:
 		pass # tokens are conjured, never paid for from hand
 	elif _spell_face:

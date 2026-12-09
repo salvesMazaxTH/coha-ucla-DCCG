@@ -36,6 +36,7 @@ func _run() -> void:
 	_check_mono_domain()
 	_check_commander_format()
 	_check_grand_commander_provisions()
+	_check_commander_mill()
 	await _check_commander_hub()
 	quit(1 if failures else 0)
 
@@ -352,7 +353,7 @@ func _check_grand_commander_provisions() -> void:
 	for id in prebuilts:
 		var deck := DeckDB.get_deck(id)
 		var game := GameState.new(id, id, 42)
-		_check(DeckDB.validate(id).is_empty() and DeckDB.provision_count(deck.cards) == 16
+		_check(DeckDB.validate(id).is_empty() and DeckDB.provision_count(deck.cards) == 18
 			and (game.players[0].deck.size() + game.players[0].hand.size()) == 89
 			and game.players[0].incarnation.card_id == deck.commander
 			and DeckDB.check_commander_deck(NetClient.deck_payload(id)).errors.is_empty(),
@@ -409,6 +410,57 @@ func _check_grand_commander_provisions() -> void:
 		DeckCode.encode_commander("Provisões", commander, builder._cards, format)).payload)
 	_check(imported.get("deck", {}).get("cards", {}).get(provision, 0) == 25, "builder imports a draft with 25 copies")
 	builder.queue_free()
+
+
+func _check_commander_mill() -> void:
+	# Test the same effects and card text in the three formats without duplicating cards.
+	var expected := {
+		"brontharax": [1, 2], "morakhan": [1, 1], "karuun": [2, 2],
+		"moenda_do_seu_belmiro": [1, 1], "cova_rasa": [3, 6], "tributo_ao_abismo": [3, 6],
+	}
+	for format: String in DeckDB.FORMATS:
+		var g := GameState.new("fogo", "agua", 42)
+		var commander_rules := DeckDB.is_commander_format(format)
+		g.players[0]["deck_format"] = format
+		for id: String in expected:
+			var cd := CardDB.card(id)
+			var effects: Array = cd.get("effects", []).filter(func(e): return e.get("action", "") in ["mill", "mill_pick"])
+			var effect: Dictionary = cd["effects"][0]["then"][0] if id == "tributo_ao_abismo" else effects[0]
+			var owner := 1 if effect.get("who", "") == "enemy" else 0
+			var before: int = g.players[owner]["deck"].size()
+			var count: int = expected[id][1 if commander_rules else 0]
+			g._apply_effect(0, effect, 0, id)
+			var card_view := CardView.new()
+			card_view.card_id = id
+			card_view.commander_rules = commander_rules
+			var count_text := "%d carta%s" % [count, "" if count == 1 else "s"]
+			var syntax := "mói " + count_text
+			var face := card_view.face_rules_text(cd)
+			card_view.free()
+			var overlay := RegEx.create_from_string("\\[[^\\]]*\\]").sub(CardOverlay.describe(id, {}, -1, "", 0, {}, commander_rules), "", true)
+			_check(before - g.players[owner]["deck"].size() == count and face.containsn(syntax) and overlay.containsn(syntax),
+				"%s: %s mills %s (engine=%d, face=%s, overlay=%s)" % [format, id, count_text, before - g.players[owner]["deck"].size(), face.containsn(syntax), overlay.containsn(syntax)])
+		var archivist := CommanderWording.render_card(CardDB.card("o_arquivista")["text"], "o_arquivista", commander_rules)
+		_check(archivist.contains("descarta 1 carta") and archivist.contains("a cada 6 cartas")
+			and archivist.contains("mói 2 cartas" if commander_rules else "mói 1 carta"),
+			"%s: mill changes independently of discard and thresholds" % format)
+	var grand_id := "grand_commander:prebuilt:rito_das_ossadas"
+	var grand := GameState.new(grand_id, grand_id, 42)
+	grand.phase = "main"
+	grand.step = "main2"
+	grand.priority = grand.active
+	var p := grand.active
+	grand.players[p]["mana_sources"] = [true, true, true, true, true]
+	grand._sync_mana(p)
+	var provision := Card.new(grand._uid(), "despojos_do_velorio", p, "hand")
+	grand.players[p]["hand"].append(provision)
+	var before: int = grand.players[p]["graveyard"].size()
+	var options := grand.provision_options(p, provision.uid)
+	grand.play_card(p, provision.uid, GameState.PROVISION_DOMAIN)
+	var label := RegEx.create_from_string("\\[[^\\]]*\\]").sub(CardOverlay.describe("despojos_do_velorio", {}, -1, "", 0, {}, true), "", true)
+	_check(options.has(GameState.PROVISION_DOMAIN) and grand.players[p]["graveyard"].size() - before == 4
+		and label.contains("as 4 cartas") and label.contains("Vislumbrar 2"),
+		"Grande Comandante: playing Despojos mills four and its overlay still Vislumbra two")
 
 
 func _check_commander_hub() -> void:

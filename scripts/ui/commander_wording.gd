@@ -60,6 +60,31 @@ const PLAYER_LIFE_VERBS := {
 static var _player_heal := RegEx.create_from_string("(?i)(você|(?:o )?jogador adversário|cada jogador) (não pode )?(recupera|recuperar|recuperou|cura|curar|curou)(?= (?:[0-9]+(?: ou mais)? de |a mesma quantidade de )?Vida\\b)")
 static var _mixed_heal := RegEx.create_from_string("(?i)uma criatura aliada ou (?:o )?seu líder, à sua escolha, recupera ([0-9]+) de Vida")
 static var _cache := {}
+# Match only explicit mill quantities, never draw, discard, or "cartas moídas" thresholds.
+static var _mill_rule := RegEx.create_from_string("(?i)(mói )([0-9]+) cartas?\\b")
+static var _provision_mill_rule := RegEx.create_from_string("(?i)((?:põe|ponha) as )([0-9]+) cartas? do topo\\b")
+
+
+static func render_card(text: String, card_id: String, enabled: bool) -> String:
+	var result := render(text, enabled)
+	if DeckDB.mill_amount(1, card_id, enabled) == 1:
+		return result
+	if result.containsn("mói "):
+		result = _render_mill_amount(result, _mill_rule, card_id)
+	if card_id == "despojos_do_velorio":
+		result = _render_mill_amount(result, _provision_mill_rule, card_id, " do topo")
+	return result
+
+
+static func _render_mill_amount(text: String, pattern: RegEx, card_id: String, suffix := "") -> String:
+	var result := text
+	var matches := pattern.search_all(text)
+	for i in range(matches.size() - 1, -1, -1):
+		var matched := matches[i]
+		var count := DeckDB.mill_amount(int(matched.get_string(2)), card_id, true)
+		var replacement := "%s%d cartas%s" % [matched.get_string(1), count, suffix]
+		result = result.left(matched.get_start()) + replacement + result.substr(matched.get_end())
+	return result
 
 
 static func render(text: String, enabled := true) -> String:

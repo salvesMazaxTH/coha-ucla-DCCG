@@ -12,6 +12,7 @@ const GRAND_COMMANDER_FORMAT := "grand_commander"
 const COMMANDER_STARTING_HP := 25
 const GRAND_COMMANDER_STARTING_HP := 35
 const GRAND_COMMANDER_DAMAGE_LIMIT := 18
+const UNCHANGED_MILL_CARDS := ["morakhan", "karuun", "moenda_do_seu_belmiro"]
 const FORMATS := ["standard", COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
 const GRAND_COMMANDER_DECK_SIZE := 89
 const GRAND_COMMANDER_MIN_PROVISIONS := 10
@@ -220,6 +221,20 @@ static func register_custom(
 ## Stored cards are the draw pile; the sanctuary copy is represented separately.
 static func is_commander_format(format: Variant) -> bool:
 	return format in [COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
+
+
+## A format changes the count, not the number of effects or the source card.
+static func mill_amount(base: int, card_id: String, commander_rules: bool) -> int:
+	return base * 2 if commander_rules and card_id not in UNCHANGED_MILL_CARDS else base
+
+
+static func mill_format_note(format: Variant) -> String:
+	if not is_commander_format(format):
+		return ""
+	var note := "Efeitos que moem cartas, inclusive do próprio deck, moem o dobro. Morakhan, Karuun e Moenda do Seu Belmiro não mudam."
+	if format == GRAND_COMMANDER_FORMAT:
+		note += "\nA primeira Fadiga por deck vazio é letal e não pode ser impedida."
+	return note
 
 
 static func format_label(format: Variant) -> String:

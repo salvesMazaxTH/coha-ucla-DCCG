@@ -1432,8 +1432,14 @@ func _render_command(p: int, pos: Vector2) -> void:
 		empty.position = pos + Vector2(-1, 115)
 		return
 	var sanctuary_instance := { "permanent_buffs": l.get("permanent_buffs", { }), "incarnation_casts": int(l["casts"]) }
+	var cost_now := g.incarnation_cost(p)
+	var cost_without_provision := g.incarnation_cost(p, false)
+	var provision_state := g.incarnation_provision_discount_state(p)
+	var cost_override := maxi(0, cost_now - 1) if provision_state == "pending" else cost_now
+	if cost_override < cost_without_provision:
+		sanctuary_instance["sanctuary_provision_state"] = provision_state
+		sanctuary_instance["sanctuary_cost_now"] = cost_now
 	var display_instance := display_instance_for_id(l["card_id"], p, 0, sanctuary_instance)
-	var cost_override: int = g.incarnation_cost(p)
 	var text_suffix: String = table_overlays.scale_suffix(p, CardDB.card(l["card_id"]), l["card_id"])
 	var snowball_level := int(g.players[p]["snowball"])
 	var sanctuary_piece := "sanctuary%d" % p
@@ -4790,6 +4796,7 @@ func _open_provision_prompt(uid: int, card_id: String) -> void:
 		"nature_creature_momentum": ["Reservar para Natureza", "Ganhe 2 orbes temporários só para jogar criaturas de Natureza."],
 		"empty_battery": ["Recarregar Bateria", "Recarregue 2 de Bateria."],
 		"grave_stock": ["Alimentar o cemitério", "Ponha as 2 cartas do topo do seu deck no cemitério."],
+		"commander_relief": ["Proteger o Comandante", "No seu próximo turno, ele custa 1 de Momentum a menos no Santuário. Se estiver em campo agora e morrer depois, volta ao Santuário com uma invocação a menos na taxa em vez de se aposentar."],
 	}
 	for mode: int in modes:
 		var title := ""
@@ -4802,7 +4809,7 @@ func _open_provision_prompt(uid: int, card_id: String) -> void:
 				else:
 					var option: Array = effects.get(effect, ["Efeito da Provisão", "Aplique o efeito impresso."])
 					title = option[0]
-					detail = option[1]
+					detail = CommanderWordingScript.render_card(String(option[1]), card_id, commander_rules_enabled())
 			GameState.PROVISION_SCRY:
 				title = "Vislumbrar 2"
 				detail = "Veja as duas cartas do topo e decida quais ficam."

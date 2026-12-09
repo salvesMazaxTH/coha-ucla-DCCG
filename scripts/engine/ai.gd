@@ -660,6 +660,9 @@ static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
 			"grave_stock":
 				if can_cycle and g.players[p]["deck"].size() > 8:
 					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"commander_relief":
+				if can_cycle or g.incarnation_cost(p, false) > GameState.MOMENTUM_CAP:
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
 	if options.has(GameState.PROVISION_TRADE) and not g.players[p]["deck"].is_empty():
 		return {"target": GameState.PROVISION_TRADE, "second_target": 0}
 	if options.has(GameState.PROVISION_SCRY) and can_cycle and g.players[p]["hand"].size() < 8:

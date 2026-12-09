@@ -841,14 +841,17 @@ func _show_list() -> void:
 			var selected := format == deck_format
 			var button := _btn(DeckDB.format_label(format).to_upper(), _pick_format.bind(format), selected, 16)
 			button.custom_minimum_size = Vector2(198 if format == DeckDB.GRAND_COMMANDER_FORMAT else 150, 42)
+			button.tooltip_text = DeckDB.mill_format_note(format)
 			if selected:
-				button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				button.disabled = true
 				button.focus_mode = Control.FOCUS_NONE
 			formats.add_child(button)
 		var help := "%d cartas + 1 Comandante · %s · %d de Vida" % [
 			_commander_deck_size(), "10–25 Provisões; demais, 1 por nome" if _grand_commander_mode() else "até 3 por carta", DeckDB.commander_starting_hp(deck_format)] if _commander_mode() else "Formato Padrão"
 		var description := _lbl(help, 17, UITheme.TEXT_DIM, "body")
 		description.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		description.mouse_filter = Control.MOUSE_FILTER_STOP
+		description.tooltip_text = DeckDB.mill_format_note(deck_format)
 		formats.add_child(description)
 		page.add_child(formats)
 	page.add_child(_build_banner())
@@ -1607,7 +1610,7 @@ func _open_incarnation_picker() -> void:
 	for card_id in options:
 		var cd: Dictionary = CardDB.card(card_id)
 		var marker := " (atual)" if card_id == _incarnation_id else ""
-		var option_text := "%s%s · custo %d\n%s" % [cd.get("name", card_id), marker, int(cd.get("cost", 0)), cd.get("text", "")]
+		var option_text := "%s%s · custo %d\n%s" % [cd.get("name", card_id), marker, int(cd.get("cost", 0)), CommanderWording.render_card(String(cd.get("text", "")), card_id, _commander_mode())]
 		var option_button := _btn(option_text, func():
 			_select_incarnation(card_id), false, 17)
 		option_button.custom_minimum_size = Vector2(620, 64)
