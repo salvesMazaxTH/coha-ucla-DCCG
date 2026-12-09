@@ -1,0 +1,24 @@
+{
+  "name": "Tesouro",
+  "set": 3,
+  "type": "artifact",
+  "rarity": "common",
+  "essence": "neutra",
+  "cost": 0,
+  "token": true,
+  "activated": {
+    "cost": 0,
+    "speed": "lento",
+    "sacrifice_self": true,
+    "effects": [
+      {
+        "action": "draw",
+        "target": "none",
+        "amount": 1,
+        "permanent_discount": 1
+      }
+    ]
+  },
+  "text": "Ao Ativar (0) {lento} (sacrifica este Tesouro): você compra 1 carta. Ela custa (1) a menos permanentemente.",
+  "art": "neutra/tesouro.webp"
+}

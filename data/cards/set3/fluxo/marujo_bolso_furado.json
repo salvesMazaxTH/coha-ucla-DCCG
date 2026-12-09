@@ -1,0 +1,25 @@
+{
+  "name": "Marujo Bolso-Furado",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "fluxo",
+  "tribe": [
+    "humano", "pirata"
+  ],
+  "cost": 3,
+  "atk": 2,
+  "hp": 3,
+  "effects": [
+    {
+      "trigger": "on_hit_leader",
+      "once_per_turn": true,
+      "action": "put_artifact",
+      "target": "none",
+      "card": "tesouro"
+    }
+  ],
+  "text": "Ao Atingir o Líder (1x por turno): coloca um Tesouro (ficha de Artefato) em campo.",
+  "flavor": "O capitão chamava de saque. Ele chamava de reposição.",
+  "art": "fluxo/marujo_bolso_furado.webp"
+}

@@ -1,0 +1,24 @@
+{
+  "name": "Garimpeira do Veio Cego",
+  "set": 3,
+  "type": "unit",
+  "rarity": "common",
+  "essence": "montanha",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 3,
+  "atk": 2,
+  "hp": 2,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "put_artifact",
+      "target": "none",
+      "card": "tesouro"
+    }
+  ],
+  "text": "Ao Entrar: coloca um Tesouro (ficha de Artefato) em campo.",
+  "flavor": "No veio que os outros deram por morto, ela ainda ouviu o metal cantar.",
+  "art": "montanha/garimpeira_do_veio_cego.webp"
+}

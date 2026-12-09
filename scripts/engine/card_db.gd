@@ -274,6 +274,8 @@ static func _validate_card(id: String, cd: Dictionary) -> void:
 			err.call("activated sem \"cost\"")
 		if act.has("speed") and act["speed"] not in SPEEDS:
 			err.call("activated.speed desconhecida \"%s\"" % act["speed"])
+		if act.get("sacrifice_self", false) and (type != "artifact" or is_equipment(cd)):
+			err.call("activated.sacrifice_self só pode ser usado por artefatos sem Equipar")
 		if act.get("exhaust", false) and type != "unit":
 			err.call(
 				"activated.exhaust só pode ser usado por unidades; artefatos usam once_per_turn"

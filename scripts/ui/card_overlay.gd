@@ -118,7 +118,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 	if CardDB.is_unit_artifact(cd):
 		kind = "Criatura-Artefato"
 	if cd.get("token", false):
-		kind = "Ficha"
+		kind = "Ficha de Artefato" if cd["type"] == "artifact" else "Ficha"
 	else:
 		kind += " · " + CardView.rarity_name(String(cd["rarity"]))
 	if CardDB.is_equipment(cd):

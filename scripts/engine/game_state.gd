@@ -745,6 +745,9 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	c.face_up_in_deck = false
 	if from_zone == "reservoir":
 		return # cards deposited there are permanent and cannot be moved by effects
+	if from_zone in ["relics", "equipped"] and c.is_token() and to_zone in ["graveyard", "hand", "deck", "banished"]:
+		players[c.owner][to_zone].erase(c)
+		to_zone = ""
 	if to_zone == "graveyard" and (c.card_id == SECOND_PLAYER_CRYSTAL_ID or c.data().get("type", "") == "provision"):
 		# The opening bonus leaves the match instead of becoming graveyard fuel.
 		players[c.owner]["graveyard"].erase(c)
@@ -3522,6 +3525,10 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	# an artifact whose Ao Ativar has "durability_cost": N loses that much Durability; the last point breaks it,
 	# but the ability already on the stack still resolves
 	var wore_out := spend_durability(c, int(ab.get("durability_cost", 0)))
+	if ab.get("sacrifice_self", false):
+		# A cost, not Durability loss: the ability remains on the stack even without its source.
+		destroy_relic(c)
+		emit_event({"type": "sacrifice", "player": p, "uid": uid, "card_id": c.card_id})
 	var paid_fields := { "armor_paid": armor_paid } if armor_paid > 0 else { }
 	var is_unit_mana := find_unit(uid) != null and _is_temporary_orb_ability(ab["effects"])
 	if is_unit_mana or is_mana_ability(ab, spec):
@@ -6700,7 +6707,7 @@ func suffer_fatigue(p: int) -> void:
 
 ## `routine` marks the normal draw of the turn start: the event carries it so the Crônica can skip it
 ## (it only lists draws caused by effects).
-func _draw(p: int, n: int, routine: bool = false) -> void:
+func _draw(p: int, n: int, routine: bool = false, permanent_discount := 0) -> void:
 	var pl: Dictionary = players[p]
 	for i in n:
 		if pl["deck"].is_empty():
@@ -6710,6 +6717,7 @@ func _draw(p: int, n: int, routine: bool = false) -> void:
 			continue
 		var c: Card = pl["deck"].pop_back()
 		pl["hand"].append(c)
+		c.cost_mod -= permanent_discount
 		_move(c, "hand")
 		emit_event({ "type": "draw", "player": p, "uid": c.uid, "routine": routine })
 		bus().emit(GameEvent.new("card_drawn", p, c))

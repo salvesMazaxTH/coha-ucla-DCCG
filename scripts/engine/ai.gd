@@ -567,7 +567,10 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			return g.activate(p, unit.uid)
 	for artifact: Card in g.players[p]["relics"]:
 		# free-standing artifacts' untargeted Ao Ativar (e.g. Ossuário Sem Fundo's revive)
-		var artifact_effects: Array = CardDB.card(artifact.card_id).get("activated", { }).get("effects", [])
+		var artifact_ability: Dictionary = CardDB.card(artifact.card_id).get("activated", { })
+		var artifact_effects: Array = artifact_ability.get("effects", [])
+		if artifact_ability.get("sacrifice_self", false) and g._has_action(artifact_effects, "draw") and g.players[p]["deck"].is_empty():
+			continue
 		if g._has_action(artifact_effects, "any_grave_banish") and not g.players[g.opponent(p)]["graveyard"].is_empty() and g.can_activate(p, artifact.uid):
 			return g.activate(p, artifact.uid)
 		# The Bateria refills even when empty; stored Momentum is released whenever there is room.
