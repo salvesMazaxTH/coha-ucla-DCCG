@@ -344,7 +344,7 @@
     "equipar": {
       "name": "Equipar",
       "category": "action",
-      "text": "Pague o custo indicado para prender ou mover este Artefato para uma criatura aliada. Se tiver Bateria, use-a primeiro."
+      "text": "Ação Lenta: só na sua fase principal, com a Pilha vazia. Pague o custo indicado para prender ou mover este Artefato para uma criatura aliada. Se tiver Bateria, use-a primeiro."
     },
     "preparar": {
       "name": "Preparar",

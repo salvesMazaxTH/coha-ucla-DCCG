@@ -31,4 +31,13 @@ func _run() -> void:
 		"Equipar is blue in the actual card's rules")
 	_check(equipment.contains("[color=#%s][b]Equipar[/b][/color] —" % action_color),
 		"Equipar is explained in blue in the glossary")
+	var crystal := CardOverlay.describe("cristal_do_poder", {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+	_check(crystal.contains("[b][color=#%s]Equipar[/color][/b] (1):" % action_color),
+		"Crystal's Equipar stays blue and uses the default speed wording")
+	_check(crystal.contains("speed_instantaneo.png") and not crystal.contains("{lento}") and not crystal.contains("speed_lento.png"),
+		"Crystal only shows the badge for its Instantaneo Ao Ativar")
+	_check(equipment.contains("só na sua fase principal, com a Pilha vazia"),
+		"Equipar glossary explains its timing")
+	_check(CardDB.card("cristal_do_poder")["equip_from_field"]["speed"] == "lento",
+		"Crystal's Equipar still runs at Lento speed")
 	quit(1 if failures else 0)
