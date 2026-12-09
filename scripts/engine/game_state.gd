@@ -939,7 +939,32 @@ func graveyard_units(p: int) -> int:
 ## "base_scale" computes a unit's intrinsic base stats instead.
 ## A living unit never dies from LOSING a bonus (an aura source silenced, banished or killed, a smaller
 ## graveyard...): it stays with 1 Vida left, like losing an equipment. Only damage kills.
+# Local to one pure scaling pass. Derived buffs cannot change a source's printed
+# Constantes, so hundreds of unrelated tokens need not be rescanned per creature.
+var _scaling_sources: Array = []
+
+
+func _constant_sources_for_action(p: int, action: String) -> Array:
+	if _scaling_sources.is_empty():
+		return players[p]["board"]
+	return _scaling_sources[p].get(action, [])
+
+
 func refresh_scaling() -> void:
+	_scaling_sources = [{}, {}]
+	for p in 2:
+		for source: Card in players[p]["board"]:
+			var seen := {}
+			for effect: Dictionary in card_of(source).get("effects", []):
+				if effect.get("trigger", "") != "constante":
+					continue
+				var action := String(effect.get("action", ""))
+				if seen.has(action):
+					continue
+				seen[action] = true
+				if not _scaling_sources[p].has(action):
+					_scaling_sources[p][action] = []
+				_scaling_sources[p][action].append(source)
 	for p in 2:
 		for c: Card in players[p]["board"]:
 			var was_alive := c.hp_left() >= 1
@@ -966,6 +991,7 @@ func refresh_scaling() -> void:
 			c.surge_active = not surge.is_empty()
 	for p in 2:
 		apply_atk_doubling(p)
+	_scaling_sources.clear()
 
 
 ## "double_highest_ally_atk" Constante (Otávio): the allied unit with the highest Ataque (a tie goes to the one
@@ -990,7 +1016,7 @@ func apply_atk_doubling(p: int) -> void:
 ## and "include_self" (default false). Drake: allied units with Rapidez 2+ get Ataque Duplo.
 func keyword_aura_of(c: Card) -> Array:
 	var granted: Array = []
-	for source: Card in players[c.owner]["board"]:
+	for source: Card in _constant_sources_for_action(c.owner, "keyword_aura"):
 		for e in card_of(source).get("effects", []):
 			if e.get("trigger", "") != "constante" or e.get("action", "") != "keyword_aura":
 				continue
@@ -1099,7 +1125,7 @@ func intrinsic_stats_of(p: int, cd: Dictionary, self_card: Card = null) -> Vecto
 ## Which of a player's units on the board carry a "doubler" Constante (action "double_constants",
 ## "double_enter" or "double_death"). `ignoring_uid` skips one unit (a doubler never doubles its own Ao Entrar).
 func has_doubler(p: int, doubler_action: String, ignoring_uid := 0) -> bool:
-	for source: Card in players[p]["board"]:
+	for source: Card in _constant_sources_for_action(p, doubler_action):
 		if source.uid == ignoring_uid:
 			continue
 		for e in card_of(source).get("effects", []):
@@ -1164,7 +1190,7 @@ func tribe_aura_bonus(c: Card, sources_out: Array = []) -> Vector3i:
 	var unit_is_token := bool(unit_data.get("token", false))
 	if unit_tribe.is_empty() and not unit_is_token:
 		return bonus
-	for source: Card in players[c.owner]["board"]:
+	for source: Card in _constant_sources_for_action(c.owner, "tribe_aura"):
 		for e in card_of(source).get("effects", []):
 			if e.get("trigger", "") != "constante" or e.get("action", "") != "tribe_aura":
 				continue
@@ -1197,7 +1223,7 @@ func equipped_aura_bonus(c: Card, sources_out: Array = []) -> Vector3i:
 	var bonus := Vector3i.ZERO
 	if c.equipped_cards.is_empty():
 		return bonus
-	for source: Card in players[c.owner]["board"]:
+	for source: Card in _constant_sources_for_action(c.owner, "equipped_aura"):
 		if source == c:
 			continue
 		for e in card_of(source).get("effects", []):
@@ -1216,7 +1242,7 @@ func equipped_aura_bonus(c: Card, sources_out: Array = []) -> Vector3i:
 func opponent_aura_bonus(c: Card, sources_out: Array = []) -> Vector3i:
 	var bonus := Vector3i.ZERO
 	var source_owner := 1 - c.owner
-	for source: Card in players[source_owner]["board"]:
+	for source: Card in _constant_sources_for_action(source_owner, "opponent_aura"):
 		for e in card_of(source).get("effects", []):
 			if e.get("trigger", "") != "constante" or e.get("action", "") != "opponent_aura":
 				continue

@@ -1643,13 +1643,30 @@ static func _try_attack(g: GameState, p: int) -> Array:
 		chosen.append(forced_uid)
 	if ready.is_empty() and chosen.is_empty():
 		return []
-	var burn_reach := maxi(_burn_reach(g, p, g.budget(p, false)), _burn_reach(g, p, _next_turn_plain_budget(g, p)))
 	var face_power := _guaranteed_face_damage(g, p, ready)
 	var all_in := face_power >= enemy_hp
+	var hit_cache := {}
+	for unit in ready:
+		hit_cache[unit.uid] = _unblocked_hit(g, unit)
+	ready.sort_custom(func(a: Card, b: Card): return hit_cache[a.uid] > hit_cache[b.uid])
+	# On a guaranteed lethal swing the exchange/counterattack estimates cannot change the decision.
+	if all_in:
+		var combat := g.combat_system()
+		var seen := {}
+		for uid in combat.selected_attackers:
+			seen[uid] = true
+		for uid in chosen:
+			if not seen.has(uid):
+				combat.selected_attackers.append(uid)
+				seen[uid] = true
+		for unit in ready:
+			if not seen.has(unit.uid):
+				combat.selected_attackers.append(unit.uid)
+		return g.declare_attackers(p)
+	var burn_reach := maxi(_burn_reach(g, p, g.budget(p, false)), _burn_reach(g, p, _next_turn_plain_budget(g, p)))
 	var rush: bool = face_power > 0 and enemy_hp - burn_reach <= face_power * int(AIProfile.of_player(g, p)["rush_turns"])
 	var return_attackers := _next_combat_attackers(g, enemy)
 	var leader_hp := int(g.players[p]["leader_hp"])
-	ready.sort_custom(func(a: Card, b: Card): return _unblocked_hit(g, a) > _unblocked_hit(g, b))
 	var held_damage := _projected_counterattack(g, p, return_attackers, chosen)
 	for attacker in ready:
 		if chosen.has(attacker.uid):
@@ -1660,9 +1677,7 @@ static func _try_attack(g: GameState, p: int) -> Array:
 		var prevented := maxi(0, tapped_damage - held_damage)
 		var worst := _worst_exchange(g, attacker)
 		var worth := false
-		if all_in:
-			worth = true
-		elif prevented > 0 and tapped_damage >= leader_hp:
+		if prevented > 0 and tapped_damage >= leader_hp:
 			# Don't spend a blocker that improves our survival just to take a nonlethal swing.
 			worth = false
 		elif worst == NO_BLOCK:
