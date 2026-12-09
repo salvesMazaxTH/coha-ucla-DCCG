@@ -66,6 +66,15 @@ func own_combat_pile() -> Button:
 	return null
 
 
+func pile_front(pile: Button) -> CardView:
+	if pile == null:
+		return null
+	for child in pile.get_parent().get_children():
+		if child is CardView:
+			return child
+	return null
+
+
 func _run() -> void:
 	var auth := root.get_node_or_null("SupabaseAuth")
 	if auth != null:
@@ -100,6 +109,18 @@ func _run() -> void:
 		"beginning of combat does not collapse piles that still fit")
 	check(pass_until("attacks"), "both players can pass toward selection")
 	check(main._token_shelf_plans[q]["keys"] == piles_before, "separate piles stay visible through attack selection")
+	var ready_token := put("rato_de_esgoto", p, 1, 2)
+	var sick_token := put("rato_de_esgoto", p, 1, 2)
+	sick_token.sick = true
+	seat()
+	var attack_front := pile_front(own_combat_pile())
+	check(attack_front != null and attack_front.highlight == main.OK, "mixed pile uses the standard glow if any token can attack")
+	ready_token.sick = true
+	seat()
+	attack_front = pile_front(own_combat_pile())
+	check(attack_front != null and attack_front.highlight == Color.TRANSPARENT, "a pile of summoning-sick tokens does not glow for attack")
+	g.players[p]["board"].erase(ready_token)
+	g.players[p]["board"].erase(sick_token)
 	g.players[q]["board"].erase(ghost)
 	g.players[q]["board"].erase(pigeon)
 	seat()
@@ -120,11 +141,15 @@ func _run() -> void:
 	check(a.exhausted and b.exhausted and is_equal_approx(main.views[a.uid].rotation, PI / 2.0) and is_equal_approx(main.views[b.uid].rotation, PI / 2.0), "regular attackers are already sideways when blockers are chosen")
 	var pile := own_combat_pile()
 	check(pile != null, "own pile offers the basic blocker gesture")
+	var block_front := pile_front(pile)
+	check(block_front != null and block_front.highlight == main.OK, "pile with a legal blocker uses the standard glow")
 	if pile == null:
 		quit(1)
 		return
 	pile.button_down.emit()
 	check(main.targeting.get("uid", 0) == c.uid and main.aim_drag, "press pile aims its first eligible member")
+	block_front = pile_front(own_combat_pile())
+	check(block_front != null and block_front.highlight == Color.TRANSPARENT, "availability glow yields while selecting a block target")
 	main._aim_release(main.visual_rect_of(main.views[a.uid]).get_center(), true)
 	seat()
 	check(main.views.has(c.uid) and g.combat_system().blocker_assignments.has(c.uid), "drag one token to attacker: assigned token becomes a real table actor")
@@ -168,7 +193,108 @@ func _run() -> void:
 	main.table_overlays.close_concede()
 	_test_horde_overkill_grouping()
 	await _test_dense_combat()
+	_test_sanctuary_provision_preview()
+	_test_censo_touch_sacrifice()
+	await process_frame
 	quit(1 if failures else 0)
+
+
+func _test_sanctuary_provision_preview() -> void:
+	var deck := "grand_commander:prebuilt:oficina_das_engrenagens"
+	main.start_match(false, deck, deck)
+	var g: GameState = main.g
+	g.mulligan(g.decider(), [])
+	if g.phase == "mulligan":
+		g.mulligan(g.decider(), [])
+	g.phase = "main"
+	g.step = "main1"
+	g.priority = g.active
+	var p := g.active
+	var q := g.opponent(p)
+	g.players[p]["mana_sources"] = [true, true, true, true, true]
+	g._sync_mana(p)
+	seat()
+	var card := Card.new(g._uid(), "provisao_neutra", p, "hand")
+	g.players[p]["hand"].append(card)
+	var printed := int(CardDB.card("maura_chave_de_raio")["cost"])
+	check(g.incarnation_cost(p) == printed, "without Provision Maura costs the printed amount")
+	g.play_card(p, card.uid, GameState.PROVISION_DOMAIN)
+	seat()
+	for observer: int in [p, q]:
+		main.viewer = observer
+		main._render_now()
+		var sanctuary: CardView = main.views["cmd%d" % p]
+		var other: CardView = main.views["cmd%d" % q]
+		check(sanctuary.cost_override == printed - 1 and sanctuary.cost_number_color(sanctuary.cost_override, printed) == Color("#a8ffa0")
+			and other.cost_override == printed and sanctuary.inst.get("sanctuary_provision_state") == "pending"
+			and g.incarnation_cost(p) == printed,
+			"seat %d sees Maura in green with no premature discount" % observer)
+	g._start_turn(q, false)
+	seat()
+	check(main.views["cmd%d" % p].cost_override == printed - 1 and g.incarnation_cost(p) == printed,
+		"preview stays visible through the opponent turn without discounting payment")
+	g._start_turn(p, false)
+	g.step = "main1"
+	g.players[p]["mana_sources"] = [true, true, true, true]
+	g._sync_mana(p)
+	seat()
+	var active_view: CardView = main.views["cmd%d" % p]
+	check(active_view.cost_override == 4 and active_view.inst.get("sanctuary_provision_state") == "active"
+		and g.can_cast_incarnation(p), "on the next turn Maura costs four and is playable with four orbs")
+	var events := g.cast_incarnation(p)
+	check(events.any(func(e): return e.get("type") == "play" and e.get("incarnation", false) and e.get("cost") == 4)
+		and g.budget(p, false) == 0, "the real summon charges four")
+	g._start_turn(q, false)
+	g.players[p]["incarnation"]["in_zone"] = true
+	seat()
+	var expired: CardView = main.views["cmd%d" % p]
+	check(expired.cost_override == printed + 1 and not expired.inst.has("sanctuary_provision_state"),
+		"after the discount turn the badge shows the normal taxed cost")
+
+
+func _test_censo_touch_sacrifice() -> void:
+	var deck := "grand_commander:prebuilt:rito_das_ossadas"
+	main.start_match(false, deck, deck)
+	var g: GameState = main.g
+	g.mulligan(g.decider(), [])
+	if g.phase == "mulligan":
+		g.mulligan(g.decider(), [])
+	g.phase = "main"
+	g.step = "main1"
+	g.priority = g.active
+	var p := g.active
+	var q := g.opponent(p)
+	g.auto_pass = [false, false]
+	g.players[p]["mana_sources"] = [true, true, true]
+	g._sync_mana(p)
+	var card := Card.new(g._uid(), "censo_de_baixas", p, "hand")
+	g.players[p]["hand"].append(card)
+	var ally := put("brontharax", p, 1, 3)
+	var spare := put("brontharax", p, 1, 3)
+	var enemy := put("brontharax", q, 1, 3)
+	put("brontharax", q, 1, 3)
+	seat()
+	var view: CardView = main.views[card.uid]
+	var empty: Vector2 = main.layer.get_global_transform() * (TableView.MY_LANE.position + Vector2(75, 70))
+	view.input_position = empty
+	main._hand_drag_start(view)
+	check(main.aim_drag and main.targeting.get("cost_only", false)
+		and main._is_target(ally.uid) and not main._is_target(enemy.uid),
+		"Censo touch drag arms the arrow and accepts only allied sacrifice payers")
+	main._aim_release(empty, true)
+	check(not main.aim_drag and main.targeting.get("cost_only", false) and g.find_unit(ally.uid) != null
+		and g.players[p]["hand"].has(card), "dropping on empty field waits for the player to tap an ally")
+	var ally_view: Control = main.views[ally.uid]
+	main._unit_click_acted(ally_view as CardView)
+	check(not g.players[p]["hand"].has(card) and g.find_unit(ally.uid) == null
+		and g.find_unit(spare.uid) != null and g.find_unit(enemy.uid) != null,
+		"tapping the chosen ally pays only that sacrifice and plays Censo")
+	for i in range(20):
+		if g.phase == "search" or g.stack.is_empty():
+			break
+		g.pass_priority(g.decider())
+	check(g.pending_search.get("sacrifice_pick", false) and g.decider() == q,
+		"Censo still leaves the opposing sacrifice to the opponent")
 
 
 func _test_dense_combat() -> void:

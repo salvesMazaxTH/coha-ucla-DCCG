@@ -183,7 +183,64 @@ func _run() -> void:
 	await _desmontador_input(false, 1)
 	await _desmontador_input(false, 2)
 	await _inventariante_input()
+	await _check_phone_enemy_rail()
 	quit(failures)
+
+
+func _check_phone_enemy_rail() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	var phone_script := GDScript.new()
+	phone_script.source_code = 'extends "res://scripts/ui/main.gd"\nfunc _is_phone() -> bool:\n\treturn true\n'
+	var compiled := phone_script.reload()
+	_check(compiled == OK, "can exercise the phone layout on desktop")
+	if compiled != OK:
+		main.free()
+		return
+	main.set_script(phone_script)
+	root.add_child(main)
+	await process_frame
+	main.start_match(true, "fogo", "agua")
+	main.ai_timer.stop()
+	var game: GameState = main.g
+	game.mulligan(0, [])
+	game.mulligan(1, [])
+	game.phase = "main"
+	game.step = "main1"
+	var enemy := game.opponent(main.viewer)
+	game.players[enemy]["relics"].append(Card.new(game._uid(), "cristal_do_poder", enemy, "relics"))
+	var first: Card = game.players[enemy]["relics"][0]
+	for i in range(8):
+		game.players[enemy]["hand"].append(Card.new(game._uid(), "bola_de_fogo", enemy, "hand"))
+	for w: Vector2i in [Vector2i(1600, 1034), Vector2i(2048, 922)]:
+		root.size = w
+		await process_frame
+		main._render_now()
+		var enemy_rail: Rect2 = main.artifact_rail_rect(enemy)
+		var own_rail: Rect2 = main.artifact_rail_rect(main.viewer)
+		var hud: Control = main.table_keeper._nodes["mana_orbs%d" % enemy]
+		var card: CardView = main.views[first.uid]
+		var card_rect: Rect2 = main.visual_rect_of(card)
+		var free_of_hand := true
+		for back: CardView in main.enemy_hand_backs.values():
+			free_of_hand = free_of_hand and not card_rect.intersects(main.visual_rect_of(back))
+		_check(free_of_hand and enemy_rail.end.x < hud.position.x and hud.position.x - card.position.x - card.size.x < 40.0
+			and enemy_rail.end.y < TableView.ENEMY_LANE.position.y and own_rail.position.y == 680.0,
+			"phone %s: enemy artifact sits just left of the orbs, clear of the whole hand and both lanes" % w)
+	for id: String in CardDB.data()["cards"]:
+		if CardDB.is_relic(CardDB.card(id)) and id != first.card_id:
+			game.players[enemy]["relics"].append(Card.new(game._uid(), id, enemy, "relics"))
+			if game.players[enemy]["relics"].size() >= 16:
+				break
+	main._render_now()
+	var overflow: Button = main._artifact_rails[enemy].get_child(0)
+	_check(overflow.text.begins_with("+"), "mobile enemy overflow still has its touch target")
+	overflow.pressed.emit()
+	_check(is_instance_valid(main.artifact_grid) and main.artifact_grid._entries.size() == 16,
+		"mobile enemy overflow opens all public artifacts")
+	main._close_artifact_grid()
+	await _capture(2)
+	main.queue_free()
+	await process_frame
 
 
 func _desmontador_input(use_grid: bool, worn_count := 0) -> void:

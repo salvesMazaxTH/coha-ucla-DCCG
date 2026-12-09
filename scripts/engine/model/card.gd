@@ -204,6 +204,16 @@ func token_stack_key() -> String:
 	return JSON.stringify([card_id, identity, atk, hp, critico, rapidez, stable_keywords, armor_granted, equipment_identity])
 
 
+## Unlike the visual stack key, this includes transient state and per-instance effect uses.
+func token_target_state_fields() -> Array[StringName]:
+	var fields: Array[StringName] = []
+	for property in get_property_list():
+		var field: StringName = property["name"]
+		if int(property["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and field != &"uid":
+			fields.append(field)
+	return fields
+
+
 ## This instance's effects as Effect objects: its own overrides if it has any, else the catalog's.
 func effect_list() -> Array:
 	if over.has("effects"):

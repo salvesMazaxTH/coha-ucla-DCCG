@@ -1340,7 +1340,7 @@ func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> vo
 		table_keeper.keep(layer, mana_piece, mana_hud, mana_signature)
 	# Keep both players' resources by their Leader, off the lane and clear of the ability label.
 	var hud_min := mana_hud.get_combined_minimum_size()
-	var hud_x := pos.x - hud_min.x - 39.0
+	var hud_x := _mana_hud_x(hud_min.x)
 	var hud_y := TableView.MY_LANE.end.y + 13.0
 	if p != viewer:
 		hud_y = maxf(10.0, minf(pos.y + 62.0 - hud_min.y * 0.5, TableView.ENEMY_LANE.position.y - hud_min.y - 12.0))
@@ -1803,6 +1803,7 @@ func _render_combat_horde(p: int, cell_index: int, plan: Dictionary) -> void:
 		badge.position.y = -6.0
 		widget.name = "CombatHorde%d" % p
 		widget.open_requested.connect(_open_horde_picker.bind(p))
+		widget.target_or_open_requested.connect(_target_or_open_horde.bind(p))
 		table_keeper.keep(layer, piece, widget, sig)
 	var factor := minf(1.0, (_combat_column_pitch(plan) - 5.0) / widget.size.x)
 	widget.scale = Vector2.ONE * factor
@@ -1825,6 +1826,16 @@ func _horde_picker_groups(p: int) -> Dictionary:
 			piles[key] = []
 		piles[key].append(card)
 	return piles
+
+
+func _target_or_open_horde(p: int) -> void:
+	if _can_quick_target_tokens():
+		if _wait_for_table(_target_or_open_horde.bind(p)):
+			return
+		var groups := _horde_picker_groups(p)
+		if groups.size() == 1 and _try_target_equivalent_tokens(groups.values()[0]):
+			return
+	_open_horde_picker(p)
 
 
 func _open_horde_picker(p: int) -> void:
@@ -2037,7 +2048,21 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 const ENCHANT_TINT := Color("#bb9dea")
 const PERMANENT_GAP := 16.0
 
+func _mana_hud_x(width: float) -> float:
+	return lane_cx - LeaderView.CX - width - 39.0
+
+
+func _phone_enemy_rail(p: int) -> bool:
+	return p != viewer and _is_phone()
+
+
 func _side_rail_rect(p: int) -> Rect2:
+	if _phone_enemy_rail(p):
+		# The upper right belongs to the opponent's hand. Anchor public permanents to
+		# the other side of the resource display, above the Sanctuary and battle lane.
+		var edge := _mana_hud_x(ManaOrbHudScript.FRAME_WIDTH) - ManaOrbHudScript.FRAME_BLEED.x - 12.0
+		var start := maxf(SANCTUARY_X, edge - 450.0)
+		return Rect2(start, 2.0, edge - start, ArtifactRailScript.HEIGHT)
 	var left := lane_cx + 120.0
 	var right := col_x - (98.0 if p == viewer else 214.0) # opponent still needs room for the exile pile
 	return Rect2(left, 680.0 if p == viewer else 8.0, maxf(220.0, right - left), ArtifactRailScript.HEIGHT)
@@ -2190,6 +2215,11 @@ func _render_side_rail(p: int, enchantments: bool) -> void:
 	rail.position = rect.position
 	if not enchantments:
 		_artifact_rails[p] = rail
+	var right_anchor := 0.0
+	if _phone_enemy_rail(p) and not visible_groups.is_empty():
+		var last := ArtifactRailScript.card_offset(visible_groups.size() - 1, visible_groups.size(), rect.size.x, overflow and not compact, scale)
+		var reserve := ArtifactRailScript.OVERFLOW_WIDTH if overflow and not compact else 0.0
+		right_anchor = maxf(0.0, rect.size.x - reserve - ArtifactRailScript.INSET - last.x - CardView.BASE.x * scale)
 	for j in visible_groups.size():
 		var group: Array = visible_groups[j]
 		var relic: Card = group.back()
@@ -2212,7 +2242,7 @@ func _render_side_rail(p: int, enchantments: bool) -> void:
 				v.drag_started.connect(_relic_drag_start) # only fires while the relic is draggable
 			ArtifactRailScript.dress_stack(v, group.size())
 		_center_pivot(v)
-		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow and not compact, scale)
+		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow and not compact, scale) + Vector2(right_anchor, 0.0)
 		v.ability_ready = p == viewer and targeting.is_empty() and viewer_can_act() and g.can_activate(viewer, relic.uid, true)
 		var can_equip := not enchantments and p == viewer and targeting.is_empty() and viewer_can_act() and g.can_equip_from_field(viewer, relic.uid)
 		v.draggable = can_equip and not _input_must_wait()
@@ -2342,16 +2372,22 @@ func _render_token_shelf(p: int) -> void:
 		var key: String = keys[index]
 		var is_last := index == keys.size() - 1
 		var remaining := int(plan["hidden"]) if is_last else 0
-		var hidden_hot := false
+		var overflow_highlight := Color.TRANSPARENT
 		if remaining > 0:
 			for hidden_key: String in piles:
-				if hidden_key not in keys and (piles[hidden_key] as Array).any(func(c: Card): return _is_target(c.uid)):
-					hidden_hot = true
+				if hidden_key in keys:
+					continue
+				var hidden_pile: Array = piles[hidden_key]
+				if not targeting.is_empty() and hidden_pile.any(func(c: Card): return _is_target(c.uid)):
+					overflow_highlight = TARGET
 					break
-		_render_token_pile(p, key, piles[key], index, remaining, hidden_hot, bool(plan.get("combat", false)))
+				if _top_combat_token(p, hidden_pile) != 0:
+					overflow_highlight = OK
+					break
+		_render_token_pile(p, key, piles[key], index, remaining, overflow_highlight, bool(plan.get("combat", false)))
 
 
-func _render_token_pile(p: int, key: String, biggest: Array, index: int, remaining: int, hidden_hot: bool, combat_shelf: bool) -> void:
+func _render_token_pile(p: int, key: String, biggest: Array, index: int, remaining: int, overflow_highlight: Color, combat_shelf: bool) -> void:
 	var hot := biggest.any(func(c: Card): return _is_target(c.uid))
 	var state_counts := {}
 	for card: Card in biggest:
@@ -2382,17 +2418,19 @@ func _render_token_pile(p: int, key: String, biggest: Array, index: int, remaini
 	var wounds := _token_wound_text(biggest)
 	if not wounds.is_empty():
 		primary = wounds
-	var signature := [representative.card_id, stack_face, biggest.size(), remaining, primary, captions, hot, hidden_hot, top, _leader_color(p), combat_shelf]
+	var signature := [representative.card_id, stack_face, biggest.size(), remaining, primary, captions, hot, overflow_highlight, top, _leader_color(p), combat_shelf]
 	var shelf: Control = _kept_piece(piece, signature)
 	if shelf == null:
 		var front := new_format_card(representative.card_id, stack_face, 0.84)
+		front.highlight = OK if top != 0 else Color.TRANSPARENT
 		shelf = TokenShelfScript.new()
 		shelf.name = "TokenShelf%d" % p
 		shelf.set_meta("token_shelf_owner", p)
 		shelf.set_meta("token_shelf_key", key)
 		var shortcut: Callable = _press_combat_token.bind(top) if top != 0 else Callable()
-		shelf.setup(front, biggest.size(), remaining, primary, " · ".join(captions), hot, _leader_color(p), shortcut, "%d/%d" % [representative.atk, representative.hp], hidden_hot)
+		shelf.setup(front, biggest.size(), remaining, primary, " · ".join(captions), hot, _leader_color(p), shortcut, "%d/%d" % [representative.atk, representative.hp], overflow_highlight)
 		shelf.open_requested.connect(_open_token_picker.bind(p, "" if combat_shelf else key))
+		shelf.target_or_open_requested.connect(_target_or_open_token_pile.bind(p, "" if combat_shelf else key))
 		shelf.overflow_requested.connect(_open_token_picker.bind(p))
 		table_keeper.keep(layer, piece, shelf, signature)
 	shelf.position = _token_shelf_position(p, index)
@@ -2402,12 +2440,19 @@ func _top_combat_token(p: int, group: Array) -> int:
 	if p != viewer or not viewer_can_act() or not targeting.is_empty():
 		return 0
 	var combat := g.combat_system()
-	for c: Card in group:
-		if combat.in_attacks_window(viewer) and g.can_attack(c):
-			return c.uid
-		if combat.in_blockers_window(viewer):
-			for attacker_uid in combat.declared_attackers:
-				if combat.block_candidates_for(attacker_uid, viewer).has(c.uid):
+	if combat.in_attacks_window(viewer):
+		for c: Card in group:
+			if not combat.selected_attackers.has(c.uid) and g.can_attack(c):
+				return c.uid
+	elif combat.in_blockers_window(viewer):
+		var attackers: Array[Card] = []
+		for attacker_uid in combat.declared_attackers:
+			var attacker := g.find_unit(attacker_uid)
+			if attacker != null:
+				attackers.append(attacker)
+		for c: Card in group:
+			for attacker in attackers:
+				if combat.can_assign_blocker_card(attacker, c):
 					return c.uid
 	return 0
 
@@ -2423,6 +2468,54 @@ func _press_combat_token(uid: int) -> void:
 			aim_drag = true
 	elif g.combat_system().in_attacks_window(viewer):
 		_unit_uid_click_acted(uid)
+
+
+## Only skip the picker when every member is an interchangeable legal target.
+func _target_or_open_token_pile(p: int, key: String) -> void:
+	if not key.is_empty() and _can_quick_target_tokens():
+		if _wait_for_table(_target_or_open_token_pile.bind(p, key)):
+			return
+		var group: Array = _token_groups(p).get(key, [])
+		if _try_target_equivalent_tokens(group):
+			return
+	_open_token_picker(p, key)
+
+
+func _can_quick_target_tokens() -> bool:
+	return not targeting.is_empty() and targeting.get("kind") != "block" and viewer_can_act()
+
+
+func _try_target_equivalent_tokens(group: Array) -> bool:
+	if group.is_empty():
+		return false
+	var first: Card = group[0]
+	var candidates: Dictionary = {}
+	for uid: int in _aim_target_ids():
+		candidates[uid] = true
+	if not candidates.has(first.uid):
+		return false
+	if group.size() > 1:
+		# Being the source or the first pick can matter even when both choices are legal.
+		var source_uid := int(targeting.get("uid", 0))
+		if first.uid == source_uid or _is_first_target(first.uid):
+			return false
+		var fields := first.token_target_state_fields()
+		var combat := g.combat_system()
+		for i in range(1, group.size()):
+			var c: Card = group[i]
+			if not candidates.has(c.uid) or c.uid == source_uid or _is_first_target(c.uid):
+				return false
+			if g.phase == "combat" and (
+				combat.block_assignments.get(c.uid, []) != combat.block_assignments.get(first.uid, [])
+				or combat.blocker_assignments.get(c.uid, []) != combat.blocker_assignments.get(first.uid, [])
+				or combat.combat_block_counts.get(c.uid, 0) != combat.combat_block_counts.get(first.uid, 0)
+			):
+				return false
+			for field in fields:
+				if c.get(field) != first.get(field):
+					return false
+	_fire_target(first.uid)
+	return true
 
 
 func _open_token_picker(p: int, key := "") -> void:
@@ -3228,7 +3321,7 @@ func _hand_drag_move(v: CardView) -> void:
 		# a targeted card crossing into the board turns into an aim: it goes back to the hand
 		# (raised) and an arrow follows the finger; releasing on a target plays it there
 		# (a unit with a sacrifice cost also remembers the slot it was dragged to)
-		targeting = { "kind": "hand", "uid": v.uid, "card_id": v.card_id, "spec": _hand_spec(v), "slot": _drop_slot(m.x) }
+		targeting = _hand_aim(v, _hand_spec(v), _drop_slot(m.x))
 		aim_drag = true
 		_aim_drag_view = v
 		aim_start = Vector2.INF
@@ -4038,6 +4131,11 @@ func _hint() -> String:
 	if targeting.get("kind") == "block":
 		return "Aponte o bloqueador para o atacante · toque fora cancela." if CardView.touch_ui() else "Aponte o bloqueador para o atacante · botão direito/Esc cancela."
 	if not targeting.is_empty():
+		if targeting.get("cost_only", false):
+			var cost: Dictionary = CardDB.card(targeting["card_id"])["extra_cost"]
+			if cost.get("kind", "") == "sacrifice":
+				return "Escolha uma criatura aliada para sacrificar."
+			return "Escolha a criatura que paga o custo extra desta carta."
 		if targeting.get("first_is_stack", false):
 			return "Escolha a criatura que paga o custo extra desta carta."
 		if targeting.has("first"):
@@ -4653,7 +4751,7 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 	for p in 2:
 		var horde: Control = _token_horde_views[p]
 		if is_instance_valid(horde) and visual_rect_of(horde).has_point(gp):
-			_open_horde_picker(p)
+			_target_or_open_horde(p)
 			return
 		var hit := _token_shelf_hit(p, gp)
 		if hit < 0:
@@ -4662,7 +4760,7 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 			return # tapped the source: keep the arrow for a separate tap on the attacker
 		var plan: Dictionary = _token_shelf_plans[p]
 		var keys: Array = plan.get("keys", [])
-		_open_token_picker(p, String(keys[hit]) if hit < keys.size() and not plan.get("combat", false) else "")
+		_target_or_open_token_pile(p, String(keys[hit]) if hit < keys.size() and not plan.get("combat", false) else "")
 		return
 	var hovered_bearer := g.find_unit(_card_uid_at(gp))
 	if _pick_worn_target(hovered_bearer):
@@ -4673,6 +4771,13 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 		return
 	if _warn_unreachable(_card_uid_at(gp)):
 		return
+	# Dropping an untargeted spell onto open board begins the separate tap to pay its cost.
+	if targeting.get("cost_only", false) and is_instance_valid(drag_view):
+		var pointer := layer.get_global_transform().affine_inverse() * gp
+		if _dragged_hand_card_is_over_play_line(drag_view, pointer):
+			begin_aim(gp)
+			render_table()
+			return
 	if (
 		gp.distance_to(aim_start) < CardView.DRAG_PX * 2.0 or targeting.has("first")
 		or targeting["spec"] == "enemy_stack" or targeting["kind"] == "enter"
@@ -4765,7 +4870,7 @@ func _play_from_hand(v: CardView, slot := -1) -> void:
 		return
 	var spec := _hand_spec(v)
 	if spec != "":
-		targeting = { "kind": "hand", "uid": v.uid, "card_id": v.card_id, "spec": spec, "slot": slot }
+		targeting = _hand_aim(v, spec, slot)
 		begin_aim(Vector2.ZERO)
 		render_table()
 	elif CardDB.card(v.card_id)["type"] != "unit" and g.is_dud(viewer, CardDB.card(v.card_id)):
@@ -4873,10 +4978,20 @@ func _play_dud(uid: int) -> void:
 func _hand_spec(v: CardView) -> String:
 	var cd := CardDB.card(v.card_id)
 	var spec := g.card_spec(cd)
+	if spec.is_empty() and cd.has("extra_cost"):
+		return g.second_spec(cd) # untargeted spell, but the additional cost still needs a payer
 	var playable := g.castable_card(viewer, v.uid)
 	if spec != "" and (not g.card_targets(viewer, cd, playable).is_empty() or g.targets_blocked_by_reach(viewer, spec)):
 		return spec # blocked only by Salvaguarda: aim anyway, aiming at that unit explains the refusal
 	return ""
+
+
+func _hand_aim(v: CardView, spec: String, slot: int) -> Dictionary:
+	var cd := CardDB.card(v.card_id)
+	return {
+		"kind": "hand", "uid": v.uid, "card_id": v.card_id, "spec": spec, "slot": slot,
+		"cost_only": cd.has("extra_cost") and g.card_spec(cd).is_empty(),
+	}
 
 
 ## Starts click-targeting from `src` (global; ZERO = the pointer). Card drags start their aim
@@ -5016,31 +5131,39 @@ func on_scry_choice(away: Array, top: Array) -> void:
 func _is_target(uid: int) -> bool:
 	if targeting.is_empty():
 		return false
+	if targeting["kind"] == "block":
+		var combat := g.combat_system()
+		return combat.in_blockers_window(viewer) and combat.declared_attackers.has(uid) and combat.can_assign_blocker_card(g.find_unit(uid), g.find_unit(int(targeting["uid"])))
+	return _aim_target_ids().has(uid)
+
+
+## Non-combat targets for the current aim. Resolve once when checking a whole pile.
+func _aim_target_ids() -> Array:
+	if targeting.get("cost_only", false):
+		return g.valid_targets(viewer, targeting["spec"])
 	if targeting["kind"] == "effect_choice":
-		return g.effect_choice_targets(int(targeting["mode"])).has(uid)
+		return g.effect_choice_targets(int(targeting["mode"]))
 	if targeting["spec"] == "enemy_stack":
 		if targeting["kind"] == "hand":
 			var countering := g.castable_card(viewer, int(targeting["uid"]))
 			if countering != null:
-				return g.card_targets(viewer, CardDB.card(countering.card_id), countering).has(uid)
+				return g.card_targets(viewer, CardDB.card(countering.card_id), countering)
 		if targeting["kind"] == "unit_ability": # an Ao Ativar that counters: same filters as the spell
-			return g.valid_targets(viewer, "enemy_stack", int(targeting["uid"]), false, _aimed_effects()).has(uid)
-		return false
+			return g.valid_targets(viewer, "enemy_stack", int(targeting["uid"]), false, _aimed_effects())
+		return []
 	if targeting["kind"] == "unit_cost":
-		return g.activation_cost_option_targets(viewer, int(targeting["uid"]), int(targeting["mode"])).has(uid)
+		return g.activation_cost_option_targets(viewer, int(targeting["uid"]), int(targeting["mode"]))
 	if targeting["kind"] == "room_banish":
-		return g.room_banish_options(viewer).has(uid)
+		return g.room_banish_options(viewer)
 	if targeting["kind"] == "field_equip":
-		return g.equip_targets_from_field(viewer, int(targeting["uid"])).has(uid)
-	if targeting["kind"] == "block":
-		var combat := g.combat_system()
-		return combat.in_blockers_window(viewer) and combat.declared_attackers.has(uid) and combat.can_assign_blocker_card(g.find_unit(uid), g.find_unit(int(targeting["uid"])))
+		return g.equip_targets_from_field(viewer, int(targeting["uid"]))
+	var ids := g.valid_targets(viewer, targeting["spec"], targeting.get("uid", 0), false, _aimed_effects())
 	if (
 		targeting.has("first") and not targeting.get("first_is_stack", false)
-		and uid == targeting["first"] and not CardDB.card(targeting["card_id"]).get("same_target_ok", false)
+		and not CardDB.card(targeting["card_id"]).get("same_target_ok", false)
 	):
-		return false # the sacrificed unit is already gone
-	return g.valid_targets(viewer, targeting["spec"], targeting.get("uid", 0), false, _aimed_effects()).has(uid)
+		ids.erase(targeting["first"]) # the sacrificed unit is already gone
+	return ids
 
 
 ## The effects the current aim is choosing a target for, so targets that cannot satisfy their
@@ -5099,6 +5222,9 @@ func _fire_target(uid: int, confirmed := false) -> void:
 			return
 	match targeting["kind"]:
 		"hand":
+			if targeting.get("cost_only", false):
+				handle_action_result(g.play_card(viewer, targeting["uid"], 0, uid, targeting.get("slot", -1)))
+				return
 			var spec2 := g.second_spec(CardDB.card(targeting["card_id"]))
 			if spec2 != "" and not targeting.has("first"):
 				# second step: pick the damage target after the sacrifice

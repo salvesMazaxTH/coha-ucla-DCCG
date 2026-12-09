@@ -2,6 +2,7 @@ extends Control
 ## A single visible stack, with an explicit count and a shared picker for the tokens behind it.
 
 signal open_requested
+signal target_or_open_requested
 signal overflow_requested
 
 const WIDTH := 118.0
@@ -16,7 +17,7 @@ var is_hot := false
 var edges := 0
 var hover_tween: Tween
 
-func setup(front: CardView, count: int, extra_piles: int, detail: String, all_states: String, hot: bool, tint: Color, combat_shortcut := Callable(), stats := "", overflow_hot := false) -> void:
+func setup(front: CardView, count: int, extra_piles: int, detail: String, all_states: String, hot: bool, tint: Color, combat_shortcut := Callable(), stats := "", overflow_highlight := Color.TRANSPARENT) -> void:
 	name = &"TokenShelf"
 	size = Vector2(WIDTH, HEIGHT)
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -43,7 +44,7 @@ func setup(front: CardView, count: int, extra_piles: int, detail: String, all_st
 		hit.button_down.connect(combat_shortcut)
 		hit.tooltip_text += "\nNo combate, use a primeira ficha apta desta pilha."
 	else:
-		hit.pressed.connect(func(): open_requested.emit())
+		hit.pressed.connect(func(): target_or_open_requested.emit())
 	hit.gui_input.connect(_inspect_on_right_click)
 	add_child(hit)
 	var counter := _caption("FICHA  ×%d" % count, 15, INK)
@@ -72,7 +73,7 @@ func setup(front: CardView, count: int, extra_piles: int, detail: String, all_st
 		overflow.add_theme_font_override("font", UITheme.font("bold"))
 		overflow.add_theme_font_size_override("font_size", 15)
 		overflow.add_theme_color_override("font_color", INK)
-		var overflow_ink := TEAL if overflow_hot else GOLD.lerp(tint, 0.25)
+		var overflow_ink := overflow_highlight if overflow_highlight.a > 0 else GOLD.lerp(tint, 0.25)
 		overflow.add_theme_stylebox_override("normal", UITheme.box(BACK, 7, Color(overflow_ink, 0.76), 1))
 		overflow.add_theme_stylebox_override("hover", UITheme.box(Color("#32303b"), 7, overflow_ink, 1, 4))
 		overflow.tooltip_text = "Ver todas as pilhas de fichas"

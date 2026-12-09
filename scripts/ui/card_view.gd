@@ -1445,7 +1445,14 @@ func _draw() -> void:
 	if static_stack_edge:
 		_face_size = size
 		var base_scale := size.x / BASE.x
-		_draw_frame_and_art(_face_look(base_scale, 10.0 * base_scale))
+		var stack_look := _face_look(base_scale, 10.0 * base_scale)
+		# The shelf's front card can reuse the normal action rings without animating
+		# or rebuilding the rest of its static stack face.
+		if highlight.a > 0:
+			_place_card_glow(Vector2.ZERO, 1.0, base_scale, stack_look)
+		elif is_instance_valid(_card_glow):
+			_card_glow.hide()
+		_draw_frame_and_art(stack_look)
 		return
 	# a zoomed card is drawn at its final size (never stretched), growing around its pivot
 	_face_size = (size * zoom).round()
