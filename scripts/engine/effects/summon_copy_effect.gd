@@ -8,7 +8,7 @@ extends Effect
 ## "suppress_on_enter": true makes the copy NOT fire its own Ao Entrar (the Ao Entrar effects of OTHER cards still react
 ## to a unit entering). Because the copy keeps the card_id, it counts for effects that count copies (Elefante Incomodante).
 ## As a ficha it vanishes instead of going to the graveyard or back to the hand.
-## Nothing happens when the field has no free slot or the target is gone.
+## A ficha copy never needs one of the eight regular slots. Nothing happens when the target is gone.
 
 var suppress_on_enter := false
 
@@ -18,7 +18,7 @@ func _read_parameters(data: Dictionary) -> void:
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
 	var original := game.find_unit(target_uid)
-	if original == null or not game.has_free_slot(context.controller):
+	if original == null:
 		return
 	var overrides: Dictionary = original.over.duplicate(true)
 	overrides["token"] = true

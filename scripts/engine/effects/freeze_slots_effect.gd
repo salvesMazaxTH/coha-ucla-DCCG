@@ -19,7 +19,7 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 	var game := context.game
 	var victim: int = game.opponent(context.controller)
 	var victim_state: Dictionary = game.players[victim]
-	var units_on_board: Array = victim_state["board"]
+	var units_on_board := game.normal_board(victim)
 
 	# the pool of slots that can still be frozen: a unit is its own entry, and so is each free empty slot
 	var pool: Array = []

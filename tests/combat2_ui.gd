@@ -59,6 +59,13 @@ func visible_arrows() -> int:
 	return count
 
 
+func own_combat_pile() -> Button:
+	for node in main.layer.get_children():
+		if node.get_meta("token_shelf_owner", -1) == main.viewer and not node.is_queued_for_deletion():
+			return node.find_child("OpenTokenPile", true, false) as Button
+	return null
+
+
 func _run() -> void:
 	var auth := root.get_node_or_null("SupabaseAuth")
 	if auth != null:
@@ -78,10 +85,10 @@ func _run() -> void:
 			return
 	var p := g.active
 	var q := g.opponent(p)
-	var a := put("rato_de_esgoto", p, 6, 8)
-	var b := put("rato_do_ossuario", p, 2, 8)
+	var a := put("guerreiro_igneo", p, 6, 8)
+	var b := put("guerreiro_igneo", p, 2, 8)
 	var c := put("rato_de_esgoto", q, 1, 2)
-	var d := put("rato_do_ossuario", q, 1, 2)
+	var d := put("rato_de_esgoto", q, 1, 2)
 	seat()
 	check(push("IR PARA O COMBATE"), "combat button starts priority stage")
 	check(pass_until("attacks"), "both players can pass toward selection")
@@ -98,12 +105,30 @@ func _run() -> void:
 		"rebuilding the table reuses arrows instead of leaving ghosts")
 	check(push("DECLARAR ATACANTES"), "explicit simultaneous declaration button")
 	check(pass_until("blockers"), "attacker and defender pass into blockers")
-	check(main._unit_click_acted(main.views[c.uid]), "click own blocker opens aim")
-	check(main._unit_click_acted(main.views[a.uid]), "click attacker assigns first blocker")
+	check(not main.views.has(c.uid), "unassigned token stays in its pile")
+	check(a.exhausted and b.exhausted and is_equal_approx(main.views[a.uid].rotation, PI / 2.0) and is_equal_approx(main.views[b.uid].rotation, PI / 2.0), "regular attackers are already sideways when blockers are chosen")
+	var pile := own_combat_pile()
+	check(pile != null, "own pile offers the basic blocker gesture")
+	if pile == null:
+		quit(1)
+		return
+	pile.button_down.emit()
+	check(main.targeting.get("uid", 0) == c.uid and main.aim_drag, "press pile aims its first eligible member")
+	main._aim_release(main.visual_rect_of(main.views[a.uid]).get_center(), true)
 	seat()
-	check(main._unit_click_acted(main.views[d.uid]), "second blocker can be aimed")
-	check(main._unit_click_acted(main.views[a.uid]), "two creatures can block one attacker")
+	check(main.views.has(c.uid) and g.combat_system().blocker_assignments.has(c.uid), "drag one token to attacker: assigned token becomes a real table actor")
+	check(a.exhausted and b.exhausted and is_equal_approx(main.views[a.uid].rotation, PI / 2.0) and is_equal_approx(main.views[b.uid].rotation, PI / 2.0), "token blocker formation must not straighten exhausted attackers")
+	check(is_zero_approx(main.views[c.uid].rotation), "blocking does not turn a ready token sideways")
+	pile = own_combat_pile()
+	if pile == null:
+		check(false, "second distinct pile becomes available")
+		quit(1)
+		return
+	pile.button_down.emit()
+	check(main.targeting.get("uid", 0) == d.uid, "second token can be aimed directly")
+	main._aim_release(main.visual_rect_of(main.views[a.uid]).get_center(), true)
 	seat()
+	check(main.views.has(d.uid) and g.combat_system().block_assignments[a.uid].size() == 2, "two token blockers have separate actors")
 	check(push("CONFIRMAR BLOQUEIOS"), "defender confirms paid-free blocks")
 	check(pass_until("block_order"), "attacker enters order choice")
 	var first_order := g.combat_system().blocker_order_for(a.uid).duplicate()
@@ -129,4 +154,66 @@ func _run() -> void:
 	check(visible_arrows() == 0, "all arrows disappear after damage even after multiple redraws")
 	main.table_overlays.open_stops_menu()
 	check(is_instance_valid(main.concede_view), "configuration opens the priority stop menu")
+	main.table_overlays.close_concede()
+	await _test_dense_combat()
 	quit(1 if failures else 0)
+
+
+func _test_dense_combat() -> void:
+	main.start_match(false, "fogo", "agua")
+	var g: GameState = main.g
+	g.auto_pass = [false, false]
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	for i in 16:
+		if g.step == "main1": break
+		g.pass_priority(g.decider())
+	for i in 8:
+		put("guerreiro_igneo", 0, 2, 3)
+	var units: Array[Card] = []
+	for i in 28:
+		units.append(put("esqueleto_guerreiro", 0, 1, 1))
+	seat()
+	if not push("IR PARA O COMBATE") or not pass_until("attacks"):
+		check(false, "dense test entered the attacker window")
+		return
+	check(push("ESCOLHER TODOS"), "all 36 combatants can be selected")
+	seat()
+	var rows := {}
+	var rects: Array[Rect2] = []
+	var disjoint := true
+	for unit in units:
+		var card: CardView = main.views.get(unit.uid)
+		if card == null:
+			disjoint = false
+			continue
+		var r: Rect2 = main.visual_rect_of(card)
+		for previous in rects:
+			if previous.intersects(r): disjoint = false
+		rects.append(r)
+		rows[roundi(r.get_center().y)] = true
+	check(disjoint and rects.size() == 28 and rows.size() > 1, "each of 28 identical attackers has a distinct position in multiple rows")
+	var fallen: Card = units.pop_back()
+	g.players[0]["board"].erase(fallen)
+	g.phase = "main"
+	main._play_events([])
+	check(units.all(func(c: Card): return not main.views.has(c.uid)), "surviving token cards collapse back into the stack outside combat")
+	var returning := 0
+	var traveler: CardView
+	var fallen_dissolves := false
+	for node in main.fx.get_children():
+		if not (node is CardView):
+			continue
+		if node.uid == fallen.uid:
+			fallen_dissolves = node.material is ShaderMaterial and node.material.shader.resource_path.ends_with("/dissolve.gdshader")
+		elif units.any(func(c: Card): return c.uid == node.uid) and node.material == null:
+			returning += 1
+			traveler = node
+	check(returning == units.size(), "returning token actors remain intact instead of using the death shader")
+	check(fallen_dissolves, "a token actually removed from the battlefield retains its dissolve")
+	if traveler != null:
+		var origin_distance: float = main.fx_library.center_of(traveler).distance_to(main._token_shelf_position(0) + Vector2(59.0, 77.0))
+		await create_timer(0.23).timeout
+		check(is_instance_valid(traveler) and main.fx_library.center_of(traveler).distance_to(main._token_shelf_position(0) + Vector2(59.0, 77.0)) < origin_distance, "the live token actually moves toward its pile")
+		await create_timer(0.30).timeout
+		check(not is_instance_valid(traveler), "the flight actor is cleaned up on arrival")

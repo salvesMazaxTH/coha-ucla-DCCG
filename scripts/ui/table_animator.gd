@@ -238,6 +238,59 @@ func show_handoff_forecasts() -> void:
 	handoff_forecasts.clear()
 
 
+func _is_token_actor(view: CardView) -> bool:
+	return bool(view.inst.get("over", {}).get("token", CardDB.card(view.card_id).get("token", false)))
+
+
+func _summon_is_token(event: Dictionary) -> bool:
+	return bool(event.get("token_over", {}).get("token", CardDB.card(event["card_id"]).get("token", false)))
+
+
+## Resolve a normal hit or token counterattack on the existing shared impact beat.
+func _lunge_token_reply(striker: CardView, target: Control, src: int, dst: int, timing: Dictionary, cursor: float) -> Vector2:
+	var token_striker := _is_token_actor(striker)
+	var reciprocal: bool = src == timing["dst"] and dst == timing["src"]
+	if reciprocal and (not token_striker or not timing["token_reply"]):
+		if token_striker:
+			fx_library.lunge_at_target(striker, target, timing["hit"] - FxLibraryScript.LUNGE_IMPACT_TIME)
+			timing["token_reply"] = true
+		return Vector2(timing["hit"], cursor)
+	if src == timing["src"] and (not token_striker or dst != timing["dst"]):
+		return Vector2(timing["hit"], cursor)
+	fx_library.lunge_at_target(striker, target, cursor)
+	timing["hit"] = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
+	timing["src"] = src
+	timing["dst"] = dst
+	timing["token_reply"] = false
+	return Vector2(timing["hit"], cursor + FxLibraryScript.LUNGE_TOTAL_TIME)
+
+
+const TOKEN_RETURN_TIME := 0.26
+
+
+func _fly_token_to_stack(card_view: CardView, token: Card, delay: float) -> void:
+	var from := fx_library.pose_of(card_view)
+	var center: Vector2 = host._token_shelf_position(token.owner) + Vector2(59.0, 77.0)
+	var to := {"c": center, "rot": 0.0, "w": CardView.BASE.x * 0.72}
+	card_view.z_index = 20
+	var flight := fx_library.fly_card(card_view, from, to, delay, TOKEN_RETURN_TIME, 12.0)
+	flight.tween_callback(card_view.queue_free)
+
+
+## If the replay held survivors on the field until its final redraw, give them the same return.
+func return_stacked_tokens(old: Dictionary) -> float:
+	var duration := 0.0
+	for uid: int in old:
+		var token: Card = g.find_unit(uid)
+		if token == null or not token.is_token() or views.has(uid):
+			continue
+		var before: Dictionary = old[uid]
+		var card_view := fx_library.make_ghost(before["card_id"], before["inst"], before["pose"])
+		_fly_token_to_stack(card_view, token, 0.0)
+		duration = TOKEN_RETURN_TIME
+	return duration
+
+
 ## Returns the time (s) at which everything has settled.
 func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float:
 	if pending_pass:
@@ -276,11 +329,16 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			special_relic_exit_uids[int(e["uid"])] = true
 		elif e["type"] == "death_prevented":
 			special_relic_exit_uids[int(e["ward_uid"])] = true
+	var token_returns := {} # visual actors of tokens still on the board
 	var ghost_exiled: Array = [] ## parallel to ghosts
 	for k in old:
 		if k is int and k > 0 and not views.has(k) and not old[k]["hand"] and old[k]["inst"].has("damage"):
 			var gh := fx_library.make_ghost(old[k]["card_id"], old[k]["inst"], old[k]["pose"])
 			actors[k] = gh
+			var token: Card = g.find_unit(k)
+			if token != null and token.is_token() and not exiled.has(k):
+				token_returns[gh] = token
+				continue
 			ghosts.append(gh)
 			ghost_exiled.append(exiled.has(k))
 	# A unit summoned and killed inside the same batch (the Fantoche de Trapos taking a blow in Hikari's
@@ -293,6 +351,12 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			died_uids[e["uid"]] = true
 	var short_lived := { } ## uid -> ghost of a unit that lives and dies inside this batch
 	var short_lived_per_player := { }
+	var short_lived_token_per_player := { }
+	var short_lived_token_counts := { }
+	for e in events:
+		if e["type"] == "summon" and died_uids.has(e["uid"]) and _summon_is_token(e):
+			var owner: int = e["player"]
+			short_lived_token_counts[owner] = int(short_lived_token_counts.get(owner, 0)) + 1
 	var dissolved_early := { } ## ghosts already dissolved at their death (the settle loop skips them)
 	for e in events:
 		if (
@@ -301,19 +365,25 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 		):
 			continue
 		var owner_player: int = e["player"]
-		var lane_index: int = host.laid_out_slots(owner_player) + int(short_lived_per_player.get(owner_player, 0))
-		short_lived_per_player[owner_player] = int(short_lived_per_player.get(owner_player, 0)) + 1
-		var lane_cell: Vector2 = host.board_cell(lane_index + 1, lane_index)
-		var lane_y: float = host.board_lane_y(owner_player)
-		var short_ghost := fx_library.make_ghost(e["card_id"], { }, { "c": Vector2.ZERO, "rot": 0.0, "w": 1.0 })
-		fx_library.apply_pose(
-			short_ghost,
-			{
+		var summon_inst := {"owner": owner_player, "uid": e["uid"], "over": e.get("token_over", {})}
+		var short_ghost := fx_library.make_ghost(e["card_id"], summon_inst, { "c": Vector2.ZERO, "rot": 0.0, "w": 1.0 })
+		var arrival_pose: Dictionary
+		if _summon_is_token(e):
+			var slot := int(short_lived_token_per_player.get(owner_player, 0))
+			short_lived_token_per_player[owner_player] = slot + 1
+			arrival_pose = host.token_replay_pose(owner_player, slot, int(short_lived_token_counts[owner_player]))
+		else:
+			var lane_index: int = host.laid_out_slots(owner_player) + int(short_lived_per_player.get(owner_player, 0))
+			short_lived_per_player[owner_player] = int(short_lived_per_player.get(owner_player, 0)) + 1
+			var lane_cell: Vector2 = host.board_cell(lane_index + 1, lane_index)
+			var lane_y: float = host.board_lane_y(owner_player)
+			arrival_pose = {
 				"c": Vector2(roundf(lane_cell.x + lane_cell.y / 2.0), roundf(lane_y) + short_ghost.size.y / 2.0),
 				"rot": 0.0,
 				"w": short_ghost.size.x,
-			},
-		)
+			}
+		fx_library.apply_pose(short_ghost, arrival_pose)
+		short_ghost.set_meta(&"arrival_scale", short_ghost.scale)
 		short_ghost.scale = Vector2.ZERO # hidden until its summon event pops it in
 		short_ghost.z_index = 20
 		actors[e["uid"]] = short_ghost
@@ -341,9 +411,8 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	host.sync_enemy_hand_count()
 	var placed_uids := { } ## units whose "card placed" sound already played with their "play" event
 	var in_combat := false
-	var last_src := 0
-	var last_dst := 0
-	var hit_t := 0.0
+	var strike_timing := {"src": 0, "dst": 0, "hit": 0.0, "token_reply": false}
+	var combat_token_uids := {}
 	var trig_src := 0 ## unit whose trigger caused the events that follow (0 = none)
 	var trig_style := "" ## how that unit's shots fly: its card's "hit_fx", or the chosen option's own "hit_fx"
 	var trig_shots := 0 ## bolts that trigger already fired (only the first one charges up slowly)
@@ -390,6 +459,13 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 		views[uid].queue_redraw()
 	for e in events:
 		var et: String = e["type"]
+		var protected_exchange := false
+		if in_combat and et in ["dodge", "supreme_shield_break"]:
+			var source: CardView = actors.get(e.get("src", 0)) as CardView
+			var target: CardView = actors.get(e.get("uid", 0)) as CardView
+			protected_exchange = source != null and target != null and (
+				_is_token_actor(source) or _is_token_actor(target)
+			)
 		# a new action or a blow from some other unit ends the trigger's chain of effects
 		# (damage the trigger's own unit deals outside combat still belongs to the trigger)
 		# (a spell cast from a Leader, trig_src < 0, deals its damage with the spell card as source, so
@@ -469,11 +545,12 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 		# with the dissolve at the end, and a played card makes its sound when it lands.
 		# The card fan accompanies an actual redraw, not a decision to keep.
 		if not et in ["play", "damage", "shield_break", "heal", "death", "banish", "leader_hit_negated"] \
+				and not protected_exchange \
 				and not (et == "summon" and placed_uids.has(e["uid"])) \
 				and not (et == "enter_from_deck" and views.get(e["uid"]) is CardView) \
 				and not (et == "mulligan" and int(e.get("count", 0)) == 0):
 			Sfx.play_event(e, cursor, in_combat)
-		if e.has("uid") and et not in ["silence", "shield_break"]:
+		if e.has("uid") and not protected_exchange and et not in ["silence", "shield_break"]:
 			statuses.at(e, actors.get(e["uid"]), cursor)
 		match et:
 			"trigger":
@@ -717,13 +794,28 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 						col = Color("#ff9d6e") # same warm tone as the Crítico tag
 					elif e["type"] in ["heal_block", "heal_prevented"]:
 						col = CardView.HEAL_BLOCK_COL
-					fx_library.hit_impact(actors[e["uid"]], lbl, col, cursor, false)
+					var feedback_time := cursor
+					if protected_exchange:
+						var protected_uid: int = e["uid"]
+						var prevented_src: int = e["src"]
+						var source_view: CardView = actors[prevented_src]
+						var target_view: CardView = actors[protected_uid]
+						if _is_token_actor(source_view):
+							combat_token_uids[prevented_src] = true
+						if _is_token_actor(target_view):
+							combat_token_uids[protected_uid] = true
+						var exchange := _lunge_token_reply(source_view, target_view, prevented_src, protected_uid, strike_timing, cursor)
+						feedback_time = exchange.x
+						cursor = exchange.y
+						statuses.at(e, target_view, feedback_time)
+						Sfx.play_event(e, feedback_time, in_combat)
+					fx_library.hit_impact(actors[e["uid"]], lbl, col, feedback_time, false)
 					if e["type"] == "freeze":
 						fx_library.freeze_fx(actors[e["uid"]], cursor)
 					elif e["type"] == "thaw":
 						fx_library.frost_shards(fx_library.center_of(actors[e["uid"]]), cursor, 16)
 					elif e["type"] == "supreme_shield_break":
-						fx_library.supreme_shield_fx(actors[e["uid"]], cursor)
+						fx_library.supreme_shield_fx(actors[e["uid"]], feedback_time)
 					elif e["type"] in ["condemn", "doom"]:
 						fx_library.doom_fx(actors[e["uid"]], cursor, e["type"] == "doom")
 					elif e["type"] in ["heal_block", "heal_prevented"]:
@@ -799,7 +891,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				if rebirth in ["phoenix_rebirth", "jeff_return"] and actors.get(e["uid"]) is CardView:
 					var returning: CardView = actors[e["uid"]]
 					if short_lived.has(e["uid"]):
-						returning.scale = Vector2.ONE
+						returning.scale = returning.get_meta(&"arrival_scale", Vector2.ONE)
 					var origin: Vector2 = fx_library.center_of(returning)
 					if rebirth == "jeff_return":
 						origin = host.graveyard_pose(int(e["player"]))["c"]
@@ -822,7 +914,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					var arriving: CardView = short_lived[e["uid"]]
 					var pop := arriving.create_tween()
 					pop.tween_interval(cursor)
-					pop.tween_property(arriving, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+					pop.tween_property(arriving, "scale", arriving.get_meta(&"arrival_scale", Vector2.ONE), 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 					fx_library.spawn_embers(fx_library.center_of(arriving), cursor, elem_color(arriving.card_id).lightened(0.3), 20)
 					cursor += FxLibraryScript.SHORT_LIVED_ARRIVAL_TIME
 				if e["type"] == "search_take" and int(e["player"]) != viewer:
@@ -970,7 +1062,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				if short_lived.has(e["uid"]):
 					# the stand-in falls right after taking the blow, not at the end of the whole batch
 					var fallen: CardView = short_lived[e["uid"]]
-					var fall_t := maxf(cursor, hit_t) + 0.1
+					var fall_t := maxf(cursor, float(strike_timing["hit"])) + 0.1
 					var fall_col := elem_color(fallen.card_id)
 					fallen.dissolve(fall_t, fall_col.lightened(0.2), 0.6)
 					fx_library.spawn_embers(fx_library.center_of(fallen), fall_t + 0.1, fall_col)
@@ -979,7 +1071,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					cursor = maxf(cursor, fall_t + 0.3)
 			"combat_damage":
 				in_combat = true
-			"start_turn", "end_turn", "combat_end":
+			"start_turn", "end_turn", "combat_end", "combat_damage_resolved":
 				in_combat = false
 				if et == "start_turn":
 					var new_turn := int(e["turn"])
@@ -1019,14 +1111,14 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var ward_src: int = e.get("src", 0)
 				var ward_t := cursor + 0.12
 				if in_combat and ward_src > 0 and actors.has(ward_src) and ward_leader != null:
-					if ward_src == last_src:
-						ward_t = hit_t
+					if ward_src == strike_timing["src"]:
+						ward_t = strike_timing["hit"]
 					else:
 						fx_library.lunge_at_target(actors[ward_src], ward_leader, cursor)
-						hit_t = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
-						ward_t = hit_t
-						last_src = ward_src
-						last_dst = GameState.LEADER_UID[e["player"]]
+						strike_timing["hit"] = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
+						ward_t = strike_timing["hit"]
+						strike_timing["src"] = ward_src
+						strike_timing["dst"] = GameState.LEADER_UID[e["player"]]
 						cursor += FxLibraryScript.LUNGE_TOTAL_TIME
 				var ward_ghost: CardView = null
 				if old.has(e["uid"]): # the Chamber is already gone from the table: a ghost stands in for it
@@ -1042,14 +1134,14 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var negated_src: int = e.get("src", 0)
 				var negated_t := cursor + 0.12
 				if in_combat and negated_src > 0 and actors.has(negated_src) and negated_leader != null:
-					if negated_src == last_src:
-						negated_t = hit_t
+					if negated_src == strike_timing["src"]:
+						negated_t = strike_timing["hit"]
 					else:
 						fx_library.lunge_at_target(actors[negated_src], negated_leader, cursor)
-						hit_t = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
-						negated_t = hit_t
-						last_src = negated_src
-						last_dst = e["uid"]
+						strike_timing["hit"] = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
+						negated_t = strike_timing["hit"]
+						strike_timing["src"] = negated_src
+						strike_timing["dst"] = e["uid"]
 						cursor += FxLibraryScript.LUNGE_TOTAL_TIME
 				else:
 					cursor += 0.12
@@ -1065,14 +1157,14 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var saved_src: int = e.get("src", 0)
 				var saved_t := cursor + 0.12
 				if in_combat and saved_src > 0 and actors.has(saved_src) and saved_unit_view != null:
-					if saved_src == last_src:
-						saved_t = hit_t
+					if saved_src == strike_timing["src"]:
+						saved_t = strike_timing["hit"]
 					else:
 						fx_library.lunge_at_target(actors[saved_src], saved_unit_view, cursor)
-						hit_t = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
-						saved_t = hit_t
-						last_src = saved_src
-						last_dst = e["uid"]
+						strike_timing["hit"] = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
+						saved_t = strike_timing["hit"]
+						strike_timing["src"] = saved_src
+						strike_timing["dst"] = e["uid"]
 						cursor += FxLibraryScript.LUNGE_TOTAL_TIME
 				var baluarte_ghost: CardView = null
 				if old.has(e["ward_uid"]): # the Baluarte is already gone from the table: a ghost stands in for it
@@ -1123,18 +1215,19 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				var t := cursor
 				if (
 					e["type"] in ["damage", "shield_break"] and in_combat
-					and e.get("src", 0) > 0 and actors.has(e["src"]) and actors.has(dst)
+					and actors.get(e.get("src", 0)) is CardView and actors.has(dst)
 				):
 					var src: int = e["src"]
-					if src == last_src or (src == last_dst and dst == last_src):
-						t = hit_t
-					else:
-						fx_library.lunge_at_target(actors[src], actors[dst], cursor)
-						hit_t = cursor + FxLibraryScript.LUNGE_IMPACT_TIME
-						t = hit_t
-						last_src = src
-						last_dst = dst
-						cursor += FxLibraryScript.LUNGE_TOTAL_TIME
+					var striker: CardView = actors[src]
+					var recipient: Control = actors[dst]
+					var token_striker := _is_token_actor(striker)
+					if token_striker:
+						combat_token_uids[src] = true
+					if recipient is CardView and _is_token_actor(recipient):
+						combat_token_uids[dst] = true
+					var exchange := _lunge_token_reply(striker, recipient, src, dst, strike_timing, cursor)
+					t = exchange.x
+					cursor = exchange.y
 				else:
 					cursor += 0.12
 				if et == "shield_break":
@@ -1185,6 +1278,8 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 							fx_library.hit_impact(actors[dst], "Escudo!", Color("#9fe3ff"), t, false)
 	var settle := cursor + 0.1
 	statuses.finish(actors, settle)
+	for card_view: CardView in token_returns:
+		_fly_token_to_stack(card_view, token_returns[card_view], settle)
 	var board_t := settle + (0.4 if not ghosts.is_empty() else 0.0)
 	for i in ghosts.size():
 		var gh: CardView = ghosts[i]
@@ -1241,7 +1336,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				on_arrival = host._hand_limit_card_landed
 			fx_library.draw_from_deck(v, to, appear.get(k, 0.0) + 0.18 * deck_n, on_arrival, plunder_draw_sources.get(k, viewer))
 			deck_n += 1
-		else:
+		elif not combat_token_uids.has(k) or appear.has(k):
 			var resting_scale: Vector2 = v.scale # a tapped unit rests smaller (see _render_board)
 			v.scale = Vector2.ZERO
 			var tw: Tween = v.create_tween()

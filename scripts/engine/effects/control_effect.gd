@@ -23,12 +23,16 @@ func _read_parameters(data: Dictionary) -> void:
 
 ## Why a unit cannot be taken right now (used both to filter the targets and to guard the effect itself).
 ## `swapping`: the thief gives a unit in exchange, so a full field is no obstacle.
-static func can_take(game: GameState, thief: int, unit: Card, swapping := false) -> bool:
+static func can_take(game: GameState, thief: int, unit: Card, source: Card = null) -> bool:
 	if unit == null or unit.owner == thief or unit.zone != "board":
 		return false
 	if unit.incarnation or unit.home_owner >= 0:
 		return false
-	return swapping or game.has_free_slot(thief)
+	if source == null:
+		return unit.is_token() or game.has_free_slot(thief)
+	if unit.is_token() == source.is_token():
+		return true
+	return game.has_free_slot(unit.owner if unit.is_token() else thief)
 
 ## True when `source` (the unit that carries a swap ability) can go to the enemy side: it must be standing on
 ## the field, be the thief's own unit (not a borrowed one) and not be an Encarnação.
@@ -45,7 +49,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		# the exchange needs both halves: without the source on the field nothing happens at all
 		if not can_be_swapped_out(source) or source.owner != thief:
 			return
-	if not can_take(game, thief, unit, swap_with_self):
+	if not can_take(game, thief, unit, source):
 		return
 	var victim: int = unit.owner
 	_move_to_side(game, unit, thief, true)
@@ -59,7 +63,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 func _move_to_side(game: GameState, unit: Card, new_controller: int, ready_to_fight: bool) -> void:
 	var real_owner: int = unit.owner
 	game.players[real_owner]["board"].erase(unit)
-	game.players[new_controller]["board"].append(unit)
+	game.insert_board_card(new_controller, unit)
 	unit.home_owner = real_owner
 	unit.owner = new_controller
 	if ready_to_fight:

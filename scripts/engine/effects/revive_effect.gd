@@ -63,7 +63,7 @@ func _revive_self(context: EffectContext) -> void:
 	var new_attack: int = dying.atk - dying.lasting_growth_atk + attack_change
 	var new_health: int = dying.hp - dying.lasting_growth_hp + health_change
 	var player: Dictionary = game.players[context.controller]
-	if new_attack + dying.lasting_growth_atk <= 0 or new_health + dying.lasting_growth_hp <= 0 or not game.has_free_slot(context.controller):
+	if new_attack + dying.lasting_growth_atk <= 0 or new_health + dying.lasting_growth_hp <= 0 or not (dying.is_token() or game.has_free_slot(context.controller)):
 		return
 	# while on the board it is not a graveyard card, so it leaves the graveyard
 	player["graveyard"].erase(dying)

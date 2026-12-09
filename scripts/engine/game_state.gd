@@ -644,6 +644,26 @@ func find_enchantment(uid: int) -> Card:
 	return null
 
 
+## The eight physical creature slots exclude every ficha, including a token copy of a normal card.
+func normal_board(p: int) -> Array:
+	return players[p]["board"].filter(func(unit: Card) -> bool: return not unit.is_token())
+
+
+## Whether a summon by card ID can enter without first making room.
+func can_summon_card(p: int, card_id: String, overrides: Dictionary = {}) -> bool:
+	return bool(overrides.get("token", CardDB.card(card_id).get("token", false))) or has_free_slot(p)
+
+
+## Physical order is the regular creatures followed by the compact token shelf.
+func insert_board_card(p: int, c: Card, slot := -1) -> void:
+	var board: Array = players[p]["board"]
+	if c.is_token():
+		board.append(c)
+		return
+	var normal_count := normal_board(p).size()
+	board.insert(clampi(slot, 0, normal_count) if slot >= 0 else normal_count, c)
+
+
 ## How many of p's BOARD_LIMIT creature slots are taken: creatures plus the slots
 ## of p's units that an enemy is borrowing right now (take_control): those slots stay reserved so the unit can come home.
 ## A reserved slot is shared with an enemy unit p is holding at the same time (a swap): at the end of the turn one
@@ -651,13 +671,13 @@ func find_enchantment(uid: int) -> Card:
 func slots_used(p: int) -> int:
 	var away := 0 # p's units standing on the enemy field
 	for borrowed: Card in players[opponent(p)]["board"]:
-		if borrowed.home_owner == p:
+		if borrowed.home_owner == p and not borrowed.is_token():
 			away += 1
 	var held := 0 # the enemy's units standing on p's field
 	for borrowed: Card in players[p]["board"]:
-		if borrowed.home_owner >= 0:
+		if borrowed.home_owner >= 0 and not borrowed.is_token():
 			held += 1
-	return players[p]["board"].size() + maxi(0, away - held)
+	return normal_board(p).size() + maxi(0, away - held)
 
 
 ## True while p still has a free creature slot. Slots frozen by Rei Gelado don't count.
@@ -678,9 +698,26 @@ func room_banish_options(p: int) -> Array:
 	if has_free_slot(p):
 		return options
 	if not survival_ward_active(p): # a banish prevented by the ward cannot pay a placement cost
-		for unit: Card in players[p]["board"]:
-			options.append(unit.uid)
+		for unit: Card in normal_board(p):
+			if normal_removal_frees_slot(p, unit):
+				options.append(unit.uid)
 	return options
+
+
+## Removing a token never frees one of the eight. Removing a swapped-in normal unit
+## only frees a slot if it is not the unit currently covering a borrowed-out unit's return.
+func normal_removal_frees_slot(p: int, unit: Card) -> bool:
+	if unit == null or unit.is_token():
+		return false
+	if unit.home_owner < 0:
+		return true
+	var own: Array = normal_board(p)
+	var away := slots_used(p) - own.size()
+	if away > 0:
+		return false
+	var held := own.filter(func(c: Card) -> bool: return c.home_owner >= 0).size()
+	var loaned := normal_board(opponent(p)).filter(func(c: Card) -> bool: return c.home_owner == p).size()
+	return held > loaned
 
 
 ## Move a card from its owner's graveyard into the deck, then shuffle.
@@ -2275,7 +2312,7 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 		# with "swap_with_self" the unit that carries the ability must also be able to go across (and no free slot is needed)
 		if effect.get("action", "") == "take_control" and unit != null:
 			var swapping: bool = effect.get("swap_with_self", false)
-			if not ControlEffect.can_take(self, opponent(unit.owner), unit, swapping):
+			if not ControlEffect.can_take(self, opponent(unit.owner), unit, find_unit(self_uid) if swapping else null):
 				return false
 			if swapping and not ControlEffect.can_be_swapped_out(find_unit(self_uid)):
 				return false
@@ -2344,6 +2381,8 @@ func targets_blocked_by_reach(p: int, spec: String, self_uid: int = 0) -> bool:
 func card_targets(p: int, cd: Dictionary, inst: Card = null) -> Array:
 	var spec := card_spec(cd)
 	var out := valid_targets(p, spec, 0, false, cd.get("effects", []))
+	if cd.get("cost_sacrifice", false) and not has_free_slot(p) and not cd.get("token", false) and (inst == null or not inst.is_token()):
+		out = out.filter(func(uid: int) -> bool: return normal_removal_frees_slot(p, find_unit(uid)))
 	if spec != "enemy_stack":
 		return affordable_aims(p, out, cost_of(p, cd, inst), _battery_pays_card(cd))
 	var ok: Array = []
@@ -2477,7 +2516,7 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 		return false
 	if is_subito_play(p, cd):
 		# Súbito is a Rápido play, so the Bateria counts
-		return inst.zone == "hand" and has_slot_or_banish(p) and not cd.get("cost_sacrifice", false) \
+		return inst.zone == "hand" and (inst.is_token() or has_slot_or_banish(p)) and not cd.get("cost_sacrifice", false) \
 				and subito_cost(p, cd, inst) <= budget(p, true, cd)
 	if cost_of(p, cd, inst) > budget(p, _battery_pays_card(cd), cd):
 		return false
@@ -2485,8 +2524,8 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 		if not _sorcery_time(p):
 			return false
 		if cd.get("cost_sacrifice", false):
-			return not survival_ward_active(p) and not players[p]["board"].is_empty()
-		return has_slot_or_banish(p) # on a full field the player banishes one of their permanents
+			return not survival_ward_active(p) and players[p]["board"].any(func(ally: Card) -> bool: return inst.is_token() or has_free_slot(p) or normal_removal_frees_slot(p, ally))
+		return inst.is_token() or has_slot_or_banish(p) # on a full field the player banishes one of their permanents
 	if CardDB.is_relic(cd):
 		return can_cast_speed(p, speed_of(cd)) # artifacts never use a creature slot
 	if not can_cast_speed(p, speed_of(cd)):
@@ -2564,6 +2603,8 @@ func can_cast_incarnation(p: int) -> bool:
 ## True when playing this card takes a field slot, so a full field makes the player banish a permanent
 ## first. A unit paid by sacrifice frees its own slot, and a plain spell never takes one.
 func takes_field_slot(cd: Dictionary, as_subito := false) -> bool:
+	if cd.get("token", false):
+		return false
 	if as_subito:
 		return true
 	if cd["type"] == "unit":
@@ -2576,7 +2617,7 @@ func takes_field_slot(cd: Dictionary, as_subito := false) -> bool:
 func _banish_for_room(p: int, banish_uid: int, slot: int) -> int:
 	var banished_unit := find_unit(banish_uid)
 	if banished_unit != null:
-		var banished_index: int = players[p]["board"].find(banished_unit)
+		var banished_index: int = normal_board(p).find(banished_unit)
 		if banished_index < slot:
 			slot -= 1 # the slot was picked with the banished unit still on the board
 		banish_unit(banished_unit)
@@ -3165,7 +3206,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	if cd.get("type", "") == "provision":
 		return _play_provision(p, inst, cd, target)
 	var as_subito := is_subito_play(p, cd)
-	var must_banish := takes_field_slot(cd, as_subito) and not has_free_slot(p)
+	var must_banish := not inst.is_token() and takes_field_slot(cd, as_subito) and not has_free_slot(p)
 	if must_banish and not room_banish_options(p).has(banish_uid):
 		return [] # a full field needs a valid permanent to banish
 	if as_subito:
@@ -3174,6 +3215,8 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	var spec := target_spec(cd["effects"])
 	if sacrifice:
 		if not valid_targets(p, "ally_unit").has(target):
+			return []
+		if not inst.is_token() and not has_free_slot(p) and not normal_removal_frees_slot(p, find_unit(target)):
 			return []
 	elif cd["type"] != "unit" and spec != "" and not card_targets(p, cd, inst).has(target):
 		return []
@@ -3227,7 +3270,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		slot = _banish_for_room(p, banish_uid, slot)
 	if sacrifice:
 		# additional cost: the chosen ally dies first (its Ao Morrer / Aliado Morre resolve before the card enters)
-		var sacrificed_index: int = pl["board"].find(find_unit(target))
+		var sacrificed_index: int = normal_board(p).find(find_unit(target))
 		if sacrificed_index >= 0 and sacrificed_index < slot:
 			slot -= 1 # the slot was picked with the sacrificed unit still on the board
 		kill_as_sacrifice(find_unit(target), 1000000)
@@ -3235,7 +3278,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		check_state()
 		if phase == "over":
 			return flush_events()
-		if not has_free_slot(p): # a death effect refilled the slot
+		if not inst.is_token() and not has_free_slot(p): # a death effect refilled the slot
 			pl["graveyard"].append(inst)
 			_move(inst, "graveyard")
 			stack_system().settle()
@@ -3540,8 +3583,9 @@ func transform_into(c: Card, into_id: String) -> void:
 			and not c.keywords_until_next_turn.has(keyword) and not c.keywords_until_owner_turn_end.has(keyword)
 		):
 			carried_keywords.append(keyword)
+	var was_token := c.is_token()
 	c.card_id = into_id
-	c.over = { }
+	c.over = {"token": true} if was_token else {}
 	c.used_turn = { }
 	# the "every N events" counts are keyed by effect index, which means something else on the new card
 	c.trigger_counts = { }
@@ -3588,7 +3632,7 @@ func _return_borrowed_unit(c: Card) -> void:
 	var thief: int = c.owner
 	players[thief]["board"].erase(c)
 	_end_borrowed_control(c)
-	players[c.owner]["board"].append(c)
+	insert_board_card(c.owner, c)
 	emit_event({ "type": "control_return", "uid": c.uid, "from": thief, "to": c.owner })
 
 
@@ -3659,10 +3703,8 @@ func release_creature_seal(source: Card) -> void:
 		var owner := unit.owner
 		players[owner]["banished"].erase(unit)
 		unit.sealed_by_uid = 0
-		if has_free_slot(owner):
-			_summon(owner, unit, unit.incarnation, 0)
-		elif bool(unit.data().get("token", false)):
-			_move(unit, "")
+		if unit.is_token() or has_free_slot(owner):
+			_summon(owner, unit, unit.incarnation, 0, unit.over)
 		else:
 			players[owner]["hand"].append(unit)
 			_move(unit, "hand")
@@ -3950,7 +3992,7 @@ func choose_search(p: int, card_uid: int) -> Array:
 		pending_search.clear()
 		phase = search_return
 		emit_event({ "type": "revive", "player": p, "card_id": chosen["card_id"] })
-		if has_free_slot(p):
+		if can_summon_card(p, String(chosen["card_id"])):
 			_summon(p, Card.new(_uid(), chosen["card_id"], p), false, 0)
 		check_state()
 		stack_system().after_search()
@@ -3959,7 +4001,7 @@ func choose_search(p: int, card_uid: int) -> Array:
 	if pending_search.get("hand_summon", false):
 		# Dona Gertrudes: the chosen card goes from the hand to the board without paying its cost
 		var summoned_card := _hand_card(p, card_uid)
-		if summoned_card == null or not has_free_slot(p):
+		if summoned_card == null or (not summoned_card.is_token() and not has_free_slot(p)):
 			return []
 		players[p]["hand"].erase(summoned_card)
 		pending_search.clear()
@@ -4400,6 +4442,9 @@ func _summon(
 		players[p]["graveyard"].append(c)
 		_move(c, "graveyard", {"summon_interdicted": true})
 		return # never occupied the board: no unit_entered, Ao Entrar, or Ao Morrer
+	if c.is_token() and not bool(over.get("token", false)) and not CardDB.card(card_id).get("token", false):
+		over = over.duplicate()
+		over["token"] = true
 	c.enter_board(incarnation or c.incarnation, over) # an Encarnação played back from the hand is still the Encarnação
 	var cd := c.data()
 	if summon_data.get("requiem", false) and cd.get("requiem_end_sacrifice", false):
@@ -4407,13 +4452,12 @@ func _summon(
 	if card_id == "eletroad" and not respond and not summon_data.has("paid_cost"):
 		c.remove_meta("eletroad_paid_temporary")
 	_move(c, "board")
-	var board: Array = players[p]["board"]
-	if slot < 0 or slot >= board.size():
-		board.append(c)
-	else:
-		board.insert(slot, c)
+	insert_board_card(p, c, slot)
 	var entrance := { "type": "summon", "player": p, "uid": uid, "card_id": card_id }
 	entrance.merge(summon_data)
+	# If a copied token leaves in this same batch, only the event can give replay its exact face.
+	if c.is_token() and not c.over.is_empty():
+		entrance["token_over"] = c.over.duplicate(true)
 	emit_event(entrance)
 	# Listeners such as Alderion react to the exact unit that just entered, including summoned Plants.
 	var entered := GameEvent.new("unit_entered", p, c)
@@ -4754,7 +4798,7 @@ func _fire_deck_effects(p: int, trigger: String) -> void:
 				continue
 			var fee := int(e.get("cost", 0))
 			var battery_first := bool(e.get("battery_first", false))
-			if e.get("action", "") == "summon_self" and players[p]["deck"].has(c) and has_free_slot(p) and budget(p, battery_first) >= fee:
+			if e.get("action", "") == "summon_self" and players[p]["deck"].has(c) and (c.is_token() or has_free_slot(p)) and budget(p, battery_first) >= fee:
 				_pay(p, fee, battery_first)
 				players[p]["deck"].erase(c)
 				emit_event({ "type": "enter_from_deck", "player": p, "uid": c.uid, "card_id": c.card_id })
@@ -4787,7 +4831,7 @@ func deck_summon_watches(p: int) -> Array:
 				if budget(p, battery_first) < fee:
 					state = "blocked"
 					missing = "momentum"
-				elif not has_free_slot(p):
+				elif not c.is_token() and not has_free_slot(p):
 					state = "blocked"
 					missing = "room"
 				else:
@@ -5151,9 +5195,9 @@ func _begin_hand_summon(p: int, rarity: String, source_uid: int) -> void:
 	var options: Array = []
 	for c: Card in players[p]["hand"]:
 		var card_data := CardDB.card(c.card_id)
-		if card_data["type"] == "unit" and (rarity == "" or CardDB.canonical_rarity(String(card_data.get("rarity", ""))) == CardDB.canonical_rarity(rarity)):
+		if card_data["type"] == "unit" and (c.is_token() or has_free_slot(p)) and (rarity == "" or CardDB.canonical_rarity(String(card_data.get("rarity", ""))) == CardDB.canonical_rarity(rarity)):
 			options.append({ "uid": c.uid, "card_id": c.card_id })
-	if options.is_empty() or not has_free_slot(p):
+	if options.is_empty():
 		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
 		return
 	pending_search = { "player": p, "source_uid": source_uid, "cards": options, "hand_summon": true }
@@ -5531,11 +5575,13 @@ func _dispose_summon_leftover(p: int, mode: String, looked: Array, summoned: Car
 
 ## "summon_from" with "pick": "random": a random matching card enters at once, no choice.
 func summon_from_random(p: int, e: Dictionary, source_uid: int) -> void:
-	if not has_free_slot(p):
-		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
-		return
 	var found := _summon_from_candidates(p, e)
 	var matches: Array = found["matches"]
+	if not has_free_slot(p):
+		matches = matches.filter(func(c: Card) -> bool: return c.is_token())
+		if matches.is_empty():
+			emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
+			return
 	var summoned: Card = null
 	if not matches.is_empty():
 		summoned = matches[rng.randi_range(0, matches.size() - 1)]
@@ -5550,12 +5596,14 @@ func summon_from_random(p: int, e: Dictionary, source_uid: int) -> void:
 func _begin_summon_from(p: int, e: Dictionary, source_uid: int) -> void:
 	if phase == "search":
 		return
-	if not has_free_slot(p):
-		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
-		return
 	var source := String(e.get("source", "deck"))
 	var found := _summon_from_candidates(p, e)
 	var matches: Array = found["matches"]
+	if not has_free_slot(p):
+		matches = matches.filter(func(c: Card) -> bool: return c.is_token())
+		if matches.is_empty():
+			emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
+			return
 	var looked: Array = found["looked"]
 	var shuffle_after := _summon_from_scans_whole_deck(e)
 	var leftover_mode := String(e.get("leftover", "bottom"))
@@ -5631,7 +5679,7 @@ func _finish_summon_from(p: int, card_uid: int) -> Array:
 				if c.uid == card_uid:
 					summoned = c
 					break
-		if summoned == null or not has_free_slot(p):
+		if summoned == null or (not summoned.is_token() and not has_free_slot(p)):
 			return []
 	pending_search.clear()
 	phase = search_return
@@ -6201,7 +6249,7 @@ func _resolve_fragment_payoffs(p: int) -> void:
 				holders.append(unit)
 				total += unit.fragments
 		# the bearers leave the field before the summon, so they open the room it needs
-		var room_after_ritual := has_free_slot(p) or holders.any(func(unit: Card) -> bool: return not unit.has_kw("indestrutivel"))
+		var room_after_ritual := can_summon_card(p, String(payoff["summon"])) or holders.any(func(unit: Card) -> bool: return normal_removal_frees_slot(p, unit) and not unit.has_kw("indestrutivel"))
 		if total < int(payoff.get("markers", 0)) or not room_after_ritual:
 			continue
 		given.erase(source_card_id)
@@ -6211,7 +6259,7 @@ func _resolve_fragment_payoffs(p: int) -> void:
 		for unit: Card in holders:
 			_destroy_consumed_bearer(unit)
 		_move_dead_units()
-		if has_free_slot(p):
+		if can_summon_card(p, String(payoff["summon"])):
 			_summon(p, Card.new(_uid(), String(payoff["summon"]), p), false, 0)
 
 
@@ -7082,10 +7130,10 @@ func _resolve_scheduled_tokens() -> void:
 			if int(entry["due_turn"]) > turn:
 				players[p]["scheduled_token_summons"].append(entry)
 				continue
-			if not has_free_slot(p):
-				continue # never retries if the row was full at the start of the next turn
+			if not can_summon_card(p, String(entry["card_id"])):
+				continue
 			var card := Card.new(_uid(), String(entry["card_id"]), p)
-			var slot := rng.randi_range(0, players[p]["board"].size())
+			var slot := -1 if card.is_token() else rng.randi_range(0, normal_board(p).size())
 			var visual := {}
 			if card.card_id == "fenix_menor_ficha":
 				visual = entry.duplicate()
@@ -7105,7 +7153,7 @@ func _resolve_delayed_self_revives() -> bool:
 			card.pending_self_revive_turn = 0
 			card.pending_self_revive_atk = 0
 			card.pending_self_revive_hp = 0
-			if revive_atk + card.lasting_growth_atk <= 0 or revive_hp + card.lasting_growth_hp <= 0 or not has_free_slot(p):
+			if revive_atk + card.lasting_growth_atk <= 0 or revive_hp + card.lasting_growth_hp <= 0 or not (card.is_token() or has_free_slot(p)):
 				continue
 			players[p]["graveyard"].erase(card)
 			var overrides: Dictionary = card.over.duplicate(true)

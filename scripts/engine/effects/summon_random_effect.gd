@@ -10,20 +10,24 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		count = game.graveyard_size_of_kind(player, "spell")
 	elif raw.has("per_graveyard"):
 		count = _count_from_graveyard(game, player)
-	if count <= 0 or not game.has_free_slot(player):
+	if count <= 0:
 		return
 
 	# "as_token": the summoned unit is a ficha (it vanishes instead of going to the graveyard or back to the hand)
 	var summon_overrides := {"token": true} if bool(raw.get("as_token", false)) else {}
 	var candidates := _candidate_ids(game, player)
 	if candidates.is_empty():
-		game.emit_event({"type": "search_empty", "player": player, "source_uid": context.self_uid})
+		if game.has_free_slot(player):
+			game.emit_event({"type": "search_empty", "player": player, "source_uid": context.self_uid})
 		return
+	var tokens := candidates if summon_overrides.has("token") else candidates.filter(func(id: String) -> bool: return bool(CardDB.card(id).get("token", false)))
 
 	for _i in count:
-		if not game.has_free_slot(player):
+		# An earlier token's entry effects may have reopened a normal slot; evaluate each summon.
+		var available := candidates if tokens.size() == candidates.size() or game.has_free_slot(player) else tokens
+		if available.is_empty():
 			return
-		var card_id: String = candidates[game.rng.randi_range(0, candidates.size() - 1)]
+		var card_id: String = available[game.rng.randi_range(0, available.size() - 1)]
 		game._summon(player, Card.new(game._uid(), card_id, player), false, 0, summon_overrides)
 
 ## One unit per `per` graveyard cards that pass the filter written in `per_graveyard` (rounded down).

@@ -175,6 +175,35 @@ func has_equipment_room() -> bool:
 func data() -> Dictionary:
 	return CardDB.card_for(card_id, {"over": over})
 
+## Fichas include printed token cards and copies created with instance overrides.
+func is_token() -> bool:
+	return bool(over.get("token", CardDB.card(card_id).get("token", false)))
+
+
+## Permanent identity of a stack; every token still retains its own UID and combat state.
+## Ignore expired/temporary modifiers, damage, spent Escudos/Armadura, and turn counters.
+func token_stack_key() -> String:
+	var identity := over.duplicate()
+	identity.erase("token")
+	var stable_keywords: Array = keywords.duplicate()
+	for keyword in temp_keywords + keywords_until_next_turn + keywords_until_owner_turn_end:
+		if not data().get("keywords", []).has(keyword):
+			stable_keywords.erase(keyword)
+	for keyword in lost_keywords:
+		if not stable_keywords.has(keyword):
+			stable_keywords.append(keyword)
+	stable_keywords.sort()
+	var armor_granted := 0
+	for change: Dictionary in stat_sources:
+		if change.get("until", "") == "":
+			armor_granted += int(change.get("armor", 0))
+	var equipment_identity: Array = []
+	for item: Card in equipped_cards:
+		equipment_identity.append(item.card_id)
+	equipment_identity.sort()
+	return JSON.stringify([card_id, identity, atk, hp, critico, rapidez, stable_keywords, armor_granted, equipment_identity])
+
+
 ## This instance's effects as Effect objects: its own overrides if it has any, else the catalog's.
 func effect_list() -> Array:
 	if over.has("effects"):

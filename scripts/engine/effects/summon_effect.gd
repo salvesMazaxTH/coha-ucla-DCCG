@@ -2,7 +2,7 @@ class_name SummonEffect
 extends Effect
 ## "summon": {"card": <id|"self">, "overrides": {atk, hp, keywords, effects, text...}}.
 ## "self" is the unit whose Ao Morrer is resolving. Overrides stick to the new instance.
-## "count" (default 1) summons that many copies, stopping when the board is full (Inácio Pá-de-Cova).
+## "count" (default 1) summons that many copies, stopping when no slot is available for a non-token (Inácio Pá-de-Cova).
 ## "side": "enemy" summons them for the opponent instead of the controller.
 
 var card_id := "self"
@@ -32,6 +32,6 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 			game.schedule_token_summon(receiving_player, summoned_id, delay_turns, context)
 		return
 	for _copy in summon_count:
-		if not game.has_free_slot(receiving_player):
+		if not game.can_summon_card(receiving_player, summoned_id, overrides):
 			return
 		game._summon(receiving_player, Card.new(game._uid(), summoned_id, receiving_player), false, 0, overrides)

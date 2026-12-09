@@ -6,7 +6,7 @@ extends Effect
 ##   on_challenge:  the defender's counter-blow hits the token instead of the attacker (Hikari attacking).
 ##     Only when there is a counter-blow to avoid: if the attacker kills first (more Rapidez) or the
 ##     defender deals no damage, nothing is summoned, so the board isn't filled for nothing.
-## Does nothing when the board is full (then the summoner takes the blow as usual).
+## A token decoy still enters when the eight regular slots are full.
 
 var card_id := ""
 
@@ -16,7 +16,7 @@ func _read_parameters(data: Dictionary) -> void:
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
 	var summoner := game.find_unit(target_uid)
-	if card_id == "" or summoner == null or not game.has_free_slot(context.controller):
+	if card_id == "" or summoner == null or not game.can_summon_card(context.controller, card_id):
 		return
 	if trigger == "on_challenge":
 		var defender := game.find_unit(context.other_uid)

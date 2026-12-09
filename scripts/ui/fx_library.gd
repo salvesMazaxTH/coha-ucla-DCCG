@@ -288,8 +288,9 @@ func lunge_at_target(a: CardView, target: Control, t: float) -> void:
 	# the tap animation plays after the hit. "lunge" is drawn in the card's own space, so the offset
 	# is turned back by the card's rotation and divided by its scale.
 	tw.tween_callback(func():
-		if not is_instance_valid(target):
+		if not is_instance_valid(target) or is_zero_approx(a.scale.x):
 			return
+		var resting_z := a.z_index
 		a.z_index = 20
 		var offset_to_target: Vector2 = ((center_of(target) - center_of(a)) * 0.72 / a.scale.x).rotated(-a.rotation)
 		var strike := a.create_tween()
@@ -297,7 +298,7 @@ func lunge_at_target(a: CardView, target: Control, t: float) -> void:
 		strike.tween_property(a, "lunge", offset_to_target, LUNGE_STRIKE_TIME).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
 		strike.tween_interval(LUNGE_HOLD_TIME)
 		strike.tween_property(a, "lunge", Vector2.ZERO, LUNGE_RETURN_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-		strike.tween_callback(func(): a.z_index = 0))
+		strike.tween_callback(func(): a.z_index = resting_z))
 
 ## How long a transformation holds the animation queue.
 const TRANSFORM_TIME := 0.75
