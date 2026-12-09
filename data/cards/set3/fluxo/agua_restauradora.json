@@ -1,0 +1,13 @@
+{
+  "name": "Água Restauradora",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "fluxo",
+  "cost": 1,
+  "speed": "lento",
+  "art": "fluxo/agua_restauradora.webp",
+  "provision_effect": "flow_restoration",
+  "effects": [],
+  "text": "Seu Líder recupera 1 de Vida e você compra 1 carta."
+}

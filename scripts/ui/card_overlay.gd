@@ -9,6 +9,7 @@ const BIG_CARD_SCALE := 4.18
 const BIG_CARD_Y := 150.0
 const TEXT_PANEL_Y := 160.0
 const TEXT_PANEL_HEIGHT := 640.0
+const PROVISION_REMINDER := "Na primeira vez a cada turno que você joga uma Provisão com este nome, pode Vislumbrar 2 em vez de aplicar seu efeito."
 const StatModifiersPanel := preload("res://scripts/ui/stat_modifiers_panel.gd")
 ## The Modificadores column sits left of the big card, as tall as it. On a narrow stage the card shrinks a
 ## little so the column fits; its right edge stays put, so the rules text never moves.
@@ -48,6 +49,8 @@ static func build(parent: Control, stage_width: float, card_id: String, instance
 	panel.add_theme_font_size_override("normal_font_size", 28)
 	panel.add_theme_font_size_override("bold_font_size", 28)
 	panel.add_theme_font_size_override("italics_font_size", 24)
+	panel.add_theme_font_override("bold_italics_font", UITheme.font("bold_italic"))
+	panel.add_theme_font_size_override("bold_italics_font_size", 32)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(panel)
 	return panel_x
@@ -133,8 +136,8 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		txt += "[color=#a8ffa0]Lugar Guardado: custa %d no próximo turno de quem controla. Custo atual: %d.[/color]\n\n" % [shown_cost, int(instance["sanctuary_cost_now"])]
 	elif instance.get("sanctuary_provision_state", "") == "active":
 		txt += "[color=#a8ffa0]Lugar Guardado: desconto ativo neste turno.[/color]\n\n"
-	if cd.get("text", "") != "":
-		var printed := CommanderWordingScript.render_card(String(cd["text"]), card_id, commander_rules)
+	if cd.get("text", "") != "" or cd.get("type", "") == "provision":
+		var printed := CommanderWordingScript.render_card(String(cd.get("text", "")), card_id, commander_rules)
 		var body := with_live_count(CardView.fill_live_numbers(printed, snowball_level, text_bonuses), CommanderWordingScript.render(text_suffix, commander_rules))
 		# a Condicional with a per-turn limit (Seymour) shows how many uses are already spent, like the Leader power does
 		if instance.has("conditional_uses_now"):
@@ -179,7 +182,10 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 " + body
 		if instance.has("frozen"):
 			body = "[color=#9fe8ff][b]Congelada:[/b] não ataca, não desvira e perde a Rapidez (suprimida) até o fim do próximo turno. Revida normalmente.[/color]\n" + body
-		txt += "[font_size=32]%s[/font_size]\n\n" % CardView.colorize_rules(body, 32)
+		var formatted_body := CardView.colorize_rules(body, 32)
+		if cd.get("type", "") == "provision":
+			formatted_body += "\n\n[b][i](%s)[/i][/b]" % PROVISION_REMINDER
+		txt += "[font_size=32]%s[/font_size]\n\n" % formatted_body
 	if instance.has("prepared_turn"):
 		txt += "[font_size=26][color=#d9b6ff][b]Preparada:[/b] no exílio. Joga-se sem pagar o custo de Momentum em uma fase principal de um turno seu posterior.[/color][/font_size]\n\n"
 	var counters := int(instance.get("counters", 0))
@@ -211,7 +217,10 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		glossary_keywords.append("escudo_magico") # live protection: it is visible as a tag, so explain it in the overlay
 	if instance.get("supreme_shield", false) and not glossary_keywords.has("escudo_supremo"):
 		glossary_keywords.append("escudo_supremo") # live protection (can be granted for a while): explain it in the overlay
-	for keyword_id in mentioned_keywords(String(cd.get("text", "")) + text_suffix):
+	var glossary_text := String(cd.get("text", "")) + text_suffix
+	if cd.get("type", "") == "provision":
+		glossary_text += " " + PROVISION_REMINDER
+	for keyword_id in mentioned_keywords(glossary_text):
 		if not glossary_keywords.has(keyword_id):
 			glossary_keywords.append(keyword_id)
 	for keyword_id in glossary_keywords:

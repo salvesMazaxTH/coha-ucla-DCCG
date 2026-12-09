@@ -1,0 +1,13 @@
+{
+  "name": "Faísca Impulsiva",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "furia",
+  "cost": 1,
+  "speed": "lento",
+  "art": "furia/faisca_impulsiva.webp",
+  "provision_effect": "furia_spark",
+  "effects": [],
+  "text": "Causa 1 de dano a um inimigo aleatório, incluindo o Líder inimigo."
+}

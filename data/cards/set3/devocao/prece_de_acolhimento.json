@@ -1,0 +1,13 @@
+{
+  "name": "Prece de Acolhimento",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "devocao",
+  "cost": 1,
+  "speed": "lento",
+  "art": "devocao/prece_de_acolhimento.webp",
+  "provision_effect": "devotion_heal",
+  "effects": [],
+  "text": "Uma criatura aliada à sua escolha ganha +1 de Vida permanente, uma vez por criatura enquanto estiver em campo."
+}

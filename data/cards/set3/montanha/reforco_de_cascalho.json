@@ -1,0 +1,13 @@
+{
+  "name": "Reforço de Cascalho",
+  "set": 3,
+  "type": "provision",
+  "rarity": "uncommon",
+  "essence": "montanha",
+  "cost": 1,
+  "speed": "lento",
+  "art": "montanha/reforco_de_cascalho.webp",
+  "provision_effect": "mountain_armor",
+  "effects": [],
+  "text": "Uma criatura aliada aleatória ganha Armadura 1 até o início do seu próximo turno."
+}

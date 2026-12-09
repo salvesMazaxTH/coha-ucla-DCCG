@@ -38,6 +38,8 @@ static func font(kind := "body") -> Font:
 			f = load("res://assets/fonts/AlegreyaSans-Bold.ttf")
 		"heavy":
 			f = load("res://assets/fonts/AlegreyaSans-ExtraBold.ttf")
+		"bold_italic":
+			f = load("res://assets/fonts/AlegreyaSans-BoldItalic.ttf")
 		"shout":
 			f = load("res://assets/fonts/FasterOne-Regular.ttf")
 		"shout_wild":

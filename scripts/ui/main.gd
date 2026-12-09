@@ -4901,6 +4901,10 @@ func _open_provision_prompt(uid: int, card_id: String) -> void:
 		"nature_creature_momentum": ["Reservar para Natureza", "Ganhe 2 orbes temporários só para jogar criaturas de Natureza."],
 		"empty_battery": ["Recarregar Bateria", "Recarregue 2 de Bateria."],
 		"grave_stock": ["Alimentar o cemitério", "Ponha as 2 cartas do topo do seu deck no cemitério."],
+		"flow_restoration": ["Água Restauradora", "Seu Líder recupera 1 de Vida e você compra 1 carta."],
+		"furia_spark": ["Faísca Impulsiva", "Cause 1 de dano a um inimigo aleatório, incluindo o Líder inimigo."],
+		"mountain_armor": ["Reforço de Cascalho", "Uma criatura aliada aleatória ganha Armadura 1 até o início do seu próximo turno."],
+		"devotion_heal": ["Prece de Acolhimento", "Uma criatura aliada à sua escolha ganha +1 de Vida permanente, uma vez por criatura enquanto estiver em campo."],
 		"commander_relief": ["Proteger o Comandante", "No seu próximo turno, ele custa 1 de Momentum a menos no Santuário. Se estiver em campo agora e morrer depois, volta ao Santuário com uma invocação a menos na taxa em vez de se aposentar."],
 	}
 	for mode: int in modes:
@@ -4930,6 +4934,12 @@ func _open_provision_prompt(uid: int, card_id: String) -> void:
 
 func _commit_provision_mode(uid: int, mode: int) -> void:
 	if viewer_can_act() and g.provision_options(viewer, uid).has(mode):
+		var card := g.castable_card(viewer, uid)
+		if mode == GameState.PROVISION_DOMAIN and card != null and card.data().get("provision_effect", "") == "devotion_heal" and not g.provision_mode_used(viewer, card.card_id):
+			targeting = {"kind": "provision", "uid": uid, "card_id": card.card_id, "spec": "ally_unit", "mode": mode}
+			begin_aim(Vector2.ZERO)
+			render_table()
+			return
 		handle_action_result(g.play_card(viewer, uid, mode))
 	else:
 		render_table()
@@ -5139,6 +5149,8 @@ func _is_target(uid: int) -> bool:
 
 ## Non-combat targets for the current aim. Resolve once when checking a whole pile.
 func _aim_target_ids() -> Array:
+	if targeting["kind"] == "provision":
+		return g.provision_devotion_targets(viewer, targeting["card_id"])
 	if targeting.get("cost_only", false):
 		return g.valid_targets(viewer, targeting["spec"])
 	if targeting["kind"] == "effect_choice":
@@ -5221,6 +5233,8 @@ func _fire_target(uid: int, confirmed := false) -> void:
 			)
 			return
 	match targeting["kind"]:
+		"provision":
+			handle_action_result(g.play_card(viewer, int(targeting["uid"]), int(targeting["mode"]), uid))
 		"hand":
 			if targeting.get("cost_only", false):
 				handle_action_result(g.play_card(viewer, targeting["uid"], 0, uid, targeting.get("slot", -1)))

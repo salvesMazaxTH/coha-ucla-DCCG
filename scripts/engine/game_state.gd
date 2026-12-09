@@ -752,6 +752,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	if from_zone != to_zone:
 		c.activated_zone_used = false
 		c.zone_used_effects.clear()
+		c.provision_bonuses.clear()
 	if to_zone == "hand":
 		if from_zone == "board":
 			c.capture_permanent_buffs()
@@ -3157,6 +3158,16 @@ func provision_mode_used(p: int, card_id: String) -> bool:
 	return int(players[p].get("provision_name_turns", {}).get(DeckDB.card_name_key(card_id), -1)) == turn
 
 
+func provision_devotion_targets(p: int, card_id: String) -> Array:
+	var name_key := DeckDB.card_name_key(card_id)
+	var eligible: Array = []
+	for uid in valid_targets(p, "ally_unit"):
+		var unit := find_unit(int(uid))
+		if unit != null and not unit.provision_bonuses.has(name_key):
+			eligible.append(uid)
+	return eligible
+
+
 func provision_options(p: int, hand_uid: int) -> Array:
 	var pl: Dictionary = players[p]
 	if pl.get("deck_format", "") != DeckDB.GRAND_COMMANDER_FORMAT or not _sorcery_time(p) or budget(p, false) < 1:
@@ -3183,6 +3194,11 @@ func provision_options(p: int, hand_uid: int) -> Array:
 					options.append(PROVISION_DOMAIN)
 			"commander_relief":
 				if not pl["incarnation"].get("retired", false):
+					options.append(PROVISION_DOMAIN)
+			"flow_restoration", "furia_spark", "mountain_armor":
+				options.append(PROVISION_DOMAIN)
+			"devotion_heal":
+				if not provision_devotion_targets(p, inst.card_id).is_empty():
 					options.append(PROVISION_DOMAIN)
 		options.append(PROVISION_SCRY)
 	if int(pl.get("provision_trade_turn", -1)) != turn and not provision_has_deck_copy(p, inst.card_id):
@@ -3214,7 +3230,7 @@ func _cycle_provision(p: int, name_key: String) -> void:
 	emit_event({"type": "draw", "player": p, "uid": c.uid, "provision_cycle": true})
 
 
-func _play_provision(p: int, c: Card, cd: Dictionary, mode: int) -> Array:
+func _play_provision(p: int, c: Card, cd: Dictionary, mode: int, target_uid: int = 0) -> Array:
 	var options := provision_options(p, c.uid)
 	if options.is_empty():
 		return []
@@ -3225,6 +3241,9 @@ func _play_provision(p: int, c: Card, cd: Dictionary, mode: int) -> Array:
 	var pl: Dictionary = players[p]
 	var name_key := DeckDB.card_name_key(c.card_id)
 	var first := not provision_mode_used(p, c.card_id)
+	if first and mode == PROVISION_DOMAIN and cd.get("provision_effect", "") == "devotion_heal":
+		if not provision_devotion_targets(p, c.card_id).has(target_uid):
+			return []
 	_pay(p, 1, false)
 	pl["hand"].erase(c)
 	_move(c, "")
@@ -3253,6 +3272,17 @@ func _play_provision(p: int, c: Card, cd: Dictionary, mode: int) -> Array:
 					_apply_effect(p, {"action": "mill", "target": "none", "amount": 2}, 0, c.card_id)
 				"commander_relief":
 					_apply_neutral_provision(p)
+				"flow_restoration":
+					_heal_leader(p, 1)
+					_draw(p, 1)
+				"furia_spark":
+					_run_effect_dicts(p, [{"action": "damage", "target": "random_enemy", "amount": 1}], "", 0, 0, c.card_id)
+				"mountain_armor":
+					_run_effect_dicts(p, [{"action": "buff", "target": "random_ally_unit", "armor_temp": 1}], "", 0, 0, c.card_id)
+				"devotion_heal":
+					var unit := find_unit(target_uid)
+					_apply_effect(p, {"action": "buff", "target": "ally_unit", "hp": 1}, target_uid, c.card_id)
+					unit.provision_bonuses[name_key] = true
 		_cycle_provision(p, name_key)
 	check_state()
 	stack_system().settle()
@@ -3274,7 +3304,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	var plunder_group := inst.plunder_group if from_exile else 0
 	var cd := CardDB.card(inst.card_id)
 	if cd.get("type", "") == "provision":
-		return _play_provision(p, inst, cd, target)
+		return _play_provision(p, inst, cd, target, target2)
 	var as_subito := is_subito_play(p, cd)
 	var must_banish := not inst.is_token() and takes_field_slot(cd, as_subito) and not has_free_slot(p)
 	if must_banish and not room_banish_options(p).has(banish_uid):

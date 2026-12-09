@@ -660,6 +660,22 @@ static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
 			"grave_stock":
 				if can_cycle and g.players[p]["deck"].size() > 8:
 					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"flow_restoration":
+				if not g.players[p]["deck"].is_empty() or g.players[p]["leader_hp"] < g.players[p]["leader_max"]:
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"furia_spark":
+				return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"mountain_armor":
+				if not g.players[p]["board"].is_empty():
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}
+			"devotion_heal":
+				var best: Card = null
+				for uid in g.provision_devotion_targets(p, card.card_id):
+					var unit := g.find_unit(int(uid))
+					if best == null or _unit_value(g, unit) > _unit_value(g, best):
+						best = unit
+				if best != null:
+					return {"target": GameState.PROVISION_DOMAIN, "second_target": best.uid}
 			"commander_relief":
 				if can_cycle or g.incarnation_cost(p, false) > GameState.MOMENTUM_CAP:
 					return {"target": GameState.PROVISION_DOMAIN, "second_target": 0}

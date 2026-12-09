@@ -9,5 +9,5 @@
   "art": "tormenta/carga_de_emergencia.webp",
   "provision_effect": "empty_battery",
   "effects": [],
-  "text": "Na primeira vez a cada turno que você joga uma Provisão com este nome, pode Vislumbrar 2 em vez de aplicar seu efeito.\nSe sua Bateria estiver vazia, recarrega 2 de Bateria."
+  "text": "Se sua Bateria estiver vazia, recarrega 2 de Bateria."
 }
