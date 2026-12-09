@@ -403,6 +403,10 @@ func detach_equipment(c: Card, unit_died := false, only: Card = null) -> void:
 	for equipment in _equipment_leaving(c, only):
 		if not c.equipped_cards.has(equipment):
 			continue
+		if unit_died and equipment.data().get("revive_bearer_half_life_on_death", false):
+			game.players[equipment.owner]["relic_fall_turns"][equipment.card_id] = game.turn
+			release_equipment(c, true, equipment)
+			continue
 		var next_bearer: Card = null
 		if unit_died and equipment.data().get("reequip_random_ally_on_bearer_death", false):
 			var eligible: Array[Card] = []

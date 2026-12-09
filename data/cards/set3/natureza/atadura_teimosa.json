@@ -1,0 +1,30 @@
+{
+  "name": "Atadura Teimosa",
+  "set": 3,
+  "type": "artifact",
+  "subtypes": [
+    "equipment"
+  ],
+  "rarity": "uncommon",
+  "essence": "natureza",
+  "cost": 2,
+  "equip_from_field": {
+    "cost": 1,
+    "speed": "lento",
+    "effects": [
+      {
+        "action": "equip_self",
+        "target": "ally_unit"
+      }
+    ]
+  },
+  "equipped_grant": {
+    "keywords": [
+      "regeneracao"
+    ]
+  },
+  "effects": [],
+  "text": "Equipar (1): concede Regeneração à criatura equipada.",
+  "flavor": "Pra tirar o curativo, primeiro convença o curativo.",
+  "art": "natureza/atadura_teimosa.webp"
+}

@@ -77,7 +77,7 @@ func _revive_self(context: EffectContext) -> void:
 func _schedule_self_revive(context: EffectContext) -> void:
 	var game := context.game
 	var dying := context.dying_card
-	if dying == null or (dying.incarnation and not keeps_incarnation):
+	if dying == null or dying.pending_self_revive_half_life or (dying.incarnation and not keeps_incarnation):
 		return
 	var new_attack: int = dying.atk - dying.lasting_growth_atk + attack_change
 	var new_health: int = dying.hp - dying.lasting_growth_hp + health_change

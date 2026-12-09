@@ -80,6 +80,7 @@ var condemned_turn := 0 ## Condenada: the turn at whose START it dies; 0 = not c
 var pending_self_revive_turn := 0 ## the turn at whose end this graveyard unit returns; 0 = none
 var pending_self_revive_atk := 0
 var pending_self_revive_hp := 0
+var pending_self_revive_half_life := false
 var dot_markers: Dictionary = {} ## accumulated periodic-status markers, keyed by dot id
 var unripe_dot_markers: Dictionary = {} ## of those, the ones put on during the controller's own turn: they skip that turn's end tick
 var fragments := 0 ## Fragmentos de Rai'Emofitir: +1 ATQ and 1 self-damage per turn each; they hop to an ally when the bearer dies
@@ -127,7 +128,7 @@ var stored_momentum := 0 ## Momentum held by an artifact with "momentum_store": 
 const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnation", "equipped_cards", "worn_grant",
 		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "requiem_sacrifice_turn", "home_owner", "plunder_until", "plunder_group", "plunder_home",
 		"intrinsic_atk", "intrinsic_hp",
-		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp",
+		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp", "pending_self_revive_half_life",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
 		"trigger_counts", "dodge_turn", "leader_struck_turn", "activated_turn", "activated_zone_used", "zone_used_effects", "provision_bonuses", "capped_heal_turn", "capped_heal_total",
 		"capped_heal_locked", "heal_blocked_until", "leader_damage_guard_turn", "death_ward_armed", "banish_on_death", "durability_used", "durability_uses",
@@ -246,6 +247,7 @@ func enter_board(is_incarnation: bool, overrides: Dictionary = {}) -> void:
 	pending_self_revive_turn = 0
 	pending_self_revive_atk = 0
 	pending_self_revive_hp = 0
+	pending_self_revive_half_life = false
 	var cd := data()
 	var kws: Array = cd.get("keywords", []).duplicate()
 	incarnation = is_incarnation
@@ -692,6 +694,7 @@ func to_dict() -> Dictionary:
 		d["pending_self_revive_turn"] = pending_self_revive_turn
 		d["pending_self_revive_atk"] = pending_self_revive_atk
 		d["pending_self_revive_hp"] = pending_self_revive_hp
+		d["pending_self_revive_half_life"] = pending_self_revive_half_life
 	if supreme_shield: # written before the board-only part: a free-standing artifact can hold it too
 		d["supreme_shield"] = true
 		if supreme_shield_expires != "":
@@ -838,6 +841,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.pending_self_revive_turn = int(d.get("pending_self_revive_turn", 0))
 	c.pending_self_revive_atk = int(d.get("pending_self_revive_atk", 0))
 	c.pending_self_revive_hp = int(d.get("pending_self_revive_hp", 0))
+	c.pending_self_revive_half_life = bool(d.get("pending_self_revive_half_life", false))
 	c.supreme_shield = bool(d.get("supreme_shield", false))
 	c.supreme_shield_expires = String(d.get("supreme_shield_expires", ""))
 	c.over = d.get("over", {})

@@ -1,0 +1,29 @@
+{
+  "name": "Broche da Segunda Vigília",
+  "set": 3,
+  "type": "artifact",
+  "subtypes": [
+    "equipment"
+  ],
+  "rarity": "epic",
+  "essence": "devocao",
+  "cost": 4,
+  "art": "devocao/broche_da_segunda_vigilia.webp",
+  "equip_from_field": {
+    "cost": 2,
+    "speed": "lento",
+    "effects": [
+      {
+        "action": "equip_self",
+        "target": "ally_unit"
+      }
+    ]
+  },
+  "equipped_grant": {
+    "armor": 1
+  },
+  "revive_bearer_half_life_on_death": true,
+  "effects": [],
+  "text": "Equipar (2): concede Armadura 1 à criatura equipada.\nQuando a criatura equipada morrer, destrói este Equipamento. No fim deste turno, ela volta com metade da Vida máxima, arredondada para cima.",
+  "flavor": "A primeira vigília cabe aos vivos. A segunda, aos que voltam."
+}

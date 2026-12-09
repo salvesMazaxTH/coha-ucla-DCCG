@@ -776,6 +776,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		c.clear_counters()
 	if to_zone != "graveyard":
 		c.pending_self_revive_turn = 0 # a delayed return only makes sense while waiting in the graveyard
+		c.pending_self_revive_half_life = false
 	if (
 		c.incarnation and c.sealed_by_uid == 0 and to_zone in ["graveyard", "banished"]
 		and not (to_zone == "graveyard" and extra_data.get("incarnation_revives", false))
@@ -4564,6 +4565,9 @@ func _summon(
 
 	_move(c, "board")
 	insert_board_card(p, c, slot)
+	if summon_data.get("half_life", false):
+		refresh_scaling()
+		c.damage = floori(float(c.hp_total()) * 0.5)
 	var entrance := { "type": "summon", "player": p, "uid": uid, "card_id": card_id }
 	entrance.merge(summon_data)
 	# If a copied token leaves in this same batch, only the event can give replay its exact face.
@@ -6912,7 +6916,9 @@ func _move_dead_units() -> void:
 					_hop_fragments(p, dying_fragments, dead_uid)
 					emit_event({ "type": "death", "uid": dead_uid, "player": p, "card_id": dying_card_id })
 					_release_equipment(c, true)
-					var waits_to_revive: bool = c.incarnation and _incarnation_revives_after_death(effects)
+					var equipment_revives := dying_equipment.any(func(eq: Card) -> bool:
+						return bool(eq.data().get("revive_bearer_half_life_on_death", false)))
+					var waits_to_revive: bool = c.incarnation and (equipment_revives or _incarnation_revives_after_death(effects))
 					if c.incarnation and not waits_to_revive:
 						_move(c, "")
 						_incarnation_leaves(c.owner, dead_uid)
@@ -6921,6 +6927,15 @@ func _move_dead_units() -> void:
 					else:
 						players[c.owner]["graveyard"].append(c)
 						_move(c, "graveyard", { "incarnation_revives": waits_to_revive, "returns_to_hand": _returns_to_hand_after_death(effects) })
+					if equipment_revives:
+						if c.is_token():
+							players[c.owner]["scheduled_token_summons"].append({
+								"card_id": c.card_id, "due_turn": turn, "end_step": true,
+								"overrides": c.over.duplicate(true),
+							})
+						elif c.zone == "graveyard":
+							c.pending_self_revive_turn = turn
+							c.pending_self_revive_half_life = true
 					var death_context := EffectContext.new(self, p, "on_death")
 					death_context.self_uid = dead_uid
 					death_context.dying_card = c
@@ -7300,7 +7315,7 @@ func _resolve_scheduled_tokens() -> void:
 		var scheduled: Array = players[p]["scheduled_token_summons"]
 		players[p]["scheduled_token_summons"] = []
 		for entry: Dictionary in scheduled:
-			if int(entry["due_turn"]) > turn:
+			if bool(entry.get("end_step", false)) or int(entry["due_turn"]) > turn:
 				players[p]["scheduled_token_summons"].append(entry)
 				continue
 			if not can_summon_card(p, String(entry["card_id"])):
@@ -7323,19 +7338,37 @@ func _resolve_delayed_self_revives() -> bool:
 				continue
 			var revive_atk := card.pending_self_revive_atk
 			var revive_hp := card.pending_self_revive_hp
+			var half_life := card.pending_self_revive_half_life
+			card.pending_self_revive_half_life = false
 			card.pending_self_revive_turn = 0
 			card.pending_self_revive_atk = 0
 			card.pending_self_revive_hp = 0
-			if revive_atk + card.lasting_growth_atk <= 0 or revive_hp + card.lasting_growth_hp <= 0 or not (card.is_token() or has_free_slot(p)):
+			if not (card.is_token() or has_free_slot(p)) or (not half_life and (revive_atk + card.lasting_growth_atk <= 0 or revive_hp + card.lasting_growth_hp <= 0)):
 				continue
 			players[p]["graveyard"].erase(card)
 			var overrides: Dictionary = card.over.duplicate(true)
-			overrides["atk"] = revive_atk
-			overrides["hp"] = revive_hp
+			if not half_life:
+				overrides["atk"] = revive_atk
+				overrides["hp"] = revive_hp
 			card.uid = _uid()
 			emit_event({ "type": "revive", "player": p, "card_id": card.card_id })
 			var visual := {"summon_vfx": "jeff_return"} if card.card_id == "jeff" else {}
+			if half_life:
+				visual["half_life"] = true
 			_summon(p, card, false, 0, overrides, false, -1, false, false, visual)
+			revived_any = true
+	for p in 2:
+		var scheduled: Array = players[p]["scheduled_token_summons"]
+		for entry: Dictionary in scheduled.duplicate():
+			if not bool(entry.get("end_step", false)) or int(entry["due_turn"]) > turn:
+				continue
+			scheduled.erase(entry)
+			var id := String(entry["card_id"])
+			var overrides: Dictionary = entry["overrides"]
+			if not can_summon_card(p, id, overrides):
+				continue
+			emit_event({ "type": "revive", "player": p, "card_id": id })
+			_summon(p, Card.new(_uid(), id, p), false, 0, overrides, false, -1, false, false, {"half_life": true})
 			revived_any = true
 	_send_stranded_incarnations_home() # a return that found the field full leaves the Encarnação stranded
 	return revived_any

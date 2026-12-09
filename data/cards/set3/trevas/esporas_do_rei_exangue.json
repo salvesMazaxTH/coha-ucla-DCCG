@@ -1,0 +1,35 @@
+{
+  "name": "Esporas do Rei Exangue",
+  "set": 3,
+  "type": "artifact",
+  "subtypes": [
+    "equipment"
+  ],
+  "rarity": "mythic",
+  "essence": [
+    "trevas",
+    "furia"
+  ],
+  "cost": 5,
+  "equip_from_field": {
+    "cost": 3,
+    "speed": "lento",
+    "effects": [
+      {
+        "action": "equip_self",
+        "target": "ally_unit"
+      }
+    ]
+  },
+  "equipped_grant": {
+    "keywords": [
+      "sobrepujanca",
+      "roubo_de_vida"
+    ],
+    "rapidez": 1
+  },
+  "effects": [],
+  "text": "Equipar (3): concede Sobrepujança, Rapidez 1 e Roubo de Vida à criatura equipada.",
+  "flavor": "A montaria do rei nunca cansava. O que ficava pelo caminho, sim.",
+  "art": "trevas/esporas_do_rei_exangue.webp"
+}
