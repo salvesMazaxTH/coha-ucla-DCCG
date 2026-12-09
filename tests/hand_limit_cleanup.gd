@@ -35,6 +35,7 @@ func _start() -> GameState:
 func _run() -> void:
 	_check(GameState.HAND_LIMIT == 7, "the maximum after cleanup is seven")
 	_engine_checks()
+	_opening_cleanup_checks()
 	await _ui_checks()
 	quit(1 if failures else 0)
 
@@ -106,6 +107,44 @@ func _engine_checks() -> void:
 		"turn advances and no preexisting opposing hand card is removed")
 	all_cards.erase(TRIGGER_ID)
 
+func _opening_cleanup_checks() -> void:
+	for first in [0, 1]:
+		var game := GameState.new("grand_commander:prebuilt:rito_das_ossadas", "grand_commander:prebuilt:oficina_das_engrenagens", 42, first)
+		game.choose_opening_hand(0, false)
+		game.choose_opening_hand(1, false)
+		var second := game.opponent(first)
+		_check(not game.opening_cleanup_exempt(first) and game.opening_cleanup_exempt(second), "first-cleanup exemption follows the second player in either seat")
+		var remote := RemoteState.new()
+		remote.seat = second
+		remote.apply_snapshot(StateView.snapshot(game, second))
+		_check(remote.opening_cleanup_exempt(second), "remote table receives the exemption during the first round")
+		_give(game, first, "labareda")
+		game._complete_end_step()
+		_check(game.phase == "discard" and game.active == first, "Grande Comandante's starting player still discards")
+		game.discard(first, [game.players[first].hand.back().uid])
+		var kept: Array = _uids(game.players[second].hand)
+		game.flush_events()
+		game._complete_end_step()
+		_check(kept.size() > 7 and _uids(game.players[second].hand) == kept and game.active == first
+			and not game.opening_cleanup_exempt(second)
+			and not game.flush_events().any(func(e): return e.get("type") == "discard_required"),
+			"the second player keeps the excess on the first turn and uses up the exemption")
+		game._complete_end_step()
+		if game.phase == "discard":
+			game.discard(first, [game.players[first].hand.back().uid])
+		game._complete_end_step()
+		_check(game.phase == "discard" and game.active == second, "the second player discards normally on their next turn")
+
+	var regular := GameState.new("commander:prebuilt:mare_de_cerco", "commander:prebuilt:tempestade_de_brasa", 42)
+	regular.choose_opening_hand(0, false)
+	regular.choose_opening_hand(1, false)
+	regular._complete_end_step()
+	while regular.players[1].hand.size() < 8:
+		_give(regular, 1, "labareda")
+	regular._complete_end_step()
+	_check(regular.phase == "discard" and regular.active == 1, "regular Comandante does not grant the exemption")
+
+
 func _cleanup_button(main) -> Button:
 	for child in get_nodes_in_group("action_buttons"):
 		if child is Button and main.is_ancestor_of(child) and child.text.begins_with("DESCARTAR (") and not child.is_queued_for_deletion():
@@ -119,6 +158,15 @@ func _ui_checks() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	main.start_match(true, "grand_commander:prebuilt:rito_das_ossadas", "grand_commander:prebuilt:oficina_das_engrenagens", 1)
+	main.ai_timer.stop()
+	main.g.choose_opening_hand(0, false)
+	main.g.choose_opening_hand(1, false)
+	main.pending_pass = false
+	main.render_table()
+	await process_frame
+	_check(main.g.players[0].hand.size() > 7 and main._hand_limit_warning == null,
+		"Grande Comandante UI does not forecast a discard on the exempt turn")
 	main.start_match(false, "fogo", "agua")
 	var game := _start()
 	main.g = game

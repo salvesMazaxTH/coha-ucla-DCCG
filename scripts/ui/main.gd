@@ -2641,6 +2641,8 @@ func _hand_scale(n: int) -> float:
 func _render_hand_limit_warning() -> void:
 	if g.phase in ["mulligan", "discard", "over"] or g.pending_search.get("discard_hand", false):
 		return # Actual discard instructions take over, including discard forced by another effect.
+	if g.opening_cleanup_exempt(viewer):
+		return
 	var n: int = g.players[viewer]["hand"].size() # Preparar cards are shown alongside the fan, not in hand.
 	var limit := GameState.HAND_LIMIT
 	if n <= limit:

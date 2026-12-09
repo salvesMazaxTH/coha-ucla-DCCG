@@ -3067,6 +3067,8 @@ func mulligan(p: int, hand_uids: Array) -> Array:
 		_draw(p, back.size(), true)
 	if players[0]["mulligan_done"] and players[1]["mulligan_done"]:
 		var second := opponent(first)
+		if players[second].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT:
+			players[second]["opening_cleanup_exempt"] = true
 		var crystal := Card.new(_uid(), SECOND_PLAYER_CRYSTAL_ID, second)
 		players[second]["hand"].append(crystal)
 		_move(crystal, "hand")
@@ -7020,6 +7022,7 @@ func _finish_turn() -> void:
 	combat_reflect_owners.clear()
 	if phase == "over":
 		return
+	players[active].erase("opening_cleanup_exempt")
 	reset_snowball_level(active)
 	# a Bateria bigger than the normal one (Agiota) shrinks back when the unit that gave it is gone
 	for battery_owner in players.size():
@@ -7755,6 +7758,11 @@ func _complete_end_turn_request() -> void:
 	_begin_end_step()
 
 
+## The player going second in Grande Comandante keeps the excess through their first cleanup.
+func opening_cleanup_exempt(p: int) -> bool:
+	return bool(players[p].get("opening_cleanup_exempt", false))
+
+
 func _complete_end_step() -> void:
 	if phase == "over":
 		return
@@ -7766,7 +7774,7 @@ func _complete_end_step() -> void:
 	step = "cleanup"
 	window = ""
 	emit_event({ "type": "turn_step", "step": "cleanup", "player": active })
-	if players[active]["hand"].size() > HAND_LIMIT:
+	if not opening_cleanup_exempt(active) and players[active]["hand"].size() > HAND_LIMIT:
 		phase = "discard"
 		emit_event({ "type": "discard_required", "player": active, "count": players[active]["hand"].size() - HAND_LIMIT })
 	else:
