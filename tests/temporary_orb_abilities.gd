@@ -60,8 +60,8 @@ func _run() -> void:
 	check(int(g.players[0].temporary_mana) == 0 and g.choose_effect_option(1, 0).is_empty(),
 		"only Eletroad's controller chooses, with no orb until acceptance")
 	var gain := g.choose_effect_option(0, 0)
-	check(int(g.players[0].temporary_mana) == 6 and g.stack.is_empty() and not pushed(gain, "enter_trigger")
-		and g.is_play_restricted(0, CardDB.card("labareda")), "accepting Eletroad gives the orbs and restriction immediately")
+	check(int(g.players[0].temporary_mana) == 0 and g.empty_mana_orbs(0) == 0 and g.budget(0, false) == 6 and g.stack.is_empty() and not pushed(gain, "enter_trigger")
+		and g.is_play_restricted(0, CardDB.card("labareda")), "accepting Eletroad refills permanent orbs and applies the restriction immediately")
 
 	g = game()
 	events = run_entry(g, hand(g, "eletroad"))

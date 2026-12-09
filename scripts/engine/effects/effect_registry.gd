@@ -123,7 +123,7 @@ static var ACTIONS: Dictionary = {
 	"gain_momentum": GainMomentumEffect,
 	"gain_empty_mana_orbs": ManaOrbEffectScript,
 	"refill_mana_orbs": ManaOrbEffectScript,
-	"gain_eletroad_mana": ManaOrbEffectScript,
+	"refill_eletroad_mana": ManaOrbEffectScript,
 	"raise_max_momentum": RaiseMaxMomentumEffect,
 	"top_deck_to_reservoir": TopDeckToReservoirEffectScript,
 	"untap_reservoir": UntapReservoirEffectScript,

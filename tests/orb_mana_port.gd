@@ -114,8 +114,8 @@ func _check_eletroad(accept: bool) -> void:
 	g._begin_enter(p, card, 0, false, false)
 	_check(g.phase == "effect_choice" and g.decider() == p, "Eletroad offers an explicit choice")
 	g.choose_effect_option(p, 0 if accept else 1)
-	var temporary := int(g.players[p].temporary_mana)
-	_check(temporary == (6 if accept else 0), "Eletroad %s awards expected temporaries" % ("accepted" if accept else "declined"))
+	_check(int(g.players[p].temporary_mana) == 0 and g.empty_mana_orbs(p) == (0 if accept else 5),
+		"Eletroad %s refills only permanent orbs" % ("accepted" if accept else "declined"))
 	_check(g.is_play_restricted(p, CardDB.card("labareda")) == accept and not g.is_play_restricted(p, CardDB.card("espirito_carregado")), "Eletroad restriction applies only after accepting")
 
 

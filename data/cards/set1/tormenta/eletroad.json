@@ -18,21 +18,24 @@
       "trigger": "on_enter",
       "action": "choose_effect",
       "target": "none",
-      "if": { "compare": { "stat": "mana_orbs", "who": "self", "op": ">", "vs": "enemy" } },
+      "if": { "all": [
+        { "compare": { "stat": "mana_orbs", "who": "self", "op": "!=", "vs": "enemy" } },
+        "has_empty_mana_orbs"
+      ] },
       "options": [
         {
-          "title": "Ganhar orbes temporários",
-          "detail": "Ganhe 1 orbe temporário por orbe vazio, mais 1. Só pode jogar criaturas neste turno.",
-          "effects": [{"action": "gain_eletroad_mana", "target": "none", "amount": 1}]
+          "title": "Recarregar orbes",
+          "detail": "Recarrega todos os seus orbes de Momentum vazios. Só pode jogar criaturas neste turno.",
+          "effects": [{"action": "refill_eletroad_mana", "target": "none"}]
         },
         {
-          "title": "Não ganhar orbes",
+          "title": "Não recarregar orbes",
           "detail": "Continue o turno sem essa restrição.",
           "effects": [{"action": "shout", "target": "none"}]
         }
       ]
     }
   ],
-  "text": "Ao Entrar: se tiver mais orbes de Momentum que o oponente, pode ganhar 1 orbe de Momentum temporário por orbe vazio, mais 1 (contando os orbes gastos para jogar esta criatura). Se fizer isso, só pode jogar criaturas neste turno.",
+  "text": "Ao Entrar: se você e o oponente tiverem quantidades diferentes de orbes de Momentum, pode recarregar todos os seus orbes de Momentum vazios. Se fizer isso, só pode jogar criaturas neste turno.",
   "flavor": ""
 }

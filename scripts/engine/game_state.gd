@@ -3303,12 +3303,11 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	if tax > budget(p, _battery_pays_card(cd)) or paid_cost + tax > budget(p, _battery_pays_card(cd), cd):
 		return []
 	paid_cost += tax
-	var temp_before := int(pl["temporary_mana"])
+
 	_pay(p, paid_cost, _battery_pays_card(cd), cd, tax)
 	if tax > 0:
 		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
-	if inst.card_id == "eletroad":
-		inst.set_meta("eletroad_paid_temporary", temp_before - int(pl["temporary_mana"]))
+
 	if inst.zone == "hand" and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { } # the one-card offer is spent
 	if not discount_amulets.is_empty():
@@ -4508,7 +4507,6 @@ func _summon(
 	var card_id := c.card_id
 	c.owner = p
 	if consume_entry_interdiction(p, c.card_id, uid, "summon"):
-		c.remove_meta("eletroad_paid_temporary")
 		c.incarnation = incarnation or c.incarnation
 		players[p]["graveyard"].append(c)
 		_move(c, "graveyard", {"summon_interdicted": true})
@@ -4520,8 +4518,7 @@ func _summon(
 	var cd := c.data()
 	if summon_data.get("requiem", false) and cd.get("requiem_end_sacrifice", false):
 		c.requiem_sacrifice_turn = turn
-	if card_id == "eletroad" and not respond and not summon_data.has("paid_cost"):
-		c.remove_meta("eletroad_paid_temporary")
+
 	_move(c, "board")
 	insert_board_card(p, c, slot)
 	var entrance := { "type": "summon", "player": p, "uid": uid, "card_id": card_id }
@@ -8046,8 +8043,8 @@ func _is_temporary_orb_ability(effects: Array, trigger := "") -> bool:
 	return _temporary_orb_payload(relevant) == 1
 
 
-## 1 = generates or schedules temporary orbs, 0 = no effect, -1 = non-mana.
-## Recognize a controller's optional gain (Eletroad) and a sacrifice whose sole
+## 1 = immediate orb ability or scheduled temporary gain, 0 = no effect, -1 = non-mana.
+## Recognize a controller's optional refill (Eletroad) and a sacrifice whose sole
 ## payoff is mana (Eryon). A draw, opposing target or non-mana choice disqualifies it.
 func _temporary_orb_payload(effects: Array) -> int:
 	var produces := false
@@ -8066,8 +8063,8 @@ func _temporary_orb_payload(effects: Array) -> int:
 				if e.get("refresh", false) or (int(e.get("amount", 0)) <= 0 and e.get("amount_from", "") != "sacrificed_cost"):
 					return -1
 				produces = true # next_turn schedules the gain now; it does not advance its payout.
-			"gain_eletroad_mana":
-				produces = true # its built-in play restriction stays part of the gain.
+			"refill_eletroad_mana":
+				produces = true # keep the existing immediate choice and built-in play restriction.
 			"choose_effect":
 				if e.get("chooser", "self") == "opponent":
 					return -1
