@@ -8,6 +8,8 @@ extends Effect
 var card_id := "self"
 var overrides: Dictionary = {}
 var summon_count := 1
+var count_from := ""
+var attacker_tribe := ""
 var summons_for_enemy := false
 var delay_turns := 1
 
@@ -16,6 +18,8 @@ func _read_parameters(data: Dictionary) -> void:
 	card_id = String(data.get("card", "self"))
 	overrides = data.get("overrides", {})
 	summon_count = maxi(1, int(data.get("count", 1)))
+	count_from = String(data.get("count_from", ""))
+	attacker_tribe = String(data.get("attacker_tribe", ""))
 	summons_for_enemy = String(data.get("side", "own")) == "enemy"
 
 func apply(context: EffectContext, _target_uid: int) -> void:
@@ -31,7 +35,8 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		if CardDB.card(summoned_id).get("token", false):
 			game.schedule_token_summon(receiving_player, summoned_id, delay_turns, context)
 		return
-	for _copy in summon_count:
+	var count := summon_count * context.other_allied_attackers(attacker_tribe) if count_from == "other_allied_attackers" else summon_count
+	for _copy in count:
 		if not game.can_summon_card(receiving_player, summoned_id, overrides):
 			return
 		game._summon(receiving_player, Card.new(game._uid(), summoned_id, receiving_player), false, 0, overrides)

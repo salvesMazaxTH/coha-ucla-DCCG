@@ -1,0 +1,33 @@
+{
+  "name": "Síndica do Porão",
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "vampiro"
+  ],
+  "keywords": [],
+  "art": "trevas/sindica_do_porao.webp",
+  "rarity": "epic",
+  "essence": "trevas",
+  "cost": 3,
+  "atk": 1,
+  "hp": 3,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "inquilino_da_noite"
+    },
+    {
+      "trigger": "on_attack",
+      "action": "summon",
+      "target": "none",
+      "card": "inquilino_da_noite",
+      "count_from": "other_allied_attackers",
+      "attacker_tribe": "vampiro"
+    }
+  ],
+  "text": "Ao Entrar: invoca um Inquilino da Noite, uma ficha Vampiro 1/1.\nAo Atacar: invoca um Inquilino da Noite para cada outro Vampiro aliado que também estiver atacando.",
+  "flavor": "O porão não está cheio. Tem espaço atrás da caldeira."
+}

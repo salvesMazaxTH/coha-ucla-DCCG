@@ -1,0 +1,19 @@
+{
+  "name": "Inquilino da Noite",
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "vampiro"
+  ],
+  "keywords": [],
+  "art": "trevas/inquilino_da_noite.webp",
+  "rarity": "uncommon",
+  "essence": "trevas",
+  "cost": 1,
+  "atk": 1,
+  "hp": 1,
+  "token": true,
+  "effects": [],
+  "text": "Ficha: não vai para o cemitério ao morrer.",
+  "flavor": "O aluguel vence ao pôr do sol."
+}

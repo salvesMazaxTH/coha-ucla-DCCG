@@ -1,0 +1,32 @@
+{
+  "name": "Scamarlate Violeta",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "dragao"
+  ],
+  "essence": "furia",
+  "cost": 7,
+  "atk": 6,
+  "hp": 5,
+  "keywords": [
+    "intimidacao",
+    "armadura:1",
+    "voo"
+  ],
+  "art": "furia/scamarlate_violeta.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "damage",
+      "target": "all_enemy_units",
+      "unit_filter": {
+        "max_cost": 4
+      },
+      "amount": 4
+    }
+  ],
+  "text": "Ao Entrar: causa 4 de dano a cada criatura inimiga de custo 4 ou menos.",
+  "flavor": "Os goblins trouxeram três sacos. Iam precisar de pernas, não de sacos."
+}

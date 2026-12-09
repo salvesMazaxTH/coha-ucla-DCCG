@@ -854,7 +854,9 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 						"Marcador",
 					)
 					var dot_label := "%s %d" % [dot_name, int(e.get("amount", 0))]
-					if e.get("dot", "") == "queimadura":
+					if e.get("transferred", false):
+						dot_label = "%s −%d" % [dot_name, int(e.get("amount", 0))]
+					elif e.get("dot", "") == "queimadura":
 						dot_label = "Queimadura · %d de dano" % int(e.get("damage", 0)) if e.get("cleared", false) else "Queimadura"
 					elif not e.get("cleared", false):
 						dot_label = "%s +%d" % [dot_name, int(e.get("amount", 0))]

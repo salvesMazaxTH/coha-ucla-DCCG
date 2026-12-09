@@ -1,0 +1,30 @@
+{
+  "name": "A Anfitriã",
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "vampiro"
+  ],
+  "keywords": [],
+  "art": "trevas/a_anfitria.webp",
+  "rarity": "mythic",
+  "essence": [
+    "trevas",
+    "fluxo"
+  ],
+  "cost": 5,
+  "atk": 3,
+  "hp": 4,
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "gather_resolve_dot",
+      "target": "enemy_leader",
+      "dot": "sangramento",
+      "min_other_allied_attackers": 2,
+      "attacker_tribe": "vampiro"
+    }
+  ],
+  "text": "Ao Atacar: se pelo menos outros dois Vampiros aliados também estiverem atacando, move todos os marcadores de Sangramento das criaturas inimigas para o Líder inimigo. Depois, o Sangramento dele faz efeito imediatamente e os marcadores são consumidos.",
+  "flavor": "Meus convidados nunca vêm de mãos vazias."
+}

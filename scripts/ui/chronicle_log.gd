@@ -407,7 +407,9 @@ func log_event(e: Dictionary) -> void:
 			var dotted_name := "Uma criatura" if dotted == null else _cname(dotted.card_id)
 			if int(e["uid"]) < 0: # a Leader holds the markers
 				dotted_name = "O Líder de %s" % _pname(GameState.LEADER_UID.find(int(e["uid"])))
-			if e.get("dot", "") == "queimadura":
+			if e.get("transferred", false):
+				add_line("%s perdeu %d marcador(es) de %s para seu Líder" % [dotted_name, int(e.get("amount", 0)), dot_names.get(String(e.get("dot", "")), "status")])
+			elif e.get("dot", "") == "queimadura":
 				if e.get("cleared", false):
 					add_line("%s sofreu %d de dano de Queimadura" % [dotted_name, int(e.get("damage", 0))])
 				else:

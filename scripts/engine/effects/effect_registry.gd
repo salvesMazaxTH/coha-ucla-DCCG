@@ -116,6 +116,7 @@ static var ACTIONS: Dictionary = {
 	"grow_shared_x": GrowSharedXEffect,
 	"lasting_growth": LastingGrowthEffectScript,
 	"resolve_dot": ResolveDotEffect,
+	"gather_resolve_dot": ResolveDotEffect,
 	"veneno_lethal": VenenoLethalEffect,
 	"sacrifice": SacrificeEffect,
 	"fuse": FuseEffect,

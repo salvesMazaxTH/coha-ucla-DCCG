@@ -401,7 +401,50 @@ func _grand_commander_damage() -> void:
 		"Cliente reconstrói o contador e o motivo de derrota pelo snapshot")
 
 
+func _artifact_cast_is_uncounterable() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	g.priority = p
+	g.players[p]["momentum"] = 9
+	g.players[q]["momentum"] = 9
+	g.players[p]["hand"].clear()
+	g.players[q]["hand"].clear()
+	var cast := Card.new(g._uid(), "moedor_de_sucata", p, "hand")
+	var negate := Card.new(g._uid(), "negacao_de_neraqa", q, "hand")
+	var instant := Card.new(g._uid(), "labareda", q, "hand")
+	g.players[p]["hand"].append(cast)
+	g.players[q]["hand"].append_array([negate, instant])
+	_unit(g, "counter_witness", q, 2, 3, [])
+	g.play_card(p, cast.uid, 0)
+	_check(not g.stack.is_empty(), "Moedor ainda permite outras respostas")
+	if not g.stack.is_empty():
+		var sid := int(g.stack[0]["sid"])
+		_check(not g.card_targets(q, negate.data()).has(sid) and not g.can_play(q, negate.uid), "Negacao nao pode mirar o Moedor")
+		g._counter(q, sid)
+		_check(not g.stack_system().stack_item(sid).is_empty(), "Moedor resiste a anulacao direta pelo motor")
+		for i in 5:
+			if g.stack.is_empty():
+				break
+			g.pass_priority(g.decider())
+	_check(g.find_relic(cast.uid) != null, "Moedor entra na area de artefatos")
+
+	var spell := Card.new(g._uid(), "bola_de_fogo", p, "hand")
+	g.players[p]["hand"].append(spell)
+	g.play_card(p, spell.uid, GameState.LEADER_UID[q])
+	_check(not g.stack.is_empty() and g.can_play(q, negate.uid), "Negacao ainda pode anular Bola de Fogo")
+	if not g.stack.is_empty() and g.can_play(q, negate.uid):
+		var hp: int = g.players[q]["leader_hp"]
+		g.play_card(q, negate.uid, int(g.stack[0]["sid"]))
+		for i in 5:
+			if g.stack.is_empty():
+				break
+			g.pass_priority(g.decider())
+		_check(g.stack.is_empty() and g.players[q]["leader_hp"] == hp, "Bola de Fogo anulada nao causa dano")
+
+
 func _run() -> void:
+	_artifact_cast_is_uncounterable()
 	_prudencia_only_blocks()
 	_intimidation_and_damage()
 	_provocation_and_reach()

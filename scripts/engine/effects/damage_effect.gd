@@ -112,13 +112,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		if damage_amount <= 0:
 			return
 	if amount_from == "other_allied_attackers":
-		damage_amount = 0
-		for uid in game.combat_system().declared_attackers:
-			if uid == context.self_uid:
-				continue
-			var ally := game.find_unit(uid)
-			if ally != null and ally.owner == context.controller and (attacker_tribe == "" or attacker_tribe in ally.data().get("tribe", [])):
-				damage_amount += amount
+		damage_amount = amount * context.other_allied_attackers(attacker_tribe)
 		if damage_amount <= 0:
 			return
 	var victim := game.find_unit(target_uid)

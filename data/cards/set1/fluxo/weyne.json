@@ -11,7 +11,8 @@
   "atk": 2,
   "hp": 3,
   "keywords": [
-    "rapidez:1"
+    "rapidez:1",
+    "longo_alcance"
   ],
   "art": "fluxo/weyne.webp",
   "effects": [

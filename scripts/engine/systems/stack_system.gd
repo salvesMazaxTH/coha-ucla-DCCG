@@ -16,7 +16,8 @@ func is_uncounterable(it: Dictionary) -> bool:
 		return true
 	if it["kind"] == "ability":
 		return CardDB.leader(game.players[it["player"]]["leader_id"])["ability"].get("uncounterable", false)
-	return it["kind"] == "card" and CardDB.is_equipment(CardDB.card(it["card_id"]))
+	# Playing an artifact cannot be countered, but activating one (including Equipar) can.
+	return it["kind"] == "card" and CardDB.has_type(CardDB.card(it["card_id"]), "artifact")
 
 func stack_item(sid: int) -> Dictionary:
 	for it in game.stack:
@@ -95,7 +96,7 @@ func item_is_area_effect(item: Dictionary) -> bool:
 ## 0 up to max_cost, kicker_cost up to kicker_max_cost, -1 when out of reach.
 func counter_extra(cd: Dictionary, sid: int) -> int:
 	var it := stack_item(sid)
-	if it.is_empty():
+	if it.is_empty() or is_uncounterable(it):
 		return -1
 	for e in cd["effects"]:
 		if e.get("action", "") not in ["counter", "counter_unless_pay"]:

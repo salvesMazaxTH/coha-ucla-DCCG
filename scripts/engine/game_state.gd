@@ -6378,6 +6378,23 @@ func add_leader_dot_markers(p: int, dot_id: String, amount: int) -> void:
 	emit_event({ "type": "dot", "uid": LEADER_UID[p], "dot": dot_id, "amount": amount, "total": int(leader_dots[dot_id]) })
 
 
+## Move only the chosen marker kind, retaining other statuses and their timing.
+func gather_unit_dots_on_leader(p: int, dot_id: String) -> void:
+	if dot_id == "queimadura": # the Leader cannot hold Queimadura
+		return
+	var count := 0
+	for unit: Card in players[p]["board"]:
+		var moved := int(unit.dot_markers.get(dot_id, 0))
+		if moved <= 0:
+			continue
+		unit.dot_markers.erase(dot_id)
+		unit.unripe_dot_markers.erase(dot_id)
+		count += moved
+		emit_event({"type": "dot", "uid": unit.uid, "dot": dot_id, "amount": moved, "total": 0, "transferred": true})
+	if count > 0:
+		add_leader_dot_markers(p, dot_id, count)
+
+
 ## Purify: removes every periodic-status marker (Veneno, Queimadura, Sangramento) from the unit.
 func cleanse_unit_markers(unit: Card) -> void:
 	if unit.dot_markers.is_empty():

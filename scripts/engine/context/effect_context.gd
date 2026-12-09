@@ -37,6 +37,18 @@ func _init(game_state: GameState, controller_player: int, trigger_name: String =
 	controller = controller_player
 	trigger = trigger_name
 
+## Only creatures already in this declaration count, including attacking tokens.
+func other_allied_attackers(tribe := "") -> int:
+	var count := 0
+	for uid in game.combat_system().declared_attackers:
+		if uid == self_uid:
+			continue
+		var ally := game.find_unit(uid)
+		if ally != null and ally.owner == controller and (tribe.is_empty() or tribe in ally.data().get("tribe", [])):
+			count += 1
+	return count
+
+
 func opponent() -> int:
 	return game.opponent(controller)
 

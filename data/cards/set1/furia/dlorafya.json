@@ -13,9 +13,9 @@
   "art": "furia/dlorafya.webp",
   "effects": [
     {"trigger":"on_enter","action":"damage","target":"all_units","amount":3,"ally_reduce":{"element":"fogo","amount":1}},
-    {"trigger":"on_enter","action":"add_dot","dot":"queimadura","target":"all_enemy_units","amount":1,"ignores_immunity":true},
-    {"trigger":"on_turn_end","action":"add_dot","dot":"queimadura","target":"random_enemy_unit_spread","hits":3,"amount":1,"ignores_immunity":true}
+    {"trigger":"on_enter","action":"add_dot","dot":"queimadura","target":"all_enemy_units","amount":1},
+    {"trigger":"on_turn_end","action":"add_dot","dot":"queimadura","target":"random_enemy_unit_spread","hits":3,"amount":1}
   ],
-  "text": "Ao Entrar: causa 3 de dano a todas as criaturas; criaturas de Fogo aliadas sofrem apenas 1. As criaturas inimigas recebem Queimadura (ignora imunidade).\nNo Fim do Seu Turno: aplica Queimadura a até 3 criaturas inimigas aleatórias que ainda não tenham esse efeito (ignora imunidade).",
+  "text": "Ao Entrar: causa 3 de dano a todas as criaturas; criaturas de Fogo aliadas sofrem apenas 1. As criaturas inimigas recebem Queimadura.\nNo Fim do Seu Turno: aplica Queimadura a até 3 criaturas inimigas aleatórias que ainda não tenham esse efeito.",
   "flavor": "O veredito da pira é final."
 }

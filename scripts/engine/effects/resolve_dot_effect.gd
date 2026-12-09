@@ -9,14 +9,22 @@ extends Effect
 
 var dot := "sangramento"
 var consume := true
+var min_other_allied_attackers := 0
+var attacker_tribe := ""
 
 func _read_parameters(data: Dictionary) -> void:
 	dot = String(data.get("dot", "sangramento"))
 	consume = bool(data.get("consume", true))
+	min_other_allied_attackers = int(data.get("min_other_allied_attackers", 0))
+	attacker_tribe = String(data.get("attacker_tribe", ""))
 
 func apply(context: EffectContext, target_uid: int) -> void:
 	var leader_player := GameState.LEADER_UID.find(target_uid)
 	if leader_player >= 0:
+		if action == "gather_resolve_dot":
+			if min_other_allied_attackers > 0 and context.other_allied_attackers(attacker_tribe) < min_other_allied_attackers:
+				return
+			context.game.gather_unit_dots_on_leader(leader_player, dot)
 		context.game._resolve_leader_dot(leader_player, dot, not consume)
 		return
 	context.game.resolve_dot(context.game.find_unit(target_uid), dot, not consume)

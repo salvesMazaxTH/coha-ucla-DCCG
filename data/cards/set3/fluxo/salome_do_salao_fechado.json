@@ -1,0 +1,30 @@
+{
+  "name": "Salomé do Salão Fechado",
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "vampiro"
+  ],
+  "keywords": [],
+  "art": "fluxo/salome_do_salao_fechado.webp",
+  "rarity": "epic",
+  "essence": [
+    "fluxo",
+    "trevas"
+  ],
+  "cost": 3,
+  "atk": 2,
+  "hp": 3,
+  "effects": [
+    {
+      "trigger": "constante",
+      "action": "tribe_aura",
+      "tribe": [
+        "vampiro"
+      ],
+      "atk": 1
+    }
+  ],
+  "text": "Constante: seus outros Vampiros têm +1 de Ataque.",
+  "flavor": "Quem chega depois da primeira dança já sabe em que pé estamos."
+}
