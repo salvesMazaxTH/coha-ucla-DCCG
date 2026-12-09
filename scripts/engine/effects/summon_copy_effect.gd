@@ -10,9 +10,12 @@ extends Effect
 ## As a ficha it vanishes instead of going to the graveyard or back to the hand.
 ## A ficha copy never needs one of the eight regular slots. Nothing happens when the target is gone.
 
+## A clean copy enters fresh, keeping identity and permanent buffs but no board state.
+var clean_copy := false
 var suppress_on_enter := false
 
 func _read_parameters(data: Dictionary) -> void:
+	clean_copy = bool(data.get("clean_copy", false))
 	suppress_on_enter = bool(data.get("suppress_on_enter", false))
 
 func apply(context: EffectContext, target_uid: int) -> void:
@@ -23,8 +26,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	var overrides: Dictionary = original.over.duplicate(true)
 	overrides["token"] = true
 	var copy := Card.new(game._uid(), original.card_id, context.controller)
+	if clean_copy:
+		copy.permanent_buffs = original.permanent_buffs.duplicate(true)
 	game._summon(context.controller, copy, false, 0, overrides, false, -1, false, suppress_on_enter)
 	if copy.zone != "board":
 		return # something moved it away while it entered (a reaction killed it): there is nothing left to copy onto
-	copy.copy_modifiers_from(original)
+	if not clean_copy:
+		copy.copy_modifiers_from(original)
 	game.check_state() # the copied damage may already be lethal, and scaling is recomputed from the copied state

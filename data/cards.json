@@ -206,6 +206,7 @@
     "gnomo": { "name": "Gnomo" },
     "demihumano": { "name": "Demihumano" },
     "morto_vivo": { "name": "Morto-Vivo" },
+    "sarcopode": { "name": "Sarcópode" },
     "vampiro": { "name": "Vampiro" },
     "revenante": { "name": "Revenante" },
     "gargoyle": { "name": "Gargoyle" },

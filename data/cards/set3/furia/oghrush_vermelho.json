@@ -1,0 +1,20 @@
+{
+  "name": "Oghrüsh Vermelho",
+  "rarity": "common",
+  "cost": 2,
+  "atk": 2,
+  "hp": 1,
+  "keywords": [
+    "rompante"
+  ],
+  "effects": [],
+  "text": "",
+  "flavor": "O sarcopode poliocularis enxerga em todas as direções. Corre numa só.",
+  "set": 3,
+  "type": "unit",
+  "essence": "furia",
+  "tribe": [
+    "sarcopode"
+  ],
+  "art": "furia/oghrush_vermelho.webp"
+}

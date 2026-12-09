@@ -1,0 +1,29 @@
+{
+  "name": "Oghrüsh do Berçário Clandestino",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "sarcopode"
+  ],
+  "essence": "furia",
+  "cost": 4,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [],
+  "art": "furia/oghrush_do_bercario_clandestino.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "summon_copy",
+      "target": "all_ally_units",
+      "unit_filter": {
+        "tribe": "sarcopode"
+      },
+      "unit_state": "token",
+      "clean_copy": true
+    }
+  ],
+  "text": "Ao Atacar: invoca uma cópia de cada ficha de Sarcópode que você controla.",
+  "flavor": "Nenhum inspetor conseguiu contar todos. Os filhotes também contavam os inspetores."
+}

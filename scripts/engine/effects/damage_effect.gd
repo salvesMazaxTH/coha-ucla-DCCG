@@ -40,6 +40,7 @@ var spends_momentum := false
 var source_gain_per_kill := 0
 var graveyard_kind := ""
 var attacker_tribe := ""
+var token_tribe := ""
 var spends_own_armor := false
 var is_non_lethal := false
 var required_allied_units: Array = []
@@ -61,6 +62,7 @@ func _read_parameters(data: Dictionary) -> void:
 	source_gain_per_kill = int(data.get("source_gain_per_kill", 0))
 	graveyard_kind = String(data.get("graveyard_kind", ""))
 	attacker_tribe = String(data.get("attacker_tribe", ""))
+	token_tribe = String(data.get("token_tribe", ""))
 	spends_own_armor = bool(data.get("spend_own_armor", false))
 	is_non_lethal = bool(data.get("non_lethal", false))
 	var requirement: Variant = data.get("requires_allied_unit", [])
@@ -116,6 +118,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		if damage_amount <= 0:
 			return
 	var victim := game.find_unit(target_uid)
+	if amount_from == "allied_token_count":
+		damage_amount = 0
+		for ally: Card in game.players[context.controller]["board"]:
+			if ally.is_token() and (token_tribe.is_empty() or token_tribe in ally.data().get("tribe", [])):
+				damage_amount += amount
 	if amount_from == "target_veneno_markers":
 		var marker_count := int(victim.dot_markers.get("veneno", 0)) if victim != null else 0
 		damage_amount = amount * marker_count

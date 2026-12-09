@@ -1,0 +1,19 @@
+{
+  "name": "Filhote de Oghrüsh",
+  "rarity": "common",
+  "cost": 1,
+  "atk": 1,
+  "hp": 1,
+  "token": true,
+  "keywords": [],
+  "effects": [],
+  "text": "Ficha: não vai para o cemitério ao morrer.",
+  "flavor": "Sarcopode poliocularis: os olhos se abrem antes de aprenderem a mirar. A boca não espera.",
+  "set": 3,
+  "type": "unit",
+  "essence": "furia",
+  "tribe": [
+    "sarcopode"
+  ],
+  "art": "furia/filhote_de_oghrush.webp"
+}

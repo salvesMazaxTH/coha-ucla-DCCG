@@ -1,0 +1,46 @@
+{
+  "name": "Entraram Pelo Ralo",
+  "set": 3,
+  "type": "spell",
+  "rarity": "uncommon",
+  "essence": "furia",
+  "cost": 3,
+  "speed": "rapido",
+  "art": "furia/entraram_pelo_ralo.webp",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "summon",
+      "target": "none",
+      "card": "filhote_de_oghrush"
+    },
+    {
+      "trigger": "on_play",
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Causar dano",
+          "detail": "Escolha uma criatura inimiga.",
+          "effects": [
+            {
+              "action": "damage",
+              "target": "enemy_unit",
+              "amount": 1,
+              "amount_from": "allied_token_count",
+              "token_tribe": "sarcopode"
+            }
+          ]
+        },
+        {
+          "title": "Não causar dano",
+          "skip": true,
+          "effects": []
+        }
+      ]
+    }
+  ],
+  "text": "Invoca um Filhote de Oghrüsh (ficha 1/1). Depois, você pode escolher uma criatura inimiga: ela sofre 1 de dano para cada ficha de Sarcópode aliada.",
+  "flavor": "Por onde passou um olho, logo passaram os outros."
+}

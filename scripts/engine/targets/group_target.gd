@@ -73,6 +73,8 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 ## is lower than the Ataque + Vida of the unit that runs the effect, Fulgurvoltz). Public so the AI can preview a group.
 static func unit_has_state(game: GameState, unit: Card, state: String, source_uid: int) -> bool:
 	match state:
+		"token":
+			return unit.is_token()
 		"frozen":
 			return unit.is_frozen()
 		"exhausted":

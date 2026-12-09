@@ -1,0 +1,53 @@
+{
+  "name": "Rei Oghrüsh Vermelho",
+  "rarity": "mythic",
+  "cost": 5,
+  "atk": 3,
+  "hp": 4,
+  "keywords": [],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "filhote_de_oghrush",
+      "count": 2
+    }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "rapido",
+    "effects": [
+      {
+        "action": "sacrifice",
+        "target": "ally_unit",
+        "unit_filter": {
+          "tribe": "sarcopode"
+        },
+        "then": [
+          {
+            "action": "buff",
+            "target": "all_ally_units",
+            "unit_filter": {
+              "tribe": "sarcopode"
+            },
+            "atk": 1,
+            "keywords": [
+              "rompante"
+            ],
+            "temp": true
+          }
+        ]
+      }
+    ]
+  },
+  "text": "Ao Entrar: invoca duas cópias de Filhote de Oghrüsh (ficha 1/1).\nAo Ativar (1) {rapido}: sacrifica um Sarcópode aliado. Se fizer isso, seus Sarcópodes recebem +1 de Ataque e Rompante até o fim do turno.",
+  "flavor": "Coroado por unanimidade dos próprios olhos.",
+  "set": 3,
+  "type": "unit",
+  "essence": "furia",
+  "tribe": [
+    "sarcopode"
+  ],
+  "art": "furia/rei_oghrush_vermelho.webp"
+}

@@ -13,9 +13,16 @@
     "fluxo"
   ],
   "cost": 5,
-  "atk": 3,
-  "hp": 4,
+  "atk": 4,
+  "hp": 5,
   "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "add_dot",
+      "target": "enemy_leader",
+      "dot": "sangramento",
+      "amount": 1
+    },
     {
       "trigger": "on_attack",
       "action": "gather_resolve_dot",
@@ -25,6 +32,6 @@
       "attacker_tribe": "vampiro"
     }
   ],
-  "text": "Ao Atacar: se pelo menos outros dois Vampiros aliados também estiverem atacando, move todos os marcadores de Sangramento das criaturas inimigas para o Líder inimigo. Depois, o Sangramento dele faz efeito imediatamente e os marcadores são consumidos.",
+  "text": "Ao Entrar: aplica 1 Sangramento ao Líder inimigo.\nAo Atacar: se pelo menos outros dois Vampiros aliados também estiverem atacando, move todos os marcadores de Sangramento das criaturas inimigas para o Líder inimigo. Depois, o Sangramento dele faz efeito imediatamente e os marcadores são consumidos.",
   "flavor": "Meus convidados nunca vêm de mãos vazias."
 }
