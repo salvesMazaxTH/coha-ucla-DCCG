@@ -370,9 +370,31 @@ func _horde_impact(owner: int, row: Control, target: Control, hits: Dictionary, 
 const TOKEN_RETURN_TIME := 0.26
 
 
+func _pile_departure_view(token: Dictionary) -> CardView:
+	var leaving := fx_library.make_ghost(token["card_id"], token["inst"], token["pose"], 0.84)
+	leaving.name = &"PileTokenDeparture"
+	leaving.z_index = 21
+	return leaving
+
+
+func _finish_pile_replacement(card: CardView, shelf: Control, at: float) -> void:
+	var resting_scale := card.scale
+	var tw := card.create_tween()
+	tw.tween_interval(at)
+	tw.tween_callback(card.show)
+	tw.tween_property(card, "scale", resting_scale, 0.21).from(resting_scale * 0.78).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	if is_instance_valid(shelf):
+		tw.tween_callback(func():
+			if is_instance_valid(shelf):
+				shelf.show())
+	else:
+		tw.tween_property(card, "modulate:a", 0.0, 0.14)
+	tw.tween_callback(card.queue_free)
+
+
 func _fly_token_to_stack(card_view: CardView, token: Card, delay: float) -> void:
 	var from := fx_library.pose_of(card_view)
-	var center: Vector2 = host._token_shelf_position(token.owner) + Vector2(59.0, 77.0)
+	var center: Vector2 = host._token_shelf_center_local(token.owner, token.uid)
 	var to := {"c": center, "rot": 0.0, "w": CardView.BASE.x * 0.72}
 	card_view.z_index = 20
 	var flight := fx_library.fly_card(card_view, from, to, delay, TOKEN_RETURN_TIME, 12.0)
@@ -394,7 +416,8 @@ func return_stacked_tokens(old: Dictionary) -> float:
 
 
 ## Returns the time (s) at which everything has settled.
-func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float:
+func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_origins: Dictionary = {},
+		pile_replacements: Array = [], departed_tokens: Array = [], pile_targets: Dictionary = {}) -> float:
 	if pending_pass:
 		for entry in events:
 			if entry.get("type") == "sofi_forecast_revealed":
@@ -535,6 +558,39 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	var strike_timing := {"src": 0, "dst": 0, "hit": 0.0, "token_reply": false}
 	var horde_hits := {}
 	var combat_token_uids := {}
+	# These anchors are not card actors: no extra card, lunge or death ghost is created.
+	var pile_anchors := {}
+	var pile_trigger_tags := {}
+	for center: Vector2 in pile_origins.values() + pile_targets.values():
+		if pile_anchors.has(center):
+			continue
+		var anchor := Control.new()
+		anchor.name = "PileProjectileOrigin"
+		anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		anchor.position = center
+		fx.add_child(anchor)
+		pile_anchors[center] = anchor
+	var pile_departures := {}
+	for token: Dictionary in departed_tokens:
+		var leaving := _pile_departure_view(token)
+		pile_departures[token["uid"]] = leaving
+		actors[token["uid"]] = leaving
+	var pile_arrivals := {}
+	for pair: Dictionary in pile_replacements:
+		var dead: Dictionary = pair["dead"]
+		var fresh: Dictionary = pair["fresh"]
+		var leaving := _pile_departure_view(dead)
+		actors[dead["uid"]] = leaving
+		var arriving := fx_library.make_ghost(fresh["card_id"], fresh["inst"], fresh["pose"], 0.84)
+		arriving.name = &"PileTokenArrival"
+		arriving.z_index = 21
+		arriving.hide()
+		var shelf: Control = pair["shelf"]
+		if is_instance_valid(shelf):
+			shelf.hide()
+		pile_departures[dead["uid"]] = leaving
+		pile_arrivals[fresh["uid"]] = {"view": arriving, "shelf": shelf}
+	var trig_card_id := ""
 	var trig_src := 0 ## unit whose trigger caused the events that follow (0 = none)
 	var trig_style := "" ## how that unit's shots fly: its card's "hit_fx", or the chosen option's own "hit_fx"
 	var trig_shots := 0 ## bolts that trigger already fired (only the first one charges up slowly)
@@ -617,6 +673,8 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 		elif et in ["damage", "shield_break"] and e.get("src", 0) > 0 and trig_src >= 0 and (in_combat or e["src"] != trig_src):
 			trig_src = 0
 			trig_color = Color.TRANSPARENT
+		var pile_source: Control = pile_anchors.get(pile_origins.get(trig_src))
+		var shot_source: Control = actors.get(trig_src, pile_source)
 		# Fadiga damage has no source card even when a trigger's draw caused it, so no bolt flies for it.
 		# Only the hit right after the "fatigue" event counts (a Leader guard may come between them).
 		var is_fatigue_hit := fatigue_pending and et == "damage"
@@ -628,6 +686,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 		# (a unit sent back to the hand only gets a shot from a spell, the ones with an element color,
 		# like the wind blade of Rajada de Quintal; a unit's own bounce triggers keep no shot)
 		var is_spell_bounce := et == "return_to_hand" and trig_color.a > 0.0
+		var hit_uid := int(e.get("uid", 0))
+		var pile_target: Control = pile_anchors.get(pile_targets.get(hit_uid))
+		var shot_target: Control = actors.get(hit_uid, pile_target)
+		if et == "summon" and pile_arrivals.has(e["uid"]):
+			shot_target = pile_arrivals[e["uid"]]["view"]
 		if (
 			(
 				trig_src != 0 and not area_cast_active and not is_fatigue_hit
@@ -652,7 +715,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				)
 			) \
 					and e["uid"] != trig_src
-			and actors.has(trig_src) and actors.has(e["uid"])
+			and shot_source != null and shot_target != null
 		):
 			# good effects are carried over as an orb; everything else is fired in the source's own style
 			var hit_style := "boon" if fx_shots.is_boon_event(e) else trig_style
@@ -670,11 +733,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			var shot_color := fx_shots.bolt_color(e)
 			if trig_color.a > 0.0 and hit_style != "boon":
 				shot_color = trig_color # a spell's shot carries the color of its element
-			elif hit_style == "" and actors[trig_src] is CardView:
-				# a unit firing the default bolt also takes its element's shot color when it has one
-				# (a luz unit like Seymour fires the same white-yellow light as the luz spells)
-				shot_color = fx_shots.spell_shot_color((actors[trig_src] as CardView).card_id, shot_color)
-			fx_shots.effect_hit(hit_style, actors[trig_src], actors[e["uid"]], land_t - shot_time, shot_color, first_shot)
+			elif hit_style == "" and shot_source is CardView:
+				shot_color = fx_shots.spell_shot_color((shot_source as CardView).card_id, shot_color)
+			elif hit_style == "" and pile_source != null:
+				shot_color = fx_shots.spell_shot_color(trig_card_id, shot_color)
+			fx_shots.effect_hit(hit_style, shot_source, shot_target, land_t - shot_time, shot_color, first_shot)
 			volley_land_t = land_t
 			cursor = land_t
 			trig_shots += 1
@@ -692,26 +755,37 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			statuses.at(e, actors.get(e["uid"]), cursor)
 		match et:
 			"trigger":
-				if actors.has(e["uid"]):
-					fx_library.trigger_fx(actors[e["uid"]], e["trigger"], cursor)
+				var source_view: Control = actors.get(e["uid"])
+				var from_pile := source_view == null and pile_origins.has(e["uid"])
+				if from_pile:
+					source_view = pile_anchors[pile_origins[e["uid"]]]
+				if source_view != null:
+					# One banner per pile/trigger, but every resolved shot keeps its own impact.
+					var tag_key := [source_view, e["trigger"]]
+					if not from_pile or not pile_trigger_tags.has(tag_key):
+						fx_library.trigger_fx(source_view, e["trigger"], cursor)
+						if from_pile:
+							pile_trigger_tags[tag_key] = true
+						cursor += 0.3
 					trig_src = e["uid"]
-					trig_style = fx_shots.hit_style_of(actors[trig_src])
+					trig_card_id = String(e["card_id"])
+					trig_style = fx_shots.hit_style_of_card(trig_card_id) if from_pile else fx_shots.hit_style_of(source_view)
 					# what it destroys follows the same rule as what it hits: the card's own cast_fx or its
 					# element first, the X only when it has neither
 					destroy_cast_style = fx_casts.destroy_style_of(String(e["card_id"]))
 					trig_shots = 0
 					trig_color = Color.TRANSPARENT
-					cursor += 0.3
 					# a trigger that hits a whole group of units (D'Lorafya's fire) plays one area cast
 					# from the unit instead of one shot per target
 					area_cast_active = fx_casts.is_area(String(e["card_id"]), String(e["trigger"]))
 					if area_cast_active:
-						cursor += fx_casts.area_cast(String(e["card_id"]), fx_library.center_of(actors[e["uid"]]), cursor)
+						cursor += fx_casts.area_cast(String(e["card_id"]), fx_library.center_of(source_view), cursor)
 			"effect_choice_chosen":
 				# only an option that names its own "hit_fx" flies its effects out of the card (the choice
 				# comes in a batch of its own, after the trigger that offered it)
-				if actors.has(e["uid"]) and String(e.get("hit_fx", "")) != "":
+				if (actors.has(e["uid"]) or pile_origins.has(e["uid"])) and String(e.get("hit_fx", "")) != "":
 					trig_src = e["uid"]
+					trig_card_id = String(e.get("card_id", ""))
 					trig_style = String(e["hit_fx"])
 					trig_shots = 0
 					trig_color = Color.TRANSPARENT
@@ -846,9 +920,10 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 				# the chain above, so link the unit back as the source: its hits, area cast and destroys then work
 				# exactly like the ones of an Ao Entrar
 				var ability_source_uid := int(e.get("uid", 0))
-				if e["kind"] == "unit_ability" and actors.has(ability_source_uid):
+				if e["kind"] == "unit_ability" and (actors.has(ability_source_uid) or pile_origins.has(ability_source_uid)):
 					trig_src = ability_source_uid
-					trig_style = fx_shots.hit_style_of(actors[trig_src])
+					trig_card_id = resolved_card_id
+					trig_style = fx_shots.hit_style_of_card(resolved_card_id) if not actors.has(trig_src) else fx_shots.hit_style_of(actors[trig_src])
 					trig_shots = 0
 					destroy_cast_style = fx_casts.destroy_style_of(resolved_card_id)
 					area_cast_active = fx_casts.is_area(resolved_card_id, "on_activate")
@@ -1024,6 +1099,10 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					appear[e["uid"]] = cursor
 					cursor += 0.12
 			"summon", "search_take":
+				if et == "summon" and pile_arrivals.has(e["uid"]):
+					var arrival: Dictionary = pile_arrivals[e["uid"]]
+					_finish_pile_replacement(arrival["view"], arrival["shelf"], cursor)
+					cursor += 0.26
 				appear[e["uid"]] = cursor
 				cursor += 0.1
 				var summon_style := String(CardDB.card(String(e.get("card_id", ""))).get("summon_style", "")) if e["type"] == "summon" else ""
@@ -1199,6 +1278,14 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					dissolved_early[bounced_ghost] = true # the settle loop must not dissolve it too
 					cursor += 0.25
 			"death":
+				if pile_departures.has(e["uid"]):
+					var leaving: CardView = pile_departures[e["uid"]]
+					var fade_time := 0.4
+					var edge := elem_color(leaving.card_id).lightened(0.25)
+					leaving.dissolve(cursor, edge, fade_time)
+					fx_library.spawn_embers(fx_library.center_of(leaving), cursor + 0.04, edge, 9)
+					Sfx.play_in("death", cursor)
+					cursor += fade_time
 				if short_lived.has(e["uid"]):
 					# the stand-in falls right after taking the blow, not at the end of the whole batch
 					var fallen: CardView = short_lived[e["uid"]]
@@ -1451,17 +1538,18 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 							card_view.inst["damage"] += damage_change
 							card_view.queue_redraw(),
 					)
-				if actors.has(dst):
+				var impact_target: Control = actors.get(dst, pile_target)
+				if is_instance_valid(impact_target):
 					match e["type"]:
 						"damage":
-							fx_library.hit_impact(actors[dst], "-%d" % e["amount"], Color("#ff5050"), t, true)
+							fx_library.hit_impact(impact_target, "-%d" % e["amount"], Color("#ff5050"), t, true)
 							if in_combat and int(e["amount"]) >= FxLibraryScript.CRUSHING_BLOW_DAMAGE and e.get("src", 0) > 0:
-								fx_library.crushing_blow_fx(actors[dst], int(e["amount"]), t)
+								fx_library.crushing_blow_fx(impact_target, int(e["amount"]), t)
 								cursor = maxf(cursor, t + 0.35) # let the blow land before the next event
 						"heal":
-							fx_library.hit_impact(actors[dst], "+%d" % e["amount"], Color("#5dff8a"), t, false)
+							fx_library.hit_impact(impact_target, "+%d" % e["amount"], Color("#5dff8a"), t, false)
 						"shield_break":
-							fx_library.hit_impact(actors[dst], "Escudo!", Color("#9fe3ff"), t, false)
+							fx_library.hit_impact(impact_target, "Escudo!", Color("#9fe3ff"), t, false)
 	# A terminal combat has no damage-resolved marker; its burst follows the last replayed blow.
 	cursor = _finish_combat_shatters(pending_combat_shatters, dying_leaders, leader_hp, cursor)
 	var settle := cursor + 0.1
@@ -1536,4 +1624,9 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			tw.tween_interval(appear.get(k, settle))
 			tw.tween_property(v, "scale", resting_scale, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	host._stage_hand_limit_arrivals(hand_warning_arrivals)
-	return maxf(maxf(settle + 0.8, board_end), enemy_draw_end)
+	var finished_at := maxf(maxf(settle + 0.8, board_end), enemy_draw_end)
+	for anchor: Control in pile_anchors.values():
+		var cleanup := anchor.create_tween()
+		cleanup.tween_interval(finished_at)
+		cleanup.tween_callback(anchor.queue_free)
+	return finished_at

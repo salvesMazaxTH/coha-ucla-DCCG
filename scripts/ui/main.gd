@@ -336,6 +336,8 @@ func _load_scenario() -> void:
 		if not a.begins_with("--scenario="):
 			continue
 		var script: GDScript = load("res://tests/scenarios/%s.gd" % a.trim_prefix("--scenario="))
+		if script.has_method("prepare"):
+			script.prepare()
 		var scenario_constants := script.get_script_constant_map()
 		start_match(true, String(scenario_constants.get("PLAYER_DECK", "agua")), String(scenario_constants.get("ENEMY_DECK", "fogo")))
 		script.setup(g)
@@ -648,7 +650,10 @@ func _play_waiting_events() -> void:
 func _play_events(events: Array) -> void:
 	HitchLog.note_events(events)
 	var old := fx_library.snapshot_views()
+	var pile_origins := _token_projectile_origins(events)
 	_mark_replay_combat_tokens(events, old)
+	var departed_piles := _capture_departing_pile_members(events, old)
+	var pile_targets := _capture_pile_effect_targets(events)
 	var previous_wards := {}
 	for uid in GameState.LEADER_UID:
 		var leader: LeaderView = views.get(uid)
@@ -659,8 +664,14 @@ func _play_events(events: Array) -> void:
 	leader_ko_time = -1.0
 	_over_from = -1
 	# Start from the displayed state, not engine state ahead of the replay. Apply it only once.
-	_render_now(previous_wards if not pending_pass and fx != null else {})
-	var end := table_animator.animate(events, old, _waiting_event_batches)
+	_render_now(previous_wards if not pending_pass and fx != null else {}, true)
+	pile_origins.merge(_token_projectile_origins(events), true)
+	var replacements := _find_pile_replacements(events, departed_piles)
+	pile_targets.merge(_capture_pile_effect_targets(events), true)
+	var departures := _remaining_pile_departures(departed_piles)
+	var end := table_animator.animate(events, old, _waiting_event_batches, pile_origins, replacements, departures, pile_targets)
+	if g.phase == "over":
+		_render_when_settled = true # show the result after the final animation batch
 	_animation_busy_until_ms = Time.get_ticks_msec() + int(end * 1000.0)
 	_settle_timer.start(maxf(end, 0.05))
 	# the Victory/Defeat screen waits for the killing blow to land instead of spoiling it
@@ -894,14 +905,14 @@ func _wait_for_table(input: Callable) -> bool:
 	return true
 
 
-func _render_now(previous_wards: Dictionary = {}) -> void:
+func _render_now(previous_wards: Dictionary = {}, defer_game_over := false) -> void:
 	_render_when_settled = false
 	_keep_table_panels = true
 	clear_table()
 	_keep_table_panels = false
 	drag_gap_slot = -1 # fresh board views have no gap
 	var previous_tokens := _token_combat_ids.duplicate()
-	var token_origins := [_token_shelf_position(0) + Vector2(62, 86), _token_shelf_position(1) + Vector2(62, 86)]
+	var token_origins := [_token_deployment_origins(0), _token_deployment_origins(1)]
 	_collect_combat_tokens()
 	_token_idle_snapshots = {}
 	for p in 2:
@@ -960,7 +971,7 @@ func _render_now(previous_wards: Dictionary = {}) -> void:
 		table_overlays.render_search_reveal()
 	_render_option_prompt()
 	_render_token_picker()
-	if g.phase == "over":
+	if g.phase == "over" and not defer_game_over:
 		_over_from = layer.get_child_count()
 		_render_game_over()
 	if g.phase != "over" and is_ai(g.decider()) and ai_timer.is_stopped():
@@ -1577,6 +1588,7 @@ const TokenShelfScript := preload("res://scripts/ui/token_shelf.gd")
 var _token_side_has_piles := [false, false]
 var _token_shelf_plans := [{}, {}]
 const TOKEN_SHELF_GAP := 7.0
+const OWN_TOKEN_SHELF_MAX_SCALE := 1.20
 var _token_picker_player := -1
 var _token_picker_key := ""
 var _token_picker_page := 0
@@ -1860,7 +1872,9 @@ func _animate_token_deployment(previous: Dictionary, origins: Array) -> void:
 		if not is_instance_valid(view) or card == null or not card.is_token():
 			continue
 		var final := view.position
-		view.position = origins[card.owner] - view.size * 0.5
+		var old_shelves: Dictionary = origins[card.owner]
+		var origin: Vector2 = old_shelves.get(card.token_stack_key(), old_shelves[""])
+		view.position = origin - view.size * 0.5
 		var motion := view.create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		view.set_meta(&"token_departure", motion)
 		motion.tween_property(view, "position", final, 0.18)
@@ -2288,14 +2302,30 @@ func _token_shelf_plan(p: int, piles: Dictionary) -> Dictionary:
 	var available := lane.size.x - (creature_slots * regular_pitch + 20.0 if creature_slots > 0 else 18.0)
 	var capacity := maxi(1, floori((available + TOKEN_SHELF_GAP) / (TokenShelfScript.WIDTH + TOKEN_SHELF_GAP)))
 	var shown := mini(capacity, keys.size())
-	var span := shown * TokenShelfScript.WIDTH + (shown - 1) * TOKEN_SHELF_GAP
-	return {"keys": keys.slice(0, shown), "hidden": keys.size() - shown, "reserved": span + 10.0, "span": span}
+	var gaps := (shown - 1) * TOKEN_SHELF_GAP
+	var shelf_scale := 1.0
+	# Keep the old visible count/overflow threshold. Spend only genuinely spare
+	# horizontal space on larger own piles, without squeezing a combat horde.
+	if p == viewer and not has_horde:
+		shelf_scale = clampf((available - gaps) / (shown * TokenShelfScript.WIDTH), 1.0, OWN_TOKEN_SHELF_MAX_SCALE)
+	var span := shown * TokenShelfScript.WIDTH * shelf_scale + gaps
+	return {"keys": keys.slice(0, shown), "hidden": keys.size() - shown, "reserved": span + 10.0, "span": span, "scale": shelf_scale}
+
+
+func _token_shelf_scale(p: int) -> float:
+	return float(_token_shelf_plans[p].get("scale", 1.0))
 
 
 func _token_shelf_position(p: int, index := 0) -> Vector2:
 	var plan: Dictionary = _token_shelf_plans[p]
 	var y := board_lane_y(p) + (9.0 if p == viewer else 0.0)
 	if plan.has("span"):
+		var shelf_scale := _token_shelf_scale(p)
+		if shelf_scale > 1.0:
+			# Grow upward first; the higher mobile starting position may also
+			# use a little room below rather than overlap the central divider.
+			y = clampf(y - TokenShelfScript.HEIGHT * (shelf_scale - 1.0),
+				TableView.MY_LANE.position.y + 2.0, TableView.MY_LANE.end.y - TokenShelfScript.HEIGHT * shelf_scale)
 		var lane := TableView.ENEMY_LANE
 		var span := float(plan["span"])
 		var x := lane.end.x - span - 7.0
@@ -2305,8 +2335,22 @@ func _token_shelf_position(p: int, index := 0) -> Vector2:
 		elif not _token_formation_active:
 			var last := board_cell(count, count - 1, p)
 			x = minf(x, last.x + last.y + 9.0)
-		return Vector2(x + index * (TokenShelfScript.WIDTH + TOKEN_SHELF_GAP), y)
+		return Vector2(x + index * (TokenShelfScript.WIDTH * shelf_scale + TOKEN_SHELF_GAP), y)
 	return _combat_token_shelf_position(p)
+
+
+func _token_shelf_anchor(p: int, index: int, offset: Vector2) -> Vector2:
+	return _token_shelf_position(p, index) + offset * _token_shelf_scale(p)
+
+
+func _token_deployment_origins(p: int) -> Dictionary:
+	var keys: Array = _token_shelf_plans[p].get("keys", [])
+	var origin := Vector2(62, 86)
+	# Hidden stacks launch from their shared +N shelf; without a shelf use the old fallback.
+	var by_key := {"": _token_shelf_anchor(p, maxi(0, keys.size() - 1), origin)}
+	for index in keys.size():
+		by_key[keys[index]] = _token_shelf_anchor(p, index, origin)
+	return by_key
 
 
 func _combat_token_shelf_position(p: int) -> Vector2:
@@ -2320,13 +2364,154 @@ func _combat_token_shelf_position(p: int) -> Vector2:
 	return Vector2(x, board_lane_y(p) + (9 if p == viewer else 0))
 
 
-func _token_shelf_center(p: int, uid := 0) -> Vector2:
+## Capture the visible face of a stacked token before the table draws the new state.
+func _pile_replacement_face(info: Dictionary, allow_overflow := false) -> Dictionary:
+	var p := int(info["owner"])
+	var key: String = info["key"]
+	var plan: Dictionary = _token_shelf_plans[p]
+	var keys: Array = plan.get("keys", [])
+	var idx := keys.find(key)
+	var hidden := idx < 0
+	if hidden:
+		if not allow_overflow or keys.is_empty() or int(plan.get("hidden", 0)) == 0:
+			return {}
+		idx = keys.size() - 1
+	var to_fx := fx.get_global_transform_with_canvas().affine_inverse() * layer.get_global_transform_with_canvas()
+	var card_size := CardView.BASE * 0.84
+	return {
+		"card_id": info["card_id"],
+		"inst": info["inst"],
+		"pose": {"c": to_fx * _token_shelf_anchor(p, idx, Vector2(16, 16) + card_size * 0.5),
+			"rot": 0.0, "w": (to_fx.basis_xform(Vector2(card_size.x * _token_shelf_scale(p), 0.0))).length()},
+		"has_overflow": idx == keys.size() - 1 and int(plan.get("hidden", 0)) > 0,
+		"hidden": hidden,
+	}
+
+
+## An effect can hit a ficha without bringing it out of its idle pile.
+func _capture_pile_effect_targets(events: Array) -> Dictionary:
+	var result := {}
+	if not is_instance_valid(layer) or not is_instance_valid(fx):
+		return result
+	for e: Dictionary in events:
+		if e["type"] not in ["damage", "heal", "shield_break", "buff", "dot", "freeze", "exhaust", "stun", "condemn", "tide_mark", "magic_shield_break", "supreme_shield_break"]:
+			continue
+		if e.get("combat_hit", false):
+			continue
+		var uid := int(e.get("uid", 0))
+		if result.has(uid) or views.has(uid) or not _token_idle_snapshots.has(uid):
+			continue
+		var face := _pile_replacement_face(_token_idle_snapshots[uid], true)
+		if not face.is_empty():
+			result[uid] = face["pose"]["c"]
+	return result
+
+
+func _remaining_pile_departures(departed: Dictionary) -> Array:
+	if departed.is_empty():
+		return []
+	var live := [_token_groups(0), _token_groups(1)]
+	for key: Array in departed:
+		if departed[key].get("hidden", false) or live[int(key[0])].has(key[1]):
+			departed[key]["pose"]["c"] += Vector2(-22, -23)
+	return departed.values()
+
+
+func _capture_departing_pile_members(events: Array, old: Dictionary) -> Dictionary:
+	var departed := {}
+	if not is_instance_valid(layer) or not is_instance_valid(fx):
+		return departed
+	for e: Dictionary in events:
+		if e["type"] != "death":
+			continue
+		var uid := int(e["uid"])
+		if old.has(uid) or _token_replay_hordes.has(uid) or not _token_idle_snapshots.has(uid):
+			continue
+		var info: Dictionary = _token_idle_snapshots[uid]
+		var key := [info["owner"], info["key"]]
+		if departed.has(key):
+			continue # One representative per visible pile, even for mass replacements.
+		var face := _pile_replacement_face(info, true)
+		if not face.is_empty():
+			face["uid"] = uid
+			departed[key] = face
+	return departed
+
+
+func _find_pile_replacements(events: Array, departed: Dictionary) -> Array:
+	var result := []
+	if departed.is_empty():
+		return result
+	var seen_deaths := {}
+	for e: Dictionary in events:
+		var uid := int(e.get("uid", 0))
+		match e["type"]:
+			"death":
+				seen_deaths[uid] = true
+			"summon":
+				if views.has(uid) or not _token_idle_snapshots.has(uid):
+					continue
+				var info: Dictionary = _token_idle_snapshots[uid]
+				var key := [info["owner"], info["key"]]
+				if not departed.has(key) or not seen_deaths.has(departed[key]["uid"]):
+					continue
+				var fresh := _pile_replacement_face(info)
+				if fresh.is_empty():
+					continue
+				fresh["uid"] = uid
+				var shelf: Control
+				for node in layer.get_children():
+					if not node.is_queued_for_deletion() and node.get_meta(&"token_shelf_owner", -1) == key[0] and node.get_meta(&"token_shelf_key", "") == key[1]:
+						shelf = node as Control
+						break
+				var pair := {"dead": departed[key], "fresh": fresh, "shelf": null}
+				if is_instance_valid(shelf) and not fresh["has_overflow"] and _token_groups(int(key[0]))[key[1]].size() == 1:
+					pair["shelf"] = shelf
+				else:
+					# Don't cover any surviving members or the +N control.
+					for face: Dictionary in [pair["dead"], fresh]:
+						face["pose"]["c"] += Vector2(-22, -23)
+				result.append(pair)
+				departed.erase(key)
+	return result
+
+
+## Snapshot pile origins for firing tokens, including tokens that leave the board
+## before the final render. Positions are shared by all members of a visible pile.
+func _token_projectile_origins(events: Array) -> Dictionary:
+	var origins := {}
+	if not is_instance_valid(layer) or not is_instance_valid(fx):
+		return origins
+	var to_fx := fx.get_global_transform_with_canvas().affine_inverse() * layer.get_global_transform_with_canvas()
+	for e: Dictionary in events:
+		if e["type"] not in ["trigger", "resolve", "effect_choice_chosen"]:
+			continue
+		var uid := int(e.get("uid", 0))
+		if not _token_idle_snapshots.has(uid) or origins.has(uid):
+			continue
+		var info: Dictionary = _token_idle_snapshots[uid]
+		var p := int(info["owner"])
+		var keys: Array = _token_shelf_plans[p].get("keys", [])
+		if keys.is_empty():
+			continue
+		var index := keys.find(info["key"])
+		if index < 0:
+			index = keys.size() - 1 # Hidden piles share the +N shelf.
+		origins[uid] = to_fx * _token_shelf_anchor(p, index, Vector2(59, 77))
+	return origins
+
+
+func _token_shelf_center_local(p: int, uid := 0) -> Vector2:
 	var keys: Array = _token_shelf_plans[p].get("keys", [])
 	var c: Card = g.find_unit(uid) if uid > 0 else null
 	var index := keys.find(c.token_stack_key()) if c != null else 0
 	if index < 0:
 		index = maxi(0, keys.size() - 1)
-	return layer.get_global_transform() * (_token_shelf_position(p, index) + Vector2(59, 77))
+	return _token_shelf_anchor(p, index, Vector2(59, 77))
+
+
+func _token_shelf_center(p: int, uid := 0) -> Vector2:
+	return layer.get_global_transform() * _token_shelf_center_local(p, uid)
 
 
 ## Aiming bypasses normal GUI handling, so pick the actual pile under the pointer.
@@ -2334,11 +2519,12 @@ func _token_shelf_hit(p: int, screen_pos: Vector2) -> int:
 	var plan: Dictionary = _token_shelf_plans[p]
 	var keys: Array = plan.get("keys", [])
 	var local_point := layer.get_global_transform().affine_inverse() * screen_pos
+	var shelf_scale := _token_shelf_scale(p)
 	for i in keys.size():
-		var pos := _token_shelf_position(p, i)
-		if Rect2(pos, Vector2(TokenShelfScript.WIDTH, 166)).has_point(local_point):
+		var point_in_pile := (local_point - _token_shelf_position(p, i)) / shelf_scale
+		if Rect2(Vector2.ZERO, Vector2(TokenShelfScript.WIDTH, 166)).has_point(point_in_pile):
 			return i
-		if i == keys.size() - 1 and int(plan["hidden"]) > 0 and Rect2(pos + Vector2(9, 168), Vector2(TokenShelfScript.WIDTH - 18, 29)).has_point(local_point):
+		if i == keys.size() - 1 and int(plan["hidden"]) > 0 and Rect2(9, 168, TokenShelfScript.WIDTH - 18, 29).has_point(point_in_pile):
 			return keys.size()
 	return -1
 
@@ -2433,6 +2619,7 @@ func _render_token_pile(p: int, key: String, biggest: Array, index: int, remaini
 		shelf.target_or_open_requested.connect(_target_or_open_token_pile.bind(p, "" if combat_shelf else key))
 		shelf.overflow_requested.connect(_open_token_picker.bind(p))
 		table_keeper.keep(layer, piece, shelf, signature)
+	shelf.scale = Vector2.ONE * _token_shelf_scale(p)
 	shelf.position = _token_shelf_position(p, index)
 
 
@@ -3884,7 +4071,7 @@ func _stack_arrow(it: Dictionary, centers: Dictionary, from: Vector2) -> void:
 	elif views.get(t) is Control and is_instance_valid(views[t]):
 		to = fx_library.pose_of(views[t])["c"]
 	elif g.find_unit(t) != null and g.find_unit(t).is_token():
-		to = layer.get_global_transform().affine_inverse() * _token_shelf_center(g.find_unit(t).owner)
+		to = _token_shelf_center_local(g.find_unit(t).owner, t)
 	else:
 		return
 	var arrow := AimArrow.new()

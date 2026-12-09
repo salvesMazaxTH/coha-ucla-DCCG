@@ -91,16 +91,18 @@ func _shot_path(from: Control, to: Control, arc: float, arc_cap: float) -> Dicti
 ## The hit style a card's effects fly with: its JSON's optional "hit_fx" field (for example
 ## "espinho" on the Flor Voraz). Leaders and cards without the field use the default bolt ("").
 func hit_style_of(source: Control) -> String:
-	if source is CardView:
-		var card := CardDB.card((source as CardView).card_id)
-		# the card's own "hit_fx" always wins
-		if card.has("hit_fx"):
-			return String(card["hit_fx"])
-		# opt-in "fx_from_element": true makes a unit fly the shot of its element (Cryo Hulglack: ice shards)
-		if bool(card.get("fx_from_element", false)):
-			for element in CardDB.elements_of(card):
-				if SPELL_SHOT_STYLES.has(element):
-					return SPELL_SHOT_STYLES[element]
+	return hit_style_of_card((source as CardView).card_id) if source is CardView else ""
+
+func hit_style_of_card(card_id: String) -> String:
+	var card := CardDB.card(card_id)
+	# the card's own "hit_fx" always wins
+	if card.has("hit_fx"):
+		return String(card["hit_fx"])
+	# opt-in "fx_from_element": true makes a unit fly the shot of its element
+	if bool(card.get("fx_from_element", false)):
+		for element in CardDB.elements_of(card):
+			if SPELL_SHOT_STYLES.has(element):
+				return SPELL_SHOT_STYLES[element]
 	return ""
 
 ## Elements whose single-target spells fire the default bolt in a color of their own, instead of the
