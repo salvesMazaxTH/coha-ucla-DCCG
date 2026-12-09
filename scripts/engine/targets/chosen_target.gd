@@ -15,7 +15,7 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 	# a forced target (Bola de Neve of a unit) may be a Leader or an exhausted unit that "enemy_unit" would refuse
 	if context.forced_target and pick != 0 and (pick < 0 or context.game.find_unit(pick) != null):
 		return [pick]
-	var validation_effects := [effect.raw] if effect.action in ["rebuild_artifact", "destroy_enchantment"] else []
+	var validation_effects := [effect.raw] if name == "ally_artifact" or effect.action == "destroy_enchantment" else []
 	if context.game.valid_targets(context.controller, name, context.self_uid, false, validation_effects).has(pick):
 		return [pick]
 	return []

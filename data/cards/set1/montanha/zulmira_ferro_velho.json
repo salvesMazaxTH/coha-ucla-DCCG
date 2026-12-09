@@ -11,17 +11,21 @@
   "hp": 5,
   "keywords": [],
   "effects": [
-    { "trigger": "constante", "action": "scale", "per": "own_graveyard_artifacts", "divisor": 2, "atk": 1 }
+    { "trigger": "on_enter", "action": "put_artifact", "target": "none", "card": "engrenagem_solta" },
+    { "trigger": "constante", "action": "scale", "per": "own_graveyard_artifacts", "atk": 1 }
   ],
   "activated": {
     "cost": 1,
     "speed": "lento",
     "exhaust": true,
     "effects": [
-      { "action": "grave_copy_to_hand", "target": "none", "type": "artifact" }
+      {
+        "action": "sacrifice", "target": "ally_artifact",
+        "then": [{ "action": "grave_copy_to_hand", "target": "none", "type": "artifact", "max_cost": 3 }]
+      }
     ]
   },
-  "text": "Constante: ganha +1 de Ataque para cada 2 artefatos no seu cemitério.\nAo Ativar (1) {lento} (exaure esta criatura): você pode escolher um artefato do seu cemitério e criar uma cópia dele na sua mão; ela custa (0) neste turno.",
+  "text": "Ao Entrar: coloca uma Engrenagem Solta em campo.\nConstante: ganha +1 de Ataque para cada artefato no seu cemitério.\nAo Ativar (1) {lento} (exaure esta criatura): sacrifica um artefato aliado. Você pode escolher um artefato de custo (3) ou menos do seu cemitério e criar uma cópia dele na sua mão; ela custa (0) neste turno.",
   "flavor": "Nada é lixo. Tudo é peça que ainda não encontrou a máquina.",
   "art": "montanha/zulmira_ferro_velho.webp"
 }

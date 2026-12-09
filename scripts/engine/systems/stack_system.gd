@@ -179,7 +179,7 @@ func resolve_stack() -> void:
 			return
 		# an Ao Entrar never fizzles: a target that left is simply skipped by the effect itself
 		var spec := "" if is_enter else game.target_spec(effects)
-		var validation_effects := effects if game._has_action(effects, "rebuild_artifact") or game._has_action(effects, "destroy_enchantment") else []
+		var validation_effects := effects if spec == "ally_artifact" or game._has_action(effects, "destroy_enchantment") else []
 		var gone := spec != "" and not game.valid_targets(p, spec, int(item["uid"]), false, validation_effects).has(int(item["target"]))
 		if item["kind"] == "artifact_equip":
 			gone = not game.equip_targets_from_field(p, int(item["uid"])).has(int(item["target"]))

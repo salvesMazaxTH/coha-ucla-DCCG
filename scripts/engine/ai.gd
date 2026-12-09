@@ -543,6 +543,12 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			var sacrifice := _pick_weakest_sacrifice(g, fodder)
 			if sacrifice != 0:
 				return g.activate(p, unit.uid, sacrifice)
+		if g.target_spec(activated_effects) == "ally_artifact" and g._has_action(activated_effects, "sacrifice") and g.can_activate(p, unit.uid):
+			# Zulmira can seed the cemetery herself. Don't trade a valuable permanent or worn gear.
+			for uid in g.valid_targets(p, "ally_artifact", unit.uid, false, activated_effects):
+				var spare := g.find_relic(uid)
+				if spare != null and not spare.supreme_shield and int(spare.data().get("cost", 0)) <= 1 and not spare.is_token():
+					return g.activate(p, unit.uid, uid)
 		if g._has_action(activated_effects, "rebuild_artifact") and g.can_activate(p, unit.uid):
 			var payer := _rebuild_artifact_pick(g, p, unit, activated_effects)
 			if payer != 0:

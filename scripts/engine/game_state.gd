@@ -1455,7 +1455,7 @@ func _scale_count(p: int, e: Dictionary, self_card: Card = null) -> int:
 		"enemy_graveyard_units":
 			return graveyard_units(opponent(p))
 		"own_artifacts":
-			return artifact_count(p)
+			return artifact_count(p) / maxi(1, int(e.get("divisor", 1)))
 		"own_graveyard_cards":
 			return players[p]["graveyard"].size() / maxi(1, int(e.get("divisor", 1)))
 		"own_graveyard_artifacts":
@@ -2165,10 +2165,14 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 			for bearer: Card in players[opponent(p)]["board"]:
 				for worn: Card in bearer.equipped_cards:
 					out.append(worn.uid)
-		"ally_artifact": # a free-standing artifact on the player's own side (a unit-artifact is not one: it cannot be worn)
+		"ally_artifact":
 			for c: Card in players[p]["relics"]:
 				out.append(c.uid)
-			if _has_action(effects, "rebuild_artifact"):
+			var sacrifices_artifact := _has_action(effects, "sacrifice")
+			if sacrifices_artifact:
+				for c: Card in _unit_artifacts_on_board(p):
+					out.append(c.uid)
+			if sacrifices_artifact or _has_action(effects, "rebuild_artifact"):
 				for player in players:
 					for bearer: Card in player["board"]:
 						for worn: Card in bearer.equipped_cards:
@@ -4181,10 +4185,12 @@ func choose_search(p: int, card_uid: int) -> Array:
 		return flush_events()
 	if pending_search.get("grave", false):
 		if declined:
-			# Rebobinar: the player took no card, everything stays in the graveyard
+			# No card was taken; resolve the optional fallback before continuing.
+			var fallback_card := String(pending_search.get("fallback_card", ""))
 			pending_search.clear()
 			phase = search_return
 			emit_event({ "type": "search_decline", "player": p })
+			_create_grave_to_hand_fallback(p, fallback_card)
 			check_state()
 			stack_system().after_search()
 			stack_system().settle()
@@ -5331,8 +5337,10 @@ func _begin_grave_to_hand(p: int, e: Dictionary, source_uid: int) -> void:
 	for c: Card in players[p]["graveyard"]:
 		if CardFilter.matches(c.card_id, e):
 			options.append({ "uid": c.uid, "card_id": c.card_id })
+	var fallback_card := String(e.get("fallback_card", ""))
 	if options.is_empty():
 		emit_event({ "type": "search_empty", "player": p, "source_uid": source_uid })
+		_create_grave_to_hand_fallback(p, fallback_card)
 		return
 	pending_search = {
 		"player": p,
@@ -5342,9 +5350,18 @@ func _begin_grave_to_hand(p: int, e: Dictionary, source_uid: int) -> void:
 		"grave_optional": bool(e.get("optional_pick", true)),
 		"cost_increase": int(e.get("cost_increase", 0)),
 	}
+	if not fallback_card.is_empty():
+		pending_search["fallback_card"] = fallback_card
 	search_return = phase
 	phase = "search"
 	emit_event({ "type": "search_reveal", "player": p, "source_uid": source_uid, "cards": options })
+
+
+func _create_grave_to_hand_fallback(p: int, card_id: String) -> void:
+	if card_id.is_empty():
+		return
+	var effect := EffectRegistry.parse({"action": "add_card", "target": "none", "card": card_id, "to": "hand"})
+	effect.apply_to(EffectContext.new(self, p, ""), 0)
 
 
 ## Offers the matching cards in p's graveyard; the pick creates a fresh hand copy and leaves the original behind.

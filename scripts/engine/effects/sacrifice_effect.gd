@@ -16,7 +16,11 @@ func harms_own_target() -> bool:
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game
 	var victim := game.find_unit(target_uid)
-	if victim == null or victim.owner != context.controller:
+	if victim == null:
+		if target.name == "ally_artifact":
+			_sacrifice_relic(context, target_uid)
+		return
+	if victim.owner != context.controller or (target.name == "ally_artifact" and not CardDB.is_unit_artifact(victim.data())):
 		return
 	var then_context := context.for_then_effects()
 	then_context.sacrificed_attack = victim.atk_total() # last known attack, buffs included
@@ -29,4 +33,22 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		# The victim leaves the board before the "then" effects, so a summon has its slot back even on a full board.
 		# Its Ao Morrer / Aliado Morre triggers are only queued here and resolve afterwards.
 		game._move_dead_units()
+	game._run_effects(then_context, then_effects)
+
+
+func _sacrifice_relic(context: EffectContext, target_uid: int) -> void:
+	var game := context.game
+	var victim := game.find_equip_artifact(target_uid)
+	if victim == null or victim.owner != context.controller:
+		return
+	# The shared effect wrapper handles loose relics. Equipped cards need their own shield check.
+	if victim.zone == "equipped" and cancelled_by_any_shield(context, victim, true):
+		return
+	var then_context := context.for_then_effects()
+	then_context.sacrificed_cost = int(CardDB.card(victim.card_id).get("cost", 0))
+	game.break_artifact(victim)
+	if victim.zone in ["relics", "equipped"]:
+		return
+	context.sacrificed_count += 1
+	game.emit_event({"type": "sacrifice", "player": context.controller, "uid": target_uid, "card_id": victim.card_id})
 	game._run_effects(then_context, then_effects)
