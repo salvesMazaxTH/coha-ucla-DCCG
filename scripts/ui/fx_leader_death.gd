@@ -142,6 +142,8 @@ func snapshot_top_half(leader_view: LeaderView) -> Dictionary:
 
 ## The same kind of picture, of whatever part of the Leader `outline` (local points) surrounds.
 func snapshot_area(leader_view: LeaderView, outline: PackedVector2Array) -> Dictionary:
+	if DisplayServer.get_name() == "headless":
+		return {}
 	var screen_image := fx.get_viewport().get_texture().get_image()
 	if screen_image == null or screen_image.is_empty():
 		return { }

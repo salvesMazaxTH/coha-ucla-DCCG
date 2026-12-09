@@ -179,12 +179,27 @@ func _finish_combat_shatters(pending: Dictionary, dying: Dictionary, hp: Diction
 	var after_combat := cursor + LEADER_DEATH_LAG
 	var end := cursor
 	for uid: int in pending:
-		if not dying.has(uid) or int(hp.get(uid, 1)) > 0:
+		var commander_finish := bool(pending[uid])
+		if not dying.has(uid) or (not commander_finish and int(hp.get(uid, 1)) > 0):
 			continue
 		var leader: LeaderView = views.get(uid)
 		if is_instance_valid(leader):
 			dying.erase(uid)
-			end = maxf(end, play_leader_death(leader, after_combat))
+			var burst_at := after_combat
+			if commander_finish:
+				var spark := preload("res://scripts/ui/commander_defeat_spark.gd").new()
+				fx.add_child(spark)
+				var leader_to_fx: Transform2D = fx.get_global_transform().affine_inverse() * leader.get_global_transform()
+				var from: Vector2 = leader_to_fx * LeaderView.COMMANDER_DAMAGE_RECT.get_center()
+				var to: Vector2 = leader_to_fx * LeaderView.PC
+				burst_at += spark.play(from, to, after_combat)
+				var counter_tween := leader.create_tween()
+				counter_tween.tween_interval(after_combat + 0.12)
+				for i in 3:
+					counter_tween.tween_callback(func(): leader.set_commander_damage(leader.commander_damage, leader.commander_damage_limit, true))
+					if i < 2:
+						counter_tween.tween_interval(0.24)
+			end = maxf(end, play_leader_death(leader, burst_at))
 	pending.clear()
 	return end
 
@@ -532,7 +547,19 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 	# Leader HP: _render drew the final value, so rewind it to what it was before these events
 	# and step it down/up at each hit's moment instead of jumping straight to the end.
 	var leader_hp := { }
+	var commander_damage := {}
+	var commander_defeated := {}
 	for e in events:
+		if e["type"] == "game_over":
+			var defeated: Array = e.get("commander_defeats", [])
+			for p in mini(2, defeated.size()):
+				if defeated[p]:
+					commander_defeated[GameState.LEADER_UID[p]] = true
+		if int(e.get("commander_damage_delta", 0)) > 0 and views.get(e.get("uid", 0)) is LeaderView:
+			var uid: int = int(e["uid"])
+			if not commander_damage.has(uid):
+				commander_damage[uid] = views[uid].commander_damage
+			commander_damage[uid] -= int(e["commander_damage_delta"])
 		if e["type"] == "leader_executed" and views.get(e["uid"]) is LeaderView:
 			# the execution animation drains the HP itself, so only rewind it to the value before the kill
 			if not leader_hp.has(e["uid"]):
@@ -553,6 +580,10 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 			views[uid].top_destroyed = false
 			dying_leaders[uid] = true
 		views[uid].hp = leader_hp[uid]
+		if commander_defeated.has(uid):
+			dying_leaders[uid] = true
+	for uid in commander_damage:
+		views[uid].set_commander_damage(maxi(0, int(commander_damage[uid])), views[uid].commander_damage_limit)
 	# Same for units on the board: rewind the damage counter shown on each card to what it was
 	# before these events, then step it at each hit (so an AoE visibly ticks every card).
 	var unit_damage := { }
@@ -1384,13 +1415,18 @@ func animate(events: Array, old: Dictionary, later_batches: Array = []) -> float
 					var lv: LeaderView = views[dst]
 					var hp_change: int = -e["amount"] if e["type"] == "damage" else e["amount"]
 					var commander_damage_change := int(e.get("commander_damage_delta", 0))
+					if commander_damage_change > 0 and commander_damage.has(dst):
+						commander_damage[dst] += commander_damage_change
+						if commander_defeated.has(dst) and int(commander_damage[dst]) >= lv.commander_damage_limit:
+							pending_combat_shatters[dst] = true
 					var stops_at_ko: bool = not in_combat and dying_leaders.has(dst) and leader_hp[dst] <= 0
 					var ltw := lv.create_tween()
 					ltw.tween_interval(t)
 					host.leader_ko_time = maxf(host.leader_ko_time, t)
 					if leader_hp[dst] <= 0 and dying_leaders.has(dst):
 						if in_combat:
-							pending_combat_shatters[dst] = true
+							if not pending_combat_shatters.has(dst):
+								pending_combat_shatters[dst] = false
 						else:
 							dying_leaders.erase(dst)
 							cursor = maxf(cursor, play_leader_death(lv, t + LEADER_DEATH_LAG))
