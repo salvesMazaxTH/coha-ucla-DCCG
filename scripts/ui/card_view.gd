@@ -89,6 +89,14 @@ var rapidez_sparks := false: ## the unit has Rapidez and combat is on: sparks ci
 		if rapidez_sparks != value:
 			rapidez_sparks = value
 			queue_redraw()
+var pacifist_ribbons := false:
+	set(value):
+		if pacifist_ribbons == value:
+			return
+		pacifist_ribbons = value
+		if not value and _pacifist_ribbons != null:
+			_pacifist_ribbons.hide()
+		queue_redraw()
 var ability_ready := false: ## an "Ao Ativar" ability or a Transformar can be used right now: violet glow, distinct from the green attack glow
 	set(value):
 		if ability_ready != value:
@@ -307,6 +315,8 @@ static var _shield_dome_shader: Shader
 var _shield_dome: ColorRect = null ## energy dome of the three shields (see _place_shield_dome)
 static var _indestructible_shader: Shader
 var _indestructible_glow: ColorRect = null ## animated steel rim and sheen of Indestrutível (see _place_indestructible_glow)
+const PACIFIST_RIBBON_SHADER = preload("res://scripts/ui/shaders/pacifist_ribbons.gdshader")
+var _pacifist_ribbons: Control
 static var _rapidez_sparks_shader: Shader
 var _rapidez_sparks: ColorRect = null ## animated sparks circling a fast unit during combat (see _place_rapidez_sparks)
 static var _fragment_aura_shader: Shader
@@ -398,6 +408,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	highlight = Color.TRANSPARENT
 	ability_ready = false
 	rapidez_sparks = false
+	pacifist_ribbons = false
 	dim = false
 	cost_override = -1
 	text_suffix = ""
@@ -453,7 +464,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	set_process(true)
 	# Tags and target badges belong to the previous state; the shield shader child can safely be reused.
 	for child in get_children():
-		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _fragment_aura and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
+		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _fragment_aura and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
 			remove_child(child)
 			child.queue_free()
 	if is_instance_valid(_card_glow):
@@ -900,6 +911,39 @@ func _place_rapidez_sparks(face_origin: Vector2, pop: float, s: float, active: b
 	if not _rapidez_sparks.visible:
 		_rapidez_sparks.visible = true
 
+## Two slender edge strips keep the art and stats clear. The GPU moves the silk;
+## CardView only lays it out when the pose of the card is redrawn.
+func _place_pacifist_ribbons(face_origin: Vector2, pop: float, s: float) -> void:
+	if not pacifist_ribbons or face_down or fatigue > 0:
+		if _pacifist_ribbons != null:
+			_pacifist_ribbons.hide()
+		return
+	if _pacifist_ribbons == null:
+		_pacifist_ribbons = Control.new()
+		_pacifist_ribbons.name = &"PacifistRibbons"
+		_pacifist_ribbons.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var silk := ShaderMaterial.new()
+		silk.shader = PACIFIST_RIBBON_SHADER
+		silk.set_shader_parameter("phase", float(posmod(uid, 17)) * 0.37)
+		for i in 2:
+			var strip := ColorRect.new()
+			strip.size = Vector2(22.0, 128.0)
+			strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			strip.material = silk
+			if i == 1:
+				strip.position.x = BASE.x + 18.0
+				strip.scale.x = -1.0
+			_pacifist_ribbons.add_child(strip)
+		add_child(_pacifist_ribbons)
+	var face_scale := s * pop
+	var origin := face_origin + Vector2(-9.0 * face_scale, (_face_size.y * pop - 128.0 * face_scale) * 0.49)
+	if _pacifist_ribbons.position != origin:
+		_pacifist_ribbons.position = origin
+	if _pacifist_ribbons.scale.x != face_scale:
+		_pacifist_ribbons.scale = Vector2.ONE * face_scale
+	_pacifist_ribbons.show()
+
+
 ## A unit bearing Fragmentos looks like it is coming apart: violet cracks, a breathing rim and drifting
 ## shards, painted by fragment_aura.gdshader on a ColorRect a little bigger than the face. More
 ## fragments make it stronger. Called from _draw like the other overlays; hidden (not freed) at 0.
@@ -1076,9 +1120,15 @@ func _art_for_window(file: String, window_width: float, crop_zoom: float) -> Tex
 ## `width` is in the canvas item's own units (the screen scale is worked out here).
 static func art_for_canvas(canvas: CanvasItem, file: String, width: float) -> Texture2D:
 	var screen_scale := (canvas.get_viewport().get_final_transform() * canvas.get_global_transform_with_canvas()).x.length()
-	if width * screen_scale > THUMBNAIL_WIDTH * 1.1:
+	var display_width := width * screen_scale
+	if display_width > THUMBNAIL_WIDTH * 1.1:
 		return texture(file)
-	return thumbnail(file)
+	var preview := thumbnail(file)
+	# Older/imported thumbnails are not always 384 px wide. Do not stretch one
+	# past its real resolution when the full portrait is available.
+	if preview != null and display_width > preview.get_width() * 1.1:
+		return texture(file)
+	return preview
 
 ## Loads an art once and keeps it in `cache`. With a `limit`, the art unused the longest is let go past it.
 static func _cached_art(cache: Dictionary, path: String, file: String, limit: int, label: String) -> Texture2D:
@@ -1200,6 +1250,8 @@ func dissolve(delay := 0.0, edge := Color(1.0, 0.55, 0.15), dur := 0.75) -> void
 		tw.tween_callback(_indestructible_glow.hide)
 	if _rapidez_sparks != null: # and for the Rapidez sparks
 		tw.tween_callback(_rapidez_sparks.hide)
+	if pacifist_ribbons:
+		tw.tween_callback(func(): pacifist_ribbons = false)
 	if _fragment_aura != null: # and for the Fragmentos cracks
 		tw.tween_callback(_fragment_aura.hide)
 	tw.tween_property(m, "shader_parameter/progress", 1.0, dur).set_ease(Tween.EASE_IN)
@@ -1225,6 +1277,8 @@ func banish(delay := 0.0, edge := Color(0.8, 0.7, 1.0), dur := 0.9) -> void:
 		tw.tween_callback(_indestructible_glow.hide)
 	if _rapidez_sparks != null: # and for the Rapidez sparks
 		tw.tween_callback(_rapidez_sparks.hide)
+	if pacifist_ribbons:
+		tw.tween_callback(func(): pacifist_ribbons = false)
 	if _fragment_aura != null: # and for the Fragmentos cracks
 		tw.tween_callback(_fragment_aura.hide)
 	tw.tween_property(m, "shader_parameter/progress", 1.0, dur).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_SINE)
@@ -1482,6 +1536,8 @@ func _draw() -> void:
 		_indestructible_glow.visible = false
 	if (face_down or fatigue > 0) and _rapidez_sparks != null:
 		_rapidez_sparks.visible = false
+	if (face_down or fatigue > 0) and _pacifist_ribbons != null:
+		_pacifist_ribbons.hide()
 	if (face_down or fatigue > 0) and _fragment_aura != null:
 		_fragment_aura.visible = false
 	if fatigue > 0 and _card_glow != null:
@@ -1727,6 +1783,7 @@ func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector
 	_place_safeguard_veil(face_origin, pop, inst.has("damage") and _keywords(look["cd"]).has("salvaguarda"))
 	_place_indestructible_glow(face_origin, pop, s, _is_indestructible_now())
 	_place_rapidez_sparks(face_origin, pop, s, rapidez_sparks and not face_down and fatigue <= 0)
+	_place_pacifist_ribbons(face_origin, pop, s)
 	_place_fragment_aura(face_origin, pop, s, int(inst.get("fragments", 0)) if not face_down and fatigue <= 0 else 0)
 	if inst.has("frozen"):
 		_draw_frost(art, s)

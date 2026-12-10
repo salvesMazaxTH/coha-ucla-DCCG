@@ -987,6 +987,7 @@ func _render_now(previous_wards: Dictionary = {}, defer_game_over := false) -> v
 	else:
 		_refresh_artifact_grid()
 	_place_combat_units()
+	_render_attack_order_badges()
 	_animate_token_deployment(previous_tokens, token_origins)
 	_render_provocation_warning()
 	_sync_effect_choice_prompt()
@@ -3164,6 +3165,7 @@ func _pick_target_when_settled(uid: int) -> void:
 
 func _decorate_unit(v: CardView, unit: Card, p: int) -> void:
 	v.floating = g.has_kw(unit, "voo")
+	v.pacifist_ribbons = g.phase == "combat" and g.has_kw(unit, "pacifista")
 	# reminder for new players: "Ao Ativar" (and Transformar) can be used now, even the turn it is summoned
 	v.ability_ready = (
 		p == viewer and targeting.is_empty() and viewer_can_act()
@@ -3205,7 +3207,7 @@ func _alive(v) -> bool:
 
 
 ## Small enamel tag above a card ("ATACA", "BLOQUEIA"...).
-func _tag(v: Control, t: String, col: Color, font_px := 11) -> void:
+func _make_table_tag(t: String, col: Color, font_px: int) -> PanelContainer:
 	var pc := PanelContainer.new()
 	var sb := UITheme.box(Color(col.darkened(0.7), 0.92), 4, col, 1, 4)
 	sb.content_margin_left = 8
@@ -3218,6 +3220,11 @@ func _tag(v: Control, t: String, col: Color, font_px := 11) -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.add_child(label)
 	pc.set_meta(TABLE_DECORATION, true)
+	return pc
+
+
+func _tag(v: Control, t: String, col: Color, font_px := 11) -> void:
+	var pc := _make_table_tag(t, col, font_px)
 	var tag_count := 0
 	for child in v.get_children():
 		if child is PanelContainer:
@@ -3289,7 +3296,13 @@ func _render_hand_limit_warning() -> void:
 		warning.setup()
 		table_keeper.keep(layer, "hand_limit_warning", warning, signature)
 	_hand_limit_warning = warning
-	warning.position = Vector2(maxf(SANCTUARY_X, -position.x + 12.0), minf(782.0, _screen_bottom() - warning.size.y - 18.0))
+	if _is_phone():
+		# Mobile still keeps its own permanents on the right.
+		warning.position = Vector2(maxf(SANCTUARY_X, -position.x + 12.0), minf(782.0, _screen_bottom() - warning.size.y - 18.0))
+	else:
+		# The former desktop permanent shelf is clear of the Sanctuary and the hand.
+		var shelf := _side_rail_rect(viewer)
+		warning.position = Vector2(shelf.end.x - warning.size.x, minf(shelf.position.y, _screen_bottom() - warning.size.y - 18.0))
 	_show_hand_limit_count(n)
 
 
@@ -5963,14 +5976,50 @@ func _refresh_attack_badge_numbers() -> void:
 			number += 1
 
 
+## Attach to the face after the row has finished packing. Counter the card's tilt and
+## scale so the badge stays horizontal and legible, without detaching from a lunge.
+func _render_attack_order_badges() -> void:
+	if _attack_badge_numbers.is_empty():
+		return
+	var declared := not g.combat_system().declared_attackers.is_empty()
+	var placements: Array = []
+	for uid in _attack_badge_numbers:
+		var v: CardView = views.get(uid) as CardView
+		if not _alive(v):
+			continue
+		var face: Rect2 = v.get_transform() * Rect2(Vector2.ZERO, v.size)
+		var front := face.position.y + 5.0 if g.active == viewer else face.end.y - 5.0
+		var number := int(_attack_badge_numbers[uid])
+		var caption := ("ATACA %d" if declared else "ATACANTE %d") % number
+		var badge := _make_table_tag(caption, SEL, 14)
+		badge.name = &"AttackOrderBadge"
+		badge.z_index = 6
+		v.add_child(badge)
+		badge.reset_size()
+		var y := front if g.active == viewer else front - badge.size.y
+		var rect := Rect2(Vector2(face.get_center().x - badge.size.x * 0.5, y), badge.size)
+		placements.append({"view": v, "badge": badge, "rect": rect, "number": number})
+	for entry: Dictionary in placements:
+		var v: CardView = entry["view"]
+		var badge: PanelContainer = entry["badge"]
+		var rect: Rect2 = entry["rect"]
+		# Dense token formations keep the same readable font, but display just the order.
+		for other: Dictionary in placements:
+			if other["badge"] != badge and rect.grow(3.0).intersects(other["rect"]):
+				var label := badge.get_child(0) as Label
+				label.text = "#%d" % entry["number"]
+				badge.reset_size()
+				rect.position.x += (rect.size.x - badge.size.x) * 0.5
+				break
+		badge.rotation = -v.rotation
+		badge.scale = Vector2.ONE / v.scale
+		badge.position = v.get_transform().affine_inverse() * rect.position.round()
+
+
 func _combat_tags(v: CardView, unit: Card) -> void:
 	if g.phase != "combat":
 		return
 	var combat := g.combat_system()
-	var number := int(_attack_badge_numbers.get(unit.uid, 0))
-	if number > 0:
-		var tag := "ATACA %d" if not combat.declared_attackers.is_empty() else "ATACANTE %d"
-		_tag(v, tag % number, SEL, 14)
 	if combat.blocker_assignments.has(unit.uid):
 		var label := "BLOQUEIA"
 		if combat.in_blockers_window(viewer) and unit.owner == viewer:
