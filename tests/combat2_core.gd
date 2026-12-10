@@ -62,6 +62,33 @@ func _declare(g: GameState, attack: Array[Card]) -> bool:
 	return g.window == "blockers" and g.priority == second
 
 
+func _empty_blocks_autopass() -> void:
+	for mode: String in ["empty", "manual", "rapido", "instantaneo", "lento", "one_small", "pair"]:
+		var g := _game()
+		var p := g.active
+		var q := g.opponent(p)
+		g.players[p].hand.clear()
+		g.players[q].hand.clear()
+		g.players[q]["mana_sources"] = [true, true]
+		g._sync_mana(q)
+		var attacker := _unit(g, "auto_block_attacker", p, 5, 5, ["intimidacao"])
+		if mode in ["one_small", "pair"]:
+			_unit(g, "auto_block_small", q, 2, 2, [])
+		if mode == "pair":
+			_unit(g, "auto_block_second", q, 2, 2, [])
+		if mode in ["rapido", "instantaneo", "lento"]:
+			var id := "auto_block_spell"
+			CardDB.data()["cards"][id] = {"name": id, "type": "spell", "speed": mode,
+				"cost": 1, "effects": [], "essence": "neutra"}
+			g.players[q].hand.append(Card.new(g._uid(), id, q, "hand"))
+		_check(_declare(g, [attacker]), "past attack responses: " + mode)
+		g.auto_pass[p] = false
+		g.auto_pass[q] = mode != "manual"
+		g.stack_system().settle()
+		var skip := mode in ["empty", "one_small", "lento"]
+		_check(g.window == ("blockers_response" if skip else "blockers"), "empty-block auto-pass: " + mode)
+
+
 func _intimidation_and_damage() -> void:
 	var g := _game()
 	var p := g.active
@@ -72,15 +99,14 @@ func _intimidation_and_damage() -> void:
 	var c := g.combat_system()
 	_check(_declare(g, [active]), "declaração abre bloqueio para o dono certo")
 	var mana := g.budget(q, true)
-	_check(c.assign_blocker(q, active.uid, blocker_a.uid) and not c.confirm_blockers(q),
+	_check(c.assign_blocker(q, active.uid, blocker_b.uid) and not c.confirm_blockers(q),
 		"Intimidação rejeita só 2 de Ataque somado, mesmo sendo possível selecionar")
-	_check(c.assign_blocker(q, active.uid, blocker_b.uid) and c.confirm_blockers(q),
+	_check(c.assign_blocker(q, active.uid, blocker_a.uid) and c.confirm_blockers(q),
 		"Intimidação permite dois bloqueadores que somam 4")
 	_check(not blocker_a.exhausted and not blocker_b.exhausted and mana == g.budget(q, true),
 		"bloqueio não vira unidade nem consome mana")
-	_check(c.swap_blocker_order(p, active.uid, 0) and c.blocker_order_for(active.uid) == [blocker_b.uid, blocker_a.uid],
-		"atacante controla a ordem dos bloqueadores")
-	_check(c.confirm_blocker_order(p), "ordem é confirmada")
+	_check(c.blocker_order_for(active.uid) == [blocker_b.uid, blocker_a.uid],
+		"a ordem segue a declaração do defensor, não a posição em campo")
 	var s := g.stack_system()
 	_check(g.window == "blockers_response" and g.priority == p, "abre resposta após declarar bloqueadores")
 	s.pass_once()
@@ -92,13 +118,10 @@ func _intimidation_and_damage() -> void:
 	_check(c.reset_damage_assignment(p), "restaura distribuição padrão")
 	var life := int(g.players[q].leader_hp)
 	_check(c.confirm_damage_assignments(p), "confirma o dano")
-	_check(int(g.players[q].leader_hp) == life - 2 and active.damage == 4 and g.window == "damage_response",
+	_check(int(g.players[q].leader_hp) == life - 2 and active.damage == 4 and g.window == "end_combat",
 		"Sobrepujança fere líder; Intimidação não impede o revide dos bloqueadores válidos")
 	s.pass_once()
-	_check(g.window == "damage_response" and g.priority == q, "ainda há resposta após o dano")
-	s.pass_once()
-	_check(g.window == "end_combat" and g.priority == p, "dois passes após dano iniciam fim do combate")
-	s.pass_once()
+	_check(g.window == "end_combat" and g.priority == q, "ainda há resposta após o dano")
 	s.pass_once()
 	_check(g.phase == "main" and g.step == "main2" and g.priority == p and c.declared_attackers.is_empty(),
 		"dois passes no fim abrem a segunda fase principal")
@@ -141,7 +164,6 @@ func _obsession_only_attacks() -> void:
 		"Obsessão não impede que o adversário escolha bloqueá-la")
 	var lp := int(g.players[q].leader_hp)
 	c.confirm_blockers(q)
-	c.confirm_blocker_order(p)
 	g.stack_system().pass_once()
 	g.stack_system().pass_once()
 	_check(c.damage_dealt and int(g.players[q].leader_hp) == lp - 3, "Obsessão sem bloqueio acerta o Líder")
@@ -177,7 +199,7 @@ func _legacy_pair_triggers() -> void:
 		_resolve_items(g)
 		var holder: Dictionary = g.players[hikari.owner]
 		_check(holder.board.any(func(unit): return unit.card_id == "hikari_dummy"), "Hikari created a decoy for the real combat pair")
-		_check(c.confirm_blocker_order(p), "Hikari enters blocker response after her trigger")
+		_check(g.window == "blockers_response", "Hikari remains in blocker response after her trigger")
 		g.stack_system().pass_once()
 		g.stack_system().pass_once()
 		_check(c.damage_dealt and hikari.damage == 0, "Hikari's decoy intercepts the intended blow")
@@ -203,7 +225,6 @@ func _baron_extra() -> void:
 	g.stack_system().pass_once()
 	g.stack_system().pass_once()
 	c.confirm_blockers(q)
-	c.confirm_blocker_order(p)
 	g.stack_system().pass_once()
 	g.stack_system().pass_once()
 	_check(c.damage_dealt and int(g.players[q].leader_hp) == 156, "Barão resolves extra and ordinary strike before post-damage priority")
@@ -214,7 +235,6 @@ func _baron_extra() -> void:
 func _resolve_basic_combat(g: GameState) -> void:
 	var c := g.combat_system()
 	c.confirm_blockers(g.opponent(g.active))
-	c.confirm_blocker_order(g.active)
 	g.stack_system().pass_once()
 	g.stack_system().pass_once()
 
@@ -274,7 +294,6 @@ func _provocation_response_replacements() -> void:
 		_check(_declare(g, [attacker]) and c.block_assignments.get(attacker.uid) == [old.uid],
 			"Provocação: o interceptor mais antigo começa atribuído")
 		c.confirm_blockers(q)
-		c.confirm_blocker_order(p)
 		match removal:
 			"tapped":
 				old.exhausted = true
@@ -446,6 +465,7 @@ func _artifact_cast_is_uncounterable() -> void:
 func _run() -> void:
 	_artifact_cast_is_uncounterable()
 	_prudencia_only_blocks()
+	_empty_blocks_autopass()
 	_intimidation_and_damage()
 	_provocation_and_reach()
 	_obsession_only_attacks()

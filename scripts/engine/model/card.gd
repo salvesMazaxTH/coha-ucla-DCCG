@@ -121,6 +121,7 @@ var durability_uses := 0 ## firings of an effect with "durability_every_uses" si
 ## and the stats it changed: "atk", "hp", "armor", "critico", "rapidez" (negative = debuff)}.
 ## It only explains the numbers; the real stats stay in atk / temp_atk / armor... (see record_stat_change).
 var stat_sources: Array = []
+var healing_progress := 0 ## Life restored while this enchantment instance has been on the field.
 var stored_momentum := 0 ## Momentum held by an artifact with "momentum_store": N (Bateria de Segunda Mão); lost when it leaves the field
 
 ## Fields copy_modifiers_from leaves alone: who the card is and where it is, what only matters in other zones, and
@@ -652,6 +653,8 @@ func event_counters() -> Array:
 ## JSON form: {uid, card_id} off the board (plus "discount" in hand); the full unit on the board.
 func to_dict() -> Dictionary:
 	var d := {"uid": uid, "card_id": card_id}
+	if zone == "enchantments" and healing_progress > 0:
+		d["healing_progress"] = healing_progress
 	if lasting_growth_atk != 0 or lasting_growth_hp != 0:
 		d["lasting_growth_atk"] = lasting_growth_atk
 		d["lasting_growth_hp"] = lasting_growth_hp
@@ -838,6 +841,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.durability_used = int(d.get("durability_used", 0))
 	c.durability_uses = int(d.get("durability_uses", 0))
 	c.stored_momentum = int(d.get("stored_momentum", 0))
+	c.healing_progress = int(d.get("healing_progress", 0)) if in_zone == "enchantments" else 0
 	c.pending_self_revive_turn = int(d.get("pending_self_revive_turn", 0))
 	c.pending_self_revive_atk = int(d.get("pending_self_revive_atk", 0))
 	c.pending_self_revive_hp = int(d.get("pending_self_revive_hp", 0))

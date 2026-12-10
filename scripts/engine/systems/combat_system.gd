@@ -5,9 +5,8 @@ extends RefCounted
 ##
 ## pre_combat -> attacks (the active player picks the attackers) -> attackers_response
 ## -> blockers (the defender assigns blockers; blocking is free for any untapped unit)
-## -> block_order (the attacker orders each attacker's blockers) -> blockers_response
-## -> damage_assignment (the attacker splits damage among the blockers) -> damage_response
-## -> end_combat -> main 2.
+## -> blockers_response (blockers receive damage in the order declared by the defender)
+## -> damage_assignment (the attacker splits damage among the blockers) -> end_combat (last response) -> main 2.
 ##
 ## Every attacker goes at the enemy player. The defender answers by blocking. A blocked attacker
 ## hits only its blockers (unless the block is an automatic Provocação interception).
@@ -23,6 +22,7 @@ var _combat_redirects: Dictionary = {}
 var selected_attackers: Array[int] = []
 ## Attackers declared this combat, in the order announced.
 var declared_attackers: Array[int] = []
+var life_charged: Array[int] = [] ## Attacking units that use Vida and gain Sobrepujanca until this combat ends.
 ## Attacker uid -> blocker uids, in the order assigned by the defending player.
 var block_assignments: Dictionary = { }
 ## Blocker uid -> the attacker uids it blocks (Provocação can intercept multiple attackers).
@@ -34,6 +34,8 @@ var combat_block_counts: Dictionary = { }
 var blocker_orders: Dictionary = { }
 ## Attacker-chosen damage, attacker uid -> {blocker uid -> damage}.
 var damage_assignments: Dictionary = { }
+var _life_power_at_assignment: Dictionary = {}
+var _wave_life_power: Dictionary = {}
 ## Durability that equipment owes for an attack ("durability_after_attack"): paid once that attack's
 ## blows have landed.
 ## Entries are {"card": the equipment, "effect": the listening Effect that charges it}.
@@ -94,6 +96,7 @@ func _clear_combat_state() -> void:
 func _clear_attack_state() -> void:
 	selected_attackers.clear()
 	declared_attackers.clear()
+	life_charged.clear()
 	block_assignments.clear()
 	blocker_assignments.clear()
 	provocation_attackers.clear()
@@ -130,17 +133,29 @@ func can_reach(unit: Card, other: Card) -> bool:
 ## defender is still assigning; it is `confirm_blockers` that refuses to go on with one.
 ## A Provocação interception is exempt: it is forced, not chosen.
 ## How much ATK `blockers` still lack to block the intimidating `attacker`; 0 = fine (or no Intimidação).
+func individual_blocker_minimum(attacker: Card) -> int:
+	if attacker == null or attacker.is_silenced() or attacker.has_constants_nullified():
+		return 0
+	for e: Dictionary in attacker.data().get("effects", []):
+		if e.get("trigger", "") == "constante" and e.get("action", "") == "minimum_individual_blocker_atk" \
+				and game.atk_of(attacker) >= int(e.get("source_min_atk", 0)):
+			return int(e.get("minimum", 0))
+	return 0
+
+
 func intimidation_shortfall(attacker: Card, blockers: Array) -> int:
-	if attacker == null or not game.has_kw(attacker, "intimidacao") or blockers.is_empty():
+	if attacker == null or blockers.is_empty():
 		return 0
-	if provocation_attackers.has(attacker.uid):
+	var minimum := individual_blocker_minimum(attacker)
+	if minimum == 0 and (not game.has_kw(attacker, "intimidacao") or provocation_attackers.has(attacker.uid)):
 		return 0
-	var total := 0
+	var strength := 0
 	for blocker: Variant in blockers:
 		var unit: Card = blocker if blocker is Card else game.find_unit(int(blocker))
 		if unit != null:
-			total += maxi(0, game.atk_of(unit))
-	return maxi(0, INTIMIDATE_ATK_TOTAL - total)
+			var atk := maxi(0, game.atk_of(unit))
+			strength = maxi(strength, atk) if minimum > 0 else strength + atk
+	return maxi(0, (minimum if minimum > 0 else INTIMIDATE_ATK_TOTAL) - strength)
 
 
 ## The ATK the current blockers of `attacker_uid` add up to (what the "INTIM 2/4" tag shows).
@@ -186,11 +201,6 @@ func in_blockers_window(player: int) -> bool:
 		and player == game.opponent(game.active) and game.priority == player and game.stack.is_empty()
 
 
-func in_block_order_window(player: int) -> bool:
-	return game.phase == "combat" and game.window == "block_order" and player == game.active \
-		and game.priority == player and game.stack.is_empty()
-
-
 func in_damage_assignment_window(player: int) -> bool:
 	return game.phase == "combat" and game.window == "damage_assignment" and player == game.active \
 		and game.priority == player and game.stack.is_empty()
@@ -199,7 +209,7 @@ func in_damage_assignment_window(player: int) -> bool:
 ## True while `player` holds priority in one of the response windows of a declared attack with an
 ## empty stack (the "Reagir?" moment). Readable from the public state alone.
 func is_reacting(player: int) -> bool:
-	return game.phase == "combat" and game.window in ["attackers_response", "blockers_response", "damage_response"] \
+	return game.phase == "combat" and game.window in ["attackers_response", "blockers_response", "end_combat"] \
 		and game.priority == player and game.stack.is_empty()
 
 
@@ -296,14 +306,20 @@ func start_blockers() -> void:
 	game.priority = game.opponent(game.active)
 	game.stack_passed = false
 	game.emit_event({ "type": "turn_step", "step": "blockers", "player": game.priority })
-	var protector := oldest_ready_provocation(game.priority)
-	if protector != null:
-		blocker_assignments[protector.uid] = []
-		for attacker_uid in declared_attackers:
-			provocation_attackers[attacker_uid] = true
-			block_assignments[attacker_uid] = [protector.uid]
-			blocker_assignments[protector.uid].append(attacker_uid)
-			game.emit_event({ "type": "block_assigned", "player": game.priority, "attacker": attacker_uid, "blocker": protector.uid })
+	var protectors := {0: oldest_ready_provocation(game.priority)}
+	for attacker_uid in declared_attackers:
+		var minimum := individual_blocker_minimum(game.find_unit(attacker_uid))
+		if not protectors.has(minimum):
+			protectors[minimum] = oldest_ready_provocation(game.priority, minimum)
+		var protector: Card = protectors[minimum]
+		if protector == null:
+			continue
+		provocation_attackers[attacker_uid] = true
+		block_assignments[attacker_uid] = [protector.uid]
+		if not blocker_assignments.has(protector.uid):
+			blocker_assignments[protector.uid] = []
+		blocker_assignments[protector.uid].append(attacker_uid)
+		game.emit_event({ "type": "block_assigned", "player": game.priority, "attacker": attacker_uid, "blocker": protector.uid })
 
 
 ## Untapped, alive and able to block: what a Provocação unit needs to intercept.
@@ -322,10 +338,10 @@ func _same_cards(a: Array, b: Array) -> bool:
 
 
 ## The oldest able, untapped defender with Provocação intercepts attacks regardless of reach.
-func oldest_ready_provocation(player: int) -> Card:
+func oldest_ready_provocation(player: int, min_atk := 0) -> Card:
 	var oldest: Card = null
 	for unit: Card in game.players[player]["board"]:
-		if not _can_intercept(unit) or not game.has_kw(unit, "provocacao"):
+		if not _can_intercept(unit) or not game.has_kw(unit, "provocacao") or (min_atk > 0 and game.atk_of(unit) < min_atk):
 			continue
 		if oldest == null or unit.uid < oldest.uid:
 			oldest = unit
@@ -368,6 +384,15 @@ func assign_blocker(player: int, attacker_uid: int, blocker_uid: int) -> bool:
 	return true
 
 
+## Any complete voluntary block is a real decision, including combined ATK for Intimidação.
+func has_legal_block(player: int) -> bool:
+	for attacker_uid in declared_attackers:
+		var candidates := block_candidates_for(attacker_uid, player)
+		if not candidates.is_empty() and intimidation_shortfall(game.find_unit(attacker_uid), candidates) == 0:
+			return true
+	return false
+
+
 ## Removes a voluntary block. The attacker uid is optional; 0 selects the last assignment.
 func unassign_blocker(player: int, blocker_uid: int, attacker_uid := 0) -> bool:
 	if not in_blockers_window(player) or not blocker_assignments.has(blocker_uid):
@@ -377,7 +402,7 @@ func unassign_blocker(player: int, blocker_uid: int, attacker_uid := 0) -> bool:
 		attacker_uid = int(blocked[blocked.size() - 1])
 	if not blocked.has(attacker_uid):
 		return false
-	var forced_blocker := oldest_ready_provocation(player)
+	var forced_blocker := oldest_ready_provocation(player, individual_blocker_minimum(game.find_unit(attacker_uid)))
 	if forced_blocker != null and forced_blocker.uid == blocker_uid:
 		return false
 	blocked.erase(attacker_uid)
@@ -405,12 +430,12 @@ func confirm_blockers(player: int) -> bool:
 			var blocker := game.find_unit(int(blocker_uid))
 			if blocker != null and not game.has_kw(blocker, "provocacao"):
 				combat_block_counts[int(blocker_uid)] = int(combat_block_counts.get(int(blocker_uid), 0)) + 1
-	game.step = "block_order"
-	game.window = "block_order"
+	game.step = "blockers_response"
+	game.window = "blockers_response"
 	game.priority = game.active
 	game.stack_passed = false
 	game.emit_event({ "type": "blockers_declared", "player": player, "assignments": block_assignments.duplicate(true) })
-	game.emit_event({ "type": "turn_step", "step": "block_order", "player": game.active })
+	game.emit_event({ "type": "turn_step", "step": "blockers_response", "player": game.active })
 	for attacker_uid in declared_attackers:
 		for blocker_uid in block_assignments.get(int(attacker_uid), []):
 			var blocker := game.find_unit(int(blocker_uid))
@@ -441,39 +466,6 @@ func blocker_order_for(attacker_uid: int) -> Array:
 	return (blocker_orders.get(attacker_uid, block_assignments.get(attacker_uid, [])) as Array).duplicate()
 
 
-func swap_blocker_order(player: int, attacker_uid: int, first_index: int) -> bool:
-	if not in_block_order_window(player) or not blocker_orders.has(attacker_uid):
-		return false
-	var order: Array = blocker_orders[attacker_uid]
-	if first_index < 0 or first_index + 1 >= order.size():
-		return false
-	var previous: Variant = order[first_index]
-	order[first_index] = order[first_index + 1]
-	order[first_index + 1] = previous
-	game.emit_event({ "type": "block_order_changed", "player": player, "attacker": attacker_uid, "order": order.duplicate() })
-	return true
-
-
-func confirm_blocker_order(player: int) -> bool:
-	if not in_block_order_window(player):
-		return false
-	for attacker_uid in block_assignments:
-		var assigned: Array = block_assignments[attacker_uid]
-		var ordered: Array = blocker_orders.get(int(attacker_uid), [])
-		if ordered.size() != assigned.size():
-			return false
-		for blocker_uid in assigned:
-			if not ordered.has(blocker_uid):
-				return false
-	game.step = "blockers_response"
-	game.window = "blockers_response"
-	game.priority = game.active
-	game.stack_passed = false
-	game.emit_event({ "type": "block_order_confirmed", "player": player, "orders": blocker_orders.duplicate(true) })
-	game.emit_event({ "type": "turn_step", "step": "blockers_response", "player": game.active })
-	return true
-
-
 # --- damage assignment -------------------------------------------------------------------------
 
 func _live_blockers_for(attacker_uid: int) -> Array[Card]:
@@ -494,9 +486,9 @@ func _lethal_damage_for(attacker: Card, blocker: Card) -> int:
 
 ## The default split: each blocker in order gets lethal damage, the last one gets the rest
 ## (unless the attacker tramples: the rest goes to the player).
-func _default_damage_assignment(attacker: Card, blockers: Array[Card]) -> Dictionary:
+func _default_damage_assignment(attacker: Card, blockers: Array[Card], power := -1) -> Dictionary:
 	var out := { }
-	var remaining := game.strike_power_of(attacker)
+	var remaining := _wave_power_of(attacker) if power < 0 else power
 	var tramples_over := attack_tramples(attacker)
 	for index in blockers.size():
 		var blocker: Card = blockers[index]
@@ -514,17 +506,22 @@ func attack_tramples(attacker: Card) -> bool:
 
 func _build_default_assignments() -> void:
 	damage_assignments.clear()
+	_life_power_at_assignment.clear()
+	var uses_life := game.combat_uses_life(game.active)
 	for attacker_uid in declared_attackers:
 		var attacker := game.find_unit(int(attacker_uid))
 		var blockers := _live_blockers_for(int(attacker_uid))
 		if attacker != null and not blockers.is_empty():
-			damage_assignments[int(attacker_uid)] = _default_damage_assignment(attacker, blockers)
+			var power := game.strike_power_of(attacker)
+			damage_assignments[int(attacker_uid)] = _default_damage_assignment(attacker, blockers, power)
+			if uses_life:
+				_life_power_at_assignment[attacker.uid] = power
 
 
 ## A response may remove or exhaust the current interceptor before damage. Recheck priority now.
 func _refresh_provocation_interception(attacker_uid: int) -> bool:
 	var defender := game.opponent(game.active)
-	var protector := oldest_ready_provocation(defender)
+	var protector := oldest_ready_provocation(defender, individual_blocker_minimum(game.find_unit(attacker_uid)))
 	var current: Array = block_assignments.get(attacker_uid, [])
 	if protector != null:
 		provocation_attackers[attacker_uid] = true
@@ -540,7 +537,7 @@ func _refresh_provocation_interception(attacker_uid: int) -> bool:
 		game.emit_event({ "type": "block_assigned", "player": defender, "attacker": attacker_uid, "blocker": protector.uid })
 		_emit_block_triggers(protector.uid, attacker_uid, defender)
 		return true
-	elif not current.is_empty():
+	elif provocation_attackers.has(attacker_uid) and not current.is_empty():
 		var assigned_blocker := game.find_unit(int(current[0]))
 		if assigned_blocker == null or game.has_kw(assigned_blocker, "provocacao"):
 			_remove_blockers_for_attack(attacker_uid)
@@ -584,10 +581,10 @@ func start_damage_assignment() -> bool:
 	game.window = "damage_assignment"
 	game.priority = game.active
 	game.stack_passed = false
+	if damage_assignment_is_trivial():
+		return confirm_damage_assignments(game.active)
 	game.emit_event({ "type": "damage_assignment_started", "player": game.active, "assignments": damage_assignments.duplicate(true) })
 	game.emit_event({ "type": "turn_step", "step": "damage_assignment", "player": game.active })
-	if damage_assignment_is_trivial():
-		confirm_damage_assignments(game.active)
 	return true
 
 
@@ -595,12 +592,28 @@ func start_damage_assignment() -> bool:
 ## Sobrepujança.
 func damage_assignment_is_trivial() -> bool:
 	for attacker_uid in damage_assignments:
-		var attacker := game.find_unit(int(attacker_uid))
-		if attacker == null:
-			continue
-		if _live_blockers_for(int(attacker_uid)).size() > 1 or attack_tramples(attacker):
+		if damage_split_has_choice(int(attacker_uid)):
 			return false
 	return true
+
+
+func damage_split_has_choice(attacker_uid: int) -> bool:
+	var attacker := game.find_unit(attacker_uid)
+	if attacker == null:
+		return false
+	var blockers := _live_blockers_for(attacker_uid)
+	if blockers.is_empty() or (blockers.size() == 1 and not attack_tramples(attacker)):
+		return false
+	# If the first blocker needs all the damage (or more), no later blocker or player can take any.
+	return game.strike_power_of(attacker) > _lethal_damage_for(attacker, blockers.front())
+
+
+func has_edited_damage_split() -> bool:
+	for attacker_uid in damage_assignments:
+		var attacker := game.find_unit(int(attacker_uid))
+		if attacker != null and damage_assignments[attacker_uid] != _default_damage_assignment(attacker, _live_blockers_for(int(attacker_uid))):
+			return true
+	return false
 
 
 func adjust_damage_assignment(player: int, attacker_uid: int, blocker_uid: int, delta: int) -> bool:
@@ -689,12 +702,8 @@ func confirm_damage_assignments(player: int) -> bool:
 	spend_postponed_mana()
 	if game.phase == "over":
 		return true
-	game.step = "damage_response"
-	game.window = "damage_response"
-	game.priority = game.active
-	game.stack_passed = false
 	game.emit_event({ "type": "combat_damage_resolved", "player": game.active })
-	game.emit_event({ "type": "turn_step", "step": "damage_response", "player": game.active })
+	end_combat()
 	return true
 
 
@@ -704,6 +713,7 @@ func confirm_damage_assignments(player: int) -> bool:
 ## `second`: the Ataque Duplo exchange. An attacker with it strikes again and its blockers hit back
 ## again; a blocker with it strikes its attacker again and that attacker hits back at it.
 func _strike_at(step: int, second := false) -> void:
+	_capture_life_strikes(step)
 	if not declared_attackers.is_empty():
 		game.emit_event({"type": "combat_strike_wave", "step": step, "second": second})
 	var defending_player := game.opponent(game.active)
@@ -723,7 +733,7 @@ func _strike_at(step: int, second := false) -> void:
 				break
 		var declared_blockers := live_blockers.duplicate()
 		if forced_interception:
-			var protector := oldest_ready_provocation(defending_player)
+			var protector := oldest_ready_provocation(defending_player, individual_blocker_minimum(attacker))
 			live_blockers.clear()
 			if protector != null:
 				live_blockers.append(protector)
@@ -735,7 +745,7 @@ func _strike_at(step: int, second := false) -> void:
 					live_blockers.append(blocker)
 		var attacker_doubles := has_double_strike(attacker)
 		if strike_step(attacker) == step and (not second or attacker_doubles):
-			var power := game.strike_power_of(attacker)
+			var power := _wave_power_of(attacker)
 			if assigned_blockers.is_empty() or (forced_interception and live_blockers.is_empty()):
 				_hit_player(attacker, player_uid, power)
 			else:
@@ -744,8 +754,10 @@ func _strike_at(step: int, second := false) -> void:
 				# or for the second blow of an Ataque Duplo when a blocker died to the first one.
 				if forced_interception and not live_blockers.is_empty() and not _same_cards(live_blockers, declared_blockers):
 					amounts = _default_damage_assignment(attacker, live_blockers)
-				elif second and not live_blockers.is_empty() and live_blockers.size() < assigned_blockers.size():
-					amounts = _default_damage_assignment(attacker, live_blockers)
+				elif (second and live_blockers.size() < assigned_blockers.size()) \
+						or ((_wave_life_power.has(attacker.uid) or _life_power_at_assignment.has(attacker.uid))
+						and power != int(_life_power_at_assignment.get(attacker.uid, -1))):
+					amounts = _default_damage_assignment(attacker, live_blockers, power)
 				var assigned_total := 0
 				for blocker in live_blockers:
 					var amount := int(amounts.get(blocker.uid, 0))
@@ -764,6 +776,28 @@ func _strike_at(step: int, second := false) -> void:
 			for blocker in live_blockers:
 				if has_double_strike(blocker):
 					_deal_assigned_blow(attacker, blocker)
+	_wave_life_power.clear()
+
+
+## Snapshots at the start of each Rapidez wave: simultaneous hits must not weaken
+## the other hit in that wave. Faster hits do change Vida for later waves.
+func _capture_life_strikes(step: int) -> void:
+	_wave_life_power.clear()
+	if declared_attackers.is_empty():
+		return
+	for p in 2:
+		if not game.combat_uses_life(p):
+			continue
+		for unit: Card in game.players[p]["board"]:
+			if strike_step(unit) == step and (declared_attackers.has(unit.uid) \
+					or blocker_assignments.has(unit.uid) or game.has_kw(unit, "provocacao")):
+				_wave_life_power[unit.uid] = game.strike_power_of(unit)
+
+
+func _wave_power_of(unit: Card) -> int:
+	if _wave_life_power.has(unit.uid):
+		return int(_wave_life_power[unit.uid])
+	return game.strike_power_of(unit)
 
 
 ## Substitute a decoy only for this exact blow, and never if it already left the board.
@@ -811,10 +845,12 @@ func _resolve_legacy_bonus_attacks() -> void:
 			var defender := game.find_unit(target_uid)
 			if attacker == null or defender == null:
 				break
+			var attacker_power := game.strike_power_of(attacker)
+			var defender_power := game.strike_power_of(defender)
 			if strike_step(attacker) == strike:
-				_deal_assigned_blow(attacker, defender)
+				_deal_assigned_blow(attacker, defender, attacker_power)
 			if strike_step(defender) == strike:
-				_deal_assigned_blow(defender, attacker)
+				_deal_assigned_blow(defender, attacker, defender_power)
 			game.check_state()
 
 
@@ -878,7 +914,7 @@ func _critical_bonus(striker: Card, target_hp: int, target_is_player: bool = fal
 ## The bonus is added before Armadura and Escudo (they work on the final number). A defender with
 ## "imune_critico" cancels the critical: no bonus, and nothing grows.
 func _blow_damage(striker: Card, target_uid: int, base := -1) -> int:
-	var damage := game.strike_power_of(striker) if base < 0 else base
+	var damage := _wave_power_of(striker) if base < 0 else base
 	# a Pacifista deals 0 (and a critical never adds to a zero blow)
 	var level := striker.critico_total()
 	if level <= 0 or damage <= 0:
@@ -906,7 +942,7 @@ func _blow_damage(striker: Card, target_uid: int, base := -1) -> int:
 
 # --- leaving combat ----------------------------------------------------------------------------
 
-## Leaves combat: back to the Main Phase, no more attacks this turn.
+## Opens the sole closing response window, after damage or when there was no attack.
 func end_combat() -> void:
 	game.window = "end_combat"
 	game.step = "end_combat"
@@ -921,11 +957,11 @@ func end_combat() -> void:
 		game.priority = game.active
 		game.players[game.active]["attacked"] = true
 		game.emit_event({ "type": "turn_step", "step": "end_combat", "player": game.active })
-		game.emit_event({ "type": "combat_end", "player": game.active })
 
 
 ## Both players passed in the end-of-combat window: Main Phase 2 begins.
 func finish_combat() -> void:
+	game.emit_event({ "type": "combat_end", "player": game.active })
 	spend_postponed_mana()
 	_clear_combat_state()
 	game.phase = "main"
@@ -982,7 +1018,7 @@ func attack_targets(attacker: Card) -> Array:
 func forced_taunts(attacker: Card) -> Array:
 	if attacker == null:
 		return []
-	var interrupter := oldest_ready_provocation(game.opponent(attacker.owner))
+	var interrupter := oldest_ready_provocation(game.opponent(attacker.owner), individual_blocker_minimum(attacker))
 	return [interrupter.uid] if interrupter != null else []
 
 

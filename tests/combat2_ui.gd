@@ -166,14 +166,11 @@ func _run() -> void:
 	seat()
 	check(main.views.has(d.uid) and g.combat_system().block_assignments[a.uid].size() == 2, "two token blockers have separate actors")
 	check(push("CONFIRMAR BLOQUEIOS"), "defender confirms paid-free blocks")
-	check(pass_until("block_order"), "attacker enters order choice")
-	var first_order := g.combat_system().blocker_order_for(a.uid).duplicate()
-	check(main._unit_click_acted(main.views[d.uid]), "click reorders blockers")
-	check(g.combat_system().blocker_order_for(a.uid) != first_order, "new order reached engine")
+	check(g.window == "blockers_response" and g.combat_system().blocker_order_for(a.uid) == [c.uid, d.uid], "block input order goes straight to blocker response")
 	seat()
-	check(push("CONFIRMAR ORDEM"), "attacker confirms order")
+	check(button_prefix("CONFIRMAR ORDEM") == null, "no separate order control")
 	check(pass_until("damage_assignment"), "attacker enters damage choice")
-	check(button_prefix("RESTAURAR DIVISÃO") != null, "damage route displays reset")
+	check(button_prefix("REPOR DANO AUTOMÁTICO") == null, "automatic split does not display reset before editing")
 	CardView.touched = true
 	seat()
 	var split: Dictionary = g.combat_system().damage_assignments[a.uid]
@@ -182,6 +179,8 @@ func _run() -> void:
 	check(main._unit_click_acted(main.views[c.uid]), "touch adjustment acts on the selected blocker")
 	check(int(g.combat_system().damage_assignments[a.uid][c.uid]) == before - 1, "touch subtracts one from that blocker")
 	CardView.touched = false
+	seat()
+	check(push("REPOR DANO AUTOMÁTICO"), "undo an illegal split before confirmation")
 	seat()
 	check(push("CONFIRMAR DANO"), "attacker confirms damage")
 	seat()

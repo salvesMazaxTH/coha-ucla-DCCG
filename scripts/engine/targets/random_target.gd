@@ -3,7 +3,7 @@ extends TargetSelector
 ## Random picks with the match RNG. Each selector name (the JSON "target") is only a small description in SPECS:
 ##   side         "enemy" | "ally": whose board is looked at
 ##   leader       "never" (default) | "always" | "if_asked" (the effect's "include_leader": true) | "if_no_unit" (only when the board is empty)
-##   state        "frozen": only units that are already Congeladas
+##   state        "frozen" or "wounded": restrict units by their live condition
 ##   skip_source  true: the unit that owns the effect is never picked
 ##   pick         "one" (default) | "distinct" ("count" different targets) | "adjacent" (a unit and its neighbours)
 ##                | "strongest" (the "count" highest Ataque, a tie at the cut-off is rolled)
@@ -29,6 +29,7 @@ const SPECS := {
 	"strongest_enemy_units": { "side": "enemy", "pick": "strongest" },
 	"random_enemy_and_adjacent": { "side": "enemy", "pick": "adjacent" },
 	"random_ally_unit": { "side": "ally" },
+	"random_wounded_ally_unit": { "side": "ally", "state": "wounded" },
 	"random_other_ally_unit": { "side": "ally", "skip_source": true },
 	"random_other_ally_units": { "side": "ally", "skip_source": true, "pick": "distinct" },
 }
@@ -90,6 +91,8 @@ func _can_pick(context: EffectContext, effect: Effect, unit: Card) -> bool:
 	if effect.is_already_applied_to(unit):
 		return false
 	if spec.get("state", "") == "frozen" and not context.game.is_frozen(unit):
+		return false
+	if spec.get("state", "") == "wounded" and (unit.damage <= 0 or context.game.hp_left(unit) <= 0):
 		return false
 	return _passes_effect_filters(context.game, effect, unit)
 

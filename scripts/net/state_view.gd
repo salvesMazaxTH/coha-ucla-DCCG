@@ -112,6 +112,7 @@ static func _public_combat(combat: CombatSystem) -> Dictionary:
 	return {
 		"selected": combat.selected_attackers.duplicate(),
 		"declared": combat.declared_attackers.duplicate(),
+		"life_charged": combat.life_charged.duplicate(),
 		"blocks": combat.block_assignments.duplicate(true),
 		"blocked_by": combat.blocker_assignments.duplicate(true),
 		"orders": combat.blocker_orders.duplicate(true),

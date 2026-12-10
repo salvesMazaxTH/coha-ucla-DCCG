@@ -6,6 +6,11 @@ extends RefCounted
 ## Aggression knobs. The ones that change per deck (trades, rush, burn, face value) live in AIProfile.
 const FREE_KILL_BONUS := 10 ## challenge score added for a kill that costs nothing; a score above it = take it at once
 ## face_point_value_late (AIProfile) applies with the enemy Leader at NEAR_END_HP or below, or from LATE_GAME_TURN on
+const TRAMPLE_TRADE_MIN_DAMAGE := 5
+const TRAMPLE_LOSS_MIN_DAMAGE := 7
+const FRENZY_CARD_ID := "frenesi_escarlate"
+const FRENZY_MIN_FACE_GAIN := 4
+const FRENZY_PREVIEW_TARGETS := 8
 const NEAR_END_HP := 12
 const LATE_GAME_TURN := 16
 const LADEIRA_CARD_ID := "ladeira_abaixo_e_sem_freio"
@@ -75,10 +80,6 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				var block_events := _try_block(g, p)
 				if not block_events.is_empty():
 					return block_events
-			if combat.in_block_order_window(p):
-				var order_events := g.confirm_blocker_order(p)
-				if not order_events.is_empty():
-					return order_events
 			if combat.in_damage_assignment_window(p):
 				var damage_events := g.confirm_damage_assignments(p)
 				if not damage_events.is_empty():
@@ -612,7 +613,12 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			# Massa Inamolgável: the bonus is temporary, so it is only worth Momentum to save an ally from a kill
 			target = _pick_armor_save(g, p, temporary_armor)
 		if ability_spec == "" or target != 0:
-			return g.use_ability(p, target)
+			var payer := 0
+			if ability.has("extra_cost"):
+				payer = _pick_weakest_sacrifice(g, g.leader_ability_cost_payers(p))
+				if payer == 0:
+					return []
+			return g.use_ability(p, target, payer)
 	return []
 
 
@@ -707,6 +713,8 @@ static func _try_play_card(g: GameState, p: int, card: Card) -> Array:
 static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	if not g.can_play(p, card.uid):
 		return { }
+	if card.card_id == FRENZY_CARD_ID:
+		return _plan_frenzy(g, p, card)
 	if card.card_id == LADEIRA_CARD_ID and not _ladeira_has_playable_finisher(g, p, card):
 		return { }
 	var card_data := CardDB.card(card.card_id)
@@ -1659,7 +1667,185 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 
 
 ## Declare profitable attacks, preserving blockers only when they actually prevent counterattack damage.
+## Compare zero/one/two copies on the same attacker. Use the actual effect pipeline
+## so the shield, life loss and Battery payment are not guessed by the AI.
+static func _plan_frenzy(g: GameState, p: int, card: Card) -> Dictionary:
+	if g.active != p or not g.stack.is_empty() or not g.can_preview_copy():
+		return {}
+	var after_blocks := g.phase == "combat" and g.window in ["blockers_response", "end_combat"] \
+		and not g.combat_system().damage_dealt
+	if not after_blocks and not ((g.phase == "main" and g.step == "main1") \
+			or (g.phase == "combat" and g.window == "pre_combat")):
+		return {}
+	var baseline := _frenzy_combat_read(g, p, after_blocks)
+	if baseline["lethal"]:
+		return {}
+	var second_uid := 0
+	for copy: Card in g.players[p]["hand"]:
+		if copy.uid != card.uid and copy.card_id == card.card_id:
+			second_uid = copy.uid
+			break
+	var best := {}
+	var best_score := -1
+	var candidates: Array[Card] = []
+	var committed: Array = baseline["attackers"]
+	for unit: Card in g.players[p]["board"]:
+		if (after_blocks and committed.has(unit.uid)) or (not after_blocks and g.can_attack(unit) and not committed.has(unit.uid)):
+			candidates.append(unit)
+	candidates.sort_custom(func(a: Card, b: Card): return g.strike_power_of(a) > g.strike_power_of(b))
+	for index in mini(candidates.size(), FRENZY_PREVIEW_TARGETS):
+		var unit := candidates[index]
+		var first := _frenzy_preview_copy(g, after_blocks)
+		if first == null:
+			continue
+		if not _preview_frenzy(first, p, card.uid, unit.uid):
+			_release_frenzy_preview(first)
+			continue
+		var once := _frenzy_combat_read(first, p, after_blocks)
+		var first_valid: bool = once["safe"] and once["attackers"].has(unit.uid)
+		var first_delta := int(once["face"]) - int(baseline["face"])
+		var first_worth: bool = first_valid and (once["lethal"] or first_delta >= _frenzy_gain_needed(baseline, once, unit.uid))
+		var score := first_delta if first_worth else -1
+		if first_valid and once["lethal"]:
+			_release_frenzy_preview(first)
+			return {"target": unit.uid, "second_target": 0}
+		# Evaluate the pair even when one copy isn't worth it, but in that case only
+		# allow the pair when it wins. Do not spend for a merely bigger nonlethal hit.
+		var twice := {}
+		if second_uid != 0:
+			var second := _frenzy_preview_copy(first, after_blocks)
+			if second != null:
+				if _preview_frenzy(second, p, second_uid, unit.uid):
+					twice = _frenzy_combat_read(second, p, after_blocks)
+				_release_frenzy_preview(second)
+		_release_frenzy_preview(first)
+		if not twice.is_empty() and twice["safe"] and twice["attackers"].has(unit.uid):
+			if twice["lethal"]:
+				score = 100000 + int(twice["face"])
+			elif first_worth and int(twice["face"]) - int(once["face"]) >= _frenzy_gain_needed(once, twice, unit.uid):
+				score = int(twice["face"]) - int(baseline["face"])
+		if score > best_score:
+			best_score = score
+			best = {"target": unit.uid, "second_target": 0}
+	return best
+
+
+static func _release_frenzy_preview(preview: GameState) -> void:
+	# Preview systems reference their GameState; release the cycles after each simulation.
+	preview._bus = null
+	preview._stack_system = null
+	preview._combat_system = null
+
+
+static func _frenzy_preview_copy(g: GameState, after_blocks: bool) -> GameState:
+	var preview := g.preview_copy()
+	if preview == null or not after_blocks:
+		return preview
+	# The general preview copies GameState but deliberately rebuilds its combat system.
+	# Retain the current declaration/blocks when evaluating a trick during combat.
+	var source := g.combat_system()
+	var dest := preview.combat_system()
+	dest.declared_attackers.assign(source.declared_attackers)
+	dest.block_assignments = source.block_assignments.duplicate(true)
+	dest.blocker_assignments = source.blocker_assignments.duplicate(true)
+	dest.blocker_orders = source.blocker_orders.duplicate(true)
+	dest.provocation_attackers = source.provocation_attackers.duplicate(true)
+	dest.combat_block_counts = source.combat_block_counts.duplicate(true)
+	dest.damage_assignments = source.damage_assignments.duplicate(true)
+	return preview
+
+
+static func _preview_frenzy(g: GameState, p: int, card_uid: int, target: int) -> bool:
+	if not g.can_play(p, card_uid) or g.play_card(p, card_uid, target).is_empty():
+		return false
+	_resolve_preview_stack(g)
+	return g.stack.is_empty() and g.find_unit(target) != null and int(g.players[p]["leader_hp"]) > 0
+
+
+static func _frenzy_gain_needed(before: Dictionary, after: Dictionary, uid: int) -> int:
+	var gains_kill: bool = after["kills"].has(uid) and not before["kills"].has(uid)
+	var worsens_survival: bool = after["losses"].has(uid) and not before["losses"].has(uid)
+	return FRENZY_MIN_FACE_GAIN - int(gains_kill and not worsens_survival)
+
+
+static func _frenzy_combat_read(g: GameState, p: int, after_blocks: bool) -> Dictionary:
+	var enemy := g.opponent(p)
+	var combat := g.combat_system()
+	var uids: Array = combat.declared_attackers if after_blocks else _attack_plan(g, p)
+	var blockers := _combat_ready_blockers(g, enemy)
+	var attackers: Array[Card] = []
+	var kills := {}
+	var losses := {}
+	var committed_face := 0
+	for uid in uids:
+		var unit := g.find_unit(int(uid))
+		if unit == null:
+			continue
+		attackers.append(unit)
+		var possible: Array[Card] = []
+		if after_blocks:
+			for blocker_uid in combat.block_assignments.get(uid, []):
+				var blocker := g.find_unit(int(blocker_uid))
+				if blocker != null:
+					possible.append(blocker)
+		else:
+			var mandatory := combat.oldest_ready_provocation(enemy, combat.individual_blocker_minimum(unit))
+			for blocker: Card in blockers:
+				if blocker == mandatory or combat.can_reach(blocker, unit):
+					possible.append(blocker)
+			if mandatory == null and combat.intimidation_shortfall(unit, possible) > 0:
+				possible.clear()
+		var forecast := _trample_block_forecast(g, unit, possible, after_blocks)
+		if forecast.y > 0:
+			kills[uid] = true
+		if after_blocks:
+			var back := 0
+			var touch := false
+			for blocker: Card in possible:
+				if combat.strike_step(unit) > combat.strike_step(blocker) and forecast.y > 0:
+					continue
+				var hit := g.damage_after_armor(unit, g.strike_power_of(blocker))
+				back += hit
+				touch = touch or (hit > 0 and g.has_kw(blocker, "toque_letal"))
+			if not (unit.shield or unit.supreme_shield or g.has_kw(unit, "indestrutivel")) and (touch or back >= g.hp_left(unit)):
+				losses[uid] = true
+			var was_blocked: bool = not (combat.block_assignments.get(uid, []) as Array).is_empty()
+			if not possible.is_empty() or not was_blocked or combat.attack_tramples(unit):
+				committed_face += forecast.x
+		elif _worst_exchange(g, unit) < 0:
+			losses[uid] = true
+	var face := committed_face if after_blocks else _guaranteed_face_damage(g, p, attackers)
+	if g.combat_reflect_owners.has(enemy) or (int(g.players[enemy]["damage_negated_left"]) > 0 \
+			and g.turn <= int(g.players[enemy]["damage_negated_until"])):
+		face = 0
+	var lethal := face >= int(g.players[enemy]["leader_hp"]) and not g.survival_ward_active(enemy) \
+		and not g.leader_is_undying(enemy) and g._lethal_ward_of(enemy) == null
+	var reply := _next_combat_attackers(g, enemy)
+	var unavailable := uids.duplicate()
+	for uid in losses:
+		if not unavailable.has(uid):
+			unavailable.append(uid)
+	var counter := _projected_counterattack(g, p, reply, unavailable, losses)
+	return {"face": face, "lethal": lethal, "safe": lethal or counter < int(g.players[p]["leader_hp"]),
+		"attackers": uids, "kills": kills, "losses": losses}
+
+
 static func _try_attack(g: GameState, p: int) -> Array:
+	var chosen := _attack_plan(g, p)
+	if chosen.is_empty():
+		return []
+	var combat := g.combat_system()
+	var seen := {}
+	for uid in combat.selected_attackers:
+		seen[uid] = true
+	for uid in chosen:
+		if not seen.has(uid):
+			combat.selected_attackers.append(uid)
+			seen[uid] = true
+	return g.declare_attackers(p)
+
+
+static func _attack_plan(g: GameState, p: int) -> Array[int]:
 	var enemy := g.opponent(p)
 	var enemy_hp: int = g.players[enemy]["leader_hp"]
 	var ready: Array[Card] = []
@@ -1679,23 +1865,21 @@ static func _try_attack(g: GameState, p: int) -> Array:
 	ready.sort_custom(func(a: Card, b: Card): return hit_cache[a.uid] > hit_cache[b.uid])
 	# On a guaranteed lethal swing the exchange/counterattack estimates cannot change the decision.
 	if all_in:
-		var combat := g.combat_system()
 		var seen := {}
-		for uid in combat.selected_attackers:
-			seen[uid] = true
 		for uid in chosen:
-			if not seen.has(uid):
-				combat.selected_attackers.append(uid)
-				seen[uid] = true
+			seen[uid] = true
 		for unit in ready:
 			if not seen.has(unit.uid):
-				combat.selected_attackers.append(unit.uid)
-		return g.declare_attackers(p)
+				chosen.append(unit.uid)
+				seen[unit.uid] = true
+		return chosen
 	var burn_reach := maxi(_burn_reach(g, p, g.budget(p, false)), _burn_reach(g, p, _next_turn_plain_budget(g, p)))
 	var rush: bool = face_power > 0 and enemy_hp - burn_reach <= face_power * int(AIProfile.of_player(g, p)["rush_turns"])
 	var return_attackers := _next_combat_attackers(g, enemy)
 	var leader_hp := int(g.players[p]["leader_hp"])
 	var held_damage := _projected_counterattack(g, p, return_attackers, chosen)
+	var trample_blockers: Array[Card] = []
+	var trample_blockers_loaded := false
 	for attacker in ready:
 		if chosen.has(attacker.uid):
 			continue
@@ -1712,16 +1896,17 @@ static func _try_attack(g: GameState, p: int) -> Array:
 			worth = rush or _free_hit_outweighs_defense(g, p, attacker, burn_reach, prevented)
 		else:
 			worth = worst >= 0
+			if not worth and g.combat_system().attack_tramples(attacker):
+				if not trample_blockers_loaded:
+					trample_blockers = _combat_ready_blockers(g, enemy)
+					trample_blockers_loaded = true
+				var forecast := _trample_block_forecast(g, attacker, trample_blockers)
+				var minimum := TRAMPLE_TRADE_MIN_DAMAGE if forecast.y > 0 else TRAMPLE_LOSS_MIN_DAMAGE
+				worth = forecast.x >= minimum + prevented
 		if worth:
 			chosen.append(attacker.uid)
 			held_damage = tapped_damage
-	if chosen.is_empty():
-		return []
-	var combat := g.combat_system()
-	for chosen_uid in chosen:
-		if not combat.selected_attackers.has(chosen_uid):
-			g.toggle_attacker(p, chosen_uid)
-	return g.declare_attackers(p)
+	return chosen
 
 
 static func _free_hit_outweighs_defense(g: GameState, p: int, attacker: Card, burn_reach: int, prevented: int) -> bool:
@@ -1755,11 +1940,13 @@ static func _next_combat_attackers(g: GameState, enemy: int) -> Array[Card]:
 	return ready
 
 
-static func _projected_counterattack(g: GameState, p: int, reply: Array[Card], chosen_attackers: Array) -> int:
+static func _projected_counterattack(g: GameState, p: int, reply: Array[Card], chosen_attackers: Array, lost_blockers: Dictionary = {}) -> int:
 	if reply.is_empty():
 		return 0
 	var blockers: Array[Card] = []
 	for blocker: Card in g.players[p]["board"]:
+		if lost_blockers.has(blocker.uid):
+			continue
 		var taps_on_attack := chosen_attackers.has(blocker.uid) and not g.has_kw(blocker, "prontidao")
 		if not blocker.exhausted and not taps_on_attack and g.combat_system().unit_can_block(blocker):
 			blockers.append(blocker)
@@ -1773,7 +1960,7 @@ const NO_BLOCK := 1000
 ## untapped, able to block and able to reach it (NO_BLOCK when there are none).
 static func _worst_exchange(g: GameState, attacker: Card) -> int:
 	var combat := g.combat_system()
-	var provoke := combat.oldest_ready_provocation(g.opponent(attacker.owner))
+	var provoke := combat.oldest_ready_provocation(g.opponent(attacker.owner), combat.individual_blocker_minimum(attacker))
 	if provoke != null:
 		return _exchange_score(g, attacker, provoke)
 	var worst := NO_BLOCK
@@ -1822,51 +2009,262 @@ static func _exchange_score(g: GameState, attacker: Card, blocker: Card) -> int:
 
 
 ## The whole block declaration, then the confirmation (the defender's only action in the blockers window).
-## Attackers are looked at from the strongest down. A block is made when the blocker survives and kills or
-## just takes the hit for free, when it trades into a dearer attacker, or when the damage would be lethal.
-## A ready defender with Provocação intercepts the attack automatically before this decision window.
+# Limits apply only to optional pair forecasts; no board copies or trigger simulations.
+const BLOCK_PAIR_BUDGET := 84
+const BLOCK_PAIR_ROLE_LIMIT := 3
+
+class BlockBody:
+	var uid: int
+	var hp: int
+	var atk: int
+	var power: int
+	var speed: int
+	var armor: int
+	var value: int
+	var shields: int
+	var touch: bool
+	var doubles: bool
+	var indestructible: bool
+	var profile: String
+
+static func _block_body(g: GameState, c: Card, cache: Dictionary) -> BlockBody:
+	if cache.has(c.uid):
+		return cache[c.uid]
+	var body := BlockBody.new()
+	body.uid = c.uid
+	body.hp = g.hp_left(c)
+	body.atk = maxi(0, g.atk_of(c))
+	body.power = g.strike_power_of(c)
+	body.speed = g.combat_system().strike_step(c)
+	body.armor = g.armor_of(c)
+	body.value = _unit_value(g, c)
+	body.shields = int(c.shield) + int(c.supreme_shield)
+	body.touch = g.has_kw(c, "toque_letal")
+	body.doubles = g.combat_system().has_double_strike(c)
+	body.indestructible = g.has_kw(c, "indestrutivel")
+	body.profile = str([body.hp, body.atk, body.power, body.speed, body.armor, body.value,
+		body.shields, body.touch, body.doubles, body.indestructible])
+	cache[c.uid] = body
+	return body
+
+
+## Evaluate direct blows in one lane only, without effects, random crits or mutable GameState.
+## Return face damage and the net value of the units lost.
+static func _block_exchange(a: BlockBody, first: BlockBody, second: BlockBody, tramples: bool) -> Vector2i:
+	var bodies: Array[BlockBody] = [a, first]
+	if second != null:
+		bodies.append(second)
+	var hp := PackedInt32Array()
+	var shields := PackedInt32Array()
+	for body in bodies:
+		hp.append(body.hp)
+		shields.append(body.shields)
+	var face := 0
+	var has_second := a.doubles or first.doubles or (second != null and second.doubles)
+	for round_index in range(2 if has_second else 1):
+		for speed: int in CombatSystem.STRIKE_STEPS:
+			if hp[0] <= 0:
+				break
+			var returns := 0
+			for index in range(1, bodies.size()):
+				var b := bodies[index]
+				if hp[index] > 0 and b.speed == speed and (round_index == 0 or a.doubles or b.doubles):
+					returns |= 1 << index
+			var attack_wave: bool = a.speed == speed and (round_index == 0 or a.doubles)
+			if a.speed == speed and round_index == 1 and not a.doubles:
+				attack_wave = (hp[1] > 0 and first.doubles) or (second != null and hp[2] > 0 and second.doubles)
+			if attack_wave:
+				var power := a.power
+				for index in range(1, bodies.size()):
+					var b := bodies[index]
+					if hp[index] <= 0 or (round_index == 1 and not a.doubles and not b.doubles):
+						continue
+					var lethal := 1 if a.touch else b.hp
+					var later := index == 1 and second != null and hp[2] > 0 and (round_index == 0 or a.doubles or second.doubles)
+					var hit := mini(power, lethal) if tramples or later else power
+					power -= hit
+					_apply_block_hit(b, index, hit, a.touch, hp, shields)
+				if tramples and (round_index == 0 or a.doubles):
+					face += power
+			# Same-Rapidez blows land together, even from a blocker just reduced to zero.
+			for index in range(1, bodies.size()):
+				if returns & (1 << index):
+					var b := bodies[index]
+					_apply_block_hit(a, 0, b.power, b.touch, hp, shields)
+	var exchange := a.value if hp[0] <= 0 else 0
+	for index in range(1, bodies.size()):
+		if hp[index] <= 0:
+			exchange -= bodies[index].value
+	return Vector2i(face, exchange)
+
+
+static func _apply_block_hit(body: BlockBody, index: int, hit: int, touch: bool, hp: PackedInt32Array, shields: PackedInt32Array) -> void:
+	if hit <= 0 or body.indestructible:
+		return
+	if shields[index] > 0:
+		shields[index] -= 1
+		return
+	hp[index] = 0 if touch else hp[index] - maxi(1, hit - body.armor)
+
+
+static func _block_plan_score(forecast: Vector2i, others: int, life: int, unblocked: int, count: int) -> int:
+	var stopped := unblocked - forecast.x
+	var score := 3 * forecast.y + stopped - count
+	if others + unblocked >= life:
+		# A line that survives wins before any trade. If every option is lethal, reduce the damage.
+		score += 12 * stopped + (100000 if others + forecast.x < life else 0)
+	return score
+
+
+static func _keep_block_role(pool: Array[int], uid: int, ranks: Dictionary, role: int) -> void:
+	var key: int = ranks[uid][role]
+	var index := pool.size()
+	while index > 0 and key > int(ranks[pool[index - 1]][role]):
+		index -= 1
+	if index < BLOCK_PAIR_ROLE_LIMIT:
+		pool.insert(index, uid)
+		if pool.size() > BLOCK_PAIR_ROLE_LIMIT:
+			pool.pop_back()
+
+
+## Rank crowded boards with cheap, cached reads. Aura/strike-cap evaluation runs only for the shortlist.
+static func _shortlist_blockers(g: GameState, choices: Array[int], defenders: Dictionary, ranks: Dictionary, intimidation: bool) -> Array[int]:
+	if choices.size() <= BLOCK_PAIR_ROLE_LIMIT * 3:
+		return choices
+	var retaliators: Array[int] = []
+	var tanks: Array[int] = []
+	var cheap: Array[int] = []
+	for uid in choices:
+		if not ranks.has(uid):
+			var unit: Card = defenders[uid]
+			var atk := maxi(0, g.atk_of(unit))
+			var strike := 0 if g.has_kw(unit, "pacifista") else atk
+			var speed := unit.rapidez_total()
+			var touch_bonus := 64 * int(strike > 0 and g.has_kw(unit, "toque_letal"))
+			var bulk := g.hp_left(unit) * 3 + unit.armor_total() + 4 * (int(unit.shield) + int(unit.supreme_shield))
+			ranks[uid] = Vector4i(strike * 8 + speed + touch_bonus, bulk, -_unit_value(g, unit), atk * 8 + speed)
+		_keep_block_role(retaliators, uid, ranks, 3 if intimidation else 0)
+		_keep_block_role(tanks, uid, ranks, 1)
+		_keep_block_role(cheap, uid, ranks, 2)
+	var out: Array[int] = []
+	for i in range(retaliators.size()):
+		for pool in [retaliators, tanks, cheap]:
+			if not out.has(pool[i]):
+				out.append(pool[i])
+	return out
+
+
+## Process dangerous attacks first. Compare no block, singles and a bounded shortlist of pairs.
 static func _try_block(g: GameState, p: int) -> Array:
 	var combat := g.combat_system()
 	if not combat.in_blockers_window(p):
 		return []
 	var events: Array = []
 	var attackers: Array = []
+	var cache := {}
+	var ranks := {}
+	var defenders := {}
+	for blocker: Card in g.players[p]["board"]:
+		defenders[blocker.uid] = blocker
+	var incoming := {}
+	var unblocked_total := 0
+	var pairs_left := BLOCK_PAIR_BUDGET
 	for attacker_uid in combat.declared_attackers:
 		var attacker := g.find_unit(int(attacker_uid))
-		if attacker != null:
-			attackers.append(attacker)
-	attackers.sort_custom(func(a: Card, b: Card): return g.strike_power_of(a) > g.strike_power_of(b))
+		if attacker == null:
+			continue
+		attackers.append(attacker)
+		var damage := _estimated_blocked_face_damage(g, attacker)
+		incoming[attacker.uid] = damage
+		unblocked_total += damage
+	attackers.sort_custom(func(a: Card, b: Card): return int(incoming[a.uid]) > int(incoming[b.uid]))
 	var life: int = g.players[p]["leader_hp"]
-	var unblocked_total := 0
-	for attacker: Card in attackers:
-		unblocked_total += _estimated_blocked_face_damage(g, attacker)
 	for attacker: Card in attackers:
 		if not (combat.block_assignments.get(attacker.uid, []) as Array).is_empty():
+			continue # Provocation was assigned by the engine; do not alter mandatory interceptions.
+		var unblocked: int = incoming[attacker.uid]
+		if unblocked <= 0:
 			continue
-		var lethal_pressure := unblocked_total >= life
-		var best_uid := 0
-		var best_score := 0
-		var candidates := combat.block_candidates_for(attacker.uid, p)
-		for blocker_uid in candidates:
-			var blocker := g.find_unit(int(blocker_uid))
-			# Intimidação: a lone blocker that is too weak would only get the block refused
-			if combat.intimidation_shortfall(attacker, [blocker]) > 0:
+		var others := unblocked_total - unblocked
+		var lethal := unblocked_total >= life
+		var individual_minimum := combat.individual_blocker_minimum(attacker)
+		var intimidates := individual_minimum > 0 or g.has_kw(attacker, "intimidacao")
+		var tramples := combat.attack_tramples(attacker)
+		var a := _block_body(g, attacker, cache)
+		var choices := combat.block_candidates_for(attacker.uid, p)
+		var shortlist: Array[BlockBody] = []
+		for uid in _shortlist_blockers(g, choices, defenders, ranks, intimidates):
+			shortlist.append(_block_body(g, defenders[uid], cache))
+		var best := Vector2i(unblocked, 0)
+		var best_score := _block_plan_score(best, others, life, unblocked, 0)
+		var best_first := 0
+		var best_second := 0
+		var single_cache := {}
+		for b in shortlist:
+			if intimidates and b.atk < (individual_minimum if individual_minimum > 0 else CombatSystem.INTIMIDATE_ATK_TOTAL):
 				continue
-			var score := _block_score(g, attacker, blocker, lethal_pressure)
+			if not single_cache.has(b.profile):
+				single_cache[b.profile] = _block_exchange(a, b, null, tramples)
+			var forecast: Vector2i = single_cache[b.profile]
+			var score := _block_plan_score(forecast, others, life, unblocked, 1)
 			if score > best_score:
+				best = forecast
 				best_score = score
-				best_uid = int(blocker_uid)
-		if best_uid == 0:
-			# nobody strong enough alone: when the hit is lethal, a group may still add up to the Intimidação total
-			if lethal_pressure and g.has_kw(attacker, "intimidacao"):
-				unblocked_total -= _block_intimidator_as_group(g, p, attacker, candidates, events)
+				best_first = b.uid
+		# No pair can improve on removing the attacker for free with zero damage to face.
+		if pairs_left > 0 and shortlist.size() > 1 and not (best.x == 0 and best.y == a.value):
+			var pair_profiles := {}
+			for i in shortlist.size() - 1:
+				for j in range(i + 1, shortlist.size()):
+					if pairs_left <= 0:
+						break
+					var b := shortlist[i]
+					var c := shortlist[j]
+					if individual_minimum > 0 and maxi(b.atk, c.atk) < individual_minimum:
+						continue
+					if individual_minimum == 0 and intimidates and b.atk + c.atk < CombatSystem.INTIMIDATE_ATK_TOTAL:
+						continue
+					if not lethal and not (intimidates and best_first == 0):
+						# An extra body is not needed just to absorb a nonlethal hit unless it improves the trade.
+						var max_return := b.power + c.power
+						if a.doubles or b.doubles or c.doubles:
+							max_return *= 2
+						var any_touch := (b.touch and b.power > 0) or (c.touch and c.power > 0)
+						if a.indestructible or (not any_touch and max_return < a.hp):
+							continue
+					var profiles := [b.profile, c.profile]
+					profiles.sort()
+					var pair_key := String(profiles[0]) + ":" + String(profiles[1])
+					if pair_profiles.has(pair_key):
+						continue
+					pair_profiles[pair_key] = true
+					pairs_left -= 1
+					var forward := _block_exchange(a, b, c, tramples)
+					var reverse := forward if b.profile == c.profile else _block_exchange(a, c, b, tramples)
+					# The attacker chooses the order: plan around the worse outcome for us.
+					var forward_score := _block_plan_score(forward, others, life, unblocked, 2)
+					var reverse_score := _block_plan_score(reverse, others, life, unblocked, 2)
+					var score := mini(forward_score, reverse_score)
+					if score > best_score:
+						best_score = score
+						best = Vector2i(maxi(forward.x, reverse.x), mini(forward.y, reverse.y))
+						best_first = b.uid
+						best_second = c.uid
+		if best_first == 0:
+			# Preserve the rare lethal Intimidation fallback when three or more bodies are needed.
+			if lethal and intimidates and individual_minimum == 0:
+				unblocked_total -= _block_intimidator_as_group(g, p, attacker, choices, events)
 			continue
-		var assigned := g.assign_blocker(p, attacker.uid, best_uid)
+		var assigned := g.assign_blocker(p, attacker.uid, best_first)
 		if assigned.is_empty():
 			continue
 		events.append_array(assigned)
-		unblocked_total -= maxi(0, _unblocked_hit(g, attacker) - _estimated_blocked_face_damage(g, attacker))
-	# never confirm a block that is too weak for an intimidating attacker: take those blockers back
+		if best_second > 0:
+			var extra := g.assign_blocker(p, attacker.uid, best_second)
+			events.append_array(extra)
+			if extra.is_empty():
+				best.x = _estimated_blocked_face_damage(g, attacker)
+		unblocked_total = others + best.x
 	for short_uid in combat.short_blocked_attackers():
 		for blocker_uid in (combat.block_assignments.get(short_uid, []) as Array).duplicate():
 			events.append_array(g.unassign_blocker(p, int(blocker_uid), short_uid))
@@ -1913,25 +2311,6 @@ static func _block_intimidator_as_group(g: GameState, p: int, attacker: Card, ca
 		hp_total += g.hp_left(unit)
 	var overflow := maxi(0, _unblocked_hit(g, attacker) - hp_total) if combat.attack_tramples(attacker) else 0
 	return maxi(0, _unblocked_hit(g, attacker) - overflow)
-
-
-## How good it is for `blocker` to block `attacker` (0 or less = not worth it).
-static func _block_score(g: GameState, attacker: Card, blocker: Card, lethal_pressure: bool) -> int:
-	var attacker_damage := g.strike_power_of(attacker)
-	var blocker_dies := not (blocker.shield or blocker.supreme_shield) and g.damage_after_armor(blocker, attacker_damage) >= g.hp_left(blocker)
-	var blocker_kills := (
-		not (attacker.shield or attacker.supreme_shield)
-		and g.damage_after_armor(attacker, g.strike_power_of(blocker)) >= g.hp_left(attacker)
-	)
-	if lethal_pressure:
-		return maxi(1, 100 - _unit_value(g, blocker))
-	if not blocker_dies and blocker_kills:
-		return 60
-	if not blocker_dies and attacker_damage > 0:
-		return 30 # the hit is soaked up for free
-	if blocker_dies and blocker_kills and _unit_value(g, blocker) < _unit_value(g, attacker):
-		return 20 + _unit_value(g, attacker) - _unit_value(g, blocker)
-	return 0
 
 
 ## How much a unit is worth keeping (or killing): its stats on the board, what was paid for it,
@@ -2014,16 +2393,60 @@ static func _unblocked_hit(g: GameState, attacker: Card) -> int:
 	return g.strike_power_of(attacker) * (2 if g.combat_system().has_double_strike(attacker) else 1)
 
 
+## Conservative board estimate for Sobrepujanca: any reachable blocker may join the same group.
+static func _trample_block_forecast(g: GameState, attacker: Card, blockers: Array[Card], locked := false) -> Vector2i:
+	var combat := g.combat_system()
+	var mandatory := combat.oldest_ready_provocation(g.opponent(attacker.owner), combat.individual_blocker_minimum(attacker))
+	var power := g.strike_power_of(attacker)
+	var assigned := 0
+	var guaranteed_kill := true
+	var early_damage := 0
+	var early_lethal := false
+	var attacker_first := combat.strike_step(attacker)
+	for blocker in blockers:
+		if not locked and blocker != mandatory and not combat.can_reach(blocker, attacker):
+			continue
+		var lethal := 1 if g.has_kw(attacker, "toque_letal") else maxi(1, g.hp_left(blocker))
+		assigned += lethal
+		if blocker.shield or blocker.supreme_shield or g.has_kw(blocker, "indestrutivel") \
+				or (not g.has_kw(attacker, "toque_letal") and g.damage_after_armor(blocker, lethal) < g.hp_left(blocker)):
+			guaranteed_kill = false
+		if combat.strike_step(blocker) > attacker_first:
+			var back := g.damage_after_armor(attacker, g.strike_power_of(blocker))
+			# Assume the least favorable strike order; don't credit a blow if a faster group can kill it.
+			early_damage += back
+			early_lethal = early_lethal or (back > 0 and g.has_kw(blocker, "toque_letal"))
+	if assigned == 0:
+		return Vector2i(_unblocked_hit(g, attacker), 0)
+	if not g.has_kw(attacker, "indestrutivel") and (early_lethal or early_damage >= g.hp_left(attacker)):
+		return Vector2i.ZERO
+	# Count only the first hit through a block. A second hit is not guaranteed.
+	var excess := maxi(0, power - assigned) if combat.attack_tramples(attacker) else 0
+	return Vector2i(excess, int(guaranteed_kill and power >= assigned))
+
+
+static func _combat_ready_blockers(g: GameState, p: int) -> Array[Card]:
+	var blockers: Array[Card] = []
+	var combat := g.combat_system()
+	for blocker: Card in g.players[p]["board"]:
+		if not blocker.exhausted and combat.unit_can_block(blocker):
+			blockers.append(blocker)
+	return blockers
+
+
 ## Predict board damage after likely blocks. No future hand plays or speculative combat triggers.
 static func _guaranteed_face_damage(g: GameState, p: int, attackers: Array) -> int:
 	var combat := g.combat_system()
-	if combat.oldest_ready_provocation(g.opponent(p)) != null:
-		return 0 # Conservatively don't count damage through a mandatory interceptor.
-	var blockers: Array[Card] = []
-	for blocker: Card in g.players[g.opponent(p)]["board"]:
-		if not blocker.exhausted and combat.unit_can_block(blocker):
-			blockers.append(blocker)
-	return _face_after_blocks(g, attackers, blockers)
+	var enemy := g.opponent(p)
+	var blockers := _combat_ready_blockers(g, enemy)
+	var trample_floor := 0
+	for attacker: Card in attackers:
+		if combat.attack_tramples(attacker):
+			trample_floor += _trample_block_forecast(g, attacker, blockers).x
+	if combat.oldest_ready_provocation(enemy) != null:
+		return trample_floor
+	# Each of these lower estimates can independently apply. Adding both double-counts free hits.
+	return maxi(trample_floor, _face_after_blocks(g, attackers, blockers))
 
 
 ## Match biggest threats to legal block slots. An augmenting path moves an already-matched threat

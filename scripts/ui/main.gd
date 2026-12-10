@@ -145,6 +145,7 @@ var fx_executions: FxExecutions ## executions with a look of their own (a card's
 var fx_summons: FxSummons ## summons with an entrance of their own (a card's "summon_style")
 var fx_casts: FxCasts ## cast animations of spells and area triggers (a wall of fire, a flood...), built on fx_library
 var ai_timer: Timer
+var _stack_hold_timer_sid := 0
 ## Animations are never cut short: while one is still playing, the next batch of events waits here
 ## (the engine has already applied it; only the showing is postponed) and plays when the table settles.
 var _animation_busy_until_ms := 0
@@ -428,6 +429,8 @@ func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0) ->
 		online = false
 	vs_ai = ai
 	g = GameState.new(deck_a, deck_b, 0, first_player)
+	g.stack_system().show_auto_passed_triggers = true
+	_stack_hold_timer_sid = 0
 	_queue_deck_arts([deck_a, deck_b])
 
 	_locked_hand_uids.clear()
@@ -606,7 +609,7 @@ func handle_action_result(events: Array) -> void:
 	for e in events:
 		chronicle_log.log_event(e)
 	var d := g.decider()
-	if not vs_ai and d != viewer and g.phase != "over":
+	if not vs_ai and d != viewer and g.phase != "over" and g.stack_system().presentation_hold_sid() == 0:
 		viewer = d
 		pending_pass = true
 	_show_events(events)
@@ -614,6 +617,8 @@ func handle_action_result(events: Array) -> void:
 
 func _ai_step() -> void:
 	if g == null or g.phase == "over" or (is_instance_valid(dev_tools_panel) and dev_tools_panel.visible) or not is_ai(g.decider()):
+		return
+	if g.stack_system().presentation_hold_sid() != 0:
 		return
 	var ev := SimpleAI.step(g, g.decider())
 	if ev.is_empty():
@@ -674,6 +679,7 @@ func _play_events(events: Array) -> void:
 		_render_when_settled = true # show the result after the final animation batch
 	_animation_busy_until_ms = Time.get_ticks_msec() + int(end * 1000.0)
 	_settle_timer.start(maxf(end, 0.05))
+	_schedule_stack_hold(end)
 	# the Victory/Defeat screen waits for the killing blow to land instead of spoiling it
 	if g.phase == "over" and _waiting_event_batches.is_empty():
 		# same moment as the Victory/Defeat screen (the last batch only, so a queue of batches does not announce it early)
@@ -690,6 +696,27 @@ func _play_events(events: Array) -> void:
 			otw.tween_property(n, "modulate:a", 1.0, 0.35)
 	if not ai_timer.is_stopped():
 		ai_timer.start(max(0.55, end + 0.2))
+
+
+## Arm only after the stack snapshot is drawn. AI and hot-seat use the same local clock.
+func _schedule_stack_hold(animation_end: float) -> void:
+	if online or g == null or g is RemoteState:
+		return
+	var sid := g.stack_system().presentation_hold_sid()
+	if sid == 0 or sid == _stack_hold_timer_sid:
+		return
+	_stack_hold_timer_sid = sid
+	var delay := maxf(animation_end, g.stack_system().presentation_delay(false))
+	get_tree().create_timer(delay).timeout.connect(_finish_stack_hold.bind(g, sid))
+
+
+func _finish_stack_hold(match_state: GameState, sid: int) -> void:
+	if g != match_state or _stack_hold_timer_sid != sid or online:
+		return
+	_stack_hold_timer_sid = 0
+	var events := match_state.stack_system().resume_presentation(sid)
+	if not events.is_empty():
+		handle_action_result(events)
 
 
 ## The jingle for the end of the match: the fanfare for whoever won on this screen, the defeat sting for
@@ -914,6 +941,7 @@ func _render_now(previous_wards: Dictionary = {}, defer_game_over := false) -> v
 	var previous_tokens := _token_combat_ids.duplicate()
 	var token_origins := [_token_deployment_origins(0), _token_deployment_origins(1)]
 	_collect_combat_tokens()
+	_refresh_attack_badge_numbers()
 	_token_idle_snapshots = {}
 	for p in 2:
 		for card: Card in g.players[p]["board"]:
@@ -974,7 +1002,7 @@ func _render_now(previous_wards: Dictionary = {}, defer_game_over := false) -> v
 	if g.phase == "over" and not defer_game_over:
 		_over_from = layer.get_child_count()
 		_render_game_over()
-	if g.phase != "over" and is_ai(g.decider()) and ai_timer.is_stopped():
+	if g.phase != "over" and is_ai(g.decider()) and ai_timer.is_stopped() and g.stack_system().presentation_hold_sid() == 0:
 		ai_timer.start() # not while it is already counting: every redraw would push the AI's move back
 
 
@@ -1042,8 +1070,8 @@ func _commit_prompt_option(index: int) -> void:
 
 
 ## Detect permission to run one effect, not a choice between two distinct effects.
-## An empty (or blank presentation-only) branch is a skip. Targeted effects keep
-## their existing target UI; you must never confirm anything just to reveal a target.
+## An empty (or blank presentation-only) branch is a skip. A targeted mode
+## keeps the existing choice layout unless it explicitly asks before aiming.
 func _optional_effect_indices(raw_modes: Array) -> Dictionary:
 	if raw_modes.size() != 2 or g.pending_effect_choice.has("chooser"):
 		return {}
@@ -1051,7 +1079,7 @@ func _optional_effect_indices(raw_modes: Array) -> Dictionary:
 	var skip := -1
 	for i in raw_modes.size():
 		var effects: Array = raw_modes[i].get("effects", [])
-		if g.target_spec(effects) != "":
+		if g.target_spec(effects) != "" and not raw_modes[i].get("confirm_before_aim", false):
 			return {}
 		var empty := true
 		for effect in effects:
@@ -1263,7 +1291,7 @@ func _render_leader(p: int, pos: Vector2, previous_wards: Dictionary = {}) -> vo
 	var uid: int = GameState.LEADER_UID[p]
 	var hp: int = pl["leader_hp"]
 	var down: bool = g.leader_is_down(p) # an undying Leader keeps its plate even at 0 or less Vida
-	var shown := not (down and fx_executions.unmade_leader_uids.has(uid))
+	var shown := not ((down or g.phase == "over") and fx_executions.unmade_leader_uids.has(uid))
 	var dot_markers := {
 		"veneno": g.leader_dot_markers(p, "veneno"),
 		"sangramento": g.leader_dot_markers(p, "sangramento"),
@@ -1908,6 +1936,11 @@ func _render_board(p: int, y: float) -> void:
 	for i in board.size():
 		var unit: Card = board[i]
 		var unit_view_data := unit.to_dict()
+		if g.has_combat_life_charge(unit):
+			var granted: Array = unit_view_data.get("aura_keywords", [])
+			if not granted.has("sobrepujanca"):
+				granted.append("sobrepujanca")
+			unit_view_data["aura_keywords"] = granted
 		if CardView.repulsao_of_view(unit.data(), unit_view_data) > 0:
 			unit_view_data["repulsao_total"] = g.repulsao_of(unit)
 		if int(unit.dot_markers.get("queimadura", 0)) > 0:
@@ -3096,7 +3129,7 @@ func _alive(v) -> bool:
 
 
 ## Small enamel tag above a card ("ATACA", "BLOQUEIA"...).
-func _tag(v: Control, t: String, col: Color) -> void:
+func _tag(v: Control, t: String, col: Color, font_px := 11) -> void:
 	var pc := PanelContainer.new()
 	var sb := UITheme.box(Color(col.darkened(0.7), 0.92), 4, col, 1, 4)
 	sb.content_margin_left = 8
@@ -3105,7 +3138,9 @@ func _tag(v: Control, t: String, col: Color) -> void:
 	sb.content_margin_bottom = 1
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	pc.add_child(make_label(t, 11, col.lightened(0.4), HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 3))
+	var label := make_label(t, font_px, col.lightened(0.4), HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 3)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(label)
 	pc.set_meta(TABLE_DECORATION, true)
 	var tag_count := 0
 	for child in v.get_children():
@@ -3113,7 +3148,7 @@ func _tag(v: Control, t: String, col: Color) -> void:
 			tag_count += 1
 	v.add_child(pc)
 	pc.reset_size()
-	pc.position = Vector2((v.size.x - pc.size.x) / 2.0, -22 - tag_count * 22)
+	pc.position = Vector2((v.size.x - pc.size.x) / 2.0, -maxf(22.0, pc.size.y + 3.0) - tag_count * 22)
 
 
 ## Large numbered badges on targets already committed by a multi-target effect.
@@ -3667,11 +3702,9 @@ func _render_side() -> void:
 			"attackers": "Combate · Atacantes",
 			"attackers_response": "Combate · Resposta aos Atacantes",
 			"blockers": "Combate · Bloqueadores",
-			"block_order": "Combate · Ordem dos Bloqueadores",
 			"blockers_response": "Combate · Resposta aos Bloqueadores",
 			"damage_assignment": "Combate · Atribuição de Dano",
 			"damage": "Combate · Dano",
-			"damage_response": "Combate · Após o Dano",
 			"end_combat": "Combate · Fim do Combate",
 		}.get(g.step, ph_t)
 	if not g.stack.is_empty():
@@ -4191,7 +4224,7 @@ func _render_hint() -> void:
 		hint_text = ""
 		hint_until = 0
 		return
-	var combat_choice := g.phase == "combat" and g.window in ["attacks", "blockers", "block_order", "damage_assignment"]
+	var combat_choice := g.phase == "combat" and g.window in ["attacks", "blockers", "damage_assignment"]
 	var pc := PanelContainer.new()
 	var sb := UITheme.box(Color(0.03, 0.03, 0.05, 0.94), 20, Color(UITheme.GOLD, 0.75), 2, 8)
 	sb.content_margin_left = 30
@@ -4390,10 +4423,6 @@ func _hint() -> String:
 					if not g.combat_system().block_assignments.is_empty():
 						return ""
 					return "Clique numa criatura sua pronta e depois no atacante que ela bloqueia · CONFIRMAR BLOQUEIOS quando acabar."
-				"block_order":
-					if viewer != g.active:
-						return "O atacante está ordenando os bloqueadores."
-					return "Ordem dos bloqueadores: clique num bloqueador para subi-lo na ordem em que recebe dano."
 				"damage_assignment":
 					if viewer != g.active:
 						return "O atacante está dividindo o dano entre os bloqueadores."
@@ -4402,12 +4431,10 @@ func _hint() -> String:
 					if g.combat_system().is_reacting(viewer):
 						return "Jogue Rápido/Instantâneo ou passe; o combate prossegue depois que ambos passarem."
 					return "O oponente pode reagir antes do combate prosseguir..."
-				"damage_response":
-					return "O dano já foi aplicado. Jogue Rápido/Instantâneo ou passe para continuar."
 				"end_combat":
-					if viewer != g.active:
+					if g.combat_system().is_reacting(viewer):
 						return "Fim do combate: jogue Rápido/Instantâneo ou passe para a Fase Principal 2."
-					return "Fim do combate: jogue um Instantâneo ou passe para a Fase Principal 2."
+					return "O oponente pode reagir antes da Fase Principal 2."
 		"mulligan":
 			return "Mantenha as %d cartas ou troque a mão toda, uma vez e sem penalidade." % g.opening_hand_size(viewer)
 		"discard":
@@ -4550,23 +4577,21 @@ func _action_buttons() -> Array:
 					true,
 				)
 				# Intimidação: a block that is too weak cannot be confirmed (the label says why, as Android has no tooltips)
-				if not combat.short_blocked_attackers().is_empty():
+				var short_blocks := combat.short_blocked_attackers()
+				if not short_blocks.is_empty():
 					confirm_blocks.text = "BLOQUEIO INCOMPLETO · INTIMIDAÇÃO"
 					confirm_blocks.disabled = true
 					confirm_blocks.tooltip_text = (
 						"Um atacante com Intimidação só pode ser bloqueado se o ATK dos bloqueadores somar %d ou mais. "
 						+ "Some mais bloqueadores a ele ou desfaça esse bloqueio."
 					) % CombatSystem.INTIMIDATE_ATK_TOTAL
+					for uid in short_blocks:
+						var minimum := combat.individual_blocker_minimum(g.find_unit(uid))
+						if minimum > 0:
+							confirm_blocks.text = "INCLUA UMA BLOQUEADORA COM %d+ ATQ" % minimum
+							confirm_blocks.tooltip_text = "Essa exigência é individual: não vale somar Ataque de bloqueadoras menores."
+							break
 				out.append(confirm_blocks)
-			elif combat.in_block_order_window(viewer):
-				out.append(
-					_action_button(
-						"CONFIRMAR ORDEM",
-						func():
-							handle_action_result(g.confirm_blocker_order(viewer)),
-						true,
-					)
-				)
 			elif combat.in_damage_assignment_window(viewer):
 				if CardView.touch_ui():
 					out.append(_action_button("TOQUE: −1 DANO" if _subtract_combat_damage else "TOQUE: +1 DANO", _toggle_damage_touch_mode))
@@ -4578,15 +4603,16 @@ func _action_buttons() -> Array:
 				)
 				if not combat.damage_assignments_are_legal():
 					confirm_damage.disabled = true
-					confirm_damage.tooltip_text = "A divisão precisa somar o ATK do atacante (e respeitar a ordem)."
+					confirm_damage.tooltip_text = "Distribua o dano disponível, respeitando a ordem dos bloqueadores."
 				out.append(confirm_damage)
-				out.append(
-					_action_button(
-						"RESTAURAR DIVISÃO",
-						func():
-							handle_action_result(g.reset_damage_assignment(viewer)),
+				if combat.has_edited_damage_split():
+					out.append(
+						_action_button(
+							"REPOR DANO AUTOMÁTICO",
+							func():
+								handle_action_result(g.reset_damage_assignment(viewer)),
+						)
 					)
-				)
 			else:
 				out.append(
 					_action_button(
@@ -4855,6 +4881,10 @@ func _on_dev_tool_action(action: String, parameters: Dictionary) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if is_instance_valid(overlay) and overlay.name == &"PlaySacrificePicker" and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+		table_overlays.close_overlay()
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12 and dev_mode_enabled:
 		_toggle_dev_tools()
 		get_viewport().set_input_as_handled()
@@ -5052,6 +5082,14 @@ func _play_from_hand(v: CardView, slot := -1) -> void:
 		show_toast("Não dá para jogar essa carta agora.")
 		render_table()
 		return
+	var sacrifice_spec := _hand_sacrifice_spec(CardDB.card(v.card_id))
+	if not sacrifice_spec.is_empty():
+		var hand_uid := v.uid
+		var card_id := v.card_id
+		var payers := _hand_sacrifice_payers(hand_uid, card_id)
+		render_table()
+		table_overlays.pick_play_sacrifice(card_id, payers, _choose_hand_sacrifice.bind(hand_uid, card_id, slot))
+		return
 	if CardDB.card(v.card_id).get("type") == "provision":
 		_open_provision_prompt(v.uid, v.card_id)
 		return
@@ -5171,9 +5209,49 @@ func _play_dud(uid: int) -> void:
 		handle_action_result(g.play_card(viewer, uid, 0))
 
 
+## Payment is chosen in a modal; no game action is sent until all choices are complete.
+func _hand_sacrifice_spec(cd: Dictionary) -> String:
+	if cd.get("cost_sacrifice", false):
+		return "ally_unit"
+	var cost: Dictionary = cd.get("extra_cost", {})
+	return String(cost.get("target", "")) if cost.get("kind", "") == "sacrifice" else ""
+
+
+func _hand_sacrifice_payers(hand_uid: int, card_id: String) -> Array:
+	var cd := CardDB.card(card_id)
+	var spec := _hand_sacrifice_spec(cd)
+	if spec.is_empty():
+		return []
+	if cd.get("cost_sacrifice", false):
+		return g.card_targets(viewer, cd, g.castable_card(viewer, hand_uid))
+	return g.valid_targets(viewer, spec)
+
+
+func _choose_hand_sacrifice(payer: int, hand_uid: int, card_id: String, slot: int) -> void:
+	if g == null or not viewer_can_act() or not g.can_play(viewer, hand_uid, true) \
+			or not _hand_sacrifice_payers(hand_uid, card_id).has(payer):
+		show_toast("Esta criatura não pode pagar o custo agora.")
+		render_table()
+		return
+	var cd := CardDB.card(card_id)
+	if cd.get("cost_sacrifice", false):
+		handle_action_result(g.play_card(viewer, hand_uid, payer, 0, slot))
+		return
+	var spec := g.card_spec(cd)
+	if spec.is_empty():
+		handle_action_result(g.play_card(viewer, hand_uid, 0, payer, slot))
+		return
+	targeting = {"kind": "hand", "uid": hand_uid, "card_id": card_id, "slot": slot, "spec": spec, "sacrifice_payer": payer}
+	var source_view = views.get(hand_uid)
+	begin_aim(visual_rect_of(source_view).get_center() if is_instance_valid(source_view) else Vector2.ZERO)
+	render_table()
+
+
 ## Target spec of a playable hand card that needs a target now ("" if it plays straight away).
 func _hand_spec(v: CardView) -> String:
 	var cd := CardDB.card(v.card_id)
+	if not _hand_sacrifice_spec(cd).is_empty():
+		return "" # payment is a modal choice, not drag-to-target
 	var spec := g.card_spec(cd)
 	if spec.is_empty() and cd.has("extra_cost"):
 		return g.second_spec(cd) # untargeted spell, but the additional cost still needs a payer
@@ -5298,7 +5376,14 @@ func _on_ability(p: int) -> void:
 		return
 	if not g.can_use_ability(p, true):
 		return
-	var spec := g.target_spec(CardDB.leader(g.players[p]["leader_id"])["ability"]["effects"])
+	var leader: Dictionary = CardDB.leader(g.players[p]["leader_id"])
+	var power: Dictionary = leader["ability"]
+	if power.has("extra_cost"):
+		var payers := g.leader_ability_cost_payers(p)
+		render_table()
+		table_overlays.pick_play_sacrifice("", payers, _choose_leader_sacrifice.bind(p), "ativar %s" % str(power["name"]))
+		return
+	var spec := g.target_spec(power["effects"])
 	if spec != "":
 		targeting = { "kind": "ability", "uid": 0, "spec": spec }
 		var lv: Control = views.get(GameState.LEADER_UID[p])
@@ -5306,6 +5391,13 @@ func _on_ability(p: int) -> void:
 		render_table()
 	else:
 		handle_action_result(g.use_ability(p, 0))
+
+
+func _choose_leader_sacrifice(payer: int, p: int) -> void:
+	if viewer == p and viewer_can_act() and g.can_use_ability(p) and g.leader_ability_cost_payers(p).has(payer):
+		handle_action_result(g.use_ability(p, 0, payer))
+	else:
+		render_table()
 
 
 func on_search_choice(card_uid: int) -> void:
@@ -5357,6 +5449,8 @@ func _aim_target_ids() -> Array:
 	if targeting["kind"] == "field_equip":
 		return g.equip_targets_from_field(viewer, int(targeting["uid"]))
 	var ids := g.valid_targets(viewer, targeting["spec"], targeting.get("uid", 0), false, _aimed_effects())
+	if targeting.has("sacrifice_payer"):
+		ids.erase(targeting["sacrifice_payer"])
 	if (
 		targeting.has("first") and not targeting.get("first_is_stack", false)
 		and not CardDB.card(targeting["card_id"]).get("same_target_ok", false)
@@ -5423,6 +5517,15 @@ func _fire_target(uid: int, confirmed := false) -> void:
 		"provision":
 			handle_action_result(g.play_card(viewer, int(targeting["uid"]), int(targeting["mode"]), uid))
 		"hand":
+			if targeting.has("sacrifice_payer"):
+				var payer := int(targeting["sacrifice_payer"])
+				var hand_uid := int(targeting["uid"])
+				if not _hand_sacrifice_payers(hand_uid, targeting["card_id"]).has(payer):
+					_cancel_targeting()
+					show_toast("Esta criatura não pode mais pagar o custo.")
+					return
+				handle_action_result(g.play_card(viewer, hand_uid, uid, payer, targeting.get("slot", -1)))
+				return
 			if targeting.get("cost_only", false):
 				handle_action_result(g.play_card(viewer, targeting["uid"], 0, uid, targeting.get("slot", -1)))
 				return
@@ -5604,7 +5707,7 @@ func _click_should_wait(_uid: int) -> bool:
 		return true
 	var combat := g.combat_system()
 	return combat.in_attacks_window(viewer) or combat.in_blockers_window(viewer) \
-			or combat.in_block_order_window(viewer) or combat.in_damage_assignment_window(viewer)
+			or combat.in_damage_assignment_window(viewer)
 
 
 ## Enqueue a combat selection or target until the visible board catches up.
@@ -5673,8 +5776,6 @@ func _unit_uid_click_acted(uid: int) -> bool:
 			return true
 		handle_action_result(g.toggle_attacker(viewer, unit.uid))
 		return true
-	if combat.in_block_order_window(viewer) and unit.owner != viewer:
-		return _order_click(unit)
 	if combat.in_damage_assignment_window(viewer) and unit.owner != viewer:
 		return _damage_click(unit)
 	return false
@@ -5719,23 +5820,59 @@ func _combat_unit_is_pickable(unit: Card) -> bool:
 			if combat.block_candidates_for(attacker_uid, viewer).has(unit.uid):
 				return true
 		return false
-	if combat.in_block_order_window(viewer):
-		return unit.owner != viewer and not _order_group_of(unit.uid).is_empty()
 	if combat.in_damage_assignment_window(viewer):
 		return unit.owner != viewer and _damage_attacker_of(unit.uid) != 0
 	return false
+
+
+var _attack_badge_numbers: Dictionary = {}
+
+
+## The preview mirrors the first damage exchange: Rapidez first, selection order within a wave.
+## Compute it once per redraw so a large token horde doesn't make rendering quadratic.
+func _refresh_attack_badge_numbers() -> void:
+	_attack_badge_numbers.clear()
+	if g.phase != "combat":
+		return
+	var combat := g.combat_system()
+	var attackers := combat.declared_attackers if not combat.declared_attackers.is_empty() else combat.selected_attackers
+	if attackers.is_empty():
+		return
+	var speeds := {}
+	for side in g.players:
+		for unit: Card in side["board"]:
+			speeds[unit.uid] = combat.strike_step(unit)
+	var waves := {}
+	for uid in attackers:
+		if not speeds.has(uid):
+			continue
+		var speed := int(speeds[uid])
+		if not waves.has(speed):
+			waves[speed] = []
+		waves[speed].append(uid)
+	var number := 1
+	for speed in CombatSystem.STRIKE_STEPS:
+		for uid in waves.get(speed, []):
+			_attack_badge_numbers[uid] = number
+			number += 1
 
 
 func _combat_tags(v: CardView, unit: Card) -> void:
 	if g.phase != "combat":
 		return
 	var combat := g.combat_system()
-	if combat.declared_attackers.has(unit.uid):
-		_tag(v, "ATACA", SEL)
-	elif combat.selected_attackers.has(unit.uid):
-		_tag(v, "ATACANTE", SEL)
+	var number := int(_attack_badge_numbers.get(unit.uid, 0))
+	if number > 0:
+		var tag := "ATACA %d" if not combat.declared_attackers.is_empty() else "ATACANTE %d"
+		_tag(v, tag % number, SEL, 14)
 	if combat.blocker_assignments.has(unit.uid):
-		_tag(v, "BLOQUEIA", OK)
+		var label := "BLOQUEIA"
+		if combat.in_blockers_window(viewer) and unit.owner == viewer:
+			var blocked: Array = combat.blocker_assignments[unit.uid]
+			var order: Array = combat.block_assignments.get(blocked[0], []) if blocked.size() == 1 else []
+			if order.size() > 1:
+				label = "BLOQUEIA %d" % (order.find(unit.uid) + 1)
+		_tag(v, label, OK)
 	# Intimidação: how much ATK its blockers add up to so far, against the total it demands
 	if g.window == "blockers" and combat.declared_attackers.has(unit.uid) and g.has_kw(unit, "intimidacao") \
 			and not (combat.block_assignments.get(unit.uid, []) as Array).is_empty() \
@@ -5743,18 +5880,14 @@ func _combat_tags(v: CardView, unit: Card) -> void:
 		var short := combat.intimidation_shortfall(unit, combat.block_assignments.get(unit.uid, [])) > 0
 		_tag(
 			v,
-			"INTIM %d/%d" % [combat.block_atk_total(unit.uid), CombatSystem.INTIMIDATE_ATK_TOTAL],
+			"INTIM • 1 COM 4+ ATQ" if combat.individual_blocker_minimum(unit) > 0 else \
+				"INTIM %d/%d" % [combat.block_atk_total(unit.uid), CombatSystem.INTIMIDATE_ATK_TOTAL],
 			TARGET if short else OK,
 		)
-	for attacker_uid in combat.blocker_orders:
-		var order: Array = combat.blocker_orders[attacker_uid]
-		if order.size() > 1 and order.has(unit.uid):
-			_tag(v, "ORDEM %d" % (order.find(unit.uid) + 1), TARGET)
 	if g.window == "damage_assignment":
-		for attacker_uid in combat.damage_assignments:
-			var split: Dictionary = combat.damage_assignments[attacker_uid]
-			if split.has(unit.uid):
-				_tag(v, "DANO %d" % int(split[unit.uid]), TARGET)
+		var attacker_uid := _damage_attacker_of(unit.uid)
+		if attacker_uid != 0:
+			_tag(v, "DANO %d" % int(combat.damage_assignments[attacker_uid][unit.uid]), TARGET)
 
 
 func _block_click(unit: Card) -> bool:
@@ -5801,32 +5934,13 @@ func _block_click(unit: Card) -> bool:
 	return false
 
 
-func _order_group_of(blocker_uid: int) -> Array:
-	var combat := g.combat_system()
-	for attacker_uid in combat.blocker_orders:
-		var order: Array = combat.blocker_orders[attacker_uid]
-		if order.size() > 1 and order.has(blocker_uid):
-			return [int(attacker_uid), order.find(blocker_uid), order.size()]
-	return []
-
-
-func _order_click(unit: Card) -> bool:
-	var group := _order_group_of(unit.uid)
-	if group.is_empty():
-		return false
-	var index: int = group[1]
-	handle_action_result(g.swap_blocker_order(viewer, int(group[0]), index - 1 if index > 0 else 0))
-	return true
-
-
 func _damage_attacker_of(blocker_uid: int) -> int:
 	var combat := g.combat_system()
 	for attacker_uid in combat.damage_assignments:
 		var split: Dictionary = combat.damage_assignments[attacker_uid]
 		if not split.has(blocker_uid):
 			continue
-		var attacker := g.find_unit(int(attacker_uid))
-		if split.size() > 1 or (attacker != null and combat.attack_tramples(attacker)):
+		if combat.damage_split_has_choice(int(attacker_uid)):
 			return int(attacker_uid)
 	return 0
 

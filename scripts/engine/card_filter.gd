@@ -10,6 +10,8 @@ extends RefCounted
 ##   rarity_any               one of several rarities
 ##   tribe                  the card has this tribe
 ##   tribe_any              the card has at least one of these tribe
+##   sole_tribe               the card has this tribe and no other
+##   exclude_name_of_card     reject every card with the reference card's printed name
 ##   card_ids                 only these named cards
 ##   printed_trigger          a printed top-level own trigger, not a listening or activated ability
 ##   name_contains            the card's printed name contains this text (a family by surname: "Veyr")
@@ -53,7 +55,14 @@ static func matches(card_id: String, filter: Dictionary) -> bool:
 		return false
 	if filter.has("token") and bool(card_data.get("token", false)) != bool(filter["token"]):
 		return false
+	if filter.has("exclude_name_of_card"):
+		var reference := CardDB.card(String(filter["exclude_name_of_card"]))
+		var excluded_name := String(reference.get("name", ""))
+		if excluded_name.is_empty() or card_data.get("name", "") == excluded_name:
+			return false
 	var card_tribe: Array = card_data.get("tribe", [])
+	if filter.has("sole_tribe") and (card_tribe.size() != 1 or not card_tribe.has(filter["sole_tribe"])):
+		return false
 	if filter.has("tribe") and not card_tribe.has(filter["tribe"]):
 		return false
 	if filter.has("tribe_any") and not _shares_any(card_tribe, filter["tribe_any"]):

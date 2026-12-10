@@ -352,6 +352,10 @@ static func _validate_leader(lid: String, ld: Dictionary) -> void:
 		err.call("ability.trigger desconhecido \"%s\"" % ab["trigger"])
 	if ab.has("speed") and ab["speed"] not in SPEEDS:
 		err.call("ability.speed desconhecida \"%s\"" % ab["speed"])
+	if ab.has("extra_cost"):
+		var extra: Dictionary = ab["extra_cost"]
+		if extra.get("kind", "") != "sacrifice" or extra.get("target", "") != "ally_unit":
+			err.call("ability.extra_cost precisa ser um sacrifício de criatura aliada")
 	if ab.has("graveyard_cost"):
 		var graveyard_cost: Dictionary = ab["graveyard_cost"]
 		if String(graveyard_cost.get("kind", "")) not in TYPES:
@@ -449,6 +453,10 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 						or int(group_size) < 1 or float(group_size) != int(group_size)
 					):
 						err.call("summon_random.per_graveyard.per precisa ser um inteiro >= 1")
+			if e.has("sole_tribe") and (not e["sole_tribe"] is String or String(e["sole_tribe"]).is_empty()):
+				err.call("summon_random.sole_tribe precisa nomear uma tribo")
+			if e.has("exclude_name_of_card") and (not e["exclude_name_of_card"] is String or not _data["cards"].has(e["exclude_name_of_card"])):
+				err.call("summon_random.exclude_name_of_card precisa referenciar uma carta existente")
 			for field in ["include_tokens", "per_graveyard_spell", "as_token"]:
 				if e.has(field) and not e[field] is bool:
 					err.call("summon_random.%s precisa ser booleano" % field)
@@ -689,6 +697,12 @@ static func incarnation_options(leader_id: String) -> Array[String]:
 			) < 0,
 	)
 	return options
+
+
+## A cataloged listener uses the same ID for rules, card tags and trigger announcements.
+static func display_trigger_id(effect: Dictionary) -> String:
+	var id := String(effect.get("display_trigger", effect.get("listen", effect.get("trigger", ""))))
+	return id if data()["triggers"].has(id) else ""
 
 
 static func keyword(id: String) -> Dictionary:

@@ -6,6 +6,7 @@ extends RefCounted
 ## A style name that is not in STYLES falls back to the default execution.
 
 const STYLES := ["rai"]
+const SpringFlood := preload("res://scripts/ui/spring_flood_execution.gd")
 
 ## Rai, Imortal Imperfeito: a silent unmaking. The table sinks into a violet void, ten Fragments spiral in and
 ## circle the Leader, and its portrait slowly turns, loses its color and evaporates into dust and black petals
@@ -49,6 +50,26 @@ func play(style_name: String, leader: LeaderView, leader_uid: int, hp_before: in
 			unmade_leader_uids[leader_uid] = true
 			return _rai(leader, hp_before, t, col)
 	return t
+
+## Unlike a normal KO, the portrait slips under the surface and the result waits for the ripples.
+func play_spring_flood(leader: LeaderView, leader_uid: int, source: Vector2, hp_after: int, t: float) -> float:
+	unmade_leader_uids[leader_uid] = true
+	var water := SpringFlood.new()
+	water.source = source
+	water.destination = fx_library.center_of(leader)
+	water.z_index = 56
+	fx.add_child(water)
+	var driver := water.create_tween()
+	driver.tween_interval(t)
+	driver.tween_method(water.seek, 0.0, SpringFlood.DURATION, SpringFlood.DURATION)
+	driver.tween_callback(water.queue_free)
+	var portrait := leader.create_tween()
+	portrait.tween_interval(t + SpringFlood.SINK)
+	portrait.tween_callback(func(): leader.hp = hp_after; leader.queue_redraw())
+	portrait.tween_property(leader, "modulate:a", 0.0, SpringFlood.GONE - SpringFlood.SINK).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	portrait.tween_callback(leader.hide)
+	return t + SpringFlood.DURATION
+
 
 func _rai(leader: LeaderView, hp_before: int, t: float, col: Color) -> float:
 	var center := fx_library.center_of(leader)

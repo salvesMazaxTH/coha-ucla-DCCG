@@ -444,7 +444,7 @@ func open_sofi_vision(p: int, source_uid: int) -> void:
 ## Triggers and effects stop resolving once a Leader is down (combat strikes still land, so the overkill shows,
 ## but nothing new fires off it) or when one action has already produced EVENT_CAP events (runaway chain).
 func _chain_stopped() -> bool:
-	return _events.size() >= EVENT_CAP or leader_is_down(0) or leader_is_down(1)
+	return phase == "over" or _events.size() >= EVENT_CAP or leader_is_down(0) or leader_is_down(1)
 
 
 func flush_events() -> Array:
@@ -753,6 +753,9 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		players[c.owner]["graveyard"].erase(c)
 		to_zone = ""
 	if from_zone != to_zone:
+		c.healing_progress = 0
+		if from_zone == "board" and _combat_system != null:
+			_combat_system.life_charged.erase(c.uid)
 		c.activated_zone_used = false
 		c.zone_used_effects.clear()
 		c.provision_bonuses.clear()
@@ -871,7 +874,13 @@ func card_of(c: Card) -> Dictionary:
 
 
 func has_kw(c: Card, kw: String) -> bool:
+	if kw == "sobrepujanca" and has_combat_life_charge(c):
+		return true
 	return c.has_kw(kw)
+
+
+func has_combat_life_charge(c: Card) -> bool:
+	return c != null and c.zone == "board" and not c.is_silenced() and _combat_system != null and _combat_system.life_charged.has(c.uid)
 
 
 ## Veneno markers one Tóxico hit leaves. Plain Tóxico is 1; a card can print "toxico:N" (level N) or
@@ -887,26 +896,49 @@ func atk_of(c: Card) -> int:
 	return c.atk_total()
 
 
-## The damage this unit deals when it strikes (combat blow or "fight" effect): its Ataque, except a
-## Pacifista, whose strike is always 0 no matter how much Ataque it has. Effects that only read the
-## Ataque (Intimidação, scaling...) keep using atk_of.
-func strike_power_of(c: Card) -> int:
+## Combat may substitute current Vida for Ataque. Fight effects opt out; Pacifista
+## and strike caps still apply, and nothing changes the unit's actual Ataque.
+func strike_power_of(c: Card, combat := true) -> int:
 	if has_kw(c, "pacifista"):
 		return 0
-	return strike_cap_applied(c, atk_of(c))
+	return strike_cap_applied(c, atk_of(c), combat)
+
+
+func combat_uses_life(p: int) -> bool:
+	if p == active and _combat_system != null and not _combat_system.life_charged.is_empty():
+		return true
+	for source: Card in players[p]["board"]:
+		if _is_life_strike_source(source):
+			return true
+	return false
+
+
+func _is_life_strike_source(source: Card) -> bool:
+	for e in card_of(source).get("effects", []):
+		if e.get("trigger", "") == "constante" and e.get("action", "") == "combat_damage_from_life":
+			return true
+	return false
 
 
 ## "strike_cap" Constante (the edicts of Avarik and Avarion): every unit on EITHER board whose `stat`
 ## ("atk" or "hp_left", the CURRENT value) is at most `at_most` strikes for only `capped_damage`.
 ## It only touches unit strikes (combat blows and "fight"), never spells or periodic damage.
 ## Two strike_cap sources of different cards on the boards cancel each other: both edicts go off.
-func strike_cap_applied(striker: Card, damage: int) -> int:
+func strike_cap_applied(striker: Card, damage: int, combat := false) -> int:
+	if combat and has_combat_life_charge(striker):
+		damage = maxi(0, hp_left(striker))
 	var sources: Array = []
 	for p in 2:
 		for source: Card in players[p]["board"]:
 			for e in card_of(source).get("effects", []):
-				if e.get("trigger", "") == "constante" and e.get("action", "") == "strike_cap":
-					sources.append({ "card_id": source.card_id, "effect": e })
+				if e.get("trigger", "") != "constante":
+					continue
+				match e.get("action", ""):
+					"strike_cap":
+						sources.append({ "card_id": source.card_id, "effect": e })
+					"combat_damage_from_life":
+						if combat and p == striker.owner:
+							damage = maxi(0, hp_left(striker))
 	if sources.is_empty():
 		return damage
 	for entry in sources:
@@ -1382,6 +1414,7 @@ func constant_sources_of(c: Card) -> Array:
 				}
 			)
 	tribe_aura_bonus(c, raw_sources)
+	armor_aura_bonus(c, raw_sources)
 	equipped_aura_bonus(c, raw_sources)
 	opponent_aura_bonus(c, raw_sources)
 	var surge := momentum_surge_of(c.owner, c)
@@ -2366,6 +2399,12 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 	for effect in effects:
 		if effect.get("target", "") != spec:
 			continue
+		if effect.get("requires_wounded", false) and (unit == null or unit.damage <= 0 or hp_left(unit) <= 0):
+			return false
+		if effect.get("requires_attacking", false) and (unit == null or not combat_system().declared_attackers.has(target_uid)):
+			return false
+		if effect.has("max_current_hp") and (unit == null or hp_left(unit) > int(effect["max_current_hp"])):
+			return false
 		if effect.get("requires_exhausted", false) and (unit == null or not unit.exhausted):
 			return false
 		# "take_control" only aims at enemy units, so the thief is the opponent of the target's owner;
@@ -2471,11 +2510,11 @@ func can_cast_speed(p: int, speed: String) -> bool:
 		return false
 	if not stack.is_empty():
 		return speed == "instantaneo"
-	if phase == "combat" and window in ["attacks", "blockers", "block_order", "damage_assignment"]:
+	if phase == "combat" and window in ["attacks", "blockers", "damage_assignment"]:
 		return false # these are turn-based decisions, not priority windows
 	if speed == "instantaneo":
 		return true
-	if phase == "combat" and window in ["attackers_response", "blockers_response", "damage_response"]:
+	if phase == "combat" and window in ["attackers_response", "blockers_response", "end_combat"]:
 		return speed == "rapido"
 	if phase == "main":
 		if summon_window:
@@ -2700,6 +2739,8 @@ func can_use_ability(p: int, allow_unreachable := false) -> bool:
 		return false # a Leader never pays an ability with their last Vida
 	if graveyard_cost_cards(p, ab).size() < ability_graveyard_cost_amount(ab):
 		return false # not enough cards of the required kind in the graveyard to banish
+	if ab.has("extra_cost") and leader_ability_cost_payers(p).is_empty():
+		return false
 	for effect in EffectRegistry.parse_list(ab["effects"]):
 		if effect is PutArtifactEffect and not effect.can_put(self, p):
 			return false # the artifact is already out (or there is no free slot): the ability would do nothing
@@ -2710,6 +2751,15 @@ func can_use_ability(p: int, allow_unreachable := false) -> bool:
 		spec == "" or not affordable_aims(p, valid_targets(p, spec, 0, false, ab["effects"]), int(ab["cost"]), battery_pays(ab)).is_empty()
 		or (allow_unreachable and targets_blocked_by_reach(p, spec))
 	)
+
+
+## Eligible payment pieces for a Leader ability, never targets of its effect.
+func leader_ability_cost_payers(p: int) -> Array:
+	var ab: Dictionary = CardDB.leader(players[p]["leader_id"]).get("ability", {})
+	var cost: Dictionary = ab.get("extra_cost", {})
+	if cost.get("kind", "") != "sacrifice" or survival_ward_active(p):
+		return []
+	return valid_targets(p, String(cost.get("target", "")))
 
 
 ## The Vida a Leader ability costs p on top of its Momentum: {"life_cost": {"start": S, "increase_per_own_turn": K}}
@@ -3616,15 +3666,17 @@ func block(p: int, blocker_uid: int) -> Array:
 	return flush_events()
 
 
-func use_ability(p: int, target: int = 0) -> Array:
+func use_ability(p: int, target: int = 0, payer: int = 0) -> Array:
 	_trigger_hold += 1
-	return _end_action_hold(_use_ability(p, target))
+	return _end_action_hold(_use_ability(p, target, payer))
 
 
-func _use_ability(p: int, target: int = 0) -> Array:
+func _use_ability(p: int, target: int = 0, payer: int = 0) -> Array:
 	if not can_use_ability(p):
 		return []
 	var ab: Dictionary = CardDB.leader(players[p]["leader_id"])["ability"]
+	if ab.has("extra_cost") and not leader_ability_cost_payers(p).has(payer):
+		return []
 	var spec := target_spec(ab["effects"])
 	if spec != "" and not valid_targets(p, spec, 0, false, ab["effects"]).has(target):
 		return []
@@ -3650,6 +3702,10 @@ func _use_ability(p: int, target: int = 0) -> Array:
 		)
 	_pay_graveyard_cost(p, ab)
 	players[p]["ability_used"] = true
+	if ab.has("extra_cost"):
+		_pay_extra_cost(ab["extra_cost"], payer)
+		if phase == "over":
+			return flush_events()
 	emit_event({ "type": "ability", "player": p, "target": target })
 	stack_system().push(p, "ability", 0, "", target, speed_of(ab))
 	stack_system().settle()
@@ -4576,6 +4632,7 @@ func _summon(
 	emit_event(entrance)
 	# Listeners such as Alderion react to the exact unit that just entered, including summoned Plants.
 	var entered := GameEvent.new("unit_entered", p, c)
+	entered.data["is_token"] = c.is_token()
 	entered.data["plant"] = CardDB.card(c.card_id).get("tribe", []).has("planta")
 	bus().emit(entered)
 	if CardDB.is_unit_artifact(cd):
@@ -4809,6 +4866,11 @@ func _announce(c: Card, effects: Array, trigger: String) -> bool:
 	if is_listen and c.zone in ["hand", "deck"]:
 		return false
 	var shown_trigger := "condicional" if is_listen else trigger
+	if is_listen and not effects.is_empty():
+		var entry: Dictionary = effects[0].raw if effects[0] is Effect else effects[0]
+		var display_trigger := CardDB.display_trigger_id(entry)
+		if not display_trigger.is_empty():
+			shown_trigger = display_trigger
 	emit_event({ "type": "trigger", "uid": c.uid, "player": c.owner, "card_id": c.card_id, "trigger": shown_trigger })
 	return true
 
@@ -5987,7 +6049,7 @@ func armor_of(c: Card) -> int:
 func uncapped_armor_of(c: Card) -> int:
 	var total := c.armor_total() + graveyard_armor_of(c)
 	if players[c.owner]["board"].has(c):
-		total += tribe_aura_bonus(c).z
+		total += tribe_aura_bonus(c).z + armor_aura_bonus(c)
 	var board: Array = players[c.owner]["board"]
 	var index := board.find(c)
 	if index < 0:
@@ -5997,6 +6059,18 @@ func uncapped_armor_of(c: Card) -> int:
 		if neighbour_index >= 0 and neighbour_index < board.size():
 			adjacent_total += int(card_of(board[neighbour_index]).get("adjacent_armor", 0))
 	return total + adjacent_total * constants_multiplier(c.owner)
+
+
+## An allied enchantment may give a flat Armadura bonus to every creature, including tokens.
+func armor_aura_bonus(c: Card, sources_out: Array = []) -> int:
+	var total := 0
+	for charm: Card in players[c.owner]["enchantments"]:
+		for effect: Dictionary in card_of(charm).get("effects", []):
+			if effect.get("trigger", "") == "constante" and effect.get("action", "") == "armor_aura":
+				var granted := int(effect.get("armor", 0)) * constants_multiplier(c.owner)
+				total += granted
+				sources_out.append({"source": charm.card_id, "armor": granted})
+	return total
 
 
 ## Damage a unit takes from one hit of `amount` after its Armadura: reduced, but never below 1
@@ -6559,9 +6633,16 @@ func leader_negations_left(p: int) -> int:
 	return int(players[p]["damage_negated_left"])
 
 
-## Vida inicial is a starting point, not a recovery ceiling, in both Commander formats.
+## Commander formats and leaders with this passive ignore the recovery ceiling.
+## A locked maximum (Mirela) always takes precedence.
 func leader_life_uncapped(p: int) -> bool:
-	return DeckDB.is_commander_format(players[p].get("deck_format", "")) and not bool(players[p].get("leader_max_locked", false))
+	var pl: Dictionary = players[p]
+	if bool(pl.get("leader_max_locked", false)):
+		return false
+	if DeckDB.is_commander_format(pl.get("deck_format", "")):
+		return true
+	var ability: Dictionary = CardDB.leader(pl["leader_id"]).get("ability", {})
+	return bool(ability.get("passive", false)) and bool(ability.get("life_uncapped", false))
 
 
 ## Amount a normal heal can gain before heal-blocking is considered.
@@ -6653,7 +6734,23 @@ func emit_unit_healed(unit: Card, amount: int, healed_by := "", healer: Card = n
 	healed.hp_before = healed.hp_after - amount
 	healed.data = { "healed_by": healed_by, "healer_uid": healer.uid if healer != null else 0,
 		"healer_owner": healer.owner if healer != null else -1 }
+	if unit.zone == "board":
+		_record_healing_goal(unit.owner, amount)
+		_emit_unit_life_restored(unit, amount)
 	bus().emit(healed)
+	if amount > 0:
+		_fire_leader_passive(unit.owner, "on_ally_healed", unit.uid)
+
+
+## Enchantments can listen to real unit healing, including Regeneração.
+func _emit_unit_life_restored(unit: Card, amount: int) -> void:
+	if amount <= 0 or players[unit.owner]["enchantments"].is_empty():
+		return
+	var restored := GameEvent.new("unit_life_restored", unit.owner, unit)
+	restored.amount = amount
+	restored.hp_after = hp_left(unit)
+	restored.hp_before = restored.hp_after - amount
+	bus().emit(restored)
 
 
 func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", healer: Card = null) -> void:
@@ -6664,7 +6761,45 @@ func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", h
 	healed.hp_after = players[p]["leader_hp"]
 	healed.data = { "healed_by": healed_by, "healer_uid": healer.uid if healer != null else 0,
 		"healer_owner": healer.owner if healer != null else -1 }
+	_record_healing_goal(p, amount)
 	bus().emit(healed)
+
+
+## Each enchantment tracks only life actually restored while that copy is in play.
+func _record_healing_goal(p: int, amount: int) -> void:
+	if amount <= 0 or phase == "over":
+		return
+	for charm: Card in players[p]["enchantments"]:
+		var goal := int(charm.data().get("healing_goal", 0))
+		if goal > 0:
+			charm.healing_progress = mini(goal, charm.healing_progress + amount)
+
+
+## The goal is only checked on the controller's upkeep, before any upkeep effects.
+func _check_upkeep_healing_goal(p: int) -> bool:
+	if phase == "over":
+		return true
+	var completed: Card = null
+	for charm: Card in players[p]["enchantments"]:
+		var goal := int(charm.data().get("healing_goal", 0))
+		if goal > 0 and charm.healing_progress >= goal:
+			completed = charm
+			break
+	if completed == null:
+		return false
+	var enemy := opponent(p)
+	var hp_before := int(players[enemy]["leader_hp"])
+	var execution := not DeckDB.is_commander_format(players[enemy].get("deck_format", ""))
+	if execution:
+		players[enemy]["leader_hp"] = 0
+	emit_event({"type": "healing_goal_won", "uid": LEADER_UID[enemy], "player": enemy,
+		"hp_before": hp_before, "hp_after": int(players[enemy]["leader_hp"]),
+		"source_uid": completed.uid, "card_id": completed.card_id})
+	# This is an alternate victory, not lethal damage or a concession.
+	winner = p
+	phase = "over"
+	emit_event({"type": "game_over", "winner": winner, "source_uid": completed.uid, "card_id": completed.card_id})
+	return true
 
 
 ## Fadiga: damage of the next draw from an empty deck. Doubles each time: 2, 4, 8, 16…
@@ -7496,12 +7631,16 @@ func _start_turn(p: int, draw: bool) -> void:
 
 func _continue_upkeep(previous_orbs: int) -> void:
 	var p := active
+	if _check_upkeep_healing_goal(p):
+		return
 	var pl: Dictionary = players[p]
 	var upkeep_began := GameEvent.new("step_began", active)
 	upkeep_began.data["step"] = "upkeep"
 	bus().emit(upkeep_began)
 	_resolve_scheduled_tokens()
 	_regenerate_all_units()
+	if phase == "over":
+		return
 	_tick_burning()
 	_resolve_board_fragments(p)
 	_resolve_condemned()
@@ -7519,6 +7658,13 @@ func _continue_upkeep(previous_orbs: int) -> void:
 	for c in players[opponent(p)]["board"].duplicate():
 		if find_unit(c.uid) != null:
 			fire_trigger(c, "on_opp_upkeep")
+	for charm: Card in pl["enchantments"].duplicate():
+		if phase == "over":
+			return
+		if charm.zone == "enchantments":
+			fire_trigger(charm, "on_turn_start")
+	if phase == "over":
+		return
 	for relic in pl["relics"].duplicate():
 		fire_trigger(relic, "on_upkeep")
 	for relic in players[opponent(p)]["relics"].duplicate():
@@ -7552,6 +7698,11 @@ func _regenerate_all_units() -> void:
 				emit_event(
 					{ "type": "heal", "uid": unit.uid, "amount": healed_amount, "regeneration": true, "hp_after": unit.hp_left() }
 				)
+				_record_healing_goal(unit.owner, healed_amount)
+				_emit_unit_life_restored(unit, healed_amount)
+				if phase == "over":
+					return
+				_fire_leader_passive(unit.owner, "on_ally_healed", unit.uid)
 
 
 ## Resolves every periodic marker on every unit controlled by p, and on p's Leader, at the end of that turn.
@@ -7918,19 +8069,6 @@ func unassign_blocker(p: int, blocker_uid: int, attacker_uid := 0) -> Array:
 
 func confirm_blockers(p: int) -> Array:
 	if not combat_system().confirm_blockers(p):
-		return []
-	stack_system().settle()
-	return flush_events()
-
-
-func swap_blocker_order(p: int, attacker_uid: int, first_index: int) -> Array:
-	if not combat_system().swap_blocker_order(p, attacker_uid, first_index):
-		return []
-	return flush_events()
-
-
-func confirm_blocker_order(p: int) -> Array:
-	if not combat_system().confirm_blocker_order(p):
 		return []
 	stack_system().settle()
 	return flush_events()

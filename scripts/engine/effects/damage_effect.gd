@@ -114,7 +114,9 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		if damage_amount <= 0:
 			return
 	if amount_from == "other_allied_attackers":
-		damage_amount = amount * context.other_allied_attackers(attacker_tribe)
+		damage_amount = amount * context.other_allied_attackers(attacker_tribe, bool(raw.get("attacker_sole_tribe", false)))
+		if raw.has("max_amount"):
+			damage_amount = mini(damage_amount, maxi(0, int(raw["max_amount"])))
 		if damage_amount <= 0:
 			return
 	var victim := game.find_unit(target_uid)

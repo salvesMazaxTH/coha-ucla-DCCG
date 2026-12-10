@@ -5,6 +5,49 @@ extends RefCounted
 
 var game: GameState
 var _choice_resolution: Dictionary = {}
+# Presentation only: real matches opt in; simulation copies rebuild this helper with no timers.
+const PRESENTATION_HOLDS_PER_CHAIN := 2
+const PRESENTATION_TIMING := [0.7, 1.3]
+const PRESENTATION_CROWD_TIMING := [0.25, 0.45]
+var show_auto_passed_triggers := false
+var _presentation_sid := 0
+var _presentation_holds := 0
+var _visible_triggers: Dictionary = {}
+
+
+func presentation_hold_sid() -> int:
+	if _presentation_sid == 0 or game.phase not in ["main", "combat"] or game.stack.is_empty():
+		return 0
+	return _presentation_sid if int(game.stack.back()["sid"]) == _presentation_sid else 0
+
+
+func presentation_delay(remote: bool) -> float:
+	var timing := PRESENTATION_CROWD_TIMING if game.stack.size() >= 3 else PRESENTATION_TIMING
+	return timing[int(remote)]
+
+
+func resume_presentation(sid: int) -> Array:
+	if sid == 0 or sid != presentation_hold_sid():
+		return []
+	_presentation_sid = 0
+	settle()
+	return game.flush_events()
+
+
+func _hold_before_auto_resolution() -> bool:
+	if not show_auto_passed_triggers or not game.stack_passed or game.stack.is_empty():
+		return false
+	var item: Dictionary = game.stack.back()
+	var sid := int(item["sid"])
+	if sid == presentation_hold_sid():
+		return true
+	if item["kind"] not in ["trigger", "enter_trigger"] or _visible_triggers.has(sid) \
+			or _presentation_holds >= PRESENTATION_HOLDS_PER_CHAIN:
+		return false
+	_presentation_holds += 1
+	_visible_triggers[sid] = true
+	_presentation_sid = sid
+	return true
 
 func _init(game_state: GameState) -> void:
 	game = game_state
@@ -161,6 +204,7 @@ func effects_of(item: Dictionary) -> Array:
 
 ## Resolves only the top item. If lower items remain, priority reopens before the next one resolves.
 func resolve_stack() -> void:
+	_presentation_sid = 0
 	game.stack_passed = false
 	var lower_stack_sids: Dictionary = {}
 	if not game.stack.is_empty() and game.phase in ["main", "combat"]:
@@ -539,11 +583,6 @@ func pass_once() -> void:
 				game.priority = game.opponent(game.active)
 			else:
 				game.combat_system().start_damage_assignment() # deals the damage at once when nothing is left to choose
-		"damage_response":
-			if game.priority == game.active:
-				game.priority = game.opponent(game.active)
-			else:
-				game.combat_system().end_combat()
 		"end_combat":
 			if game.priority == game.active:
 				game.priority = game.opponent(game.active)
@@ -590,6 +629,18 @@ func has_play(p: int) -> bool:
 			return true
 	return not game.playable_prepared_cards(p).is_empty() or game.can_use_ability(p)
 
+## Block selection itself forbids casting. Check the defender's real reaction
+## options at the following response timing, without creating actions or events.
+func _has_play_after_empty_blocks(p: int) -> bool:
+	var prior_step: String = game.step
+	game.step = "blockers_response"
+	game.window = "blockers_response"
+	var available := has_play(p)
+	game.window = "blockers"
+	game.step = prior_step
+	return available
+
+
 ## Most passes of priority the lethal-threat check makes while waiting for the stack to resolve.
 const LETHAL_CHECK_PASS_LIMIT := 20
 
@@ -616,6 +667,8 @@ func stack_would_kill_leader(p: int) -> bool:
 ## Auto-passes for whoever holds priority with no legal play, so windows nobody can use
 ## cost no clicks. Stops at a real decision.
 func settle() -> void:
+	if presentation_hold_sid() == 0:
+		_presentation_sid = 0
 	var settle_limit := maxi(64, game.stack.size() * 2 + 16)
 	var guard := 0
 	while guard < settle_limit:
@@ -628,6 +681,9 @@ func settle() -> void:
 		if game.start_queued_enter():
 			continue # a unit that entered by an effect: its Ao Entrar asks a target or goes on the stack
 		if game.stack.is_empty():
+			_presentation_sid = 0
+			_presentation_holds = 0
+			_visible_triggers.clear()
 			game.stack_passed = false
 			# A resolved effect can pause for a choice (e.g. Bob's hand pick), leaving the last
 			# responder as priority holder. Upkeep/draw have no off-turn priority without a stack.
@@ -638,8 +694,17 @@ func settle() -> void:
 				and not game.pending_combat and not game.pending_end_turn:
 			game.priority = game.active
 			return
-		if game.phase == "combat" and game.window in ["attacks", "blockers", "block_order", "damage_assignment"] and game.stack.is_empty():
-			return # declarations and damage assignments are chosen directly, never auto-passed
+		if game.phase == "combat" and game.stack.is_empty():
+			if game.window == "blockers":
+				var defender: int = game.priority
+				var combat := game.combat_system()
+				if game.auto_pass[defender] and combat.block_assignments.is_empty() \
+						and not combat.has_legal_block(defender) and not _has_play_after_empty_blocks(defender) \
+						and combat.confirm_blockers(defender):
+					continue
+				return
+			if game.window in ["attacks", "damage_assignment"]:
+				return # real declarations and choices are made directly, never auto-passed
 		var holder: int = game.priority
 		# a step whose stop the holder turned off is passed with the stack empty, legal play or not
 		if game.stack.is_empty() and not game.summon_window and not game.stops_here(holder):
@@ -649,5 +714,11 @@ func settle() -> void:
 		# and it still stops to ask when the opponent's move on the stack would kill the holder's Leader
 		var passing_everything: bool = game.skip_rest_of_turn[holder] and holder != game.active and not stack_would_kill_leader(holder)
 		if not passing_everything and (not game.auto_pass[holder] or has_play(holder)):
+			# This top item will be drawn with the real decision; don't delay the later pass.
+			if show_auto_passed_triggers and not game.stack.is_empty():
+				_visible_triggers[int(game.stack.back()["sid"])] = true
+			_presentation_sid = 0
+			return
+		if _hold_before_auto_resolution():
 			return
 		pass_once()

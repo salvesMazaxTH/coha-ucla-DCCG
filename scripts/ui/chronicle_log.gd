@@ -86,7 +86,7 @@ func _chronicle_accent(kind: String, dot_id := "") -> Color:
 		"passive": Color("#c07bff"), "trigger": Color("#ff9a4a"), "attack": Color("#ffb45c"),
 		"damage": Color("#ff5d5d"), "heal": Color("#62e58d"), "death": Color("#b8aabf"),
 		"destroy": Color("#b8aabf"), "death_ward_armed": Color("#72e7ff"), "death_prevented": Color("#72e7ff"),
-		"countered": Color("#c9a8ff"), "fizzle": Color("#c9a8ff"),
+		"countered": Color("#c9a8ff"), "fizzle": Color("#c9a8ff"), "healing_goal_won": Color("#83dbc8"),
 		"start_turn": Color("#d9b86d"), "transform": Color("#74d7ff"), "sofi_forecast_revealed": Color("#92e5e9")
 	}.get(kind, Color("#8d849c"))
 
@@ -98,7 +98,7 @@ func _chronicle_label(kind: String) -> String:
 		"destroy": "DESTRUIÇÃO", "dot": "STATUS", "countered": "ANULADA", "fizzle": "SEM EFEITO",
 		"start_turn": "TURNO", "transform": "TRANSFORMAÇÃO", "summon": "INVOCAÇÃO", "enter_from_deck": "INVOCAÇÃO",
 		"relic_enter": "RELÍQUIA", "enchantment_enter": "ENCANTAMENTO", "revive": "RETORNO", "return_to_hand": "DE VOLTA À MÃO",
-		"card_created": "CRIAÇÃO", "search_take": "BUSCA", "leader_executed": "EXECUÇÃO",
+		"card_created": "CRIAÇÃO", "search_take": "BUSCA", "leader_executed": "EXECUÇÃO", "healing_goal_won": "VITÓRIA",
 		"shield_break": "ESCUDO", "magic_shield_break": "ESCUDO", "supreme_shield_break": "ESCUDO", "freeze": "CONGELADA", "thaw": "DEGELO",
 		"silence": "SILÊNCIO", "exhaust": "EXAUSTÃO", "stun": "ATORDOADA", "constants_nullified": "CONSTANTE ANULADA", "stun_end": "ATORDOADA", "shrink": "ENCOLHIMENTO", "dodge": "ESQUIVA", "reflect": "REFLEXO", "condemn": "CONDENADA", "heal_block": "SEM CURA", "heal_prevented": "SEM CURA",
 		"doom": "SENTENÇA", "doom_resisted": "RESISTIU", "fatigue": "FADIGA", "ban": "BANIMENTO",
@@ -186,7 +186,8 @@ func _chronicle_visual_for_event(e: Dictionary) -> Dictionary:
 			out["source_card_id"] = String(e.get("from", ""))
 			if String(e.get("card_id", "")) != "":
 				out["target_card_ids"].append(String(e["card_id"]))
-		"leader_executed":
+		"leader_executed", "healing_goal_won":
+			out["source_card_id"] = String(e.get("card_id", out.get("source_card_id", "")))
 			_chronicle_add_target(out, GameState.LEADER_UID[int(e.get("player", 0))])
 		"death_ward_armed":
 			out["source_card_id"] = String(e.get("card_id", ""))
@@ -281,6 +282,8 @@ func log_event(e: Dictionary) -> void:
 				add_line("%s sofreu %d de dano" % [_chronicle_name_for_uid(int(e["uid"])), int(e["amount"])])
 		"death":
 			add_line("%s morreu" % (_cname(String(e["card_id"])) if e.get("card_id", "") != "" else _chronicle_name_for_uid(int(e.get("uid", 0)))))
+		"healing_goal_won":
+			add_line("%s completou a cura e decidiu a partida." % _cname(String(e.get("card_id", ""))))
 		"leader_executed":
 			add_line("O Líder de %s foi executado!" % _pname(e["player"]))
 		"concede":

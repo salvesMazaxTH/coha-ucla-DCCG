@@ -68,6 +68,7 @@ func _load_combat(c: Dictionary) -> void:
 	var combat := combat_system()
 	combat.selected_attackers = _int_list(c.get("selected", []))
 	combat.declared_attackers = _int_list(c.get("declared", []))
+	combat.life_charged = _int_list(c.get("life_charged", []))
 	combat.block_assignments = _uid_lists(c.get("blocks", {}))
 	combat.blocker_assignments = _uid_lists(c.get("blocked_by", {}))
 	combat.blocker_orders = _uid_lists(c.get("orders", {}))
@@ -109,8 +110,8 @@ func prepare_card(_p: int, hand_uid: int) -> Array:
 func cast_incarnation(_p: int, target: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
 	return _act({"a": "incarnation", "target": target, "slot": slot, "banish": banish_uid})
 
-func use_ability(_p: int, target: int = 0) -> Array:
-	return _act({"a": "ability", "target": target})
+func use_ability(_p: int, target: int = 0, payer: int = 0) -> Array:
+	return _act({"a": "ability", "target": target, "payer": payer})
 
 func equip_from_field(_p: int, uid: int, target: int) -> Array:
 	return _act({"a": "equip_from_field", "uid": uid, "target": target})
@@ -154,12 +155,6 @@ func unassign_blocker(_p: int, blocker_uid: int, attacker_uid := 0) -> Array:
 
 func confirm_blockers(_p: int) -> Array:
 	return _act({"a": "confirm_blockers"})
-
-func swap_blocker_order(_p: int, attacker_uid: int, first_index: int) -> Array:
-	return _act({"a": "swap_blocker_order", "attacker": attacker_uid, "index": first_index})
-
-func confirm_blocker_order(_p: int) -> Array:
-	return _act({"a": "confirm_blocker_order"})
 
 func adjust_damage_assignment(_p: int, attacker_uid: int, blocker_uid: int, delta: int) -> Array:
 	return _act({"a": "adjust_damage", "attacker": attacker_uid, "blocker": blocker_uid, "delta": delta})

@@ -2910,7 +2910,7 @@ static func _has_conditional_rule(cd: Dictionary) -> bool:
 	if cd.has("lethal_ward") or cd.has("death_ward") or cd.has("banish_what_it_kills"):
 		return true
 	for e in cd.get("effects", []):
-		if _is_death_replacement_rule(e) or (e.has("listen") and e.get("display_trigger", "") == "") or (not e.has("trigger") and e.get("action", "") == "cost_reduction"):
+		if _is_death_replacement_rule(e) or (e.has("listen") and CardDB.display_trigger_id(e) == "") or (not e.has("trigger") and e.get("action", "") == "cost_reduction"):
 			return true
 	return false
 
@@ -2990,7 +2990,7 @@ func _panel_lines(cd: Dictionary) -> Array:
 		# A shout is presentation only; its timing hook is not a printed ability.
 		if e.get("action", "") == "shout" or _is_death_replacement_rule(e):
 			continue
-		var trg: String = e.get("display_trigger", e.get("trigger", ""))
+		var trg: String = CardDB.display_trigger_id(e)
 		if trg == "" or trg == "on_play" or seen.has(trg) or not CardDB.data()["triggers"].has(trg):
 			continue
 		# A trigger tied to one specific card (Luto de Vael: only Myrra dying) is too specific for

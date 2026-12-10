@@ -50,7 +50,108 @@ func _drake(own_hp: int, enemy_hp: int, strike: int, should_attack: bool, label:
 	_check(g.combat_system().declared_attackers.has(drake.uid) == should_attack, label + ": declaration")
 	return g
 
+func _plain_blocker(g: GameState) -> Card:
+	const ID := "ai_test_plain_blocker"
+	CardDB.data()["cards"][ID] = {"name": ID, "type": "unit", "atk": 2, "hp": 3,
+		"keywords": [], "effects": [], "cost": 1, "rarity": "uncommon", "essence": "neutra"}
+	return _unit(g, 1, ID)
+
+
+func _rusco_attack(power: int, enemy_shield: bool, should_attack: bool, label: String) -> void:
+	var g := _game()
+	var rusco := _unit(g, 0, "rusco")
+	rusco.shield = false
+	rusco.atk = power
+	rusco.keywords.append("sobrepujanca")
+	var rival := _plain_blocker(g)
+	rival.hp = 3
+	rival.shield = enemy_shield
+	g.players[1]["attack_ban_turns"].append(g.turn + 1)
+	g.refresh_scaling()
+	_check(SimpleAI._guaranteed_face_damage(g, 0, [rusco]) == power - 3, label + ": predicts spill")
+	SimpleAI.step(g, 0)
+	_check(g.combat_system().declared_attackers.has(rusco.uid) == should_attack, label + ": declaration")
+
+
+func _frenzy_setup(enemy_hp: int, own_hp: int, blockers: bool) -> GameState:
+	var g := _game()
+	g.phase = "main"
+	g.step = "main1"
+	g.window = ""
+	g.players[0]["leader_hp"] = own_hp
+	g.players[1]["leader_hp"] = enemy_hp
+	g.players[0]["mana_sources"] = [true, true, true, true]
+	g._sync_mana(0)
+	var rusco := _unit(g, 0, "rusco")
+	rusco.shield = true
+	if blockers:
+		var rival := _plain_blocker(g)
+		rival.atk = 2
+		rival.hp = 3
+		rival.keywords.erase("ataque_duplo")
+		rival.keywords.erase("voo")
+	g.players[1]["attack_ban_turns"].append(g.turn + 1)
+	for i in 2:
+		g.players[0]["hand"].append(Card.new(g._uid(), "frenesi_escarlate", 0, "hand"))
+	g.refresh_scaling()
+	return g
+
+
+func _declare_frenzy_attack(g: GameState, blocked: bool) -> void:
+	g.phase = "combat"
+	var combat := g.combat_system()
+	combat.start_attacks()
+	SimpleAI.step(g, 0)
+	_check(not combat.declared_attackers.is_empty(), "Frenesi: declares the unbuffed attack")
+	if blocked and not combat.declared_attackers.is_empty():
+		g.stack.clear()
+		combat.start_blockers()
+		var rival: Card = g.players[1]["board"][0]
+		_check(combat.assign_blocker(1, int(combat.declared_attackers[0]), rival.uid), "Frenesi: opponent assigns the 2/3 blocker")
+	g.window = "blockers_response"
+	g.step = "blockers_response"
+	g.priority = 0
+	g.stack.clear()
+
+
+func _test_frenzy() -> void:
+	var g := _frenzy_setup(23, 25, true)
+	var card: Card = g.players[0]["hand"][0]
+	_check(SimpleAI._plan_card_play(g, 0, card).is_empty(), "Frenesi: holds both versus the 2/3 at 23 life")
+	_check(g.players[0]["leader_hp"] == 25 and g.players[0]["hand"].size() == 2, "Frenesi: preview leaves live state intact")
+	_declare_frenzy_attack(g, true)
+	_check(SimpleAI._plan_card_play(g, 0, card).is_empty(), "Frenesi: still holds both after the real block at 23 life")
+	g = _frenzy_setup(7, 25, true)
+	_declare_frenzy_attack(g, true)
+	card = g.players[0]["hand"][0]
+	var rusco: Card = g.players[0]["board"][0]
+	_check(SimpleAI._plan_card_play(g, 0, card).get("target", 0) == rusco.uid, "Frenesi: buys the pair if only the pair produces lethal")
+	_check(not SimpleAI._try_play_card(g, 0, card).is_empty(), "Frenesi: first play is accepted by the engine")
+	SimpleAI._resolve_preview_stack(g)
+	card = g.players[0]["hand"][0]
+	_check(not SimpleAI._try_play_card(g, 0, card).is_empty(), "Frenesi: completes the pair after the first resolves")
+	SimpleAI._resolve_preview_stack(g)
+	_check(rusco.atk_total() == 10 and g.hp_left(rusco) == 1 and g.players[0]["leader_hp"] == 21, "Frenesi: real pair pays both life costs and leaves Rusco 10/1")
+	g = _frenzy_setup(7, 4, true)
+	_declare_frenzy_attack(g, true)
+	card = g.players[0]["hand"][0]
+	_check(SimpleAI._plan_card_play(g, 0, card).is_empty(), "Frenesi: refuses a lethal pair if the second spell kills its caster")
+	g = _frenzy_setup(6, 25, false)
+	card = g.players[0]["hand"][0]
+	_check(SimpleAI._plan_card_play(g, 0, card).is_empty(), "Frenesi: waits if Rusco will attack anyway")
+	_declare_frenzy_attack(g, false)
+	_check(not SimpleAI._try_play_card(g, 0, card).is_empty(), "Frenesi: uses one copy for lethal after blockers")
+	SimpleAI._resolve_preview_stack(g)
+	card = g.players[0]["hand"][0]
+	_check(SimpleAI._plan_card_play(g, 0, card).is_empty(), "Frenesi: keeps the second copy when one is enough")
+
+
 func _run() -> void:
+	_rusco_attack(7, false, false, "trade with 4 damage")
+	_rusco_attack(8, false, true, "trade with 5 damage")
+	_rusco_attack(9, true, false, "lost unit with 6 damage")
+	_rusco_attack(10, true, true, "lost unit with 7 damage")
+	_test_frenzy()
 	var fight := _drake(25, 25, 2, true, "small counterattack")
 	for i in 24:
 		if fight.phase != "combat":

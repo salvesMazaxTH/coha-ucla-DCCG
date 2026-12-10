@@ -69,7 +69,6 @@ func _run() -> void:
 	stack.pass_once()
 	_check(combat.block_assignments.get(foe.uid) == [torren.uid], "Torren intercepts via Provocação")
 	_check(combat.confirm_blockers(q), "defender can confirm this block")
-	combat.confirm_blocker_order(p)
 	stack.pass_once()
 	stack.pass_once()
 	if g.window == "damage_assignment":

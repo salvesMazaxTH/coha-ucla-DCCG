@@ -113,6 +113,14 @@ func _count_staged_trigger(card: Card, all_effects: Array, trigger: String) -> i
 ## Offers the event to every card that listens to it: active player first, then the other.
 func _broadcast(event: GameEvent) -> void:
 	var key := Effect.LISTEN_PREFIX + event.trigger
+	# This stream includes regeneration and is for the healed player's enchantments.
+	# The separate unit_healed stream retains the established semantics for all other listeners.
+	if event.trigger == "unit_life_restored":
+		for charm: Card in game.players[event.player]["enchantments"].duplicate():
+			for effect: Effect in CardDB.def(charm.card_id).listeners():
+				if effect.trigger == key and effect.listens_in("enchantments"):
+					_offer(charm, effect, event)
+		return
 	for player_index in [game.active, game.opponent(game.active)]:
 		for zone in ZONES:
 			for card: Card in game.players[player_index][zone].duplicate():
@@ -270,9 +278,14 @@ func _scope_matches(scope: String, card: Card, event: GameEvent) -> bool:
 		"enemy": return event.player != card.owner
 	return true
 
-## Every key of "when" must equal the same fact in the event ("to": "graveyard"...).
+## Match event facts and optionally the source card's printed properties via CardFilter.
 func _when_matches(when: Dictionary, event: GameEvent) -> bool:
 	for key in when:
+		if key == "source_filter":
+			var filter: Variant = when[key]
+			if not filter is Dictionary or event.source == null or not CardFilter.matches(event.source.card_id, filter):
+				return false
+			continue
 		if event.data.get(key) != when[key]:
 			return false
 	return true

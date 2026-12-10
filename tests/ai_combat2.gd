@@ -64,10 +64,63 @@ func _run() -> void:
 	_check(not block.is_empty() and c.blocker_order_for(threatening.uid) == [blocker_a.uid, blocker_b.uid]
 		and g.budget(q, false) == before, "AI groups blockers against lethal Intimidation without spending orbs")
 	_finish_stack(g)
-	_check(not SimpleAI.step(g, p).is_empty() and g.window == "blockers_response", "AI confirms blocker order")
+	_check(g.window == "blockers_response" and g.priority == p, "AI block declaration opens the response window directly")
 	c.start_damage_assignment()
 	_check(not SimpleAI.step(g, p).is_empty() and int(g.players[q]["leader_hp"]) == 3, "AI confirms damage including overflow")
+	_check_block_plans()
 	quit(failures)
+
+
+func _check_block_plans() -> void:
+	var g := _game()
+	var p := g.active
+	var q := g.opponent(p)
+	var a := _unit(g, "ai_double_trade_atk", p, 6, 6, [])
+	var left := _unit(g, "ai_double_trade_left", q, 3, 3, [])
+	var right := _unit(g, "ai_double_trade_right", q, 3, 3, [])
+	g.players[q]["leader_hp"] = 25
+	_open_block_plan(g, a)
+	_check(g.combat_system().blocker_order_for(a.uid) == [left.uid, right.uid],
+		"AI double-blocks outside lethal when two individually losing blockers can kill a valuable attacker")
+	g = _game()
+	p = g.active
+	q = g.opponent(p)
+	a = _unit(g, "ai_double_trample_atk", p, 9, 12, ["sobrepujanca"])
+	left = _unit(g, "ai_double_trample_left", q, 0, 4, [])
+	right = _unit(g, "ai_double_trample_right", q, 0, 4, [])
+	g.players[q]["leader_hp"] = 5
+	_open_block_plan(g, a)
+	_check(g.combat_system().blocker_order_for(a.uid) == [left.uid, right.uid],
+		"AI adds a second blocker when only the pair survives Sobrepujanca")
+	g = _game()
+	p = g.active
+	q = g.opponent(p)
+	a = _unit(g, "ai_single_enough_atk", p, 3, 3, [])
+	left = _unit(g, "ai_single_enough_good", q, 4, 4, [])
+	right = _unit(g, "ai_single_enough_spare", q, 1, 1, [])
+	_open_block_plan(g, a)
+	_check(g.combat_system().blocker_order_for(a.uid) == [left.uid], "AI does not commit a second blocker when one wins for free")
+	g = _game()
+	p = g.active
+	q = g.opponent(p)
+	a = _unit(g, "ai_bad_exchange_atk", p, 5, 10, [])
+	left = _unit(g, "ai_bad_exchange_left", q, 1, 1, [])
+	right = _unit(g, "ai_bad_exchange_right", q, 1, 1, [])
+	g.players[q]["leader_hp"] = 25
+	_open_block_plan(g, a)
+	_check(g.combat_system().blocker_order_for(a.uid).is_empty(), "AI takes a nonlethal hit instead of wasting blockers")
+
+
+func _open_block_plan(g: GameState, attacker: Card) -> void:
+	var c := g.combat_system()
+	var p := g.active
+	g.phase = "combat"
+	c.start_attacks()
+	c.toggle_attacker(p, attacker.uid)
+	c.declare_attackers(p)
+	_finish_stack(g)
+	c.start_blockers()
+	SimpleAI.step(g, g.opponent(p))
 
 
 func _finish_stack(g: GameState) -> void:

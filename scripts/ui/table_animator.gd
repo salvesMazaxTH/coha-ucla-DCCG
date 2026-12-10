@@ -331,7 +331,7 @@ static func _group_horde_hits(events: Array, hidden: Dictionary) -> Array:
 			continue
 		# Individual blows stay individual, even after lethal. A change of life that
 		# isn't a combat strike keeps its own chronological beat.
-		if (kind == "damage" and not combat_hit) or kind in ["heal", "leader_executed", "leader_life_set", "lethal_ward", "death_prevented"]:
+		if (kind == "damage" and not combat_hit) or kind in ["heal", "leader_executed", "healing_goal_won", "leader_life_set", "lethal_ward", "death_prevented"]:
 			pools.erase(Vector2i(0, dst))
 			pools.erase(Vector2i(1, dst))
 		grouped.append(entry)
@@ -621,7 +621,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 			if not leader_hp.has(e["uid"]):
 				leader_hp[e["uid"]] = views[e["uid"]].hp
 			leader_hp[e["uid"]] += int(e["hp_before"])
-		elif e["type"] == "leader_life_set" and views.get(e["uid"]) is LeaderView:
+		elif e["type"] in ["leader_life_set", "healing_goal_won"] and views.get(e["uid"]) is LeaderView:
 			if not leader_hp.has(e["uid"]):
 				leader_hp[e["uid"]] = views[e["uid"]].hp
 			leader_hp[e["uid"]] += int(e["hp_before"]) - int(e["hp_after"])
@@ -1435,6 +1435,16 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					life_change.tween_callback(func(): lv.hp += delta; lv.queue_redraw())
 					fx_library.hit_impact(lv, "Vida: %d" % int(e["hp_after"]), Color("#e8c691"), cursor, false)
 					cursor += 0.24
+			"healing_goal_won":
+				var doomed_uid := int(e["uid"])
+				var target: LeaderView = views.get(doomed_uid)
+				if is_instance_valid(target):
+					var origin_screen: Vector2 = host.artifact_aim_origin(int(e.get("source_uid", 0)))
+					var origin: Vector2 = fx.get_global_transform_with_canvas().affine_inverse() * origin_screen
+					var style_end: float = host.fx_executions.play_spring_flood(target, doomed_uid, origin, int(e["hp_after"]), cursor)
+					host.leader_ko_time = maxf(host.leader_ko_time, style_end - host.KO_OVERLAY_DELAY)
+					dying_leaders.erase(doomed_uid)
+					cursor = style_end
 			"leader_executed":
 				# a card effect killed the Leader outright: not a hit, so it gets its own animation
 				var doomed_leader = views.get(e["uid"])

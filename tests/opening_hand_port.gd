@@ -62,8 +62,8 @@ func _run() -> void:
 	board.ai_timer.stop()
 	await process_frame
 	var grand: GameState = board.g
-	check(grand.players[0].deck_format == DeckDB.GRAND_COMMANDER_FORMAT and grand.players[0].hand.size() == 7 and grand.players[1].hand.size() == 7 and grand.players[0].deck.size() == 82,
-		"Grande Comandante opens with seven drawn from the 89-card deck on both seats")
+	check(grand.players[0].deck_format == DeckDB.GRAND_COMMANDER_FORMAT and grand.players[0].hand.size() == 7 and grand.players[1].hand.size() == 7 and grand.players[0].deck.size() == 72,
+		"Grande Comandante opens with seven drawn from the 79-card deck on both seats")
 	remote.apply_snapshot(StateView.snapshot(grand, 0))
 	check(remote.opening_hand_size(0) == 7 and remote.players[0].hand.size() == 7 and remote.players[1].hand.size() == 7,
 		"online snapshot presents seven opening cards")
@@ -72,7 +72,7 @@ func _run() -> void:
 	if swap != null:
 		swap.pressed.emit()
 		await process_frame
-		check(grand.players[0].mulligan_done and grand.players[0].hand.size() == 7 and grand.players[0].deck.size() == 82,
+		check(grand.players[0].mulligan_done and grand.players[0].hand.size() == 7 and grand.players[0].deck.size() == 72,
 			"Grande Comandante mulligan redraws seven without penalty")
 	grand.choose_opening_hand(1, false)
 	check(grand.players[0].hand.size() == 7 and grand.players[1].hand.size() == 8 and grand.players[1].hand.back().card_id == GameState.SECOND_PLAYER_CRYSTAL_ID,

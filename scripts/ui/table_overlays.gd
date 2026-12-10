@@ -50,6 +50,95 @@ func scale_suffix(p: int, cd: Dictionary, card_id := "") -> String:
 	return " (agora: %d)" % n if n >= 0 else ""
 
 
+## Local pre-play choice, intentionally not a GameState search or a target on the table.
+func pick_play_sacrifice(card_id: String, payers: Array, callback: Callable, purpose := "") -> void:
+	if payers.is_empty():
+		host.show_toast("Nenhuma criatura pode pagar o custo adicional.")
+		return
+	close_overlay()
+	var scrim := ColorRect.new()
+	scrim.name = "PlaySacrificePicker"
+	scrim.color = Color(0.035, 0.025, 0.03, 0.9)
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.z_index = 45
+	host.overlay = scrim
+	host.add_child(scrim)
+
+	var panel := PanelContainer.new()
+	var style := UITheme.panel(16)
+	style.set_content_margin_all(22)
+	panel.add_theme_stylebox_override("panel", style)
+	scrim.add_child(panel)
+	var content := VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12)
+	panel.add_child(content)
+	content.add_child(host.make_label("CUSTO ADICIONAL  /  SACRIFÍCIO", 26, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	var title := purpose if not purpose.is_empty() else "jogar %s" % String(CardDB.card(card_id).get("name", card_id))
+	content.add_child(host.make_label("Escolha uma criatura para %s." % title, 18, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+
+	var columns := mini(5, payers.size())
+	var gap := 12.0
+	var card_scale := minf(1.0, (host.stage_w - 126.0 - gap * (columns - 1)) / (columns * CardView.BASE.x))
+	var width := columns * CardView.BASE.x * card_scale + gap * (columns - 1) + 14.0
+	var height := ceili(float(payers.size()) / columns) * (CardView.BASE.y * card_scale + gap)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(width, minf(height, host.STAGE_H - 290.0))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	content.add_child(scroll)
+	var grid := GridContainer.new()
+	grid.columns = columns
+	grid.add_theme_constant_override("h_separation", int(gap))
+	grid.add_theme_constant_override("v_separation", int(gap))
+	scroll.add_child(grid)
+
+	var selection := {"uid": 0, "view": null}
+	var confirm: Button = host.make_button("CONFIRMAR SACRIFÍCIO", func():
+		if host.overlay != scrim or int(selection["uid"]) == 0:
+			return
+		var payer := int(selection["uid"])
+		close_overlay()
+		callback.call(payer)
+	, true)
+	confirm.disabled = true
+	for payer: int in payers:
+		var unit: Card = host.g.find_unit(payer)
+		if unit == null:
+			continue
+		var face: CardView = host.new_format_card(unit.card_id, host.display_instance_for_card(unit), card_scale)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		grid.add_child(face)
+		var hit := Button.new()
+		hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		hit.tooltip_text = String(CardDB.card(unit.card_id).get("name", unit.card_id))
+		for key in ["normal", "hover", "pressed"]:
+			hit.add_theme_stylebox_override(key, StyleBoxEmpty.new())
+		hit.mouse_entered.connect(func(): face.hovered = true)
+		hit.mouse_exited.connect(func(): face.hovered = false)
+		hit.pressed.connect(func():
+			if is_instance_valid(selection["view"]):
+				selection["view"].highlight = host.OK
+			selection["uid"] = payer
+			selection["view"] = face
+			face.highlight = host.SEL
+			confirm.disabled = false
+		)
+		face.add_child(hit)
+		hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 12)
+	content.add_child(actions)
+	var cancel: Button = host.make_button("CANCELAR", close_overlay)
+	cancel.custom_minimum_size = Vector2(135, 44)
+	confirm.custom_minimum_size = Vector2(225, 44)
+	actions.add_child(cancel)
+	actions.add_child(confirm)
+	panel.reset_size()
+	panel.position = (Vector2(host.stage_w, host.STAGE_H) - panel.size) / 2.0
+	cancel.grab_focus()
+
+
 func show_equipment_collection(unit: Card, owner: int, selecting := false) -> void:
 	if unit.equipped_cards.is_empty():
 		return

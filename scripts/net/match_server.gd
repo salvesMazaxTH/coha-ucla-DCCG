@@ -16,7 +16,7 @@ extends SceneTree
 ## actions: mulligan{uids} (none to keep, all to redraw); play{uid,target} prepare{uid} incarnation{target} ability{target}
 ##          toggle_attacker{uid} select_all_attackers declare_attackers declare_all_attackers
 ##          assign_blocker{attacker,blocker} unassign_blocker{attacker,blocker} confirm_blockers
-##          swap_blocker_order{attacker,index} confirm_blocker_order adjust_damage{attacker,blocker,delta}
+##          adjust_damage{attacker,blocker,delta}
 ##          reset_damage confirm_damage end_combat enter_tapped{tapped} effect_choice{index,target}
 ##          end_turn pass pass_all{on} auto{on} stop{own,step,on} discard{uids} search{uid}
 ## server -> client: room, start{seat,decks,deck_data,snap}, events{events,snap}, reject{a},
@@ -79,6 +79,7 @@ func _process(_delta: float) -> bool:
 				var msg = JSON.parse_string(ws.get_packet().get_string_from_utf8())
 				if typeof(msg) == TYPE_DICTIONARY:
 					_handle_room(r, seat, msg)
+		_tick_stack_hold(r)
 		if (
 			not bool(r.get("stats_retry", false)) and r["peers"][0] == null and r["peers"][1] == null
 			and Time.get_ticks_msec() - r["idle"] > ROOM_TTL * 1000.0
@@ -86,6 +87,33 @@ func _process(_delta: float) -> bool:
 			rooms.erase(code)
 			DeckDB.clear_custom("%s%s:" % [DeckDB.ROOM_PREFIX, code])
 	return false
+
+## The server owns the pause; both seats receive the held stack before the resolve snapshot.
+func _tick_stack_hold(r: Dictionary) -> void:
+	var g: GameState = r["g"]
+	if g == null:
+		return
+	var stack := g.stack_system()
+	var sid := stack.presentation_hold_sid()
+	if sid == 0:
+		r.erase("stack_hold_sid")
+		return
+	var now := Time.get_ticks_msec()
+	if int(r.get("stack_hold_sid", 0)) != sid:
+		r["stack_hold_sid"] = sid
+		r["stack_hold_until"] = now + roundi(stack.presentation_delay(true) * 1000.0)
+		return
+	if now < int(r["stack_hold_until"]):
+		return
+	r.erase("stack_hold_sid")
+	var events := stack.resume_presentation(sid)
+	if events.is_empty():
+		return
+	_count_plays(r, events)
+	_record_if_over(r)
+	for s in 2:
+		_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(events, s), "snap": StateView.snapshot(g, s)})
+
 
 func _drain_lobby(ws: WebSocketPeer) -> void:
 	var peer := _pending_peer(ws)
@@ -192,6 +220,7 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 			_unpend(ws)
 			_send(ws, {"t": "room", "code": code, "seat": 1, "token": token, "deck": r["decks"][1], "format": format})
 			r["g"] = GameState.new(r["decks"][0], r["decks"][1], 0, randi() % 2) # coin flip, not always the room creator
+			r["g"].stack_system().show_auto_passed_triggers = true
 			for s in 2:
 				_send_start(r, s)
 		"resume":
@@ -394,7 +423,7 @@ func _apply(g: GameState, p: int, m: Dictionary) -> Array:
 			)
 		"prepare": return g.prepare_card(p, int(m.get("uid", 0)))
 		"incarnation": return g.cast_incarnation(p, int(m.get("target", 0)), int(m.get("slot", -1)), int(m.get("banish", 0)))
-		"ability": return g.use_ability(p, int(m.get("target", 0)))
+		"ability": return g.use_ability(p, int(m.get("target", 0)), int(m.get("payer", 0)))
 		"equip_from_field": return g.equip_from_field(p, int(m.get("uid", 0)), int(m.get("target", 0)))
 		"activate": return g.activate(p, int(m.get("uid", 0)), int(m.get("target", 0)), int(m.get("payer", 0)))
 		"effect_choice": return g.choose_effect_option(p, int(m.get("index", -1)), int(m.get("target", 0)))
@@ -409,8 +438,6 @@ func _apply(g: GameState, p: int, m: Dictionary) -> Array:
 		"assign_blocker": return g.assign_blocker(p, int(m.get("attacker", 0)), int(m.get("blocker", 0)))
 		"unassign_blocker": return g.unassign_blocker(p, int(m.get("blocker", 0)), int(m.get("attacker", 0)))
 		"confirm_blockers": return g.confirm_blockers(p)
-		"swap_blocker_order": return g.swap_blocker_order(p, int(m.get("attacker", 0)), int(m.get("index", 0)))
-		"confirm_blocker_order": return g.confirm_blocker_order(p)
 		"adjust_damage": return g.adjust_damage_assignment(p, int(m.get("attacker", 0)), int(m.get("blocker", 0)), int(m.get("delta", 0)))
 		"reset_damage": return g.reset_damage_assignment(p)
 		"confirm_damage": return g.confirm_damage_assignments(p)

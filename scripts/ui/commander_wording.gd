@@ -6,6 +6,10 @@ const HIT_TRIGGER := "Ao Atingir o Adversário"
 
 # Sentences with two different subjects, pronouns or non-player mechanics need agreement, not a noun swap.
 const AGREEMENT := [
+	["Acumula a Vida recuperada pelo seu Líder e por suas criaturas enquanto estiver em campo.", "Acumula a Vida que você ganha e a que suas criaturas recuperam enquanto estiver em campo."],
+	["se acumulou 25 de Vida, executa o Líder inimigo.", "se acumulou 25 de Vida, o jogador adversário perde a partida."],
+	["coloca 1 marcador de Veneno no Líder inimigo. Depois, se ele tiver 7 ou mais marcadores de Veneno, ele morre.", "coloca 1 marcador de Veneno no jogador adversário. Depois, se ele tiver 7 ou mais marcadores de Veneno, ele perde a partida."],
+	["se esta criatura golpeou o Líder inimigo neste turno e ele tem 4 ou menos de Vida, executa-o.", "se esta criatura golpeou o jogador adversário neste turno e ele tem 4 ou menos de Vida, ele perde a partida."],
 	["às criaturas e ao Líder inimigos", "às criaturas inimigas e ao jogador adversário"],
 	["do domínio do seu Líder", "do domínio Neutra"],
 	["seu Líder e todas as suas criaturas recuperam 3 de Vida", "você ganha 3 de Vida e todas as suas criaturas recuperam 3 de Vida"],

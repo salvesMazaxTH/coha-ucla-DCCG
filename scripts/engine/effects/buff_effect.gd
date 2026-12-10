@@ -171,10 +171,10 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		for ally: Card in game.players[context.controller]["board"]:
 			if ally.uid != context.self_uid:
 				multiplier += 1
-	elif per == "sacrificed_atk":
+	elif per in ["sacrificed_atk", "sacrificed_stats"]:
 		multiplier = context.sacrificed_attack
 	var attack_gain: int = attack * multiplier
-	var health_gain: int = health * multiplier
+	var health_gain: int = health * (context.sacrificed_health if per == "sacrificed_stats" else multiplier)
 	var armor_gain := armor
 	if armor_up_to > 0:
 		# "armor_up_to": gives only the Armadura missing to reach that total (nothing at all when the unit is already there)

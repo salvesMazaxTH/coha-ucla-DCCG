@@ -19,6 +19,7 @@ var dying_card: Card = null ## the unit whose Ao Morrer is resolving (for summon
 var death_position := -1 ## original position on the controller’s row
 var death_row_size := 0 ## includes occupied relic and frozen cells for visual projection
 var sacrificed_attack := 0 ## total attack of the unit a "sacrifice" just killed (read by its "then" effects)
+var sacrificed_health := 0 ## remaining Vida of that unit immediately before the sacrifice
 var paid_armor := 0 ## Armadura an Ao Ativar took from an ally as its extra cost (read by "confiscate_armor")
 var sacrificed_cost := 0 ## printed Momentum cost of the unit a "sacrifice" just killed (read by its "then" effects)
 var sacrificed_count := 0 ## units the "sacrifice" effects of this run have killed so far (read by the "sacrificed_units" compare stat)
@@ -38,14 +39,18 @@ func _init(game_state: GameState, controller_player: int, trigger_name: String =
 	trigger = trigger_name
 
 ## Only creatures already in this declaration count, including attacking tokens.
-func other_allied_attackers(tribe := "") -> int:
+func other_allied_attackers(tribe := "", sole_tribe := false) -> int:
 	var count := 0
 	for uid in game.combat_system().declared_attackers:
 		if uid == self_uid:
 			continue
 		var ally := game.find_unit(uid)
-		if ally != null and ally.owner == controller and (tribe.is_empty() or tribe in ally.data().get("tribe", [])):
-			count += 1
+		if ally == null or ally.owner != controller:
+			continue
+		var tribes: Array = ally.data().get("tribe", [])
+		if not tribe.is_empty() and (not tribes.has(tribe) or (sole_tribe and tribes.size() != 1)):
+			continue
+		count += 1
 	return count
 
 
@@ -104,6 +109,7 @@ func for_choice_effects(picked_target: int) -> EffectContext:
 	child.forced_target = forced_target
 	child.dying_card = dying_card
 	child.sacrificed_attack = sacrificed_attack
+	child.sacrificed_health = sacrificed_health
 	child.paid_armor = paid_armor
 	child.sacrificed_cost = sacrificed_cost
 	child.sacrificed_count = sacrificed_count
@@ -118,6 +124,7 @@ func for_choice_effects(picked_target: int) -> EffectContext:
 ## Carry per-resolution results back without replacing the original trigger or its chosen targets.
 func absorb_choice_results(child: EffectContext) -> void:
 	sacrificed_attack = child.sacrificed_attack
+	sacrificed_health = child.sacrificed_health
 	sacrificed_cost = child.sacrificed_cost
 	sacrificed_count = child.sacrificed_count
 	returned_ally_count = child.returned_ally_count

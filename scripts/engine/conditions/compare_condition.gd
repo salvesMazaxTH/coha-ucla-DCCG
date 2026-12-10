@@ -10,8 +10,8 @@ extends Condition
 ## "vs": "enemy" compares against the enemy's same stat (plus "value" as an offset, default 0) instead of a plain number:
 ## {"stat": "units", "op": ">", "vs": "enemy"} = "you have more units than the opponent" (Magni's play_condition).
 
-const UNIT_STATS := ["source_hp", "source_armor", "source_x"]
-const STATS := ["leader_hp", "momentum", "mana_orbs", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_hp", "source_armor", "source_x", "milled_this_turn"]
+const UNIT_STATS := ["source_atk", "source_hp", "source_armor", "source_x"]
+const STATS := ["leader_hp", "momentum", "mana_orbs", "unspent", "battery", "units", "armor_total", "tokens", "reservoir", "hand", "deck", "graveyard", "sacrificed_units", "source_atk", "source_hp", "source_armor", "source_x", "milled_this_turn"]
 const OPERATORS := ["<", "<=", "==", "!=", ">=", ">"]
 
 var stat := ""
@@ -19,6 +19,7 @@ var who := "self"
 var operator := ">="
 var value := 0
 var versus_enemy := false
+var unit_filter: Dictionary = {}
 
 func _init(spec: Dictionary) -> void:
 	stat = String(spec.get("stat", ""))
@@ -26,6 +27,9 @@ func _init(spec: Dictionary) -> void:
 	operator = String(spec.get("op", ">="))
 	value = int(spec.get("value", 0))
 	versus_enemy = String(spec.get("vs", "")) == "enemy"
+	var filter: Variant = spec.get("filter", {})
+	if filter is Dictionary:
+		unit_filter = filter
 
 func check(context: EffectContext) -> bool:
 	if stat in UNIT_STATS:
@@ -42,6 +46,7 @@ func _read_source_unit_stat(context: EffectContext) -> int:
 	if unit == null:
 		return 0
 	match stat:
+		"source_atk": return context.game.atk_of(unit)
 		"source_hp": return unit.hp_total()
 		"source_x": return context.game.shared_x_of(context.controller, context.source_id())
 	return context.game.armor_of(unit)
@@ -75,7 +80,14 @@ func _read_stat(game: GameState, player_index: int) -> int:
 		"mana_orbs": return game.mana_orb_count(player_index)
 		"unspent": return int(player["unspent"])
 		"battery": return int(player["battery"])
-		"units": return player["board"].size()
+		"units":
+			if unit_filter.is_empty():
+				return player["board"].size()
+			var count := 0
+			for unit: Card in player["board"]:
+				if unit != null and CardFilter.matches(unit.card_id, unit_filter):
+					count += 1
+			return count
 		"armor_total": return _sum_armor(game, player["board"])
 		"tokens": return _count_tokens(player["board"])
 		"reservoir": return player["reservoir"].size()
@@ -123,6 +135,8 @@ static func error_of(spec: Variant) -> String:
 		return "compare.who desconhecido \"%s\"" % spec.get("who", "")
 	if String(spec.get("op", ">=")) not in OPERATORS:
 		return "compare.op desconhecido \"%s\"" % spec.get("op", "")
+	if spec.has("filter") and (spec["stat"] != "units" or not spec["filter"] is Dictionary):
+		return "compare.filter exige stat units e um objeto CardFilter"
 	if spec.has("vs") and String(spec["vs"]) != "enemy":
 		return "compare.vs desconhecido \"%s\"" % spec["vs"]
 	return ""
