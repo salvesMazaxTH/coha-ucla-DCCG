@@ -1,0 +1,38 @@
+{
+  "name": "Castelã do Canil Real",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "montanha",
+  "tribe": [
+    "humano",
+    "nobre"
+  ],
+  "cost": 2,
+  "atk": 1,
+  "hp": 3,
+  "keywords": [],
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "when": {
+        "source_filter": {
+          "tribe_any": [
+            "cao",
+            "lobo"
+          ]
+        }
+      },
+      "once_per_turn": true,
+      "action": "buff",
+      "target": "event_source",
+      "keywords": [
+        "escudo"
+      ]
+    }
+  ],
+  "text": "Ao Entrar um Aliado (1x por turno): se for um Cão ou Lobo, ele ganha Escudo.",
+  "flavor": "Antes de aprenderem a guardar o rei, aprenderam a confiar nela.",
+  "art": "montanha/castela_do_canil_real.webp"
+}

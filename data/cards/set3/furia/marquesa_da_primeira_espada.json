@@ -1,0 +1,21 @@
+{
+  "set": 3,
+  "type": "unit",
+  "essence": "furia",
+  "art": "furia/marquesa_da_primeira_espada.webp",
+  "name": "Marquesa da Primeira Espada",
+  "rarity": "common",
+  "cost": 2,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [
+    "prontidao"
+  ],
+  "effects": [],
+  "text": "",
+  "flavor": "Nos duelos em sua casa, ela tinha por hábito servir o chá antes do primeiro golpe.",
+  "tribe": [
+    "elfo",
+    "nobre"
+  ]
+}

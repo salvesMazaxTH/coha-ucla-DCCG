@@ -1,0 +1,26 @@
+{
+  "name": "Mateiro da Coroa",
+  "rarity": "epic",
+  "cost": 6,
+  "atk": 2,
+  "hp": 1,
+  "keywords": [],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "lobo_de_guarda",
+      "count": 2
+    }
+  ],
+  "text": "Ao Entrar: invoca duas cópias de Lobo de Guarda (ficha 2/2).",
+  "flavor": "O rei lhe deu um mapa. Os lobos ensinaram o caminho.",
+  "tribe": [
+    "humano"
+  ],
+  "set": 3,
+  "type": "unit",
+  "essence": "natureza",
+  "art": "natureza/mateiro_da_coroa.webp"
+}

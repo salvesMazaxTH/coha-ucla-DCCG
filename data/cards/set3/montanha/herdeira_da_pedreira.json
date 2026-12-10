@@ -1,0 +1,21 @@
+{
+  "set": 3,
+  "type": "unit",
+  "essence": "montanha",
+  "art": "montanha/herdeira_da_pedreira.webp",
+  "name": "Herdeira da Pedreira",
+  "rarity": "common",
+  "cost": 1,
+  "atk": 1,
+  "hp": 2,
+  "keywords": [
+    "armadura:1"
+  ],
+  "effects": [],
+  "text": "",
+  "flavor": "O pai lhe deixou um brasão. O avô, uma bancada e um par de luvas.",
+  "tribe": [
+    "anao",
+    "nobre"
+  ]
+}

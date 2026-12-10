@@ -1,0 +1,19 @@
+{
+  "name": "Lobo de Guarda",
+  "rarity": "common",
+  "cost": 2,
+  "atk": 2,
+  "hp": 2,
+  "token": true,
+  "keywords": [],
+  "effects": [],
+  "text": "Ficha: não vai para o cemitério ao morrer.",
+  "tribe": [
+    "fera",
+    "lobo"
+  ],
+  "set": 3,
+  "type": "unit",
+  "essence": "natureza",
+  "art": "natureza/lobo_de_guarda.webp"
+}

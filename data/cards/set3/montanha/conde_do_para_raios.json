@@ -1,0 +1,40 @@
+{
+  "set": 3,
+  "type": "unit",
+  "essence": [
+    "montanha",
+    "tormenta"
+  ],
+  "art": "montanha/conde_do_para_raios.webp",
+  "name": "Conde do Para-Raios",
+  "rarity": "uncommon",
+  "cost": 3,
+  "atk": 2,
+  "hp": 3,
+  "keywords": [],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "sequence",
+      "target": "none",
+      "then": [
+        {
+          "action": "gain_battery",
+          "target": "none",
+          "amount": 1
+        },
+        {
+          "action": "scry",
+          "target": "none",
+          "count": 1
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar: ganha 1 de Bateria e Vislumbra 1.",
+  "flavor": "O observatório era dele. As tempestades, por enquanto, eram de domínio público.",
+  "tribe": [
+    "kobold",
+    "nobre"
+  ]
+}

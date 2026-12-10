@@ -1,0 +1,22 @@
+{
+  "name": "Lobo do Último Portão",
+  "rarity": "epic",
+  "cost": 6,
+  "atk": 5,
+  "hp": 4,
+  "keywords": [
+    "rompante",
+    "sobrepujanca"
+  ],
+  "effects": [],
+  "text": "",
+  "flavor": "Quando o último portão cedeu, ninguém soube dizer de que lado ele estivera.",
+  "tribe": [
+    "fera",
+    "lobo"
+  ],
+  "set": 3,
+  "type": "unit",
+  "essence": "furia",
+  "art": "furia/lobo_do_ultimo_portao.webp"
+}

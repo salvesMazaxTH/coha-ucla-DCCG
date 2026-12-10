@@ -21,6 +21,7 @@
     "prontidao"
   ],
   "art": "natureza/veska_loba_do_subsolo_real.webp",
+  "art_crop": { "x": 1.0, "y": 0.0, "zoom": 1.05 },
   "effects": [
     {
       "listen": "unit_entered",
