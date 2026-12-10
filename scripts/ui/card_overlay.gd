@@ -4,6 +4,8 @@ extends RefCounted
 ## Main shows it when a card is clicked during a match; tools/view_card.gd shows the very same
 ## thing, so what you see there is exactly what the players see in game.
 
+const CardRelations = preload("res://scripts/ui/card_relations.gd")
+const RELATED_X_OFFSET := 102.0
 const CommanderWordingScript = preload("res://scripts/ui/commander_wording.gd")
 const BIG_CARD_SCALE := 4.18
 const BIG_CARD_Y := 150.0
@@ -22,7 +24,7 @@ const MODIFIERS_MAX_WIDTH := 300.0
 ## Returns the x where the text panel starts, so Main can put its action buttons below it.
 ## `instance` is the live card state ({} for a card that is not on the table).
 static func build(parent: Control, stage_width: float, card_id: String, instance: Dictionary = {},
-		cost_override: int = -1, text_suffix: String = "", snowball_level: int = 0, text_bonuses: Dictionary = {}, commander_rules := false) -> float:
+		cost_override: int = -1, text_suffix: String = "", snowball_level: int = 0, text_bonuses: Dictionary = {}, commander_rules := false, show_related := true) -> float:
 	var modifier_rows := StatModifiersPanel.rows_for(card_id, instance)
 	var card_scale := big_card_scale(stage_width, not modifier_rows.is_empty())
 	if instance.has("board_healing_badge"):
@@ -55,8 +57,90 @@ static func build(parent: Control, stage_width: float, card_id: String, instance
 	panel.add_theme_font_override("bold_italics_font", UITheme.font("bold_italic"))
 	panel.add_theme_font_size_override("bold_italics_font_size", 32)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if show_related:
+		var links := CardRelations.for_card(card_id)
+		if not links.is_empty():
+			var related := _overlay_button("Cartas associadas  ·  %d" % links.size())
+			related.name = "RelatedCards"
+			related.position = Vector2(panel_x + RELATED_X_OFFSET, 50.0)
+			related.size = Vector2(minf(360.0, panel_width - RELATED_X_OFFSET), 84.0)
+			related.pressed.connect(_open_related.bind(parent, stage_width, card_id, commander_rules))
+			parent.add_child(related)
 	parent.add_child(panel)
 	return panel_x
+
+static func _overlay_button(caption: String) -> Button:
+	var button := Button.new()
+	button.text = caption
+	button.theme = UITheme.make()
+	button.add_theme_font_size_override("font_size", 26)
+	button.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	return button
+
+
+static func _open_related(parent: Control, width: float, card_id: String, commander_rules: bool) -> void:
+	var overlay := ColorRect.new()
+	overlay.name = "RelatedBrowser"
+	overlay.color = Color("#111318")
+	overlay.focus_mode = Control.FOCUS_ALL
+	parent.add_child(overlay)
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	overlay.gui_input.connect(func(event: InputEvent):
+		if event.is_action_pressed("ui_cancel"):
+			overlay.accept_event()
+			overlay.queue_free())
+	_draw_related(overlay, width, card_id, commander_rules, true)
+	overlay.grab_focus()
+
+
+static func _draw_related(overlay: ColorRect, width: float, card_id: String, commander_rules: bool, listing: bool) -> void:
+	for child in overlay.get_children():
+		overlay.remove_child(child)
+		child.queue_free()
+	var back := _overlay_button("‹ Voltar")
+	back.position = Vector2(30.0, 50.0)
+	back.size = Vector2(170.0, 74.0)
+	back.pressed.connect(overlay.queue_free)
+	if listing:
+		var heading := Label.new()
+		heading.text = "Cartas associadas  /  " + String(CardDB.card(card_id)["name"])
+		heading.add_theme_font_override("font", UITheme.font("bold"))
+		heading.add_theme_font_size_override("font_size", 37)
+		heading.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+		var list_width := minf(810.0, width - 80.0)
+		heading.position = Vector2((width - list_width) * 0.5, 148.0)
+		overlay.add_child(heading)
+		var scroll := ScrollContainer.new()
+		scroll.name = "RelatedList"
+		scroll.anchor_bottom = 1.0
+		scroll.offset_left = heading.position.x
+		scroll.offset_right = heading.position.x + list_width
+		scroll.offset_top = 220.0
+		scroll.offset_bottom = -35.0
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		overlay.add_child(scroll)
+		var rows := VBoxContainer.new()
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rows.add_theme_constant_override("separation", 12)
+		scroll.add_child(rows)
+		for entry: Dictionary in CardRelations.for_card(card_id):
+			var related_id := String(entry["id"])
+			var title := String(CardDB.card(related_id)["name"])
+			var row := _overlay_button("%s     ·     %s  ›" % [entry["label"], title])
+			row.custom_minimum_size.y = 74.0
+			row.pressed.connect(_draw_related.bind(overlay, width, related_id, commander_rules, false))
+			rows.add_child(row)
+	else:
+		build(overlay, width, card_id, {}, -1, "", 0, {}, commander_rules, false)
+		var links := CardRelations.for_card(card_id)
+		if not links.is_empty():
+			var more := _overlay_button("Cartas associadas  ·  %d" % links.size())
+			more.position = Vector2(width / 2.0 + 12.0, 50.0)
+			more.size = Vector2(360.0, 74.0)
+			more.pressed.connect(_draw_related.bind(overlay, width, card_id, commander_rules, true))
+			overlay.add_child(more)
+	overlay.add_child(back)
+
 
 ## How big the big card is drawn: the usual size, or a bit smaller when the Modificadores column
 ## needs room on its left and the stage is too narrow to give it.

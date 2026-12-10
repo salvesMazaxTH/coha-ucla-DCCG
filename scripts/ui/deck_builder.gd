@@ -1,5 +1,6 @@
 class_name DeckBuilder
 extends Control
+const DeckCardGridScript = preload("res://scripts/ui/deck_card_grid.gd")
 const DomainIconRowScript = preload("res://scripts/ui/domain_icon_row.gd")
 const DeckLeaderTooltipScript = preload("res://scripts/ui/deck_leader_tooltip.gd")
 const BannedRibbonScript = preload("res://scripts/ui/banned_ribbon.gd")
@@ -92,6 +93,12 @@ var _curve: Control
 var _curve_counts: Array = []
 var _warnings_box: VBoxContainer
 var _list_box: VBoxContainer
+var _deck_grid: DeckCardGridScript
+var _deck_grid_mode := false
+var _view_buttons: Array[Button] = []
+var _deck_view_scroll: ScrollContainer
+var _deck_view_warning_scroll: ScrollContainer
+var _deck_view_reports: Array[Control] = []
 var _list_rows: Dictionary = {}
 var _save_button: Button
 var _status_label: Label
@@ -448,7 +455,7 @@ func _autofill_commander() -> void:
 					break
 				var slot := clampi(int(CardDB.card(id).get("cost", 1)), 1, slots.size()) - 1
 				var current := int(_cards.get(id, 0))
-				if current > round_index or current >= _copy_limit(id) or (use_curve and int(slots[slot]) <= 0):
+				if current > round_index or current >= _copy_limit(id) or _commander_champion_cap_reached(id) or (use_curve and int(slots[slot]) <= 0):
 					continue
 				_cards[id] = current + 1
 				slots[slot] -= 1
@@ -619,6 +626,8 @@ func _clear_content() -> void:
 		child.queue_free()
 	_tiles.clear()
 	_list_rows.clear()
+	_view_buttons.clear()
+	_deck_view_reports.clear()
 	_meters.clear()
 	_type_labels.clear()
 
@@ -1455,7 +1464,9 @@ func _refresh_tile(card_id: String) -> void:
 	counter.text = "%d/%d" % [shown_copies, shown_limit]
 	counter.add_theme_color_override("font_color", UITheme.GOLD_LIGHT if copies >= limit else UITheme.TEXT)
 	(tile["minus"] as Button).disabled = copies <= (1 if card_id == _incarnation_id else 0)
-	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id or _outside_deck_domain(card_id)
+	var champion_capped := _commander_champion_cap_reached(card_id)
+	(tile["plus"] as Button).disabled = copies >= limit or card_id == _incarnation_id or champion_capped or _outside_deck_domain(card_id)
+	(tile["plus"] as Button).tooltip_text = _commander_champion_cap_message() if champion_capped else ("Única: só 1 cópia no deck de compra." if limit == 1 and DeckDB.has_unique_copy_limit(card_id) else "")
 
 func _build_deck_panel() -> Control:
 	var panel := PanelContainer.new()
@@ -1543,7 +1554,37 @@ func _build_deck_panel() -> Control:
 	_list_box = VBoxContainer.new()
 	_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_box.add_theme_constant_override("separation", 4)
-	list_scroll.add_child(_list_box)
+	var projections := VBoxContainer.new()
+	projections.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_scroll.add_child(projections)
+	projections.add_child(_list_box)
+	_deck_grid = DeckCardGridScript.new()
+	_deck_grid.setup(_deck_panel_width() - 58.0, _commander_mode())
+	_deck_grid.inspect_requested.connect(_inspect)
+	_deck_grid.add_requested.connect(_add_card)
+	_deck_grid.remove_requested.connect(_remove_card)
+	projections.add_child(_deck_grid)
+	_deck_view_scroll = list_scroll
+	_deck_view_warning_scroll = warnings_scroll
+	_deck_view_reports.assign([type_row, _curve])
+	var view_bar := HBoxContainer.new()
+	view_bar.add_theme_constant_override("separation", 6)
+	var view_title := _lbl("CARTAS DO DECK", 15, UITheme.TEXT_DIM, "heavy")
+	view_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	view_bar.add_child(view_title)
+	var group := ButtonGroup.new()
+	for in_grid: bool in [false, true]:
+		var button := _btn("GRADE" if in_grid else "LISTA", _set_deck_grid_mode.bind(in_grid), false, 15)
+		button.custom_minimum_size = Vector2(72, 34)
+		button.toggle_mode = true
+		button.button_group = group
+		button.tooltip_text = "Cartas em três colunas" if in_grid else "Lista compacta do deck"
+		view_bar.add_child(button)
+		_view_buttons.append(button)
+	box.add_child(view_bar)
+	box.move_child(view_bar, list_scroll.get_index())
+	_apply_deck_view_mode()
 
 	_status_label = _lbl("", 16, UITheme.TEXT_DIM, "body")
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1793,6 +1834,8 @@ func _decode_deck_code(code: String) -> Dictionary:
 			return {"error": "A carta %s não pode entrar em um deck." % card_id}
 		if DeckDB.is_card_banned(card_id):
 			return {"error": BANNED_CARD_MESSAGE}
+		if int(value) > 1 and DeckDB.has_unique_copy_limit(card_id):
+			return {"error": "%s: Única. Só pode haver 1 cópia no deck de compra." % CardDB.card(card_id)["name"]}
 		cards[card_id] = int(value)
 	var selection: Variant = DeckDB.domain_selection_in(parsed)
 	if parsed.has("domains"):
@@ -2018,7 +2061,7 @@ func _build_meters() -> Control:
 		rules = [["total", "Cartas", "%d cartas de compra, além do Comandante." % _commander_deck_size()],
 			["domains", "Domínios", "Neutras ou cartas que compartilham um domínio com o Comandante."],
 			["commander", "Comandante", "Uma criatura Mítica ou Campeã reservada no Santuário. O deck de compra não pode ter criaturas com o mesmo nome."],
-			["limit", "Cópias", "Até três cópias por carta, sem limite de Campeãs."]]
+			["commander_champions", "Campeões", "Até %d cópias de Campeões nas cartas de compra. O Comandante não conta. Até três cópias por carta." % DeckDB.COMMANDER_MAX_CHAMPION_COPIES]]
 		if _grand_commander_mode():
 			rules[3] = ["provisions", "Provisões", "De 10 a 25 no deck. Podem ter o mesmo nome. As demais cartas ficam limitadas a uma por nome."]
 	for definition in rules:
@@ -2107,6 +2150,16 @@ func _copy_limit(card_id: String) -> int:
 	return DeckDB.commander_copy_limit(card_id, _commander, deck_format) if _commander_mode() else DeckDB.copy_limit(card_id)
 
 
+func _commander_champion_cap_reached(card_id: String) -> bool:
+	return deck_format == DeckDB.COMMANDER_FORMAT and not _commander.is_empty() \
+		and DeckDB.counts_as_commander_champion(card_id) \
+		and DeckDB.commander_champion_count(_cards) >= DeckDB.COMMANDER_MAX_CHAMPION_COPIES
+
+
+func _commander_champion_cap_message() -> String:
+	return "Comandante: até %d cópias de Campeões no deck de compra." % DeckDB.COMMANDER_MAX_CHAMPION_COPIES
+
+
 func _outside_deck_domain(card_id: String) -> bool:
 	if _commander_mode():
 		return not _commander.is_empty() and not DeckDB.commander_card_fits(card_id, _commander, deck_format)
@@ -2141,6 +2194,9 @@ func _add_card(card_id: String) -> void:
 	if _grand_commander_mode() and _count_copies(_cards) >= _commander_deck_size():
 		_toast("O deck já tem as %d cartas de compra." % _commander_deck_size(), WARN)
 		return
+	if _commander_champion_cap_reached(card_id):
+		_toast(_commander_champion_cap_message(), WARN)
+		return
 	var limit := _copy_limit(card_id)
 	if copies >= limit:
 		if _grand_commander_mode() and DeckDB.is_provision(card_id):
@@ -2169,6 +2225,10 @@ func _remove_card(card_id: String) -> void:
 func _cards_changed(card_id: String) -> void:
 	_mark_dirty()
 	_refresh_tile(card_id)
+	if deck_format == DeckDB.COMMANDER_FORMAT and DeckDB.counts_as_commander_champion(card_id):
+		for id in _tiles:
+			if id != card_id and DeckDB.counts_as_commander_champion(id):
+				_refresh_tile(id)
 	if _grand_commander_mode() and DeckDB.is_provision(card_id):
 		for id in _tiles:
 			if id != card_id and DeckDB.is_provision(id):
@@ -2264,7 +2324,9 @@ func _refresh_deck_panel() -> void:
 				BAD if provisions > DeckDB.GRAND_COMMANDER_MAX_PROVISIONS else (WARN if provisions < DeckDB.GRAND_COMMANDER_MIN_PROVISIONS else GOOD),
 				"%d / 10–25" % provisions)
 		else:
-			_set_meter("limit", _commander_max_copies(), _commander_max_copies(), GOOD, "Até %d" % _commander_max_copies())
+			var champions := DeckDB.commander_champion_count(_cards)
+			var champion_limit := DeckDB.COMMANDER_MAX_CHAMPION_COPIES
+			_set_meter("commander_champions", champions, champion_limit, BAD if champions > champion_limit else GOOD)
 	else:
 		var exempt: int = totals["elite_exempt"]
 		var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
@@ -2299,7 +2361,7 @@ func _refresh_deck_panel() -> void:
 	_refresh_incarnation_label()
 	var errors := _commander_errors({"format": deck_format, "commander": _commander, "cards": _cards}) if _commander_mode() else DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains)
 	_refresh_warnings(errors, totals)
-	_refresh_list(incarnation)
+	_refresh_deck_cards_view(incarnation)
 	_update_save_state()
 
 func _refresh_warnings(errors: Array[String], totals: Dictionary) -> void:
@@ -2657,6 +2719,39 @@ func _note(text: String, color: Color, tag: String) -> Control:
 	row.add_child(message)
 	return panel
 
+func _set_deck_grid_mode(in_grid: bool) -> void:
+	if _deck_grid_mode == in_grid:
+		return
+	_deck_grid_mode = in_grid
+	_apply_deck_view_mode()
+	_deck_view_scroll.scroll_vertical = 0
+	_refresh_deck_cards_view(_incarnation_id)
+
+
+func _apply_deck_view_mode() -> void:
+	_list_box.visible = not _deck_grid_mode
+	_deck_grid.visible = _deck_grid_mode
+	_view_buttons[int(_deck_grid_mode)].set_pressed_no_signal(true)
+	for i in _view_buttons.size():
+		_view_buttons[i].theme_type_variation = &"PrimaryButton" if i == int(_deck_grid_mode) else &""
+	for widget in _deck_view_reports:
+		widget.visible = not _deck_grid_mode
+	if not _is_compact():
+		_deck_view_scroll.custom_minimum_size.y = 294.0 if _deck_grid_mode else 200.0
+		_deck_view_warning_scroll.custom_minimum_size.y = 46.0 if _deck_grid_mode else 128.0
+
+
+func _refresh_deck_cards_view(incarnation: String) -> void:
+	if not _deck_grid_mode:
+		_refresh_list(incarnation)
+		return
+	var reserved := _commander if _commander_mode() else incarnation
+	_deck_grid.show_deck(_cards, reserved,
+		func(id: String) -> bool:
+			return (not _grand_commander_mode() or _count_copies(_cards) < _commander_deck_size()) and int(_cards.get(id, 0)) < _copy_limit(id) and not _outside_deck_domain(id) and not _commander_champion_cap_reached(id),
+		func(id: String) -> bool:
+			return int(_cards.get(id, 0)) > 0)
+
 func _refresh_list(incarnation: String) -> void:
 	var ordered: Array = DeckDB.sorted_cards(_cards).keys()
 	ordered.erase(incarnation)
@@ -2680,7 +2775,8 @@ func _refresh_list(incarnation: String) -> void:
 		row.queue_redraw()
 		if entry.has("plus"):
 			(entry["plus"] as Button).disabled = (row.copies >= _copy_limit(card_id) or card_id == incarnation
-				or _outside_deck_domain(card_id))
+				or _commander_champion_cap_reached(card_id) or _outside_deck_domain(card_id))
+			(entry["plus"] as Button).tooltip_text = _commander_champion_cap_message() if _commander_champion_cap_reached(card_id) else ""
 			(entry["minus"] as Button).disabled = row.copies <= (1 if card_id == incarnation else 0)
 		_list_box.move_child(entry["wrap"], index)
 

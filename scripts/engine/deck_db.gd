@@ -19,6 +19,7 @@ const GRAND_COMMANDER_MIN_PROVISIONS := 10
 const GRAND_COMMANDER_MAX_PROVISIONS := 25
 const COMMANDER_DECK_SIZE := 39
 const COMMANDER_MAX_COPIES := 3
+const COMMANDER_MAX_CHAMPION_COPIES := 26
 const COMMANDER_PREFIX := "commander:"
 const FRAGMENT_DECK_SIZE := 34
 const FRAGMENT_CARD_ID := "fragmento_de_rai_emofitir"
@@ -284,6 +285,18 @@ static func provision_count(cards: Dictionary) -> int:
 	return total
 
 
+static func counts_as_commander_champion(card_id: String) -> bool:
+	return CardDB.data()["cards"].get(card_id, {}).get("rarity", "") == "champion"
+
+
+static func commander_champion_count(cards: Dictionary) -> int:
+	var total := 0
+	for id in cards:
+		if counts_as_commander_champion(String(id)):
+			total += int(cards[id])
+	return total
+
+
 static func commander_card_available(card_id: String, format := COMMANDER_FORMAT) -> bool:
 	return CardDB.data()["cards"].has(card_id) and is_card_visible(card_id) and not is_card_banned(card_id) \
 		and is_deckable(card_id, CardDB.LEADERLESS_ID, format)
@@ -307,12 +320,17 @@ static func commander_card_fits(card_id: String, commander_id: String, format :=
 	return card_domains.has("neutra") or card_domains.any(func(domain): return domains.has(domain))
 
 
+static func has_unique_copy_limit(card_id: String) -> bool:
+	return int((CardDB.data()["cards"].get(card_id, {}) as Dictionary).get("max_copies", 0)) == 1
+
+
 static func commander_copy_limit(card_id: String, commander_id: String, format := COMMANDER_FORMAT) -> int:
 	if commander_name_reserved(card_id, commander_id):
 		return 0
 	if is_provision(card_id):
 		return GRAND_COMMANDER_MAX_PROVISIONS if format == GRAND_COMMANDER_FORMAT else 0
-	return commander_max_copies(format)
+	var limit := commander_max_copies(format)
+	return mini(limit, int((CardDB.data()["cards"].get(card_id, {}) as Dictionary).get("max_copies", limit)))
 
 
 static func check_commander_deck(raw: Variant) -> Dictionary:
@@ -337,6 +355,9 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 		if is_provision(id) and format != GRAND_COMMANDER_FORMAT:
 			errors.append("%s: Provisões só podem entrar em Grande Comandante." % id)
 			continue
+		if (count is int or count is float) and count > 1 and has_unique_copy_limit(id):
+			errors.append("%s: Única. Só pode haver 1 cópia no deck de compra." % id)
+			continue
 		if cards.has(id) or not (count is int or count is float) or not is_finite(float(count)) \
 				or float(count) != floorf(float(count)) or count < 1 or count > commander_copy_limit(id, commander_id, format):
 			errors.append("%s: quantidade inválida." % id)
@@ -355,6 +376,10 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 	var required := commander_deck_size(format)
 	if total != required:
 		errors.append("O deck precisa ter %d cartas além do Comandante (tem %d)." % [required, total])
+	if format == COMMANDER_FORMAT:
+		var champions := commander_champion_count(cards)
+		if champions > COMMANDER_MAX_CHAMPION_COPIES:
+			errors.append("O deck de compra só pode ter até %d cópias de Campeões (tem %d)." % [COMMANDER_MAX_CHAMPION_COPIES, champions])
 	if format == GRAND_COMMANDER_FORMAT:
 		var provisions := provision_count(cards)
 		if provisions < GRAND_COMMANDER_MIN_PROVISIONS:

@@ -39,6 +39,10 @@ const ACTION_CATEGORIES := {
 	"Descarte e moagem": ["discard_hand_pick", "hand_to_bottom", "discard_if_over", "discard_hand_all", "mill", "mill_pick"],
 	"Transformação": ["transform_self"],
 }
+const TRIBE_VISIBLE_ROWS := 4
+const TRIBE_ROW_HEIGHT := 40.0
+const TRIBE_ROW_GAP := 6
+const TRIBE_SCROLL_INSET := 8.0
 const COST_BUTTON_LAST := 6
 const SORT_OPTIONS := ["Nome", "Custo: menor primeiro", "Custo: maior primeiro", "Ataque: maior primeiro", "Vida: maior primeiro", "Tipo / nome"]
 
@@ -279,15 +283,26 @@ func _folding_list(id: String, title: String, values: Array, width: float, singl
 	var header := FoldingHeader.new()
 	header.custom_minimum_size = Vector2(width, 48)
 	holder.add_child(header)
-	var chips := HFlowContainer.new()
-	chips.visible = false
-	chips.add_theme_constant_override("h_separation", 6)
-	chips.add_theme_constant_override("v_separation", 6)
-	holder.add_child(chips)
+	var chips: Container
+	var choices_panel: Control
+	if id == "tribe":
+		var rows := VBoxContainer.new()
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rows.add_theme_constant_override("separation", TRIBE_ROW_GAP)
+		chips = rows
+		choices_panel = _tribe_scroll(rows, values.size())
+	else:
+		var flow := HFlowContainer.new()
+		flow.add_theme_constant_override("h_separation", 6)
+		flow.add_theme_constant_override("v_separation", 6)
+		chips = flow
+		choices_panel = flow
+	choices_panel.visible = false
+	holder.add_child(choices_panel)
 	_facet_buttons[id] = {"header": header, "chips": chips, "title": title}
 	header.pressed.connect(func():
-		chips.visible = not chips.visible
-		header.open = chips.visible
+		choices_panel.visible = not choices_panel.visible
+		header.open = choices_panel.visible
 		header.queue_redraw())
 	var group := ButtonGroup.new() if single_choice else null
 	for value in values:
@@ -313,6 +328,11 @@ func _folding_list(id: String, title: String, values: Array, width: float, singl
 					selected[id] = choices
 				_refresh_facet_caption(id)
 				_changed())
+		if id == "tribe":
+			chip.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			chip.custom_minimum_size.y = TRIBE_ROW_HEIGHT
+			chip.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			chip.tooltip_text = chip.text
 		if id == "rarity":
 			_add_rarity_gem(chip, String(value))
 		elif id == "essence":
@@ -322,6 +342,49 @@ func _folding_list(id: String, title: String, values: Array, width: float, singl
 		chips.add_child(chip)
 	_refresh_facet_caption(id)
 	return holder
+
+## Keep the long tribal catalog inside four rows without capturing scroll outside this box.
+static func _tribe_scroll(rows: VBoxContainer, option_count: int) -> Control:
+	var frame := PanelContainer.new()
+	frame.name = "TribeFrame"
+	var inset := UITheme.box(Color("#14121b"), 9, Color(UITheme.GOLD, 0.32), 1)
+	inset.set_content_margin_all(TRIBE_SCROLL_INSET)
+	frame.add_theme_stylebox_override("panel", inset)
+	var scroll := TribeScroll.new()
+	scroll.name = "TribeOptions"
+	var visible_rows := mini(TRIBE_VISIBLE_ROWS, option_count)
+	scroll.custom_minimum_size.y = TRIBE_ROW_HEIGHT * visible_rows \
+		+ TRIBE_ROW_GAP * maxi(0, visible_rows - 1)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_RESERVE
+	scroll.mouse_force_pass_scroll_events = false
+	scroll.scroll_deadzone = 8
+	scroll.follow_focus = true
+	scroll.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var bar := scroll.get_v_scroll_bar()
+	bar.custom_minimum_size.x = 12.0
+	bar.mouse_force_pass_scroll_events = false
+	bar.add_theme_stylebox_override("scroll", UITheme.box(Color("#221e2a"), 5))
+	bar.add_theme_stylebox_override("grabber", UITheme.box(Color("#8a7350"), 5))
+	bar.add_theme_stylebox_override("grabber_highlight", UITheme.box(UITheme.GOLD, 5))
+	bar.add_theme_stylebox_override("grabber_pressed", UITheme.box(UITheme.GOLD_LIGHT, 5))
+	scroll.add_child(rows)
+	frame.add_child(scroll)
+	return frame
+
+
+## Godot's nested scroll containers can pass the wheel to the parent at the ends.
+## Stop that handoff only over the tribe list; normal sidebar scroll remains elsewhere.
+class TribeScroll extends ScrollContainer:
+	func _gui_input(event: InputEvent) -> void:
+		if event is not InputEventMouseButton or not event.pressed:
+			return
+		if event.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			return
+		var direction := 1.0 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0
+		get_v_scroll_bar().value += direction * maxf(1.0, event.factor) * (TRIBE_ROW_HEIGHT + TRIBE_ROW_GAP)
+		accept_event()
+
 
 ## Puts the same rarity gem the cards carry (just smaller) at the left of a rarity chip, with a slightly smaller font.
 static func _add_rarity_gem(chip: Button, rarity: String) -> void:
