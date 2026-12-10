@@ -1,0 +1,32 @@
+{
+  "name": "Gryskarchu",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "natureza",
+    "montanha"
+  ],
+  "tribe": [],
+  "cost": 6,
+  "atk": 0,
+  "hp": 9,
+  "art": "natureza/gryskarchu.webp",
+  "keywords": [
+    "regeneracao",
+    "armadura:1"
+  ],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "heal_unit",
+      "target": "all_ally_units",
+      "amount": 3
+    },
+    {
+      "trigger": "constante",
+      "action": "combat_damage_from_life"
+    }
+  ],
+  "text": "Ao Entrar: suas criaturas recuperam 3 de Vida.\nConstante: suas criaturas causam dano de combate igual à Vida atual delas, em vez do Ataque."
+}

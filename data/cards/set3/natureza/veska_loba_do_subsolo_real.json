@@ -1,0 +1,68 @@
+{
+  "name": "Veska, Loba do Subsolo Real",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "fera",
+    "lobo"
+  ],
+  "essence": [
+    "natureza",
+    "furia",
+    "montanha"
+  ],
+  "cost": 5,
+  "atk": 5,
+  "hp": 5,
+  "keywords": [
+    "sobrepujanca",
+    "repulsao:3",
+    "prontidao"
+  ],
+  "art": "natureza/veska_loba_do_subsolo_real.webp",
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "when": {
+        "source_filter": {
+          "tribe_any": [
+            "lobo",
+            "nobre"
+          ]
+        }
+      },
+      "once_per_turn": true,
+      "action": "sequence",
+      "target": "none",
+      "then": [
+        {
+          "action": "buff",
+          "target": "all_ally_units",
+          "atk": 1,
+          "hp": 1
+        },
+        {
+          "action": "draw",
+          "target": "none",
+          "amount": 1,
+          "if": {
+            "compare": {
+              "stat": "units",
+              "filter": {
+                "tribe_any": [
+                  "lobo",
+                  "nobre"
+                ]
+              },
+              "op": ">=",
+              "value": 3
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo ou Nobre, suas criaturas ganham +1/+1 permanente. Depois, se você controla 3 ou mais criaturas Lobo e/ou Nobre, compra uma carta."
+}

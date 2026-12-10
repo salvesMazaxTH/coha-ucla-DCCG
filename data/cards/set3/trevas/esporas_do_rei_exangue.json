@@ -10,7 +10,7 @@
     "trevas",
     "furia"
   ],
-  "cost": 5,
+  "cost": 4,
   "equip_from_field": {
     "cost": 3,
     "speed": "lento",
@@ -22,6 +22,8 @@
     ]
   },
   "equipped_grant": {
+    "atk": 1,
+    "hp": 1,
     "keywords": [
       "sobrepujanca",
       "roubo_de_vida"
@@ -29,7 +31,7 @@
     "rapidez": 1
   },
   "effects": [],
-  "text": "Equipar (3): concede Sobrepujança, Rapidez 1 e Roubo de Vida à criatura equipada.",
+  "text": "Equipar (3): concede +1/+1, Sobrepujança, Rapidez 1 e Roubo de Vida à criatura equipada.",
   "flavor": "A montaria do rei nunca cansava. O que ficava pelo caminho, sim.",
   "art": "trevas/esporas_do_rei_exangue.webp"
 }

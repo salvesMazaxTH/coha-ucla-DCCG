@@ -1,0 +1,54 @@
+{
+  "name": "Rã de Curativo",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "fera"
+  ],
+  "essence": "natureza",
+  "cost": 3,
+  "atk": 1,
+  "hp": 5,
+  "keywords": [],
+  "art": "natureza/ra_de_curativo.webp",
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "zones": [
+        "board"
+      ],
+      "once_per_turn": true,
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Recuperar 2 de Vida",
+          "confirm_before_aim": true,
+          "detail": "Escolha uma criatura aliada ferida. Ela recupera 2 de Vida.",
+          "effects": [
+            {
+              "action": "heal_unit",
+              "target": "ally_unit",
+              "requires_wounded": true,
+              "amount": 2
+            }
+          ]
+        },
+        {
+          "title": "Pular Efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar um Aliado (1x por turno): você pode escolher uma criatura aliada ferida. Ela recupera 2 de Vida."
+}

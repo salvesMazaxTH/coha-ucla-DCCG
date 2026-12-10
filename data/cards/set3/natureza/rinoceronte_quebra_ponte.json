@@ -1,0 +1,51 @@
+{
+  "name": "Rinoceronte Quebra-Ponte",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": [
+    "natureza",
+    "montanha"
+  ],
+  "tribe": [
+    "fera"
+  ],
+  "cost": 5,
+  "atk": 2,
+  "hp": 7,
+  "keywords": [],
+  "art": "natureza/rinoceronte_quebra_ponte.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Escolher atacante",
+          "confirm_before_aim": true,
+          "detail": "Escolha uma criatura aliada atacante. Neste combate, ela ganha Sobrepujança e causa dano de combate igual à Vida atual.",
+          "effects": [
+            {
+              "action": "combat_life_charge",
+              "target": "ally_unit",
+              "requires_attacking": true
+            }
+          ]
+        },
+        {
+          "title": "Pular Efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Atacar: você pode escolher uma criatura aliada atacante, incluindo esta. Neste combate, a criatura escolhida ganha Sobrepujança e causa dano de combate igual à Vida atual, em vez do Ataque."
+}

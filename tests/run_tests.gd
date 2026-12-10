@@ -17137,7 +17137,7 @@ func _test_glacial_combo() -> void:
 		"Tempesfrost: desafiar uma unidade não bate no Líder (a unidade tem 20 de Vida, sem sobra)",
 	)
 
-	# Fifi Congela-Passos: Ao Entrar freezes AND exhausts the same enemy unit, which Tempesfrost can then challenge
+	# Fifi Congela-Passos: Ao Entrar freezes the chosen unit without exhausting it
 	var fifi := _combo_game(8, 2, 10, 0)
 	var fifi_game: GameState = fifi["game"]
 	var fifi_victim: Card = fifi["enemies"][0]
@@ -17145,18 +17145,10 @@ func _test_glacial_combo() -> void:
 	_cast_and_resolve(fifi_game, fifi["me"], "fifi_congela_passos")
 	fifi_game.choose_enter_target(fifi["me"], fifi_victim.uid) # her Ao Entrar target is chosen after she enters
 	fifi_game.flush_events()
-	check(fifi_victim.exhausted and fifi_victim.frozen > 0, "Fifi: Ao Entrar congela e exaure a unidade escolhida")
+	check(not fifi_victim.exhausted and fifi_victim.frozen > 0, "Fifi: Ao Entrar congela sem exaurir a unidade escolhida")
 	check(not fifi_bystander.exhausted and fifi_bystander.frozen == 0, "Fifi: a outra unidade inimiga não é afetada")
-	var fifi_tempesfrost := _put(fifi_game, fifi["me"], "wanessa_tempesfrost")
-	fifi_tempesfrost.sick = false
-	_hit(fifi_game, fifi_tempesfrost, fifi_victim.uid)
-	_pass_windows(fifi_game)
-	check(
-		fifi_victim.damage >= 8,
-		"Fifi + Tempesfrost: a unidade exausta pode ser desafiada e leva a Bola (dano %d)" % fifi_victim.damage,
-	)
 
-	# Espectro do Gelo Aprisionante: like Fifi, Ao Entrar freezes AND exhausts the chosen enemy unit (cost 4 now)
+	# Espectro do Gelo Aprisionante: Ao Entrar freezes AND exhausts the chosen enemy unit
 	check(
 		int(CardDB.card("espectro_do_gelo_aprisionante")["cost"]) == 5
 		and int(CardDB.card("espectro_do_gelo_aprisionante")["atk"]) == 2

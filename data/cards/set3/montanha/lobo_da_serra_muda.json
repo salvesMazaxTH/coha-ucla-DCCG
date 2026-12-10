@@ -1,0 +1,38 @@
+{
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "fera",
+    "lobo"
+  ],
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "when": {
+        "source_filter": {
+          "tribe_any": [
+            "lobo"
+          ]
+        }
+      },
+      "once_per_turn": true,
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "hp": 1
+    }
+  ],
+  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo, esta criatura ganha +1/+1 permanente.",
+  "name": "Lobo da Serra Muda",
+  "essence": "montanha",
+  "rarity": "epic",
+  "cost": 4,
+  "atk": 4,
+  "hp": 4,
+  "keywords": [
+    "sobrepujanca"
+  ],
+  "flavor": "Na serra, a neve apaga todas as pegadas. A matilha ainda sabe por onde passar.",
+  "art": "montanha/lobo_da_serra_muda.webp"
+}

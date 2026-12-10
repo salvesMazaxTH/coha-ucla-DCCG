@@ -1,0 +1,23 @@
+{
+  "name": "Cheia da Primavera",
+  "set": 3,
+  "art": "natureza/cheia_da_primavera.webp",
+  "type": "enchantment",
+  "rarity": "mythic",
+  "essence": [
+    "natureza",
+    "fluxo"
+  ],
+  "cost": 4,
+  "speed": "lento",
+  "healing_goal": 30,
+  "effects": [
+    {
+      "trigger": "on_turn_start",
+      "action": "heal_unit",
+      "target": "random_wounded_ally_unit",
+      "amount": 1
+    }
+  ],
+  "text": "Constante: Acumula a Vida recuperada pelo seu Líder e por suas criaturas enquanto estiver em campo.\nNo Início da Sua Manutenção: se acumulou 30 de Vida, executa o Líder inimigo. Caso contrário, uma criatura aliada ferida aleatória recupera 1 de Vida."
+}

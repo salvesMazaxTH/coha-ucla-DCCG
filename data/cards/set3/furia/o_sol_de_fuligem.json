@@ -1,0 +1,35 @@
+{
+  "name": "O Sol de Fuligem",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "furia",
+    "trevas"
+  ],
+  "tribe": [
+    "dragao"
+  ],
+  "cost": 7,
+  "atk": 6,
+  "hp": 4,
+  "art": "furia/o_sol_de_fuligem.webp",
+  "keywords": [
+    "voo",
+    "rompante"
+  ],
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "damage",
+      "target": "enemy_leader",
+      "amount": 2,
+      "amount_from": "other_allied_attackers",
+      "attacker_tribe": "dragao",
+      "attacker_sole_tribe": true,
+      "max_amount": 6
+    }
+  ],
+  "text": "Ao Atacar: causa 2 de dano ao Líder inimigo para cada outra criatura aliada atacante cuja única tribo seja Dragão, até o máximo de 6.",
+  "flavor": "Quando ele passa, até a sombra do bando queima."
+}

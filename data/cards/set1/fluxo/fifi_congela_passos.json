@@ -18,14 +18,9 @@
       "trigger": "on_enter",
       "action": "freeze",
       "target": "enemy_unit"
-    },
-    {
-      "trigger": "on_enter",
-      "action": "exhaust",
-      "target": "enemy_unit"
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é congelada e exaurida.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é congelada.",
   "flavor": "Passinho curto, pegada longa: onde ela pisa, o chão fica pra sempre.",
   "art": "fluxo/fifi_congela_passos.webp"
 }

@@ -1,0 +1,35 @@
+{
+  "name": "Gryskarchu: À Prova de Baque",
+  "description": "Segure o campo com Tatu de Usucapião e Lagartixa de Parede. Rã de Curativo e Veterinário de Plantão mantêm suas criaturas de pé. Gryskarchu transforma a Vida delas em dano de combate, e o Rinoceronte Quebra-Ponte ajuda esse dano a passar pelos bloqueios. Com a Cheia da Primavera, 30 de Vida recuperada podem vencer a partida na sua manutenção.",
+  "order": 33,
+  "leader": "gryskarchu",
+  "ai_profile": "midrange",
+  "domains": [
+    "natureza",
+    "montanha"
+  ],
+  "cards": {
+    "semente_teimosa": 2,
+    "lagartixa_de_parede": 2,
+    "remendeira_de_esquina": 2,
+    "tatu_de_usucapiao": 2,
+    "o_mato_toma_conta": 1,
+    "atadura_teimosa": 1,
+    "coracao_da_montanha": 1,
+    "placa_espelhada_de_adamantina": 1,
+    "caldria_jardineira_predatoria": 1,
+    "carpideira_janine_reis": 2,
+    "isarelis": 1,
+    "ra_de_curativo": 2,
+    "veterinario_de_plantao": 1,
+    "brann_guardiao_dos_cervos": 1,
+    "ralia": 1,
+    "desabamento_oportuno": 1,
+    "pele_de_pedra": 1,
+    "rinoceronte_quebra_ponte": 2,
+    "cheia_da_primavera": 2,
+    "gryskarchu": 1,
+    "thalvaressa": 1,
+    "verme_vharzulico": 1
+  }
+}

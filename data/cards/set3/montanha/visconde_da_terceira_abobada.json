@@ -1,0 +1,20 @@
+{
+  "name": "Visconde da Terceira Abóbada",
+  "set": 3,
+  "type": "unit",
+  "rarity": "common",
+  "essence": "montanha",
+  "tribe": [
+    "gargoyle",
+    "nobre"
+  ],
+  "cost": 2,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [
+    "armadura:1"
+  ],
+  "effects": [],
+  "flavor": "Sua família guarda as chaves da terceira abóbada. Ele foi o primeiro a descer para ver o que elas abriam.",
+  "art": "montanha/visconde_da_terceira_abobada.webp"
+}

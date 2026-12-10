@@ -1,0 +1,18 @@
+{
+  "name": "Pele de Pedra",
+  "set": 3,
+  "art": "montanha/pele_de_pedra.webp",
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "montanha",
+  "cost": 4,
+  "speed": "lento",
+  "effects": [
+    {
+      "trigger": "constante",
+      "action": "armor_aura",
+      "armor": 1
+    }
+  ],
+  "text": "Constante: suas criaturas têm Armadura 1."
+}

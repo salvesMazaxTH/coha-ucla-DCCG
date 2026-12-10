@@ -1,0 +1,27 @@
+{
+  "name": "Gryskarchu",
+  "set": 3,
+  "art": "natureza/gryskarchu_lider.webp",
+  "incarnation": "gryskarchu",
+  "essences": [
+    "natureza",
+    "montanha"
+  ],
+  "ability": {
+    "name": "Fonte da Vida",
+    "passive": true,
+    "cost": 0,
+    "life_uncapped": true,
+    "effects": [
+      {
+        "action": "heal_leader",
+        "target": "own_leader",
+        "amount": 2
+      }
+    ],
+    "text": "Constante: sua Vida pode ultrapassar sua Vida inicial.\nNa primeira vez em cada um dos seus turnos que uma criatura aliada recuperar Vida, você recupera 2 de Vida.",
+    "trigger": "on_ally_healed",
+    "once_per_turn": true,
+    "own_turn_only": true
+  }
+}

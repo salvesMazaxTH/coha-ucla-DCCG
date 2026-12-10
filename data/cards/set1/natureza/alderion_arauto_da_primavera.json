@@ -28,7 +28,7 @@
     },
     {
       "listen": "unit_entered",
-      "scope": "ally",
+      "scope": "other_ally",
       "zones": [
         "board"
       ],
@@ -40,6 +40,6 @@
       "hp_temp_until_next_turn": 1
     }
   ],
-  "text": "Ao Entrar: invoca uma Mudinha do Dossel (ficha 0/1); você pode conceder +2/+2 neste turno a outra criatura aliada à sua escolha.\nCondicional: sempre que uma Planta aliada entrar em campo, concede +1 de Vida a ela até o início do seu próximo turno.",
+  "text": "Ao Entrar: invoca uma Mudinha do Dossel (ficha 0/1); você pode conceder +2/+2 neste turno a outra criatura aliada à sua escolha.\nAo Entrar um Aliado (Planta): concede +1 de Vida à criatura que entrou até o início do seu próximo turno.",
   "flavor": "A primavera não pede passagem. Ela a toma de volta."
 }

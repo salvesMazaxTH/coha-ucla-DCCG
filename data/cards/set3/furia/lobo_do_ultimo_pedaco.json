@@ -1,0 +1,19 @@
+{
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "fera",
+    "lobo"
+  ],
+  "effects": [],
+  "text": "",
+  "name": "Lobo do Último Pedaço",
+  "essence": "furia",
+  "rarity": "common",
+  "cost": 2,
+  "atk": 3,
+  "hp": 1,
+  "keywords": [],
+  "flavor": "O guarda jurou que era só um pedaço. Ninguém perguntou se ele falava do queijo ou do que sobrou.",
+  "art": "furia/lobo_do_ultimo_pedaco.webp"
+}

@@ -1,0 +1,28 @@
+{
+  "name": "A Porteira do Impossível",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "neutra",
+  "tribe": [
+    "kobold"
+  ],
+  "cost": 7,
+  "atk": 4,
+  "hp": 4,
+  "art": "neutra/a_porteira_do_impossivel.webp",
+  "keywords": [],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon_random",
+      "target": "none",
+      "domain": "all",
+      "rarity": "mythic",
+      "token": false,
+      "exclude_name_of_card": "a_porteira_do_impossivel"
+    }
+  ],
+  "text": "Ao Entrar: cria e invoca uma criatura Mítica aleatória de outro nome, de qualquer custo e Domínio.",
+  "flavor": "Se couber pela porta, pode entrar."
+}

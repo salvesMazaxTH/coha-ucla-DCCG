@@ -1,0 +1,26 @@
+{
+  "name": "Nascente Perene",
+  "set": 3,
+  "art": "fluxo/nascente_perene.webp",
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "fluxo",
+  "cost": 4,
+  "speed": "lento",
+  "effects": [
+    {
+      "listen": "unit_life_restored",
+      "scope": "ally",
+      "zones": [
+        "enchantments"
+      ],
+      "once_per_turn": true,
+      "own_turn_only": true,
+      "min_amount": 1,
+      "action": "restorative_ebb",
+      "target": "none",
+      "hp": 1
+    }
+  ],
+  "text": "Condicional: na primeira vez em seu turno que uma criatura aliada recuperar Vida, ela ganha +0/+1 permanente. Depois, você pode devolver à mão do dono uma criatura inimiga com menos Vida atual que ela."
+}

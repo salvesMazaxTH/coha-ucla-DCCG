@@ -3,7 +3,7 @@
   "set": 1,
   "type": "unit",
   "rarity": "uncommon",
-  "tribe": ["vampiro"],
+  "tribe": ["vampiro", "nobre"],
   "essence": ["trevas", "furia", "fluxo"],
   "cost": 3,
   "atk": 3,

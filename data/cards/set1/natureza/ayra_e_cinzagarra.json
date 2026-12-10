@@ -1,0 +1,89 @@
+{
+  "name": "Ayrã e Cinzagarra",
+  "set": 1,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "humano",
+    "fera"
+  ],
+  "essence": "natureza",
+  "element": "vegetal",
+  "cost": 6,
+  "atk": 5,
+  "hp": 3,
+  "keywords": [
+    "sobrepujanca",
+    "escudo_magico"
+  ],
+  "art": "natureza/ayra_e_cinzagarra.webp",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Ganhar +1/+1 permanente",
+          "effects": [
+            {
+              "action": "put_counters",
+              "target": "self",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "title": "Pular efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "when": {
+        "is_token": false
+      },
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Conceder +1/+1 permanente e Rompante neste turno",
+          "effects": [
+            {
+              "action": "put_counters",
+              "target": "event_source",
+              "amount": 1
+            },
+            {
+              "action": "buff",
+              "target": "event_source",
+              "keywords_this_turn": [
+                "rompante"
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Pular efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Atacar: você pode conceder +1/+1 permanente a esta criatura.\nAo Entrar um Aliado (exceto ficha): você pode conceder +1/+1 permanente à criatura que entrou e dar Rompante a ela até o fim do turno.",
+  "flavor": "O urso não obedece. Caminha ao lado dela porque quer."
+}

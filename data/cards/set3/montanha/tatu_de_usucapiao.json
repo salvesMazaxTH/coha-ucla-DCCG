@@ -1,0 +1,28 @@
+{
+  "name": "Tatu de Usucapião",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "fera"
+  ],
+  "essence": "montanha",
+  "cost": 2,
+  "atk": 1,
+  "hp": 4,
+  "keywords": [
+    "provocacao"
+  ],
+  "art": "montanha/tatu_de_usucapiao.webp",
+  "effects": [
+    {
+      "trigger": "on_survive_damage",
+      "once_per_turn": true,
+      "action": "heal_unit",
+      "target": "self",
+      "amount": 1
+    }
+  ],
+  "text": "Ao Sobreviver a Dano (1x por turno): recupera 1 de Vida.",
+  "flavor": "O aviso dizia para sair. O verso era bem mais macio."
+}

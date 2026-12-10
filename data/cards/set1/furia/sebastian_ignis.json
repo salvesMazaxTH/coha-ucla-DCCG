@@ -3,7 +3,7 @@
   "set": 1,
   "type": "unit",
   "rarity": "champion",
-  "tribe": ["semideus"],
+  "tribe": ["semideus", "nobre"],
   "essence": "furia",
   "element": "fogo",
   "cost": 2,

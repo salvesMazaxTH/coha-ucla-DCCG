@@ -148,6 +148,10 @@
       "name": "Ao Morrer um Aliado",
       "text": "O efeito acontece quando outra criatura que você controla morre, mesmo que ela volte logo em seguida (Revivente Eterno, Fênix, Mítica voltando ao Santuário). A que morreu não ativa o próprio efeito (para isso existe Ao Morrer)."
     },
+    "unit_entered": {
+      "name": "Ao Entrar um Aliado",
+      "text": "O efeito acontece quando outra criatura que você controla entra em campo."
+    },
     "on_ally_token_summon": {
       "name": "Ficha Aliada Entra",
       "text": "O efeito acontece quando uma ficha sua entra em campo."
@@ -197,6 +201,8 @@
     "ave": { "name": "Ave" },
     "gato": { "name": "Gato" },
     "cao": { "name": "Cão" },
+    "lobo": { "name": "Lobo" },
+    "nobre": { "name": "Nobre" },
     "rato": { "name": "Rato" },
     "coelho": { "name": "Coelho" },
     "elefante": { "name": "Elefante" },

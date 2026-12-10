@@ -4,7 +4,7 @@
   "type": "unit",
   "rarity": "champion",
   "tribe": [
-    "vampiro"
+    "vampiro", "nobre"
   ],
   "essence": "trevas",
   "cost": 6,

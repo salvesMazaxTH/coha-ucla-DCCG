@@ -3,7 +3,7 @@
   "set": 2,
   "type": "unit",
   "rarity": "champion",
-  "tribe": ["dragoes_negros"],
+  "tribe": ["dragao", "dragoes_negros"],
   "essence": ["trevas", "furia"],
   "cost": 4,
   "atk": 4,

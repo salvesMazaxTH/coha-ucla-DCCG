@@ -6,19 +6,43 @@
   "tribe": [],
   "essence": "trevas",
   "element": "sombra",
-  "cost": 4,
-  "atk": 3,
-  "hp": 4,
-  "keywords": ["intimidacao"],
+  "cost": 3,
+  "atk": 2,
+  "hp": 1,
+  "keywords": ["intimidacao", "obsessao"],
   "art": "trevas/bicho_papao.webp",
   "effects": [
     {
-      "trigger": "on_challenge",
-      "action": "destroy",
-      "target": "opposed_unit",
-      "max_target_cost": 2
+      "trigger": "on_attack",
+      "action": "buff",
+      "target": "all_enemy_units",
+      "atk": -2,
+      "hp": -1,
+      "temp": true,
+      "if": { "compare": { "stat": "source_atk", "op": ">=", "value": 6 } }
+    },
+    {
+      "trigger": "constante",
+      "action": "minimum_individual_blocker_atk",
+      "target": "none",
+      "source_min_atk": 6,
+      "minimum": 4
     }
   ],
-  "text": "Ao Ser Bloqueada: destrói a bloqueadora se ela for de custo (2) ou menos.",
+  "activated": {
+    "cost": 2,
+    "speed": "lento",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "sacrifice",
+        "target": "other_ally_unit",
+        "then": [
+          { "action": "buff", "target": "self", "atk": 1, "hp": 1, "per": "sacrificed_stats" }
+        ]
+      }
+    ]
+  },
+  "text": "Ao Ativar (2) (Lenta) (1x por turno): sacrifica outra criatura aliada. Se fizer isso, esta criatura ganha permanentemente o Ataque e a Vida atuais da criatura sacrificada.\nAo Atacar: se esta criatura tiver 6 ou mais de Ataque, criaturas inimigas recebem -2/-1 até o fim do turno.\nConstante: enquanto esta criatura tiver 6 ou mais de Ataque, só pode ser bloqueada se pelo menos uma bloqueadora tiver 4 ou mais de Ataque.",
   "flavor": ""
 }

@@ -1,0 +1,21 @@
+{
+  "set": 3,
+  "type": "unit",
+  "tribe": [
+    "fera",
+    "lobo"
+  ],
+  "effects": [],
+  "text": "",
+  "name": "Lobo de Tapete",
+  "essence": "natureza",
+  "rarity": "common",
+  "cost": 1,
+  "atk": 1,
+  "hp": 2,
+  "keywords": [
+    "provocacao"
+  ],
+  "flavor": "O guarda disse que era impossível passar. Não explicou que tinha dó de acordá-lo.",
+  "art": "natureza/lobo_de_tapete.webp"
+}

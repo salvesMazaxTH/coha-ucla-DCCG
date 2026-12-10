@@ -1,0 +1,31 @@
+{
+  "name": "Dragão do Sino Partido",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "neutra",
+  "tribe": [
+    "dragao"
+  ],
+  "cost": 6,
+  "atk": 4,
+  "hp": 5,
+  "art": "neutra/dragao_do_sino_partido.webp",
+  "keywords": [
+    "voo"
+  ],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon_random",
+      "target": "none",
+      "domain": "all",
+      "sole_tribe": "dragao",
+      "exclude_name_of_card": "dragao_do_sino_partido",
+      "min_cost": 3,
+      "max_cost": 7
+    }
+  ],
+  "text": "Ao Entrar: cria e invoca uma criatura aleatória de outro nome, de custo 3 a 7 e de qualquer Domínio, cuja única tribo seja Dragão.",
+  "flavor": "O badalo rachou antes do sino. Ainda assim, alguém sempre responde."
+}

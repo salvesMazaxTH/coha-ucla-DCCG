@@ -1,0 +1,18 @@
+{
+  "name": "Draco Asa-Curta",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "neutra",
+  "tribe": [
+    "dragao"
+  ],
+  "cost": 5,
+  "atk": 5,
+  "hp": 6,
+  "art": "neutra/draco_asa_curta.webp",
+  "keywords": [],
+  "effects": [],
+  "text": "",
+  "flavor": "As asas nunca o tiraram do chão. A cauda já tirou telhas."
+}
