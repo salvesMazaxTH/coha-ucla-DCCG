@@ -3797,10 +3797,11 @@ func _render_side() -> void:
 		who = "VEZ DO OPONENTE"
 	else:
 		who = "VEZ DO JOGADOR %d" % (d + 1)
-	var plaque_signature := [mine, my_turn, ph_t, who, Sfx.is_enabled()]
+	var show_moon := _show_full_moon_badge()
+	var plaque_signature := [mine, my_turn, ph_t, who, Sfx.is_enabled(), show_moon]
 	var tp: Panel = _kept_piece("turn_plaque", plaque_signature)
 	if tp == null:
-		tp = _make_turn_plaque(mine, my_turn, ph_t, who)
+		tp = _make_turn_plaque(mine, my_turn, ph_t, who, show_moon)
 		table_keeper.keep(layer, "turn_plaque", tp, plaque_signature)
 	tp.position = Vector2(col_x, 326)
 
@@ -3878,8 +3879,19 @@ func _render_side() -> void:
 		cc.position = Vector2(col_x + half + 8.0, 832.0 + BOT)
 
 
+## Only public cards on the battlefield can expose the lunar UI.
+func _show_full_moon_badge() -> bool:
+	if g == null or g.phase in ["mulligan", "over"] or not g.is_full_moon():
+		return false
+	for side: Dictionary in g.players:
+		for unit: Card in side["board"]:
+			if unit.zone == "board" and CardDB.card(unit.card_id).has("moon_form"):
+				return true
+	return false
+
+
 ## The plaque above the action buttons: whose turn it is, the phase and who must act now.
-func _make_turn_plaque(mine: bool, my_turn: bool, phase_text: String, who: String) -> Panel:
+func _make_turn_plaque(mine: bool, my_turn: bool, phase_text: String, who: String, show_moon := false) -> Panel:
 	var tp := Panel.new()
 	tp.size = Vector2(COL_W, 84)
 	tp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3900,21 +3912,39 @@ func _make_turn_plaque(mine: bool, my_turn: bool, phase_text: String, who: Strin
 	tt.position = Vector2(0, 4)
 	tt.size = Vector2(COL_W, 30)
 	tp.add_child(tt)
+	var text_inset := 43.0 if show_moon else 0.0
+	var status_width := COL_W - text_inset
 	var phase_font: Font = UITheme.font("bold")
 	var phase_width := phase_font.get_string_size(phase_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
-	var phase_size := clampi(roundi(17.0 * (COL_W - 12.0) / maxf(1.0, phase_width)), 12, 17)
+	var phase_size := clampi(roundi(17.0 * (status_width - 12.0) / maxf(1.0, phase_width)), 11, 17)
 	var ph := make_label(phase_text, phase_size, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold")
-	ph.position = Vector2(0, 33)
-	ph.size = Vector2(COL_W, 22)
+	ph.position = Vector2(text_inset, 33)
+	ph.size = Vector2(status_width, 22)
 	tp.add_child(ph)
 	var wl := make_label(who, 15, UITheme.GOLD if mine else Color(UITheme.TEXT, 0.5), HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 3)
-	wl.position = Vector2(0, 57)
-	wl.size = Vector2(COL_W, 22)
+	wl.position = Vector2(text_inset, 57)
+	wl.size = Vector2(status_width, 22)
 	tp.add_child(wl)
 	var sound_button := _sound_icon_button(36.0)
 	sound_button.position = Vector2(COL_W - 40.0, 4.0)
 	tp.add_child(sound_button)
+	if show_moon:
+		tp.add_child(_full_moon_badge())
 	return tp
+
+
+func _full_moon_badge() -> Control:
+	var badge := ColorRect.new()
+	badge.name = "FullMoonBadge"
+	badge.position = Vector2(2.0, 34.0)
+	badge.size = Vector2(43.0, 43.0)
+	badge.mouse_filter = Control.MOUSE_FILTER_PASS
+	badge.tooltip_text = "Lua Cheia"
+	var material := ShaderMaterial.new()
+	material.shader = preload("res://scripts/ui/shaders/full_moon.gdshader")
+	material.set_shader_parameter("hud_indicator", true)
+	badge.material = material
+	return badge
 
 
 ## An action button from _action_buttons(): the one already on the table is kept when it reads the same,

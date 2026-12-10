@@ -34,6 +34,29 @@ var lane_cx: float:
 func _init(host_node) -> void:
 	host = host_node
 
+## Played only for a public battlefield transformation, never for the global orb event.
+func full_moon_fx(at: float) -> void:
+	var moon := ColorRect.new()
+	moon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var viewport_size := fx.get_viewport_rect().size
+	var diameter := minf(viewport_size.x, viewport_size.y) * 0.49
+	moon.size = Vector2.ONE * diameter
+	moon.pivot_offset = moon.size * 0.5
+	moon.position = viewport_size * 0.5 - moon.pivot_offset
+	moon.modulate.a = 0.0
+	moon.scale = Vector2.ONE * 0.94
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/ui/shaders/full_moon.gdshader")
+	moon.material = mat
+	fx.add_child(moon)
+	var tw := moon.create_tween().set_trans(Tween.TRANS_SINE)
+	tw.tween_property(moon, "modulate:a", 0.66, 0.38).set_delay(at).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(moon, "scale", Vector2.ONE, 0.74).set_delay(at).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.06)
+	tw.tween_property(moon, "modulate:a", 0.0, 0.46).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(moon.queue_free)
+
+
 ## Pose of a Control as its visual center, rotation and on-screen width.
 func pose_of(v: Control) -> Dictionary:
 	var zoom: float = v.zoom if v is CardView else 1.0 # a zoomed card is bigger without a node scale

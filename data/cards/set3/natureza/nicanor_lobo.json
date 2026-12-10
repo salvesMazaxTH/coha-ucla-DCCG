@@ -1,0 +1,29 @@
+{
+  "name": "Nicanor",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "natureza",
+    "trevas"
+  ],
+  "cost": 2,
+  "tribe": [
+    "lobo",
+    "lobisomem"
+  ],
+  "atk": 4,
+  "hp": 4,
+  "keywords": [
+    "intimidacao",
+    "rompante",
+    "regeneracao"
+  ],
+  "art": "natureza/nicanor_lobo.webp",
+  "transform_only": true,
+  "effects": [],
+  "text": "No Início da Sua Manutenção: volta à forma humana se não for Lua Cheia.\n(Lua Cheia: o menor total de orbes permanentes entre os jogadores é um múltiplo positivo de 3.)",
+  "moon_form": {
+    "other": "nicanor"
+  }
+}

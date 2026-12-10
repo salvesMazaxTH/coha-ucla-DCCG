@@ -1,0 +1,33 @@
+{
+  "name": "Nicanor",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "natureza",
+    "trevas"
+  ],
+  "cost": 2,
+  "tribe": [
+    "humano",
+    "lobisomem"
+  ],
+  "atk": 1,
+  "hp": 3,
+  "keywords": [],
+  "art": "natureza/nicanor.webp",
+  "effects": [
+    {
+      "trigger": "on_death",
+      "action": "shuffle_transformed_into_deck",
+      "target": "self_card",
+      "into": "nicanor_lobo",
+      "top_count": 4
+    }
+  ],
+  "text": "No Início da Sua Manutenção: transforma-se se for Lua Cheia.\nAo Morrer: embaralha esta carta, transformada, entre as 4 primeiras cartas do seu deck.\n(Lua Cheia: o menor total de orbes permanentes entre os jogadores é um múltiplo positivo de 3.)",
+  "flavor": "Uma cerca se muda em um dia. Um caminho leva gerações.",
+  "moon_form": {
+    "full": "nicanor_lobo"
+  }
+}

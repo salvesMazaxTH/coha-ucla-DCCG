@@ -1045,6 +1045,9 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 			"transform":
 				# a unit becomes another card in place (Transformar, transform_self)
 				if actors.has(e["uid"]):
+					if bool(e.get("lunar", false)):
+						fx_library.full_moon_fx(cursor)
+						cursor += 0.30
 					fx_library.transform_fx(e["uid"], e["from"], e["card_id"], actors, old, cursor)
 					cursor += FxLibraryScript.TRANSFORM_TIME
 			"snowball_evolve":

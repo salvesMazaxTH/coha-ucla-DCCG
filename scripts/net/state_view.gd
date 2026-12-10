@@ -46,8 +46,13 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 			if key not in CARD_ZONES:
 				player[key] = source[key].duplicate(true) if source[key] is Dictionary or source[key] is Array else source[key]
 		for zone in CARD_ZONES:
-			player[zone] = _zone_to_dicts(source[zone])
-		player["deck"] = _mask(player["deck"])
+			if zone != "deck":
+				player[zone] = _zone_to_dicts(source[zone])
+		# The deck is count-only. Real UIDs in array order would reveal where a known
+		# card went after shuffling it back, and when the opponent drew it.
+		player["deck"] = []
+		for position in source["deck"].size():
+			player["deck"].append({"uid": -1000000 - i * 10000 - position, "card_id": HIDDEN})
 		if i == seat:
 			var visible_provision_copies := {}
 			for candidate: Card in source["hand"]:

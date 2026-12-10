@@ -3006,6 +3006,14 @@ func _panel_lines(cd: Dictionary) -> Array:
 	if cd.has("subito"):
 		tags.append(["%s (%d)" % [CardDB.keyword("subito")["name"], int(cd["subito"])], Color("#ffd27a")])
 	var seen := {}
+	var lunar_upkeep_tag: Array = []
+	# Moon forms are resolved by the upkeep step itself, not by an ordinary queued effect.
+	if not inst.get("over", {}).get("silenced", false) and not cd.get("moon_form", {}).is_empty():
+		var upkeep := "on_turn_start"
+		var upkeep_name: String = CardDB.data()["triggers"][upkeep]["name"]
+		lunar_upkeep_tag = [CommanderWordingScript.render(upkeep_name, commander_rules), TRIGGER_COL]
+		tags.append(lunar_upkeep_tag)
+		seen[upkeep] = true
 	for e in cd.get("effects", []):
 		# A shout is presentation only; its timing hook is not a printed ability.
 		if e.get("action", "") == "shout" or _is_death_replacement_rule(e):
@@ -3057,6 +3065,13 @@ func _panel_lines(cd: Dictionary) -> Array:
 	if tags.size() <= 2 and out.is_empty():
 		for tg in tags:
 			out.append([tg])
+	elif not lunar_upkeep_tag.is_empty() and tags.size() == 4 and out.is_empty():
+		# A lunar card with three other tags (the wolf form) needs a whole row for upkeep.
+		var other_tags := tags.duplicate()
+		other_tags.erase(lunar_upkeep_tag)
+		out.append(other_tags.slice(0, 2))
+		out.append([lunar_upkeep_tag])
+		out.append(other_tags.slice(2))
 	elif tags.size() > 0:
 		var half := (tags.size() + 1) / 2
 		out.append(tags.slice(0, half))

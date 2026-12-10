@@ -114,6 +114,7 @@ static var ACTIONS: Dictionary = {
 	"inventory_artifacts": RemoveEffect,
 	"banish": RemoveEffect,
 	"return_to_hand": ReturnToHandEffect,
+	"shuffle_transformed_into_deck": ShuffleDeathFormEffect,
 	"kill_leader": RemoveEffect,
 	"hold_veneno": HoldVenenoEffect,
 	"block_healing": BlockHealingEffect,

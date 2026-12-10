@@ -1981,11 +1981,27 @@ func _sync_mana(p: int) -> void:
 func mana_orb_count(p: int) -> int:
 	return players[p]["mana_sources"].size()
 
+## Public state, independent of both decklists, spent orbs, temporary orbs and Bateria.
+func is_full_moon() -> bool:
+	if players.size() < 2:
+		return false
+	var smallest_pool := mana_orb_count(0)
+	for p in range(1, players.size()):
+		smallest_pool = mini(smallest_pool, mana_orb_count(p))
+	return smallest_pool > 0 and smallest_pool % 3 == 0
+
+
+func _announce_full_moon(was_full: bool) -> void:
+	if not was_full and is_full_moon():
+		emit_event({"type": "full_moon"})
+
+
 func empty_mana_orbs(p: int) -> int:
 	return players[p]["mana_sources"].count(false)
 
 ## Ramp adds empty permanent orbs, never usable in the same turn without a refill effect.
 func gain_empty_mana_orbs(p: int, amount: int) -> int:
+	var was_full := is_full_moon()
 	var sources: Array = players[p]["mana_sources"]
 	var gained := clampi(amount, 0, MAX_MANA_ORBS - sources.size())
 	for i in gained:
@@ -1994,6 +2010,7 @@ func gain_empty_mana_orbs(p: int, amount: int) -> int:
 		_sync_mana(p)
 		emit_event({"type": "momentum", "player": p})
 	if gained > 0:
+		_announce_full_moon(was_full)
 		_queue_leader_orb_milestone(p, sources.size() - gained)
 	return gained
 
@@ -3729,7 +3746,7 @@ func transform(p: int, uid: int) -> Array:
 ## The unit becomes card `into_id` in place (same uid, keeps damage, exhaustion, summoning sickness and
 ## equipment; base stats and keywords come from the new card), then its Ao Entrar fires. Used by the paid
 ## Transformar and by the "transform_self" effect.
-func transform_into(c: Card, into_id: String) -> void:
+func transform_into(c: Card, into_id: String, fire_enter := true, lunar := false) -> void:
 	var uid := c.uid
 	var p := c.owner
 	var from: String = c.card_id
@@ -3779,7 +3796,9 @@ func transform_into(c: Card, into_id: String) -> void:
 		for keyword in worn.worn_grant.get("keywords", []):
 			if not c.keywords.has(keyword):
 				c.keywords.append(keyword)
-	emit_event({ "type": "transform", "player": p, "uid": uid, "from": from, "card_id": into_id })
+	emit_event({ "type": "transform", "player": p, "uid": uid, "from": from, "card_id": into_id, "lunar": lunar })
+	if not fire_enter:
+		return
 	_announce(c, cd["effects"], "on_enter")
 	var target := uid if target_spec(cd["effects"]) == "ally_unit" else 0
 	run_enter_effects(_enter_context(p, uid, target), cd["effects"])
@@ -7114,6 +7133,24 @@ func _move_dead_units() -> void:
 					bus().emit(died_event)
 
 
+## Resolve from the graveyard, so a second trigger or a competing return cannot duplicate it.
+func shuffle_death_form(card: Card, into_id: String, top_count: int) -> void:
+	if card == null or card.zone != "graveyard" or card.incarnation or card.is_token():
+		return
+	if top_count < 1 or String(CardDB.card(into_id).get("name", "")) != String(card.data().get("name", "")):
+		return
+	var player: Dictionary = players[card.owner]
+	player["graveyard"].erase(card)
+	var deck: Array = player["deck"]
+	var depth := rng.randi_range(0, mini(deck.size(), top_count - 1))
+	# A newly hidden card must not be trackable through its public battlefield UID.
+	card.uid = _uid()
+	card.card_id = into_id
+	card.over = {}
+	deck.insert(deck.size() - depth, card)
+	_move(card, "deck")
+
+
 ## True when the unit's Ao Morrer takes it straight back from the graveyard to the hand (Vincent, Nerithia).
 ## The "card_moved" of that death says so ("returns_to_hand"), so a listener can ignore a unit that never stays.
 func _returns_to_hand_after_death(effects: Array) -> bool:
@@ -7554,6 +7591,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	var first_own_turn := int(pl["own_turns_started"]) == 1
 	var sources: Array = pl["mana_sources"]
 	var previous_orbs := sources.size()
+	var was_full := is_full_moon()
 	var unspent := sources.count(true) if not first_own_turn else 0
 	pl["unspent"] = unspent
 	pl["saved_momentum"] = unspent
@@ -7620,6 +7658,7 @@ func _start_turn(p: int, draw: bool) -> void:
 		c.attacks_made = 0
 	emit_event({ "type": "start_turn", "player": p, "turn": turn })
 	emit_event({"type": "turn_step", "step": "upkeep", "player": p})
+	_announce_full_moon(was_full)
 	_forecast_outcome = 0
 	_forecast_sources.clear()
 	_forecast_previous_orbs = previous_orbs
@@ -7629,11 +7668,24 @@ func _start_turn(p: int, draw: bool) -> void:
 	_offer_opening_forecast()
 
 
+## Both directions are checked only on the controller's maintenance, never on play.
+func _check_moon_forms(p: int) -> void:
+	var moon := is_full_moon()
+	for unit: Card in players[p]["board"].duplicate():
+		if unit.is_silenced():
+			continue
+		var rule: Dictionary = unit.data().get("moon_form", {})
+		var next_form := String(rule.get("full" if moon else "other", ""))
+		if not next_form.is_empty() and next_form != unit.card_id:
+			transform_into(unit, next_form, false, moon)
+
+
 func _continue_upkeep(previous_orbs: int) -> void:
 	var p := active
 	if _check_upkeep_healing_goal(p):
 		return
 	var pl: Dictionary = players[p]
+	_check_moon_forms(p)
 	var upkeep_began := GameEvent.new("step_began", active)
 	upkeep_began.data["step"] = "upkeep"
 	bus().emit(upkeep_began)
