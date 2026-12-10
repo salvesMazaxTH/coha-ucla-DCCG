@@ -980,10 +980,8 @@ func _render_now(previous_wards: Dictionary = {}, defer_game_over := false) -> v
 	_render_board(op, board_lane_y(op))
 	_render_board(me, board_lane_y(me))
 	_sync_enter_aim()
-	_render_artifact_rail(op)
-	_render_artifact_rail(me)
-	_render_side_rail(op, true)
-	_render_side_rail(me, true)
+	_render_permanent_rails(op)
+	_render_permanent_rails(me)
 	if g.phase in ["search", "over", "mulligan", "discard"]:
 		_close_artifact_grid()
 	else:
@@ -2090,10 +2088,11 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 ## Cards are rebuilt on every render, so we remember last render's state per unit: one that was not
 ## barring and now is makes the barrier slam shut at its x. A unit seen for the first time only
 ## slams when it just entered (Provocação enters tapped).
-## Free-standing artifacts (Ossuário Sem Fundo...) stand in the lane right after the units,
-## each one taking a slot. Click: pick it as a target, or open the overlay (with its Ativar button).
+## Loose artifacts and enchantments share table space, not rules or pickers.
 const ENCHANT_TINT := Color("#bb9dea")
 const PERMANENT_GAP := 16.0
+const DESKTOP_PERMANENT_GAP := 8.0
+var _desktop_permanent_rects := {}
 
 func _mana_hud_x(width: float) -> float:
 	return lane_cx - LeaderView.CX - width - 39.0
@@ -2115,13 +2114,66 @@ func _side_rail_rect(p: int) -> Rect2:
 	return Rect2(left, 680.0 if p == viewer else 8.0, maxf(220.0, right - left), ArtifactRailScript.HEIGHT)
 
 
+func _desktop_permanent_rect(p: int) -> Rect2:
+	var edge := _mana_hud_x(ManaOrbHudScript.FRAME_WIDTH) - ManaOrbHudScript.FRAME_BLEED.x - 12.0
+	var left := maxf(SANCTUARY_X, -position.x + 12.0)
+	var y := SANCTUARY_Y_ME + 309.0 if p == viewer else maxf(1.0, _screen_top() + 1.0)
+	var width := clampf(edge - left, 220.0, 330.0)
+	if p != viewer:
+		return Rect2(left, y, width, SANCTUARY_Y_OP - y)
+	const HEIGHT := 150.0
+	# Measure the resting fan, including the rotated corners of prepared cards.
+	# A large hand narrows this strip instead of forcing every card into a thumbnail.
+	for view: CardView in _hand_views_in_order:
+		var rest: Dictionary = view.get_meta("rest", {})
+		var pos: Vector2 = rest.get("pos", view.position)
+		var rot: float = rest.get("rot", view.rotation)
+		var pivot := view.pivot_offset
+		var bounds := Transform2D(rot, pos + pivot - pivot.rotated(rot)) * Rect2(Vector2.ZERO, view.size)
+		if bounds.position.y < y + HEIGHT + 5.0 and bounds.end.y > y:
+			width = minf(width, bounds.position.x - left - 9.0)
+	return Rect2(left, y, maxf(width, 85.0), HEIGHT)
+
+
+func _desktop_permanent_scale(p: int, total: int, area: Rect2) -> float:
+	var height_scale := (area.size.y - 11.0) / CardView.BASE.y
+	var width_scale := (area.size.x - ArtifactRailScript.INSET * 2.0 - (26.0 if total > 1 else 0.0)) / CardView.BASE.x
+	var preferred := (0.82 if p == viewer else 0.72) if total <= 3 else ArtifactRailScript.CARD_SCALE
+	return clampf(minf(height_scale, width_scale), 0.45, preferred)
+
+
+func _partition_desktop_permanents(area: Rect2, artifacts: int, charms: int, face_scale: float) -> Array[Rect2]:
+	if artifacts == 0 or charms == 0:
+		return [area, area]
+	var usable := area.size.x - DESKTOP_PERMANENT_GAP
+	var face_width := ArtifactRailScript.INSET * 2.0 + CardView.BASE.x * face_scale
+	if usable < face_width * 2.0:
+		# Shared fan: leave a clickable edge on the artifact rather than shrinking both faces.
+		var first_rect := Rect2(area.position, Vector2(face_width, area.size.y))
+		var second_rect := Rect2(Vector2(area.end.x - face_width, area.position.y), first_rect.size)
+		return [first_rect, second_rect]
+	var first := face_width + minf(artifacts - 1, 5) * 65.0
+	var second := face_width + minf(charms - 1, 5) * 65.0
+	var min_artifacts := face_width + (ArtifactRailScript.OVERFLOW_WIDTH if artifacts > 1 else 0.0)
+	var min_charms := face_width + (ArtifactRailScript.OVERFLOW_WIDTH if charms > 1 else 0.0)
+	var reserve_both := usable >= min_artifacts + min_charms
+	var width := clampf(usable * first / (first + second), min_artifacts if reserve_both else face_width,
+		usable - (min_charms if reserve_both else face_width))
+	return [Rect2(area.position, Vector2(width, area.size.y)),
+		Rect2(area.position + Vector2(width + DESKTOP_PERMANENT_GAP, 0.0), Vector2(usable - width, area.size.y))]
+
+
 func enchantment_rail_rect(p: int) -> Rect2:
+	if not _is_phone():
+		return _desktop_permanent_rects[p][1] if _desktop_permanent_rects.has(p) else _desktop_permanent_rect(p)
 	var rect := _side_rail_rect(p)
 	var width := clampf(rect.size.x * 0.35, 103.0, 246.0)
 	return Rect2(rect.end.x - width, rect.position.y, width, rect.size.y)
 
 
 func artifact_rail_rect(p: int) -> Rect2:
+	if not _is_phone():
+		return _desktop_permanent_rects[p][0] if _desktop_permanent_rects.has(p) else _desktop_permanent_rect(p)
 	var rect := _side_rail_rect(p)
 	if g != null and not g.players[p].get("enchantments", []).is_empty():
 		rect.size.x = enchantment_rail_rect(p).position.x - rect.position.x - PERMANENT_GAP
@@ -2175,6 +2227,10 @@ func _artifact_view_data(relic: Card) -> Dictionary:
 		data["durability_left"] = relic.durability_left()
 	if relic.data().has("momentum_store"):
 		data["stored_momentum"] = relic.stored_momentum
+	var goal := int(relic.data().get("healing_goal", 0))
+	if goal > 0:
+		data["healing_goal"] = goal
+		data["healing_progress"] = relic.healing_progress
 	return data
 
 
@@ -2226,37 +2282,50 @@ func _artifact_groups(p: int, enchantments := false) -> Array:
 	return groups
 
 
-func _render_artifact_rail(p: int) -> void:
-	_render_side_rail(p, false)
+func _render_permanent_rails(p: int) -> void:
+	var artifacts := _artifact_groups(p)
+	var charms := _artifact_groups(p, true)
+	var desktop := not _is_phone()
+	var scale := ArtifactRailScript.CARD_SCALE
+	if desktop:
+		var area := _desktop_permanent_rect(p)
+		scale = _desktop_permanent_scale(p, artifacts.size() + charms.size(), area)
+		_desktop_permanent_rects[p] = _partition_desktop_permanents(area, artifacts.size(), charms.size(), scale)
+	_render_side_rail(p, false, artifacts, scale)
+	if not charms.is_empty():
+		_render_side_rail(p, true, charms, scale if desktop else 0.54)
 
 
-func _render_side_rail(p: int, enchantments: bool) -> void:
-	var groups := _artifact_groups(p, enchantments)
-	if enchantments and groups.is_empty():
-		return
+func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) -> void:
+	var desktop := not _is_phone()
 	var rect := enchantment_rail_rect(p) if enchantments else artifact_rail_rect(p)
-	var scale := 0.54 if enchantments else ArtifactRailScript.CARD_SCALE
-	# In the shared strip, keep the faces readable and move +N below the fan rather than squeezing it.
-	var shared: bool = not g.players[p].get("enchantments", []).is_empty()
-	var overflow := groups.size() > ArtifactRailScript.capacity(rect.size.x, false, scale)
-	var compact := enchantments or shared
-	if compact and overflow:
+	# On mobile keep the established layout and tap targets. On desktop +N sits beside the cards.
+	var face_width := CardView.BASE.x * scale + 2.0 * ArtifactRailScript.INSET
+	var compact: bool = rect.size.x < face_width + ArtifactRailScript.OVERFLOW_WIDTH if desktop else (
+		enchantments or not g.players[p].get("enchantments", []).is_empty())
+	var pitch := 57.0 if desktop and enchantments else ArtifactRailScript.PITCH
+	var overflow := groups.size() > ArtifactRailScript.capacity(rect.size.x, false, scale, pitch)
+	if not desktop and compact and overflow:
 		scale = minf(scale, 0.55)
-	var capacity := ArtifactRailScript.capacity(rect.size.x, overflow and not compact, scale)
+	var capacity := ArtifactRailScript.capacity(rect.size.x, overflow and not compact, scale, pitch)
 	var visible_groups := groups if not overflow else groups.slice(-capacity)
 	var hidden := groups.size() - visible_groups.size()
 	var hidden_targets := false
+	var hidden_goals: Array[Dictionary] = []
 	for i in range(hidden):
-		if _is_target(groups[i].back().uid):
-			hidden_targets = true
-			break
+		var relic: Card = groups[i].back()
+		hidden_targets = hidden_targets or _is_target(relic.uid)
+		var goal := int(relic.data().get("healing_goal", 0))
+		if goal > 0:
+			hidden_goals.append({"name": card_name(relic.card_id), "progress": relic.healing_progress,
+				"goal": goal, "count": groups[i].size()})
 	var piece := ("enchantment_rail%d" if enchantments else "artifact_rail%d") % p
 	var tint := ENCHANT_TINT if enchantments else _leader_color(p)
-	var signature := [rect.size.x, hidden, hidden_targets, tint, compact]
+	var signature := [rect.size, hidden, hidden_targets, tint, compact, desktop, hidden_goals]
 	var rail: Control = _kept_piece(piece, signature)
 	if rail == null:
 		rail = ArtifactRailScript.new()
-		rail.setup(rect.size.x, tint, hidden, hidden_targets, enchantments, compact)
+		rail.setup(rect.size.x, tint, hidden, hidden_targets, enchantments, compact, rect.size.y, desktop, hidden_goals)
 		rail.overflow_requested.connect(_open_artifact_grid.bind(p, enchantments))
 		table_keeper.keep(layer, piece, rail, signature)
 	rail.position = rect.position
@@ -2271,6 +2340,9 @@ func _render_side_rail(p: int, enchantments: bool) -> void:
 		var group: Array = visible_groups[j]
 		var relic: Card = group.back()
 		var relic_view_data := _artifact_view_data(relic)
+		var healing_goal := int(relic_view_data.get("healing_goal", 0))
+		if healing_goal > 0:
+			relic_view_data["board_healing_badge"] = true
 		var relic_piece := ("enchantment%d" if enchantments else "relic%d") % relic.uid
 		var text_suffix: String = table_overlays.scale_suffix(p, CardDB.card(relic.card_id), relic.card_id)
 		var relic_signature := [relic.card_id, relic_view_data, scale, text_suffix, group.size()]
@@ -2288,6 +2360,10 @@ func _render_side_rail(p: int, enchantments: bool) -> void:
 			if not enchantments:
 				v.drag_started.connect(_relic_drag_start) # only fires while the relic is draggable
 			ArtifactRailScript.dress_stack(v, group.size())
+			if healing_goal > 0:
+				var tracker := ArtifactRailScript.healing_badge(relic.healing_progress, healing_goal)
+				tracker.position = Vector2(roundf((v.size.x - tracker.size.x) / 2.0), v.size.y - tracker.size.y + 2.0)
+				v.add_child(tracker)
 		_center_pivot(v)
 		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow and not compact, scale) + Vector2(right_anchor, 0.0)
 		v.ability_ready = p == viewer and targeting.is_empty() and viewer_can_act() and g.can_activate(viewer, relic.uid, true)

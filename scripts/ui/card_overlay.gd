@@ -25,6 +25,9 @@ static func build(parent: Control, stage_width: float, card_id: String, instance
 		cost_override: int = -1, text_suffix: String = "", snowball_level: int = 0, text_bonuses: Dictionary = {}, commander_rules := false) -> float:
 	var modifier_rows := StatModifiersPanel.rows_for(card_id, instance)
 	var card_scale := big_card_scale(stage_width, not modifier_rows.is_empty())
+	if instance.has("board_healing_badge"):
+		instance = instance.duplicate()
+		instance.erase("board_healing_badge")
 	var big := CardView.new().setup(card_id, instance, card_scale)
 	big.cost_override = cost_override
 	big.text_suffix = text_suffix

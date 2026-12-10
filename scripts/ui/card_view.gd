@@ -1508,12 +1508,32 @@ func _draw() -> void:
 		_draw_photo_slot(photo, 1)
 	else:
 		_draw_lettering_and_gems(look)
+	if inst.has("healing_goal") and not inst.get("board_healing_badge", false):
+		_draw_healing_progress(s)
 	_place_champion_gem(face_origin, pop, s, look["trim"], look["cd"].get("rarity", "") == "champion" and not look["is_token"])
 	# forbidden to play: padlock and chains over the finished face, drawn live (they sway and glint)
 	if locked:
 		ChainLockFx.draw(self, Transform2D(0.0, Vector2(pop, pop), 0.0, face_origin), r, _body_outline(r, rad), s,
 			_t, lock_in, lock_release, lock_rattle)
 	_finish(r, rad, s)
+
+func _draw_healing_progress(s: float) -> void:
+	var goal := maxi(1, int(inst["healing_goal"]))
+	var healed := int(inst.get("healing_progress", 0))
+	var center := Vector2(_face_size.x / 2.0, _face_size.y - 17.0 * s)
+	var pill := Rect2(center - Vector2(28, 11) * s, Vector2(56, 22) * s)
+	var ink := Color("#c5eee4")
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#10272d")
+	style.border_color = Color("#68bbaa")
+	style.set_border_width_all(maxi(1, roundi(s)))
+	style.set_corner_radius_all(maxi(2, roundi(7.0 * s)))
+	draw_style_box(style, pill)
+	_text(ThemeDB.fallback_font, "%d/%d" % [healed, goal], center - Vector2(0, 1.0 * s), 17.0 * s, ink)
+	if healed > 0:
+		var inner := pill.grow(-4.0 * s)
+		draw_line(inner.position + Vector2(0, inner.size.y), inner.position + Vector2(inner.size.x * clampf(float(healed) / goal, 0.0, 1.0), inner.size.y), Color("#71d9b9"), maxf(1.0, s), true)
+
 
 ## Paints the static frame/art and lettering/gems into separate vertically stacked photo slots.
 func _paint_photo_slots() -> void:
