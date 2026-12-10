@@ -348,16 +348,16 @@ func _check_grand_commander_provisions() -> void:
 	var provision := "carga_de_emergencia"
 	var commander := "maura_chave_de_raio"
 	var prebuilts := DeckDB.commander_prebuilt_ids(format)
-	_check(DeckDB.commander_deck_size(format) == 89 and prebuilts.size() == 2,
-		"Grande Comandante has 89 draw cards plus the Commander and two valid starters")
+	_check(DeckDB.commander_deck_size(format) == 79 and prebuilts.size() == 2,
+		"Grande Comandante has 79 draw cards plus the Commander and two valid starters")
 	for id in prebuilts:
 		var deck := DeckDB.get_deck(id)
 		var game := GameState.new(id, id, 42)
 		_check(DeckDB.validate(id).is_empty() and DeckDB.provision_count(deck.cards) == 18
-			and (game.players[0].deck.size() + game.players[0].hand.size()) == 89
+			and (game.players[0].deck.size() + game.players[0].hand.size()) == 79
 			and game.players[0].incarnation.card_id == deck.commander
 			and DeckDB.check_commander_deck(NetClient.deck_payload(id)).errors.is_empty(),
-			"%s starts an actual match with the 89-card draw pile and round-trips via online payload" % id)
+			"%s starts an actual match with the 79-card deck and round-trips via online payload" % id)
 	_check(DeckDB.commander_card_fits(provision, commander, format)
 		and not DeckDB.commander_card_fits(provision, commander)
 		and not DeckDB.commander_card_fits(provision, "apolinario_costura_ossadas", format)
@@ -378,7 +378,7 @@ func _check_grand_commander_provisions() -> void:
 			break
 	for count: int in [9, 10, 25, 26]:
 		var cards := {provision: count}
-		for i in range(89 - count):
+		for i in range(DeckDB.commander_deck_size(format) - count):
 			cards[pool[i]] = 1
 		var payload := DeckCode.decode(DeckCode.encode_commander("Provisões", commander, cards, format)).get("payload", {}) as Dictionary
 		var errors: Array = DeckDB.check_commander_deck(payload).errors

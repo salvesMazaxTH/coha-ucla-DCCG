@@ -13,7 +13,6 @@
     "rato_do_ossuario": 1,
     "recruta_cinzento": 1,
     "semente_teimosa": 1,
-    "visconde_mordisco": 1,
     "bola_de_fogo": 1,
     "cantora_de_velorio": 1,
     "carpideira_soluco_curto": 1,
@@ -67,18 +66,9 @@
     "despojos_do_velorio": 9,
     "provisao_da_natureza": 5,
     "provisao_neutra": 4,
-    "cova_rasa": 1,
-    "dlorafya": 1,
-    "coagulhao": 1,
     "carpideira_janine_reis": 1,
-    "eco_da_primavera": 1,
     "pira_mundo": 1,
-    "dentadura_postica": 1,
-    "cortejo_de_cinzas": 1,
-    "fenix_da_chama_profana": 1,
-    "lorde_sanguessuga": 1,
-    "brann_guardiao_dos_cervos": 1,
-    "cultivador_da_clareira": 1
+    "fenix_da_chama_profana": 1
   },
   "ai_profile": "midrange"
 }

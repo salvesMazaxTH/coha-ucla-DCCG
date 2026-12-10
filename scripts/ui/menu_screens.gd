@@ -586,7 +586,7 @@ func _open_format_picker(ai: bool) -> void:
 	var descriptions := {
 		"standard": "29 cartas + Encarnação",
 		DeckDB.COMMANDER_FORMAT: "39 cartas + Comandante",
-		DeckDB.GRAND_COMMANDER_FORMAT: "89 cartas + Comandante",
+		DeckDB.GRAND_COMMANDER_FORMAT: "%d cartas + Comandante" % DeckDB.commander_deck_size(DeckDB.GRAND_COMMANDER_FORMAT),
 	}
 	for i in DeckDB.FORMATS.size():
 		var format: String = DeckDB.FORMATS[i]
