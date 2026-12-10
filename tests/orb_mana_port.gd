@@ -18,7 +18,8 @@ func _new_game() -> GameState:
 
 func _run() -> void:
 	var game := _new_game()
-	_check(game.mana_orb_count(0) == 2 and game.mana_orb_count(1) == 2 and game.budget(0, false) == 2 and game.budget(1, false) == 2, "both players open with two full orbs")
+	_check(game.mana_orb_count(0) == 2 and game.mana_orb_count(1) == 0 and game.budget(0, false) == 2 and game.budget(1, false) == 0, "only the active player starts with two full orbs")
+	_check_opening_orb_timing()
 	_check(game.players[0].reservoir.is_empty() and game.players[1].reservoir.is_empty(), "mulligan creates no Reservoir cards")
 	_check(game.players[0].hand.size() == 4 and game.players[1].hand.size() == 5 and game.players[1].hand.back().card_id == GameState.SECOND_PLAYER_CRYSTAL_ID, "only second player gets Crystal after mulligan")
 	_check_crystal()
@@ -50,6 +51,34 @@ func _run() -> void:
 	_check_battery_refill()
 	quit(1 if failures else 0)
 
+func _check_opening_orb_timing() -> void:
+	var pairs := [
+		["fogo", "agua"],
+		["commander:prebuilt:mare_de_cerco", "commander:prebuilt:tempestade_de_brasa"],
+		["grand_commander:prebuilt:rito_das_ossadas", "grand_commander:prebuilt:oficina_das_engrenagens"],
+	]
+	for decks in pairs:
+		for first in range(2):
+			var g := GameState.new(decks[0], decks[1], 44, first)
+			var second := g.opponent(first)
+			var format: String = g.players[first]["deck_format"]
+			var note := "%s, first seat %d: " % [format, first]
+			_check(g.mana_orb_count(first) == 0 and g.mana_orb_count(second) == 0, note + "mulligan has no permanent orbs")
+			g.mulligan(0, [])
+			g.mulligan(1, [])
+			_check(g.mana_orb_count(first) == 2 and g.mana_orb_count(second) == 0, note + "first upkeep grants only the active player's opening orbs")
+			var instant := Card.new(g._uid(), "descarga_de_ideias", second, "hand")
+			g.players[second].hand.append(instant)
+			_check(g.budget(second, true) == g.battery_cap(second) and not g.can_play(second, instant.uid, true), note + "no four-cost instant before own upkeep, base Battery retained")
+			var wire := RemoteState.new()
+			wire.apply_snapshot(StateView.snapshot(g, second))
+			_check(wire.mana_orb_count(second) == 0 and wire.next_turn_mana_orb_count(second) == 2, note + "online state and next-turn forecast agree")
+			g._finish_turn()
+			_check(g.active == second and g.mana_orb_count(second) == 2 and g.budget(second, false) == 2, note + "second upkeep grants two full permanent orbs")
+			g._finish_turn()
+			_check(g.active == first and g.mana_orb_count(first) == 3 and g.mana_orb_count(second) == 2, note + "subsequent upkeep still adds just one")
+
+
 func _check_crystal() -> void:
 	var g := GameState.new("fogo", "agua", 43, 1)
 	g.choose_opening_hand(0, true)
@@ -78,6 +107,7 @@ func _check_crystal() -> void:
 
 func _check_ramp_cards() -> void:
 	var g := _new_game()
+	g._finish_turn() # Both players now have had their opening upkeep and are tied.
 	var p := g.active
 	var ally := Card.new(g._uid(), "espirito_carregado", p, "board")
 	ally.enter_board(false)

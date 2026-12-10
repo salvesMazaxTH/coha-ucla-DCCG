@@ -2510,8 +2510,7 @@ static func _board_strike_total(g: GameState, player: int) -> int:
 
 ## Permanent orbs after the next own upkeep; the Battery is counted separately.
 static func _next_turn_plain_budget(g: GameState, p: int) -> int:
-	var natural_growth := 1 if int(g.players[p]["own_turns_started"]) > 0 else 0
-	return mini(GameState.MAX_MANA_ORBS, g.mana_orb_count(p) + natural_growth)
+	return g.next_turn_mana_orb_count(p)
 
 
 ## True for a spell that can send damage to the enemy Leader (Bola de Fogo "any", Choque "enemy_leader").

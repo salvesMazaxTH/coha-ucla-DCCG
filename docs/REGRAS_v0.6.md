@@ -43,7 +43,7 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 
 ## Mana e Bateria
 
-- Cada jogador começa com **2 orbes de mana cheios**. No início de cada turno próprio depois do primeiro, ganha **1 orbe cheio** até ter **10 orbes permanentes**; os vazios enchem no início do turno próprio.
+- Cada jogador recebe **2 orbes de Momentum cheios** no início do seu primeiro turno, não durante o mulligan nem no turno anterior do oponente. No início de cada turno próprio depois do primeiro, ganha **1 orbe cheio** até ter **10 orbes permanentes**; os vazios enchem no início do turno próprio.
 - Efeitos podem adicionar **orbes de mana vazios** ao total (não dão mana imediatamente) ou encher orbes vazios. **Orbes de mana temporários** já vêm cheios e expiram no fim do turno corrente. Ao pagar com orbes, gastam-se os permanentes antes dos temporários.
 - O Reservatório foi removido. Nenhuma carta sai do deck ou da mão para gerar mana.
 - A **Bateria** começa em **2** para cada jogador, recarrega no início do seu turno e tem capacidade 3 se Agiota das Nuvens estiver em campo. Ela paga **primeiro** feitiços e habilidades **Rápidos ou Instantâneos**, inclusive Súbito. Não paga ações Lentas, conjuração normal de unidades nem Encarnação. Bloquear não custa mana.

@@ -219,15 +219,15 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"commander_combat_damage": 0,
 		# once true, no effect changes this Leader's maximum Vida anymore (Mirela Vance)
 		"leader_max_locked": false,
-		"mana_sources": [true, true],
+		"mana_sources": [],
 		"temporary_mana": 0,
 		"nature_mana": 0,
 		"provision_name_turns": {},
 		"provision_trade_turn": -1,
 		# Read-only compatibility totals for existing abilities, AI and event logs.
-		"momentum": STARTING_MANA_ORBS,
-		"max_momentum": STARTING_MANA_ORBS,
-		"turn_start_momentum": STARTING_MANA_ORBS,
+		"momentum": 0,
+		"max_momentum": 0,
+		"turn_start_momentum": 0,
 		"momentum_float": 0,
 		"momentum_cap_extras": 0,
 		"momentum_cap_extras_over_constante": 0,
@@ -1980,6 +1980,12 @@ func _sync_mana(p: int) -> void:
 
 func mana_orb_count(p: int) -> int:
 	return players[p]["mana_sources"].size()
+
+## Natural growth in the player's next upkeep, before any card effects.
+func next_turn_mana_orb_count(p: int) -> int:
+	var gain := STARTING_MANA_ORBS if int(players[p]["own_turns_started"]) == 0 else 1
+	return mini(MAX_MANA_ORBS, mana_orb_count(p) + gain)
+
 
 ## Public state, independent of both decklists, spent orbs, temporary orbs and Bateria.
 func is_full_moon() -> bool:
@@ -7581,13 +7587,14 @@ func _start_turn(p: int, draw: bool) -> void:
 	_expire_plunder_offers()
 	phase = "main"
 	var pl: Dictionary = players[p]
+	var next_orb_count := next_turn_mana_orb_count(p)
 	pl["own_turns_started"] += 1
 	# a new round begins for p: what was healed/dealt since their previous turn started becomes "last round"
 	pl["healing_last_round"] = int(pl["healing_this_round"])
 	pl["healing_this_round"] = 0
 	pl["damage_last_round"] = int(pl["damage_this_round"])
 	pl["damage_this_round"] = 0
-	# Starting pools are already present during mulligan. Each later own turn adds one.
+	# The first own upkeep grants the starting pool. Later upkeeps each add one.
 	var first_own_turn := int(pl["own_turns_started"]) == 1
 	var sources: Array = pl["mana_sources"]
 	var previous_orbs := sources.size()
@@ -7599,7 +7606,7 @@ func _start_turn(p: int, draw: bool) -> void:
 		pl["unspent_turns"] += 1
 	_store_unspent_momentum(p, unspent)
 	sources.fill(true)
-	if not first_own_turn and sources.size() < MAX_MANA_ORBS:
+	for i in range(previous_orbs, next_orb_count):
 		sources.append(true)
 	pl["temporary_mana"] = 0
 	pl["nature_mana"] = 0
