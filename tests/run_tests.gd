@@ -13544,9 +13544,9 @@ func _test_ignisar() -> void:
 	check(g.window_progress(a, gv) == { "have": 5, "need": 10 }, "gigante vulcânico: o texto mostra 5 de 10 (faltam 5)")
 	g.deal_damage(GameState.LEADER_UID[o], 5, null)
 	check(g.window_progress(a, gv) == { "have": 10, "need": 10 }, "gigante vulcânico: o texto mostra 10 de 10")
-	check(g.cost_of(a, gv) == 4, "gigante vulcânico: dano causado no turno do oponente também conta")
+	check(g.cost_of(a, gv) == 5, "gigante vulcânico: dano causado no turno do oponente também conta")
 	g.end_turn(o)
-	check(g.cost_of(a, gv) == 4, "gigante vulcânico: a janela ainda cobre o turno anterior no turno seguinte")
+	check(g.cost_of(a, gv) == 5, "gigante vulcânico: a janela ainda cobre o turno anterior no turno seguinte")
 	# damage to the dealer's own Leader and Fadiga count for the opponent / nobody, never for the dealer
 	g.deal_damage(GameState.LEADER_UID[a], 9, null)
 	g.suffer_fatigue(o)
@@ -13571,9 +13571,9 @@ func _test_ignisar() -> void:
 	check(g.cost_of(a, gm) == int(gm["cost"]), "gigante marinho: 3 de cura -> custo base")
 	check(g.window_progress(a, gm) == { "have": 3, "need": 8 }, "gigante marinho: o texto mostra 3 de 8 (faltam 5)")
 	g._heal_leader(a, 5) # healed during the opponent's turn
-	check(g.cost_of(a, gm) == int(gm["cost"]) - 5, "gigante marinho: cura no turno do oponente conta (3 + 5 = 8)")
+	check(g.cost_of(a, gm) == int(gm["cost"]) - 4, "gigante marinho: cura no turno do oponente conta (3 + 5 = 8)")
 	g.end_turn(o)
-	check(g.cost_of(a, gm) == int(gm["cost"]) - 5, "gigante marinho: a janela ainda cobre o turno anterior no turno seguinte")
+	check(g.cost_of(a, gm) == int(gm["cost"]) - 4, "gigante marinho: a janela ainda cobre o turno anterior no turno seguinte")
 	g.end_turn(a)
 	g.end_turn(o)
 	check(g.cost_of(a, gm) == int(gm["cost"]), "gigante marinho: a cura antiga saiu da janela -> custo base")
@@ -13705,7 +13705,7 @@ func _test_eletrica() -> void:
 	g.add_cost_mod(a, null, -40)
 	g.players[a]["unspent_turns"] = 40
 	check(g.incarnation_cost(a) == 0 and g.cost_of(a, fg) == 6, "eletrica: Voltexz até 0 e piso 6 do Fulgurvoltz")
-	# Gigante Elétrico: 9 base, 5 less with at least 2 plain Momentum left over, ignoring the Bateria.
+	# Gigante Elétrico: 9 base, 4 less with at least 2 plain Momentum left over, ignoring the Bateria.
 	var gg: Dictionary = CardDB.card("gigante_eletrico")
 	g = _eletrica_game()
 	a = g.active
@@ -13724,7 +13724,7 @@ func _test_eletrica() -> void:
 	g.players[a]["momentum"] = 2
 	g.end_turn(a)
 	g.end_turn(o)
-	check(g.players[a]["unspent"] == 2 and g.cost_of(a, gg) == 4, "gigante: 2 sobrando reduzem o custo")
+	check(g.players[a]["unspent"] == 2 and g.cost_of(a, gg) == 5, "gigante: 2 sobrando reduzem o custo")
 	g = _eletrica_game()
 	a = g.active
 	o = g.opponent(a)

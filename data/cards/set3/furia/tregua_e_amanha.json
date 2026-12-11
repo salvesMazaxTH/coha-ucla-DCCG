@@ -1,0 +1,26 @@
+{
+  "name": "Trégua é Amanhã",
+  "set": 3,
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "furia",
+  "cost": 3,
+  "speed": "lento",
+  "art": "furia/tregua_e_amanha.webp",
+  "effects": [
+    {
+      "listen": "attackers_declared",
+      "scope": "ally",
+      "zones": [
+        "enchantments"
+      ],
+      "min_amount": 2,
+      "once_per_turn": true,
+      "action": "damage",
+      "target": "enemy_leader",
+      "amount": 2
+    }
+  ],
+  "text": "Condicional (1x por turno): quando você declara 2 ou mais atacantes, causa 2 de dano ao Líder inimigo.",
+  "flavor": "Não recolham as bandeiras ainda."
+}

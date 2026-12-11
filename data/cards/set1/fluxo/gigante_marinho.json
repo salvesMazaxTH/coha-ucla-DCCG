@@ -19,7 +19,7 @@
       "action": "cost_reduction",
       "per": "healing_since_last_turn",
       "threshold": 8,
-      "amount": 5
+      "amount": 4
     },
     {
       "trigger": "on_enter",
@@ -34,6 +34,6 @@
       "amount": 1
     }
   ],
-  "text": "Custa (5) a menos se você recuperou 8 ou mais de Vida desde o início do seu turno anterior.\nAo Entrar: seu Líder recupera 2 de Vida e você compra 1 carta.",
+  "text": "Custa (4) a menos se você recuperou 8 ou mais de Vida desde o início do seu turno anterior.\nAo Entrar: seu Líder recupera 2 de Vida e você compra 1 carta.",
   "flavor": ""
 }

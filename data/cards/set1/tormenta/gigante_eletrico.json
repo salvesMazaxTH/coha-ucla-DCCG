@@ -19,9 +19,9 @@
       "action": "cost_reduction",
       "per": "unspent_momentum",
       "threshold": 2,
-      "amount": 5
+      "amount": 4
     }
   ],
-  "text": "Custa (5) a menos se sobraram pelo menos 2 orbes de Momentum no seu turno anterior, sem contar a Bateria.",
+  "text": "Custa (4) a menos se sobraram pelo menos 2 orbes de Momentum no seu turno anterior, sem contar a Bateria.",
   "flavor": ""
 }

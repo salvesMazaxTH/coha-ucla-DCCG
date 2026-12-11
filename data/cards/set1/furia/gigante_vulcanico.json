@@ -19,7 +19,7 @@
       "action": "cost_reduction",
       "per": "damage_since_last_turn",
       "threshold": 10,
-      "amount": 5
+      "amount": 4
     },
     {
       "trigger": "on_enter",
@@ -28,6 +28,6 @@
       "amount": 3
     }
   ],
-  "text": "Custa (5) a menos se você causou 10 ou mais de dano ao Líder inimigo desde o início do seu turno anterior.\nAo Entrar: você pode escolher uma criatura inimiga; ela sofre 3 de dano.",
+  "text": "Custa (4) a menos se você causou 10 ou mais de dano ao Líder inimigo desde o início do seu turno anterior.\nAo Entrar: você pode escolher uma criatura inimiga; ela sofre 3 de dano.",
   "flavor": ""
 }

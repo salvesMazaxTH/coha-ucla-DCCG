@@ -8,7 +8,7 @@
   "element": "fogo",
   "cost": 3,
   "atk": 4,
-  "hp": 2,
+  "hp": 3,
   "keywords": [
     "longo_alcance"
   ],
@@ -18,9 +18,10 @@
       "trigger": "on_enter",
       "action": "damage",
       "target": "enemy_unit",
-      "amount": 2
+      "amount": 3,
+      "adjacent_amount": 1
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 2 de dano.",
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 3 de dano e as criaturas adjacentes a ela sofrem 1 de dano.",
   "flavor": "Chuva de flechas ardentes."
 }

@@ -1,0 +1,43 @@
+{
+  "name": "O Tempo Fecha",
+  "set": 3,
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "tormenta",
+  "cost": 3,
+  "speed": "lento",
+  "art": "tormenta/o_tempo_fecha.webp",
+  "effects": [
+    {
+      "listen": "turn_ended",
+      "display_trigger": "on_turn_end",
+      "scope": "ally",
+      "zones": [
+        "enchantments"
+      ],
+      "if": {
+        "compare": {
+          "stat": "momentum",
+          "op": ">=",
+          "value": 2
+        }
+      },
+      "action": "sequence",
+      "target": "none",
+      "then": [
+        {
+          "action": "damage",
+          "target": "random_enemy_unit",
+          "amount": 2
+        },
+        {
+          "action": "gain_battery",
+          "target": "none",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "text": "No Fim do Seu Turno: se sobraram pelo menos 2 orbes de Momentum, causa 2 de dano a uma criatura inimiga aleatória e recarrega 1 de Bateria.",
+  "flavor": "Até as cigarras fizeram silêncio."
+}

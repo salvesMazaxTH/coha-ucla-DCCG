@@ -1,0 +1,31 @@
+{
+  "name": "Sob o Mesmo Teto",
+  "set": 3,
+  "type": "enchantment",
+  "rarity": "epic",
+  "essence": "devocao",
+  "cost": 3,
+  "speed": "lento",
+  "art": "devocao/sob_o_mesmo_teto.webp",
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "zones": [
+        "enchantments"
+      ],
+      "when": {
+        "is_token": false
+      },
+      "own_turn_only": true,
+      "once_per_turn": true,
+      "action": "buff",
+      "target": "event_source",
+      "keywords": [
+        "escudo"
+      ]
+    }
+  ],
+  "text": "Ao Entrar um Aliado (1x por turno seu) (exceto ficha): concede Escudo a ele.",
+  "flavor": "Não te perguntei de onde veio. Perguntei se já comeu."
+}
