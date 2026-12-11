@@ -1,6 +1,5 @@
 {
   "name": "Bicho Papão",
-  "max_copies": 1,
   "set": 1,
   "type": "unit",
   "rarity": "epic",
@@ -44,6 +43,6 @@
       }
     ]
   },
-  "text": "Única.\nAo Ativar (2) (Lenta) (1x por turno): sacrifica outra criatura aliada. Se fizer isso, esta criatura ganha permanentemente o Ataque e a Vida atuais da criatura sacrificada.\nAo Atacar: se esta criatura tiver 6 ou mais de Ataque, criaturas inimigas recebem -2/-1 até o fim do turno.\nConstante: enquanto esta criatura tiver 6 ou mais de Ataque, só pode ser bloqueada se pelo menos uma bloqueadora tiver 4 ou mais de Ataque.",
+  "text": "Ao Ativar (2) (Lenta) (1x por turno): sacrifica outra criatura aliada. Se fizer isso, esta criatura ganha permanentemente o Ataque e a Vida atuais da criatura sacrificada.\nAo Atacar: se esta criatura tiver 6 ou mais de Ataque, criaturas inimigas recebem -2/-1 até o fim do turno.\nConstante: enquanto esta criatura tiver 6 ou mais de Ataque, só pode ser bloqueada se pelo menos uma bloqueadora tiver 4 ou mais de Ataque.",
   "flavor": ""
 }
