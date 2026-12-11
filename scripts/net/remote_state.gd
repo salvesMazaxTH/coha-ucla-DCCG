@@ -71,6 +71,9 @@ func _load_combat(c: Dictionary) -> void:
 	combat.life_charged = _int_list(c.get("life_charged", []))
 	combat.block_assignments = _uid_lists(c.get("blocks", {}))
 	combat.blocker_assignments = _uid_lists(c.get("blocked_by", {}))
+	combat.provocation_attackers.clear()
+	for uid in _int_list(c.get("forced_interceptions", [])):
+		combat.provocation_attackers[uid] = true
 	combat.blocker_orders = _uid_lists(c.get("orders", {}))
 	combat.damage_assignments = { }
 	var damage: Dictionary = c.get("damage", {})

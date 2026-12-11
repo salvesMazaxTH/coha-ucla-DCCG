@@ -51,5 +51,45 @@ func _run() -> void:
 		{"t": "act", "a": "confirm_damage"},
 		{"t": "act", "a": "stop", "own": false, "step": "draw", "on": false},
 	], "packet args including unassign order and trample target")
+	_check_forced_interception()
 	print("net combat snapshot: ", failures, " failures")
 	quit(failures)
+
+## The defender's own UI must see that this was forced by Provocation, even after reconnecting.
+func _check_forced_interception() -> void:
+	var g := GameState.new("fogo", "agua", 41)
+	g.mulligan(0, [])
+	g.mulligan(1, [])
+	g.phase = "combat"
+	var attacker := Card.new(g._uid(), "scamarlate_violeta", 0, "board")
+	attacker.enter_board(false)
+	g.players[0]["board"].append(attacker)
+	var saint := Card.new(g._uid(), "maria_helena", 1, "board")
+	saint.enter_board(false)
+	g.players[1]["board"].append(saint)
+	var c := g.combat_system()
+	c.declared_attackers = [attacker.uid]
+	c.start_blockers()
+	check(c.block_assignments.get(attacker.uid, []) == [saint.uid] and g.atk_of(saint) == 0, "Santa is forced to block a flying Intimidacao attacker at zero ATK")
+	var rs := RemoteState.new()
+	rs.seat = 1
+	var outgoing: Array[Dictionary] = []
+	rs.send = func(msg: Dictionary): outgoing.append(msg)
+	rs.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 1))))
+	var remote_combat := rs.combat_system()
+	check(remote_combat.provocation_attackers.has(attacker.uid) and remote_combat.short_blocked_attackers().is_empty(),
+		"online blocker confirmation is enabled for a forced interception")
+	rs.confirm_blockers(1)
+	check(outgoing == [{"t": "act", "a": "confirm_blockers"}], "confirmation uses the normal remote action")
+	check(not g.confirm_blockers(1).is_empty() and g.window != "blockers", "server accepts and advances combat")
+	# A later snapshot without the exemption must clear stale markers. Two voluntary ATK
+	# still do not satisfy the same attacker, and no older marker may bypass that rule.
+	c.provocation_attackers.clear()
+	var voluntary := Card.new(g._uid(), "draco_lanca_aerea", 1, "board")
+	voluntary.enter_board(false)
+	g.players[1]["board"].append(voluntary)
+	c.declared_attackers = [attacker.uid]
+	c.block_assignments[attacker.uid] = [voluntary.uid]
+	rs.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 1))))
+	check(remote_combat.provocation_attackers.is_empty() and remote_combat.short_blocked_attackers() == [attacker.uid],
+		"fresh snapshot removes the exemption from a block not marked forced")

@@ -120,6 +120,7 @@ static func _public_combat(combat: CombatSystem) -> Dictionary:
 		"life_charged": combat.life_charged.duplicate(),
 		"blocks": combat.block_assignments.duplicate(true),
 		"blocked_by": combat.blocker_assignments.duplicate(true),
+		"forced_interceptions": combat.provocation_attackers.keys(),
 		"orders": combat.blocker_orders.duplicate(true),
 		"damage": combat.damage_assignments.duplicate(true),
 		"damage_dealt": combat.damage_dealt,
