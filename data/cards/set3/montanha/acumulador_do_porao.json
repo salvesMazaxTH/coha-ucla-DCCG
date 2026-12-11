@@ -1,0 +1,33 @@
+{
+  "name": "Acumulador do Porão",
+  "set": 3,
+  "art": "montanha/acumulador_do_porao.webp",
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "montanha",
+  "tribe": [
+    "goblin"
+  ],
+  "cost": 3,
+  "enter_target_required": true,
+  "atk": 2,
+  "hp": 3,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "buff",
+      "target": "other_ally_unit",
+      "unit_filter": {
+        "tribe_any": [
+          "pirata",
+          "goblin"
+        ]
+      },
+      "grant_artifact_attack": {
+        "card": "tesouro",
+        "atk": 1
+      }
+    }
+  ],
+  "text": "Ao Entrar: outro Pirata ou Goblin aliado à sua escolha ganha permanentemente «Constante: esta criatura tem +1 de Ataque para cada Tesouro que você controla.»"
+}

@@ -1472,7 +1472,8 @@ func render_search_reveal() -> void:
 			hint = "Escolha 1 para a mão; as outras vão para o fundo do deck."
 	elif host.g.pending_search.has("to_bottom"):
 		if host.g.pending_search.get("cards", []).is_empty():
-			hint = "Nenhuma das cartas olhadas pode ser escolhida; o deck será embaralhado."
+			hint = "Nenhuma carta é elegível; as cartas olhadas vão para o fundo do deck." if host.g.pending_search.get("bottom_on_miss", false) \
+				else "Nenhuma das cartas olhadas pode ser escolhida; o deck será embaralhado."
 		else:
 			hint = "Clique em uma carta que brilha para adicioná-la à sua mão; as outras vão para o fundo do deck."
 			if optional_deck_pick:

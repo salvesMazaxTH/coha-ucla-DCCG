@@ -1,0 +1,99 @@
+{
+  "name": "Gobtur, Rei do Ouro",
+  "set": 3,
+  "art": "montanha/gobtur_rei_do_ouro.webp",
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "montanha",
+  "tribe": [
+    "goblin",
+    "nobre"
+  ],
+  "cost": 4,
+  "atk": 3,
+  "hp": 4,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "put_artifact",
+      "target": "none",
+      "card": "tesouro"
+    },
+    {
+      "listen": "artifact_sacrificed",
+      "display_trigger": "condicional",
+      "scope": "ally",
+      "own_turn_only": true,
+      "when": {
+        "source_filter": {
+          "card_ids": [
+            "tesouro"
+          ]
+        },
+        "first_this_turn": true
+      },
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Dar Escudo",
+          "detail": "Escolha uma criatura aliada para ganhar Escudo.",
+          "effects": [
+            {
+              "action": "buff",
+              "target": "ally_unit",
+              "keywords": [
+                "escudo"
+              ]
+            },
+            {
+              "action": "choose_effect",
+              "target": "none",
+              "exclude_previous_choice": true,
+              "skip_if_only_pass": true,
+              "options": [
+                {
+                  "title": "Dar Escudo a outra criatura",
+                  "detail": "Escolha uma segunda criatura aliada para ganhar Escudo.",
+                  "exclude_opposed": true,
+                  "effects": [
+                    {
+                      "action": "buff",
+                      "target": "ally_unit",
+                      "keywords": [
+                        "escudo"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "title": "Encerrar",
+                  "skip": true,
+                  "effects": [
+                    {
+                      "action": "shout",
+                      "target": "none"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "title": "Encerrar",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar: coloca um Tesouro (ficha de Artefato) em campo.\nCondicional: na primeira vez que você sacrifica um Tesouro no seu turno, até duas criaturas aliadas diferentes à sua escolha ganham Escudo.",
+  "flavor": "O ouro da coroa não fica parado. Nem quando o cofre está fechado."
+}

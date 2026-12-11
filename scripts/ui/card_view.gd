@@ -1055,7 +1055,18 @@ func cost_number_color(cost: int, printed: int) -> Color:
 
 func face_rules_text(cd: Dictionary) -> String:
 	var raw := String(cd.get("face_text", cd.get("text", "")))
-	return fill_live_numbers(CommanderWordingScript.render_card(raw, card_id, commander_rules), snowball_level, text_bonuses)
+	return fill_live_numbers(CommanderWordingScript.render_card(raw, card_id, commander_rules), snowball_level, text_bonuses) + granted_constant_text(inst)
+
+
+static func granted_constant_text(instance: Dictionary) -> String:
+	var by_artifact := {}
+	for grant: Dictionary in instance.get("permanent_buffs", {}).get("artifact_attack_grants", []):
+		var id := String(grant["card"])
+		by_artifact[id] = int(by_artifact.get(id, 0)) + int(grant["atk"])
+	var text := ""
+	for id in by_artifact:
+		text += "\nConstante: esta criatura tem +%d de Ataque para cada %s que você controla." % [by_artifact[id], CardDB.card(id)["name"]]
+	return text
 
 
 ## Like UCLA 2: each trigger in a shared header is orange and bold, but the joiners stay plain.

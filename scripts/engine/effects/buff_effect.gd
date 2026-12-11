@@ -45,6 +45,8 @@ extends Effect
 ## "hp_floor": N (with a negative "hp") means this effect never takes the unit's Vida below N: it removes only as much Vida as
 ## fits (the Ataque loss still lands in full). A unit already at N or less loses no Vida (Alexa Neruvya Mar-Mãe: -2/-2, but it never dies from it).
 
+## Grants a live, permanent attack Constante (unlike "per", which sizes a one-shot buff).
+var artifact_attack_grant: Dictionary = {}
 var attack := 0
 var health := 0
 var health_floor := 0 ## "hp_floor": the Vida that is left (hp_left) never drops under this because of this effect; 0 = no floor
@@ -91,6 +93,7 @@ var turn_bonus_attack := 0
 var turn_bonus_ignores_rapidez_need := false
 
 func _read_parameters(data: Dictionary) -> void:
+	artifact_attack_grant = data.get("grant_artifact_attack", {})
 	only_tribe = data.get("only_tribe", [])
 	only_rarity = data.get("only_rarity", [])
 	cleanse = bool(data.get("cleanse", false))
@@ -148,6 +151,12 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		return
 	if not only_rarity.is_empty() and not CardDB.rarity_in(String(CardDB.card(unit.card_id).get("rarity", "")), only_rarity):
 		return
+	if not artifact_attack_grant.is_empty():
+		if not game.valid_targets(context.controller, target.name, context.self_uid, false, [raw]).has(target_uid):
+			return
+		var grants: Array = unit.permanent_buffs.get("artifact_attack_grants", [])
+		grants.append(artifact_attack_grant.merged({"source": context.source_id()}))
+		unit.permanent_buffs["artifact_attack_grants"] = grants
 	if cleanse:
 		game.cleanse_unit_markers(unit)
 	if copy_attack_source == "highest_ally":

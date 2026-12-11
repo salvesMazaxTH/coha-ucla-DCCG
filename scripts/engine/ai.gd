@@ -531,7 +531,15 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			return incarnation_events
 	for unit: Card in g.players[p]["board"]:
 		# untargeted Ao Ativar, before attacking (e.g. Yuki's temporary attack)
-		var activated_effects: Array = unit.data().get("activated", { }).get("effects", [])
+		var ability: Dictionary = unit.data().get("activated", {})
+		var activated_effects: Array = ability.get("effects", [])
+		if ability.has("sacrifice_artifacts") and g.target_spec(activated_effects) == "enemy_unit" and g.can_activate(p, unit.uid):
+			var shot := _pick_target(g, p, "enemy_unit", ability, unit.uid, true)
+			var victim := g.find_unit(shot)
+			if victim != null and not (victim.shield or victim.magic_shield or victim.supreme_shield or victim.has_kw("indestrutivel")):
+				for effect: Dictionary in activated_effects:
+					if effect.get("action") == "damage" and g.damage_after_armor(victim, int(effect.get("amount", 0))) >= g.hp_left(victim):
+						return g.activate(p, unit.uid, shot)
 		if unit.card_id == "coveira_do_expediente" and g.can_activate(p, unit.uid) and not g.survival_ward_active(p) and not g.players[p]["deck"].is_empty():
 			var fodder: Array = []
 			for uid in g.valid_targets(p, "other_ally_unit", unit.uid, false, activated_effects):

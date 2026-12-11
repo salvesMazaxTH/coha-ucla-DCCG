@@ -12,12 +12,17 @@ extends Effect
 ## artifact enters with all its Durability.
 
 var card_id := ""
+var amount := 1
+var per_other_tribe_combat_hit := ""
 var unique := false
 var lockout_turns := 0
 var durability_left := -1 ## -1 = all the Durability
 
 func _read_parameters(data: Dictionary) -> void:
 	card_id = String(data.get("card", ""))
+	amount = maxi(1, int(data.get("amount", 1)))
+	per_other_tribe_combat_hit = String(data.get("per_other_tribe_combat_hit", ""))
+
 	unique = bool(data.get("unique", false))
 	lockout_turns = int(data.get("lockout_turns", 0))
 	durability_left = int(data.get("durability_left", -1))
@@ -26,11 +31,27 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 	var game := context.game
 	if not can_put(game, context.controller):
 		return
-	var artifact := Card.new(game._uid(), card_id, context.controller)
-	if durability_left >= 0:
-		var total_durability := int(artifact.data().get("durability", 0))
-		artifact.durability_used = maxi(total_durability - durability_left, 0)
-	game._place_relic(context.controller, artifact)
+	var total := amount if per_other_tribe_combat_hit.is_empty() else combat_hit_count(game, context.controller, context.self_uid, per_other_tribe_combat_hit)
+	if unique:
+		total = mini(total, 1)
+	for i in total:
+		if game._chain_stopped():
+			break
+		var artifact := Card.new(game._uid(), card_id, context.controller)
+		if durability_left >= 0:
+			var total_durability := int(artifact.data().get("durability", 0))
+			artifact.durability_used = maxi(total_durability - durability_left, 0)
+		game._place_relic(context.controller, artifact, i == 0)
+
+
+static func combat_hit_count(game: GameState, controller: int, self_uid: int, tribe: String) -> int:
+	var total := 0
+	for unit: Card in game.players[controller]["board"]:
+		if unit.uid != self_uid and unit.last_combat_damage_turn == game.turn \
+				and unit.last_combat_damage_owner == controller \
+				and unit.data().get("tribe", []).has(tribe):
+			total += 1
+	return total
 
 ## True when the artifact could enter the field of player p right now. Also asked by the Leader ability,
 ## so its cost is never paid for an effect that would do nothing.

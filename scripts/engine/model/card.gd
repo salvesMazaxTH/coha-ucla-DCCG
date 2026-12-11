@@ -101,6 +101,8 @@ var worn_grant: Dictionary = {} ## on an equipment card: what it gave its unit (
 var cap_atk_gain := 0 ## attack given so far by "cap_atk" buffs
 var dodge_turn := -1 ## turn its Esquiva was last used
 var leader_struck_turn := -1 ## turn it last struck the enemy Leader in combat, even if the blow did 0 damage
+var last_combat_damage_turn := -1
+var last_combat_damage_owner := -1
 var activated_turn := -1 ## turn its Ao Ativar was last used
 var activated_zone_used := false ## its zone-limited Ao Ativar was used before leaving this zone
 var zone_used_effects: Dictionary = {} ## effect index -> true once a trigger with "once_per_zone" fired in this zone
@@ -131,7 +133,7 @@ const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnat
 		"intrinsic_atk", "intrinsic_hp",
 		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp", "pending_self_revive_half_life",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
-		"trigger_counts", "dodge_turn", "leader_struck_turn", "activated_turn", "activated_zone_used", "zone_used_effects", "provision_bonuses", "capped_heal_turn", "capped_heal_total",
+		"trigger_counts", "dodge_turn", "leader_struck_turn", "last_combat_damage_turn", "last_combat_damage_owner", "activated_turn", "activated_zone_used", "zone_used_effects", "provision_bonuses", "capped_heal_turn", "capped_heal_total",
 		"capped_heal_locked", "heal_blocked_until", "leader_damage_guard_turn", "death_ward_armed", "banish_on_death", "durability_used", "durability_uses",
 		"stored_momentum"]
 
@@ -365,6 +367,8 @@ func capture_permanent_buffs() -> void:
 		"rapidez": maxi(0, rapidez - int(cd.get("rapidez", 0))),
 		"cap_atk_gain": cap_atk_gain,
 	}
+	if permanent_buffs.has("artifact_attack_grants"):
+		upgrades["artifact_attack_grants"] = permanent_buffs["artifact_attack_grants"].duplicate(true)
 	var added_keywords: Array = []
 	for keyword in keywords:
 		if not printed_keywords.has(keyword) and not temp_keywords.has(keyword) and not keywords_until_next_turn.has(keyword) and not keywords_until_owner_turn_end.has(keyword):
@@ -454,6 +458,7 @@ func is_silenced() -> bool:
 ## abilities, and the network mirror carries it for free. A null override deletes that field from the merged data.
 ## Entering the board again starts clean (enter_board replaces "over").
 func silence() -> void:
+	permanent_buffs.erase("artifact_attack_grants")
 	var cd := data()
 	# back to the printed stats: permanent buffs, temporary buffs, scaling bonuses and what the equipment gave
 	atk = int(cd["atk"])

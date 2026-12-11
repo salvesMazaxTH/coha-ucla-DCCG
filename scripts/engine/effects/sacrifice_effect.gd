@@ -51,5 +51,5 @@ func _sacrifice_relic(context: EffectContext, target_uid: int) -> void:
 	if victim.zone in ["relics", "equipped"]:
 		return
 	context.sacrificed_count += 1
-	game.emit_event({"type": "sacrifice", "player": context.controller, "uid": target_uid, "card_id": victim.card_id})
+	game.record_artifact_sacrifice(victim)
 	game._run_effects(then_context, then_effects)

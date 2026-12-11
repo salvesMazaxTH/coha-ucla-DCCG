@@ -1,0 +1,52 @@
+{
+  "name": "Baltazar",
+  "art": "fluxo/baltazar.webp",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "fluxo",
+    "furia",
+    "montanha"
+  ],
+  "tribe": [
+    "kobold",
+    "pirata"
+  ],
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "put_artifact",
+      "target": "none",
+      "card": "tesouro",
+      "amount": 2
+    },
+    {
+      "trigger": "on_turn_end",
+      "action": "put_artifact",
+      "target": "none",
+      "card": "tesouro",
+      "per_other_tribe_combat_hit": "pirata"
+    }
+  ],
+  "activated": {
+    "cost": 0,
+    "speed": "lento",
+    "once_per_turn": true,
+    "sacrifice_artifacts": {
+      "card": "tesouro",
+      "amount": 2
+    },
+    "effects": [
+      {
+        "action": "damage",
+        "target": "enemy_unit",
+        "amount": 4
+      }
+    ]
+  },
+  "text": "Ao Entrar: coloca 2 Tesouro (fichas de Artefato) em campo.\nAo Ativar (0) {lento} (1x por turno; sacrifica 2 Tesouro): causa 4 de dano a uma criatura inimiga à sua escolha.\nNo Fim do Seu Turno: para cada outro Pirata aliado em campo que causou dano de combate neste turno, coloca um Tesouro (ficha de Artefato) em campo."
+}

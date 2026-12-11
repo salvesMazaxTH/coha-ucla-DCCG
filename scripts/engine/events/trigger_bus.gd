@@ -38,11 +38,15 @@ func emit(event: GameEvent) -> void:
 func _fire_own_effects(event: GameEvent) -> void:
 	var card := event.source
 	var effects: Array = []
-	var all_effects: Array = card.data()["effects"]
+	var all_effects: Array = card.data().get("effects", [])
 	var times_fired := _count_staged_trigger(card, all_effects, event.trigger)
 	for i in all_effects.size():
 		var e: Dictionary = all_effects[i]
 		if e.get("trigger", "") != event.trigger:
+			continue
+		var crew_tribe := String(e.get("per_other_tribe_combat_hit", ""))
+		if e.get("action") == "put_artifact" and not crew_tribe.is_empty() \
+				and PutArtifactEffect.combat_hit_count(game, card.owner, card.uid, crew_tribe) == 0:
 			continue
 		if e.get("trigger", "") == event.trigger and e.has("nth") and int(e["nth"]) != times_fired:
 			continue # a staged effect (Vørn Ω): this is not the occurrence it belongs to

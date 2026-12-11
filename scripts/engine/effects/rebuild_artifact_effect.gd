@@ -19,7 +19,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	game.break_artifact(victim)
 	if victim.zone in ["relics", "equipped"]:
 		return
-	game.emit_event({"type": "sacrifice", "player": context.controller, "uid": target_uid, "card_id": victim.card_id})
+	game.record_artifact_sacrifice(victim)
 	if game.players[context.controller]["deck"].is_empty():
 		game.emit_event({"type": "search_shuffle", "player": context.controller})
 		return

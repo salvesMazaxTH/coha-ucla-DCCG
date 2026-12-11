@@ -265,8 +265,9 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		txt += "[color=#a8ffa0]Lugar Guardado: custa %d no próximo turno de quem controla. Custo atual: %d.[/color]\n\n" % [shown_cost, int(instance["sanctuary_cost_now"])]
 	elif instance.get("sanctuary_provision_state", "") == "active":
 		txt += "[color=#a8ffa0]Lugar Guardado: desconto ativo neste turno.[/color]\n\n"
-	if cd.get("text", "") != "" or cd.get("type", "") == "provision":
-		var printed := CommanderWordingScript.render_card(String(cd.get("text", "")), card_id, commander_rules)
+	var granted_text := CardView.granted_constant_text(instance)
+	if cd.get("text", "") != "" or cd.get("type", "") == "provision" or not granted_text.is_empty():
+		var printed := (CommanderWordingScript.render_card(String(cd.get("text", "")), card_id, commander_rules) + granted_text).strip_edges()
 		var body := with_live_count(CardView.fill_live_numbers(printed, snowball_level, text_bonuses), CommanderWordingScript.render(text_suffix, commander_rules))
 		# a Condicional with a per-turn limit (Seymour) shows how many uses are already spent, like the Leader power does
 		if instance.has("conditional_uses_now"):

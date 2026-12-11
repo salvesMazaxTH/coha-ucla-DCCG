@@ -775,6 +775,8 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 			l.erase("provision_return_uid")
 	if from_zone == "board" and to_zone != "board":
 		c.requiem_sacrifice_turn = -1
+		c.last_combat_damage_turn = -1
+		c.last_combat_damage_owner = -1
 		c.fragments = 0 # a unit that leaves the board loses its Fragmentos (a death hands them on first)
 		c.clear_counters()
 	if to_zone != "graveyard":
@@ -1015,7 +1017,7 @@ func refresh_scaling() -> void:
 			var surge := momentum_surge_of(p, c)
 			c.intrinsic_atk = intrinsic.x
 			c.intrinsic_hp = intrinsic.y
-			c.bonus_atk = b.x + aura.x + int(surge.get("atk", 0))
+			c.bonus_atk = b.x + aura.x + int(surge.get("atk", 0)) + granted_artifact_attack_bonus(c)
 			c.bonus_hp = b.y + aura.y
 			if was_alive:
 				c.keep_alive_with_one_hp()
@@ -1413,6 +1415,7 @@ func constant_sources_of(c: Card) -> Array:
 					"hp": count * int(e.get("hp", 0)) * multiplier,
 				}
 			)
+	granted_artifact_attack_bonus(c, raw_sources)
 	tribe_aura_bonus(c, raw_sources)
 	armor_aura_bonus(c, raw_sources)
 	equipped_aura_bonus(c, raw_sources)
@@ -1546,6 +1549,34 @@ func artifact_count(p: int) -> int:
 		if CardDB.is_unit_artifact(c.data()):
 			n += 1
 	return n
+
+
+## Free-standing matching artifacts, in field order. A payment of identical tokens needs no picker.
+func loose_artifacts_named(p: int, card_id: String) -> Array[Card]:
+	var matches: Array[Card] = []
+	for artifact: Card in players[p]["relics"]:
+		if artifact.card_id == card_id:
+			matches.append(artifact)
+	return matches
+
+
+## Permanently granted Constantes depend on the recipient's current controller and live artifacts.
+func granted_artifact_attack_bonus(c: Card, sources_out: Array = []) -> int:
+	var grants: Array = c.permanent_buffs.get("artifact_attack_grants", [])
+	if grants.is_empty():
+		return 0
+	var counts := {}
+	var total := 0
+	var multiplier := constants_multiplier(c.owner)
+	for grant: Dictionary in grants:
+		var id := String(grant["card"])
+		if not counts.has(id):
+			counts[id] = loose_artifacts_named(c.owner, id).size()
+		var bonus := int(grant["atk"]) * int(counts[id]) * multiplier
+		total += bonus
+		if bonus != 0:
+			sources_out.append({"source": grant["source"], "atk": bonus})
+	return total
 
 
 ## What a "scale" card counts right now (shown in its text off the board), or -1 if it has none.
@@ -2295,7 +2326,7 @@ func begin_effect_choice(context: EffectContext, effect: Dictionary) -> void:
 		"player": context.controller,
 		"uid": context.self_uid,
 		"card_id": context.source_id(),
-		"opposed": context.other_uid,
+		"opposed": context.chosen_target if effect.get("exclude_previous_choice", false) else context.other_uid,
 		"return_phase": phase,
 		"options": effect.get("options", []).duplicate(true),
 	}
@@ -2880,6 +2911,10 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 			return false # not enough units to fuse
 	if ab.has("extra_cost") and extra_cost_payers(p, uid).is_empty():
 		return false # nothing to discard or sacrifice
+	if ab.has("sacrifice_artifacts"):
+		var sacrifice: Dictionary = ab["sacrifice_artifacts"]
+		if loose_artifacts_named(p, String(sacrifice["card"])).size() < int(sacrifice["amount"]):
+			return false
 	var spec := target_spec(ab["effects"])
 	return (
 		spec == "" or not affordable_aims(p, valid_targets(p, spec, uid, false, ab["effects"]), int(ab["cost"]), battery_pays(ab)).is_empty()
@@ -3590,6 +3625,13 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	var armor_paid := 0
 	if payer_uid != 0:
 		armor_paid = _pay_activation_cost(p, payer_uid, ab)
+	if ab.has("sacrifice_artifacts"):
+		var sacrifice: Dictionary = ab["sacrifice_artifacts"]
+		var artifacts := loose_artifacts_named(p, String(sacrifice["card"]))
+		for i in int(sacrifice["amount"]):
+			var artifact: Card = artifacts[i]
+			destroy_relic(artifact)
+			record_artifact_sacrifice(artifact)
 	c.activated_turn = turn
 	if ab.get("once_per_zone", false):
 		c.activated_zone_used = true
@@ -3602,7 +3644,7 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	if ab.get("sacrifice_self", false):
 		# A cost, not Durability loss: the ability remains on the stack even without its source.
 		destroy_relic(c)
-		emit_event({"type": "sacrifice", "player": p, "uid": uid, "card_id": c.card_id})
+		record_artifact_sacrifice(c)
 	var paid_fields := { "armor_paid": armor_paid } if armor_paid > 0 else { }
 	var is_unit_mana := find_unit(uid) != null and _is_temporary_orb_ability(ab["effects"])
 	if is_unit_mana or is_mana_ability(ab, spec):
@@ -4349,9 +4391,10 @@ func choose_search(p: int, card_uid: int) -> Array:
 	var reshuffle: bool = pending_search.get("shuffle", false)
 	var stays_in_deck: bool = pending_search.get("stay_in_deck", false)
 	var whiff := top_search and options.is_empty() # a top-N look where nothing was eligible
+	var bottom_remaining: bool = (look or top_search) and not reshuffle and (not whiff or pending_search.get("bottom_on_miss", false))
 	if stays_in_deck:
 		pass # Dragar: the cards looked at were never taken out of the deck, so the ones not taken stay in place
-	elif (look or top_search) and not reshuffle and not whiff:
+	elif bottom_remaining:
 		var not_taken: Array = []
 		if top_search:
 			not_taken = pending_search["to_bottom"]
@@ -4391,7 +4434,7 @@ func choose_search(p: int, card_uid: int) -> Array:
 		emit_event({ "type": "enter_from_deck" if rebuilt else "search_take", "player": p, "uid": card_uid, "card_id": chosen["card_id"] })
 	if not stays_in_deck:
 		emit_event(
-			{ "type": "look_bottom" if (look or top_search) and not reshuffle and not whiff else "search_shuffle", "player": p }
+			{ "type": "look_bottom" if bottom_remaining else "search_shuffle", "player": p }
 		)
 	if rebuilt:
 		var context := EffectContext.new(self, p)
@@ -4482,7 +4525,7 @@ func _finish_destroy_payment(p: int, card_uid: int) -> Array:
 
 
 ## A loose artifact resolves into its own unlimited zone, not a creature slot.
-func _place_relic(p: int, c: Card) -> void:
+func _place_relic(p: int, c: Card, first_in_batch := true) -> void:
 	players[p]["relics"].append(c)
 	_move(c, "relics")
 	# an artifact can be born protected (Escudo Supremo) or indestructible (Baluarte Santo)
@@ -4491,7 +4534,9 @@ func _place_relic(p: int, c: Card) -> void:
 	c.supreme_shield = printed_keywords.has("escudo_supremo")
 	c.supreme_shield_expires = ""
 	emit_event({ "type": "relic_enter", "player": p, "uid": c.uid, "card_id": c.card_id })
-	bus().emit(GameEvent.new("artifact_entered", p, c))
+	var entered := GameEvent.new("artifact_entered", p, c)
+	entered.data["first_in_batch"] = first_in_batch
+	bus().emit(entered)
 
 
 ## An enchantment is a public permanent separate from artifacts and creature slots.
@@ -4533,6 +4578,19 @@ func destroy_relic(c: Card) -> void:
 	death_context.dying_card = c
 	if not _chain_stopped():
 		queue_trigger(PendingTrigger.new(c, c.effect_list(), death_context, "on_death"))
+
+
+## Only an artifact that actually left as a sacrifice reaches this event (not ordinary destruction).
+func record_artifact_sacrifice(artifact: Card) -> void:
+	var p := artifact.owner
+	var previous: Dictionary = players[p].get("artifact_sacrifice_turns", {})
+	var first := int(previous.get(artifact.card_id, -1)) != turn
+	previous[artifact.card_id] = turn
+	players[p]["artifact_sacrifice_turns"] = previous
+	emit_event({"type": "sacrifice", "player": p, "uid": artifact.uid, "card_id": artifact.card_id})
+	var sacrificed := GameEvent.new("artifact_sacrificed", p, artifact)
+	sacrificed.data["first_this_turn"] = first
+	bus().emit(sacrificed)
 
 
 ## Permanently removes an enchantment without touching either creature slots or artifact lanes.
@@ -5104,6 +5162,7 @@ func _begin_search(p: int, e: Dictionary, source_uid: int, fragment_receiver_uid
 		for c: Card in searched:
 			looked_uids.append(c.uid)
 		pending_search["to_bottom"] = looked_uids
+		pending_search["bottom_on_miss"] = bool(e.get("bottom_on_miss", false))
 		pending_search["looked"] = searched.size()
 	else:
 		# the whole deck is laid out in its order; the deck is shuffled afterwards
@@ -6342,6 +6401,9 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 	# "target_died": the hit used up the Vida of a unit (never true for a Leader), for effects that read
 	# "only_if_target_dies" (Gorvakharr grows when he destroys a unit in combat).
 	if combat_damage and source != null and dealt > 0:
+		if is_combat_hit and source.zone == "board":
+			source.last_combat_damage_turn = turn
+			source.last_combat_damage_owner = source.owner
 		fire_trigger(
 			source,
 			"on_deal_combat_damage",

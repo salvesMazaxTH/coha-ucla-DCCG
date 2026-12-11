@@ -1,0 +1,36 @@
+{
+  "name": "Mestre do Lastro",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "fluxo",
+  "tribe": [
+    "demihumano",
+    "pirata"
+  ],
+  "cost": 4,
+  "atk": 2,
+  "hp": 4,
+  "art": "fluxo/mestre_do_lastro.webp",
+  "effects": [
+    {
+      "listen": "artifact_entered",
+      "display_trigger": "condicional",
+      "scope": "ally",
+      "when": {
+        "source_filter": {
+          "card_ids": [
+            "tesouro"
+          ]
+        },
+        "first_in_batch": true
+      },
+      "action": "buff",
+      "target": "random_other_ally_units",
+      "count": 2,
+      "atk": 1,
+      "temp": true
+    }
+  ],
+  "text": "Condicional: quando um ou mais Tesouro entram em campo sob seu controle, até duas outras criaturas aliadas diferentes, escolhidas aleatoriamente, ganham +1 de Ataque até o fim do turno."
+}

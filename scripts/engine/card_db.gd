@@ -280,6 +280,11 @@ static func _validate_card(id: String, cd: Dictionary) -> void:
 			err.call(
 				"activated.exhaust só pode ser usado por unidades; artefatos usam once_per_turn"
 			)
+		if act.has("sacrifice_artifacts"):
+			var payment: Variant = act["sacrifice_artifacts"]
+			if not payment is Dictionary or String(payment.get("card", "")).is_empty() or int(payment.get("amount", 0)) <= 0 \
+					or act.has("extra_cost") or act.get("sacrifice_self", false):
+				err.call("activated.sacrifice_artifacts: requer card, amount positivo e nenhum outro custo de sacrifício")
 		if act.has("extra_cost"):
 			var extra: Dictionary = act["extra_cost"]
 			if extra.get("kind", "") != "pay_one_of":
