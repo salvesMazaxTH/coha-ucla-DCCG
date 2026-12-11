@@ -2164,8 +2164,14 @@ func _partition_desktop_permanents(area: Rect2, artifacts: int, charms: int, fac
 		Rect2(area.position + Vector2(width + DESKTOP_PERMANENT_GAP, 0.0), Vector2(usable - width, area.size.y))]
 
 
+## Both player perspectives use the left shelf. The opponent on phones keeps its
+## separate, top-left rail above the sanctuary to avoid the hand and play lane.
+func _uses_left_permanent_shelf(p: int) -> bool:
+	return p == viewer or not _is_phone()
+
+
 func enchantment_rail_rect(p: int) -> Rect2:
-	if not _is_phone():
+	if _uses_left_permanent_shelf(p):
 		return _desktop_permanent_rects[p][1] if _desktop_permanent_rects.has(p) else _desktop_permanent_rect(p)
 	var rect := _side_rail_rect(p)
 	var width := clampf(rect.size.x * 0.35, 103.0, 246.0)
@@ -2173,7 +2179,7 @@ func enchantment_rail_rect(p: int) -> Rect2:
 
 
 func artifact_rail_rect(p: int) -> Rect2:
-	if not _is_phone():
+	if _uses_left_permanent_shelf(p):
 		return _desktop_permanent_rects[p][0] if _desktop_permanent_rects.has(p) else _desktop_permanent_rect(p)
 	var rect := _side_rail_rect(p)
 	if g != null and not g.players[p].get("enchantments", []).is_empty():
@@ -2286,27 +2292,26 @@ func _artifact_groups(p: int, enchantments := false) -> Array:
 func _render_permanent_rails(p: int) -> void:
 	var artifacts := _artifact_groups(p)
 	var charms := _artifact_groups(p, true)
-	var desktop := not _is_phone()
+	var left_shelf := _uses_left_permanent_shelf(p)
 	var scale := ArtifactRailScript.CARD_SCALE
-	if desktop:
+	if left_shelf:
 		var area := _desktop_permanent_rect(p)
 		scale = _desktop_permanent_scale(p, artifacts.size() + charms.size(), area)
 		_desktop_permanent_rects[p] = _partition_desktop_permanents(area, artifacts.size(), charms.size(), scale)
 	_render_side_rail(p, false, artifacts, scale)
 	if not charms.is_empty():
-		_render_side_rail(p, true, charms, scale if desktop else 0.54)
+		_render_side_rail(p, true, charms, scale if left_shelf else 0.54)
 
 
 func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) -> void:
-	var desktop := not _is_phone()
+	var left_shelf := _uses_left_permanent_shelf(p)
 	var rect := enchantment_rail_rect(p) if enchantments else artifact_rail_rect(p)
-	# On mobile keep the established layout and tap targets. On desktop +N sits beside the cards.
 	var face_width := CardView.BASE.x * scale + 2.0 * ArtifactRailScript.INSET
-	var compact: bool = rect.size.x < face_width + ArtifactRailScript.OVERFLOW_WIDTH if desktop else (
+	var compact: bool = rect.size.x < face_width + ArtifactRailScript.OVERFLOW_WIDTH if left_shelf else (
 		enchantments or not g.players[p].get("enchantments", []).is_empty())
-	var pitch := 57.0 if desktop and enchantments else ArtifactRailScript.PITCH
+	var pitch := 57.0 if left_shelf and enchantments else ArtifactRailScript.PITCH
 	var overflow := groups.size() > ArtifactRailScript.capacity(rect.size.x, false, scale, pitch)
-	if not desktop and compact and overflow:
+	if not left_shelf and compact and overflow:
 		scale = minf(scale, 0.55)
 	var capacity := ArtifactRailScript.capacity(rect.size.x, overflow and not compact, scale, pitch)
 	var visible_groups := groups if not overflow else groups.slice(-capacity)
@@ -2322,11 +2327,11 @@ func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) 
 				"goal": goal, "count": groups[i].size()})
 	var piece := ("enchantment_rail%d" if enchantments else "artifact_rail%d") % p
 	var tint := ENCHANT_TINT if enchantments else _leader_color(p)
-	var signature := [rect.size, hidden, hidden_targets, tint, compact, desktop, hidden_goals]
+	var signature := [rect.size, hidden, hidden_targets, tint, compact, left_shelf, hidden_goals]
 	var rail: Control = _kept_piece(piece, signature)
 	if rail == null:
 		rail = ArtifactRailScript.new()
-		rail.setup(rect.size.x, tint, hidden, hidden_targets, enchantments, compact, rect.size.y, desktop, hidden_goals)
+		rail.setup(rect.size.x, tint, hidden, hidden_targets, enchantments, compact, rect.size.y, left_shelf, hidden_goals)
 		rail.overflow_requested.connect(_open_artifact_grid.bind(p, enchantments))
 		table_keeper.keep(layer, piece, rail, signature)
 	rail.position = rect.position
@@ -3296,13 +3301,9 @@ func _render_hand_limit_warning() -> void:
 		warning.setup()
 		table_keeper.keep(layer, "hand_limit_warning", warning, signature)
 	_hand_limit_warning = warning
-	if _is_phone():
-		# Mobile still keeps its own permanents on the right.
-		warning.position = Vector2(maxf(SANCTUARY_X, -position.x + 12.0), minf(782.0, _screen_bottom() - warning.size.y - 18.0))
-	else:
-		# The former desktop permanent shelf is clear of the Sanctuary and the hand.
-		var shelf := _side_rail_rect(viewer)
-		warning.position = Vector2(shelf.end.x - warning.size.x, minf(shelf.position.y, _screen_bottom() - warning.size.y - 18.0))
+	# The old right shelf is clear now, opposite the permanents in both layouts.
+	var shelf := _side_rail_rect(viewer)
+	warning.position = Vector2(shelf.end.x - warning.size.x, minf(shelf.position.y, _screen_bottom() - warning.size.y - 18.0))
 	_show_hand_limit_count(n)
 
 

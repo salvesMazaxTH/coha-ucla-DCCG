@@ -209,8 +209,11 @@ func _check_phone_enemy_rail() -> void:
 	var enemy := game.opponent(main.viewer)
 	game.players[enemy]["relics"].append(Card.new(game._uid(), "cristal_do_poder", enemy, "relics"))
 	var first: Card = game.players[enemy]["relics"][0]
+	var own := Card.new(game._uid(), "cristal_do_poder", main.viewer, "relics")
+	game.players[main.viewer]["relics"].append(own)
 	for i in range(8):
 		game.players[enemy]["hand"].append(Card.new(game._uid(), "bola_de_fogo", enemy, "hand"))
+		game.players[main.viewer]["hand"].append(Card.new(game._uid(), "labareda", main.viewer, "hand"))
 	for w: Vector2i in [Vector2i(1600, 1034), Vector2i(2048, 922)]:
 		root.size = w
 		await process_frame
@@ -224,8 +227,17 @@ func _check_phone_enemy_rail() -> void:
 		for back: CardView in main.enemy_hand_backs.values():
 			free_of_hand = free_of_hand and not card_rect.intersects(main.visual_rect_of(back))
 		_check(free_of_hand and enemy_rail.end.x < hud.position.x and hud.position.x - card.position.x - card.size.x < 40.0
-			and enemy_rail.end.y < TableView.ENEMY_LANE.position.y and own_rail.position.y == 680.0,
+			and enemy_rail.end.y < TableView.ENEMY_LANE.position.y,
 			"phone %s: enemy artifact sits just left of the orbs, clear of the whole hand and both lanes" % w)
+		var own_hud: Control = main.table_keeper._nodes["mana_orbs%d" % main.viewer]
+		var own_card: CardView = main.views[own.uid]
+		var own_bounds: Rect2 = main.visual_rect_of(own_card)
+		var own_hand_clear := true
+		for hand_card: CardView in main._hand_views_in_order:
+			own_hand_clear = own_hand_clear and not own_bounds.intersects(main.visual_rect_of(hand_card))
+		_check(own_rail.end.x < own_hud.position.x and own_hand_clear and own_rail.position.y > TableView.ENEMY_LANE.end.y,
+			"phone %s: own artifact stays to the left, clear of the large hand" % w)
+		_check(main._hand_limit_warning.position.x > own_rail.end.x, "phone %s: overdraw warning is opposite the left rail" % w)
 	for id: String in CardDB.data()["cards"]:
 		if CardDB.is_relic(CardDB.card(id)) and id != first.card_id:
 			game.players[enemy]["relics"].append(Card.new(game._uid(), id, enemy, "relics"))
