@@ -1,0 +1,26 @@
+{
+  "name": "Ouro à Proa",
+  "description": "Pressione cedo com seus Goblins e abra caminho para o Marujo. Use A Parte de Cada Um e a Garimpeira para juntar Tesouro, e invista esse ouro no seu melhor atacante com o Acumulador. Baltazar e Gobtur convertem uma parte da reserva em remoção e Escudo quando chega a hora de atacar.",
+  "order": 30,
+  "commander": "baltazar",
+  "cards": {
+    "dragaozinho_flamejante": 2,
+    "goblin_das_brasas": 3,
+    "furador_de_casca": 3,
+    "vael": 2,
+    "estrondador_igneo": 2,
+    "bola_de_fogo": 3,
+    "bronca_do_avo": 2,
+    "devolucao_ao_remetente": 1,
+    "frenesi_escarlate": 1,
+    "marujo_bolso_furado": 3,
+    "acumulador_do_porao": 3,
+    "garimpeira_do_veio_cego": 3,
+    "naelys": 2,
+    "mestre_do_lastro": 3,
+    "gobtur_rei_do_ouro": 2,
+    "margazao": 2,
+    "a_parte_de_cada_um": 2
+  },
+  "ai_profile": "midrange"
+}
