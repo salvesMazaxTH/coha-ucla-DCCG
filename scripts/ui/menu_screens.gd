@@ -3,6 +3,7 @@ extends RefCounted
 ## The screens around a match: title menu, Google sign-in, deck hub (AI, hot-seat and online),
 ## room code entry, waiting room and the deck list. Main (`host`) owns the stage they are drawn on.
 
+const DeckFormatSealScript = preload("res://scripts/ui/deck_format_seal.gd")
 const HubGlyphIconScript = preload("res://scripts/ui/hub_glyph_icon.gd")
 const DomainIconRowScript = preload("res://scripts/ui/domain_icon_row.gd")
 const DeckLeaderTooltipScript = preload("res://scripts/ui/deck_leader_tooltip.gd")
@@ -549,13 +550,9 @@ func _show_format_switch(ai: bool) -> void:
 	button.add_theme_stylebox_override("pressed", hover)
 	button.add_theme_stylebox_override("focus", UITheme.box(Color.TRANSPARENT, 8, UITheme.GOLD_LIGHT, 2))
 	HubGlyphIconScript.attach_to_button(button, HubGlyphIconScript.Kind.ARROW_DOWN, 13, UITheme.GOLD_LIGHT, "right", 16)
-	# The small diamond signals a format control without relying on an unsupported font glyph.
-	var mark := Control.new()
-	mark.position = Vector2(18, 26)
-	mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	mark.draw.connect(func():
-		mark.draw_colored_polygon(PackedVector2Array([Vector2(0, -7), Vector2(6, 0), Vector2(0, 7), Vector2(-6, 0)]), UITheme.GOLD))
-	button.add_child(mark)
+	var seal := DeckFormatSealScript.make(hub_format, true, 26.0)
+	seal.position = Vector2(6, 13)
+	button.add_child(seal)
 	host.layer.add_child(button)
 
 
@@ -612,12 +609,15 @@ func _open_format_picker(ai: bool) -> void:
 		option.add_theme_stylebox_override("pressed", hover)
 		option.add_theme_stylebox_override("focus", UITheme.box(Color.TRANSPARENT, 5, UITheme.GOLD_LIGHT, 2))
 		var name_label: Label = host.make_label(DeckDB.format_label(format).to_upper(), 20, UITheme.GOLD_LIGHT if selected else UITheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "title_bold")
-		name_label.position = Vector2(18, 9)
-		name_label.size = Vector2(340, 28)
+		name_label.position = Vector2(58, 9)
+		name_label.size = Vector2(300, 28)
 		option.add_child(name_label)
 		var detail: Label = host.make_label(descriptions[format], 16, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_LEFT, "body")
-		detail.position = Vector2(18, 39)
-		detail.size = Vector2(340, 24)
+		detail.position = Vector2(58, 39)
+		detail.size = Vector2(300, 24)
+		var seal := DeckFormatSealScript.make(format, selected, 34.0)
+		seal.position = Vector2(14, 19)
+		option.add_child(seal)
 		option.add_child(detail)
 		if selected:
 			HubGlyphIconScript.attach_to_button(option, HubGlyphIconScript.Kind.CHECK, 17, UITheme.GOLD_LIGHT, "right", 18)

@@ -79,67 +79,109 @@ static func _overlay_button(caption: String) -> Button:
 
 
 static func _open_related(parent: Control, width: float, card_id: String, commander_rules: bool) -> void:
+	var links := CardRelations.for_card(card_id)
+	if links.is_empty():
+		return
 	var overlay := ColorRect.new()
 	overlay.name = "RelatedBrowser"
 	overlay.color = Color("#111318")
 	overlay.focus_mode = Control.FOCUS_ALL
 	parent.add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var close := overlay.queue_free
+	if links.size() == 1:
+		_show_related_card(overlay, width, String(links[0]["id"]), commander_rules, close)
+	else:
+		_show_related_grid(overlay, width, card_id, commander_rules)
 	overlay.gui_input.connect(func(event: InputEvent):
 		if event.is_action_pressed("ui_cancel"):
 			overlay.accept_event()
-			overlay.queue_free())
-	_draw_related(overlay, width, card_id, commander_rules, true)
+			var back := overlay.get_node_or_null("RelatedBack") as Button
+			if back != null:
+				back.pressed.emit())
 	overlay.grab_focus()
 
 
-static func _draw_related(overlay: ColorRect, width: float, card_id: String, commander_rules: bool, listing: bool) -> void:
+static func _clear_related(overlay: Control) -> void:
 	for child in overlay.get_children():
 		overlay.remove_child(child)
 		child.queue_free()
-	var back := _overlay_button("‹ Voltar")
+
+
+static func _related_back(overlay: Control, action: Callable) -> void:
+	var back := _overlay_button("< Voltar")
+	back.name = "RelatedBack"
 	back.position = Vector2(30.0, 50.0)
 	back.size = Vector2(170.0, 74.0)
-	back.pressed.connect(overlay.queue_free)
-	if listing:
-		var heading := Label.new()
-		heading.text = "Cartas associadas  /  " + String(CardDB.card(card_id)["name"])
-		heading.add_theme_font_override("font", UITheme.font("bold"))
-		heading.add_theme_font_size_override("font_size", 37)
-		heading.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
-		var list_width := minf(810.0, width - 80.0)
-		heading.position = Vector2((width - list_width) * 0.5, 148.0)
-		overlay.add_child(heading)
-		var scroll := ScrollContainer.new()
-		scroll.name = "RelatedList"
-		scroll.anchor_bottom = 1.0
-		scroll.offset_left = heading.position.x
-		scroll.offset_right = heading.position.x + list_width
-		scroll.offset_top = 220.0
-		scroll.offset_bottom = -35.0
-		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-		overlay.add_child(scroll)
-		var rows := VBoxContainer.new()
-		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rows.add_theme_constant_override("separation", 12)
-		scroll.add_child(rows)
-		for entry: Dictionary in CardRelations.for_card(card_id):
-			var related_id := String(entry["id"])
-			var title := String(CardDB.card(related_id)["name"])
-			var row := _overlay_button("%s     ·     %s  ›" % [entry["label"], title])
-			row.custom_minimum_size.y = 74.0
-			row.pressed.connect(_draw_related.bind(overlay, width, related_id, commander_rules, false))
-			rows.add_child(row)
-	else:
-		build(overlay, width, card_id, {}, -1, "", 0, {}, commander_rules, false)
-		var links := CardRelations.for_card(card_id)
-		if not links.is_empty():
-			var more := _overlay_button("Cartas associadas  ·  %d" % links.size())
-			more.position = Vector2(width / 2.0 + 12.0, 50.0)
-			more.size = Vector2(360.0, 74.0)
-			more.pressed.connect(_draw_related.bind(overlay, width, card_id, commander_rules, true))
-			overlay.add_child(more)
+	back.pressed.connect(action)
 	overlay.add_child(back)
+
+
+static func _show_related_card(overlay: ColorRect, width: float, card_id: String, commander_rules: bool, back: Callable) -> void:
+	_clear_related(overlay)
+	build(overlay, width, card_id, {}, -1, "", 0, {}, commander_rules)
+	_related_back(overlay, back)
+	overlay.grab_focus()
+
+
+static func _show_related_grid(overlay: ColorRect, width: float, card_id: String, commander_rules: bool) -> void:
+	_clear_related(overlay)
+	var links := CardRelations.for_card(card_id)
+	var heading := Label.new()
+	heading.text = "Cartas associadas"
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	heading.size = Vector2(width - 64.0, 48.0)
+	heading.position = Vector2(32.0, 68.0)
+	heading.add_theme_font_override("font", UITheme.font("bold"))
+	heading.add_theme_font_size_override("font_size", 36)
+	heading.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+	overlay.add_child(heading)
+
+	var scroll := ScrollContainer.new()
+	scroll.name = "RelatedGrid"
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll.offset_left = 32.0
+	scroll.offset_right = -32.0
+	scroll.offset_top = 150.0
+	scroll.offset_bottom = -32.0
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	overlay.add_child(scroll)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(center)
+	var grid := GridContainer.new()
+	grid.columns = mini(links.size(), clampi(int((width - 64.0) / 290.0), 1, 4))
+	grid.add_theme_constant_override("h_separation", 20)
+	grid.add_theme_constant_override("v_separation", 22)
+	center.add_child(grid)
+	var scale := minf(2.0, maxf(0.7, (width - 96.0) / CardView.BASE.x))
+	for entry: Dictionary in links:
+		var related_id := String(entry["id"])
+		var label := String(entry["label"])
+		var card := CardView.new().setup(related_id, {}, scale)
+		card.commander_rules = commander_rules
+		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tile := _overlay_button("")
+		tile.custom_minimum_size = card.size + Vector2(12.0, 46.0)
+		tile.tooltip_text = "%s: %s" % [label, CardDB.card(related_id)["name"]]
+		card.position = Vector2(6.0, 6.0)
+		tile.add_child(card)
+		var relation_label := Label.new()
+		relation_label.text = label
+		relation_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		relation_label.add_theme_font_override("font", UITheme.font("bold"))
+		relation_label.add_theme_font_size_override("font_size", 20)
+		relation_label.add_theme_color_override("font_color", UITheme.GOLD_LIGHT)
+		relation_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		relation_label.position = Vector2(6.0, card.size.y + 8.0)
+		relation_label.size = Vector2(card.size.x, 32.0)
+		tile.add_child(relation_label)
+		tile.pressed.connect(_show_related_card.bind(overlay, width, related_id, commander_rules,
+			_show_related_grid.bind(overlay, width, card_id, commander_rules)))
+		grid.add_child(tile)
+	_related_back(overlay, overlay.queue_free)
+	overlay.grab_focus()
 
 
 ## How big the big card is drawn: the usual size, or a bit smaller when the Modificadores column

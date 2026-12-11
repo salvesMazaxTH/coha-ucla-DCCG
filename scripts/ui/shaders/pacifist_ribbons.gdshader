@@ -1,37 +1,26 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Two mirrored narrow strips. Logical pixels stay identical on desktop and mobile.
-// No noise textures, screen reads, particles or per-pixel loops.
 uniform float phase = 0.0;
-varying vec4 tint;
 
-void vertex() {
-	tint = COLOR;
+// White butterflies drift beside the card; their wings open and close independently.
+float butterfly(vec2 p, float time, float offset) {
+    float cycle = fract(time * 0.105 + offset);
+    vec2 center = vec2(15.0 + 3.3 * sin(time * 1.15 + offset * 13.0), 117.0 - cycle * 106.0);
+    vec2 q = p - center;
+    float flap = 0.42 + 0.58 * abs(sin(time * 4.5 + offset * 9.0));
+    float x = abs(q.x);
+    float upper = length((vec2(x, q.y) - vec2(2.5 * flap, -1.7)) / vec2(2.9 * flap + 0.7, 3.5));
+    float lower = length((vec2(x, q.y) - vec2(2.0 * flap, 2.0)) / vec2(2.4 * flap + 0.6, 2.5));
+    float wings = 1.0 - smoothstep(0.76, 1.08, min(upper, lower));
+    float body = (1.0 - smoothstep(0.35, 0.85, abs(q.x))) * (1.0 - smoothstep(3.0, 4.1, abs(q.y)));
+    float fade = smoothstep(0.0, 0.12, cycle) * (1.0 - smoothstep(0.86, 1.0, cycle));
+    return max(wings * 0.9, body) * fade;
 }
 
 void fragment() {
-	vec2 p = (UV - vec2(0.5)) * vec2(22.0, 128.0);
-	float t = TIME + phase;
-	float breath = 0.5 - 0.5 * cos(t * 1.8);
-	float envelope = 1.0 - smoothstep(26.0, 62.0, abs(p.y));
-	float fold = (1.6 + 1.5 * breath) * sin(p.y * 0.086 + t * 1.45);
-	float rail = abs(p.x - fold);
-	float halo = (1.0 - smoothstep(0.9, 6.7, rail)) * 0.43 * envelope;
-	float silk = (1.0 - smoothstep(0.4, 1.95, rail)) * envelope * (0.54 + 0.34 * breath);
-	// A slower highlight runs outward along the silk, then fades rather than flashing.
-	float sweep_y = mix(6.0, 60.0, fract(t * 0.46));
-	float sweep = (1.0 - smoothstep(0.0, 13.0, abs(abs(p.y) - sweep_y))) * envelope;
-	float glint = (1.0 - smoothstep(0.25, 1.1, rail)) * sweep * 0.6;
-	// Ivory, almond-shaped olive-leaf engraving at the fold.
-	float leaf_y = p.y + 4.0;
-	float leaf_x = p.x - 0.15 * leaf_y;
-	float leaf_distance = abs(leaf_x) + abs(leaf_y) * 0.36;
-	float leaf = (1.0 - smoothstep(2.9, 4.0, leaf_distance)) * 0.82;
-	float spine = (1.0 - smoothstep(0.05, 0.85, abs(leaf_x))) * leaf;
-	float alpha = clamp(halo + silk + leaf + glint, 0.0, 0.96);
-	vec3 jade = vec3(0.29, 0.79, 0.63);
-	vec3 ivory = vec3(0.98, 0.96, 0.80);
-	float gleam = clamp(silk * 0.6 + glint + leaf * 0.48 + spine * 0.46, 0.0, 1.0);
-	COLOR = vec4(mix(jade, ivory, gleam) * tint.rgb, alpha * tint.a);
+    vec2 p = UV * vec2(30.0, 128.0);
+    float t = TIME + phase;
+    float forms = max(butterfly(p, t, 0.12), butterfly(p, t, 0.59));
+    COLOR = vec4(vec3(0.98, 0.99, 0.94), forms * COLOR.a);
 }

@@ -1935,6 +1935,15 @@ func _render_board(p: int, y: float) -> void:
 	for i in board.size():
 		var unit: Card = board[i]
 		var unit_view_data := unit.to_dict()
+		if g.phase == "combat" and not g.has_kw(unit, "pacifista"):
+			var life_strike := g.has_combat_life_charge(unit)
+			if not life_strike:
+				for source: Card in g.players[p]["board"]:
+					if g._is_life_strike_source(source):
+						life_strike = true
+						break
+			if life_strike:
+				unit_view_data["combat_life_highlight"] = true
 		if g.has_combat_life_charge(unit):
 			var granted: Array = unit_view_data.get("aura_keywords", [])
 			if not granted.has("sobrepujanca"):

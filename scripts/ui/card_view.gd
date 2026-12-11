@@ -321,6 +321,8 @@ static var _rapidez_sparks_shader: Shader
 var _rapidez_sparks: ColorRect = null ## animated sparks circling a fast unit during combat (see _place_rapidez_sparks)
 static var _fragment_aura_shader: Shader
 var _fragment_aura: ColorRect = null ## animated violet cracks and shards of a unit bearing Fragmentos (see _place_fragment_aura)
+static var _life_strike_material: ShaderMaterial
+var _life_strike_glow: ColorRect
 static var _card_glow_shader: Shader
 var _card_glow: ColorRect = null ## animated rings, legendary shine, stun stars and sleepy "z"s (see _place_card_glow)
 
@@ -334,6 +336,7 @@ const BADGES := {
 	"vigilancia": Color("#ffe39a"),
 	"obsessao": Color("#ff7f6e"),
 	"prudencia": Color("#9fd0ff"),
+	"pacifista": Color("#f3f5ed"),
 	"prontidao": Color("#ffd27a"),
 	"intimidacao": Color("#ffa24d"),
 	"salvaguarda": Color("#9ff0d0"),
@@ -464,7 +467,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	set_process(true)
 	# Tags and target badges belong to the previous state; the shield shader child can safely be reused.
 	for child in get_children():
-		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _fragment_aura and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
+		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _fragment_aura and child != _life_strike_glow and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
 			remove_child(child)
 			child.queue_free()
 	if is_instance_valid(_card_glow):
@@ -481,6 +484,8 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 		_rapidez_sparks.hide()
 	if is_instance_valid(_fragment_aura):
 		_fragment_aura.hide()
+	if is_instance_valid(_life_strike_glow):
+		_life_strike_glow.hide()
 	if inst.has("damage") and _keywords(CardDB.card_for(id, inst)).has("furtividade"):
 		_stealth()
 	queue_redraw()
@@ -911,7 +916,7 @@ func _place_rapidez_sparks(face_origin: Vector2, pop: float, s: float, active: b
 	if not _rapidez_sparks.visible:
 		_rapidez_sparks.visible = true
 
-## Two slender edge strips keep the art and stats clear. The GPU moves the silk;
+## Two slender edge strips keep the art and stats clear. The GPU animates the butterflies;
 ## CardView only lays it out when the pose of the card is redrawn.
 func _place_pacifist_ribbons(face_origin: Vector2, pop: float, s: float) -> void:
 	if not pacifist_ribbons or face_down or fatigue > 0:
@@ -920,23 +925,23 @@ func _place_pacifist_ribbons(face_origin: Vector2, pop: float, s: float) -> void
 		return
 	if _pacifist_ribbons == null:
 		_pacifist_ribbons = Control.new()
-		_pacifist_ribbons.name = &"PacifistRibbons"
+		_pacifist_ribbons.name = &"PacifistButterflies"
 		_pacifist_ribbons.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var silk := ShaderMaterial.new()
-		silk.shader = PACIFIST_RIBBON_SHADER
-		silk.set_shader_parameter("phase", float(posmod(uid, 17)) * 0.37)
+		var butterflies := ShaderMaterial.new()
+		butterflies.shader = PACIFIST_RIBBON_SHADER
+		butterflies.set_shader_parameter("phase", float(posmod(uid, 17)) * 0.37)
 		for i in 2:
 			var strip := ColorRect.new()
-			strip.size = Vector2(22.0, 128.0)
+			strip.size = Vector2(30.0, 128.0)
 			strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			strip.material = silk
+			strip.material = butterflies
 			if i == 1:
-				strip.position.x = BASE.x + 18.0
+				strip.position.x = BASE.x + 26.0
 				strip.scale.x = -1.0
 			_pacifist_ribbons.add_child(strip)
 		add_child(_pacifist_ribbons)
 	var face_scale := s * pop
-	var origin := face_origin + Vector2(-9.0 * face_scale, (_face_size.y * pop - 128.0 * face_scale) * 0.49)
+	var origin := face_origin + Vector2(-13.0 * face_scale, (_face_size.y * pop - 128.0 * face_scale) * 0.49)
 	if _pacifist_ribbons.position != origin:
 		_pacifist_ribbons.position = origin
 	if _pacifist_ribbons.scale.x != face_scale:
@@ -1777,6 +1782,7 @@ func _body_rim(rect: Rect2, rad: float, color: Color, width: float) -> void:
 func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector2, pop: float) -> void:
 	var s: float = look["s"]
 	var art: Rect2 = look["art"]
+	_place_life_strike_glow(face_origin, pop, s, bool(look["is_token"]))
 
 	# the shield dome (shield_dome.gdshader): the GPU animates it, the card stays still
 	_place_shield_dome(face_origin, pop, s, inst.get("shield", false), inst.get("magic_shield", false), inst.get("supreme_shield", false))
@@ -1798,6 +1804,27 @@ func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector
 		# a dark violet veil over the art, then the skull medallion on the upper-right corner
 		draw_colored_polygon(_art_window, Color("#2a0a4a", 0.28))
 		_doom_badge(Vector2(art.end.x - 11 * s, art.position.y + 11 * s), 10 * s, s)
+
+
+func _place_life_strike_glow(face_origin: Vector2, pop: float, s: float, is_token: bool) -> void:
+	if face_down or not inst.get("combat_life_highlight", false):
+		if is_instance_valid(_life_strike_glow):
+			_life_strike_glow.hide()
+		return
+	if _life_strike_material == null:
+		_life_strike_material = ShaderMaterial.new()
+		_life_strike_material.shader = load("res://scripts/ui/shaders/life_strike_gem.gdshader")
+	if not is_instance_valid(_life_strike_glow):
+		_life_strike_glow = ColorRect.new()
+		_life_strike_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_life_strike_glow.material = _life_strike_material
+		add_child(_life_strike_glow)
+	var center := Vector2(_face_size.x - (25.0 if is_token else 14.0) * s, _face_size.y - (26.0 if is_token else 15.0) * s)
+	# Extend beyond the gem: the board cards are small and the cue must read at playing distance.
+	var radius := 39.0 * s * pop
+	_life_strike_glow.position = face_origin + center * pop - Vector2.ONE * radius
+	_life_strike_glow.size = Vector2.ONE * radius * 2.0
+	_life_strike_glow.show()
 
 ## Layer 4 (still): keywords, tribe, name, rules panel, seals and the stat gems.
 func _draw_lettering_and_gems(look: Dictionary) -> void:
@@ -2841,6 +2868,11 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 	var g := r * 0.8 # glyph radius
 	var lit := col.lightened(0.15)
 	match kw:
+		"pacifista":
+			draw_line(c + Vector2(-0.42, -0.78) * g, c + Vector2(-0.42, 0.82) * g, Color("#e8e9df"), 1.8 * s, true)
+			var flag := _unit_pts(c, g, [[-0.38, -0.72], [-0.06, -0.80], [0.28, -0.65], [0.68, -0.72], [0.68, -0.04], [0.28, 0.04], [-0.06, -0.10], [-0.38, -0.02]])
+			draw_colored_polygon(flag, Color("#fffef5"))
+			draw_polyline(_unit_pts(c, g, [[-0.05, -0.67], [0.28, -0.53], [0.60, -0.59]]), Color("#c9d5d4"), 0.7 * s, true)
 		"provocacao": # a tower with a shut portcullis: the way is barred
 			_taunt_gate_glyph(c + Vector2(0, 0.05 * g), g * 1.08, lit, 1.0, s)
 		"voo": # a wing, feathers trailing down-left
