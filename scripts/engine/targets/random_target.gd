@@ -25,6 +25,7 @@ const SPECS := {
 	"random_enemy_unit_spread": { "side": "enemy", "pick": "hits" },
 	"random_enemy_spread": { "side": "enemy", "leader": "always", "pick": "hits" },
 	"random_frozen_enemy_unit": { "side": "enemy", "state": "frozen" },
+	"lowest_life_enemy_unit": { "side": "enemy", "pick": "lowest_life" },
 	"most_wounded_enemy_unit": { "side": "enemy", "pick": "most_damaged" },
 	"strongest_enemy_units": { "side": "enemy", "pick": "strongest" },
 	"random_enemy_and_adjacent": { "side": "enemy", "pick": "adjacent" },
@@ -50,6 +51,8 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 			return _pick_distinct(context, effect)
 		"adjacent":
 			return _pick_with_neighbours(context, effect)
+		"lowest_life":
+			return _pick_lowest_life(context, effect)
 		"strongest":
 			return _pick_strongest(context, effect)
 		"most_damaged":
@@ -164,6 +167,18 @@ func _pick_with_neighbours(context: EffectContext, effect: Effect) -> Array:
 		if not effect.is_already_applied_to(board[index]):
 			uids.append(board[index].uid)
 	return uids
+
+## Lowest positive current Vida; board order breaks ties.
+func _pick_lowest_life(context: EffectContext, effect: Effect) -> Array:
+	var best_uid := 0
+	var best_life := 0
+	for unit: Card in _candidate_units(context, effect):
+		var life := context.game.hp_left(unit)
+		if life > 0 and (best_uid == 0 or life < best_life):
+			best_life = life
+			best_uid = unit.uid
+	return [] if best_uid == 0 else [best_uid]
+
 
 ## The unit that took the most damage; a tie is rolled.
 func _pick_most_damaged(context: EffectContext, effect: Effect) -> Array:

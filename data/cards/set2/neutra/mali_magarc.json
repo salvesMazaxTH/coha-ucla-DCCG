@@ -8,7 +8,7 @@
   "cost": 4,
   "atk": 2,
   "hp": 5,
-  "keywords": [],
+  "keywords": ["escudo_magico"],
   "art": "neutra/mali_magarc.webp",
   "effects": [
     {
@@ -16,6 +16,7 @@
       "action": "add_card",
       "card": "ruptura_de_magarc",
       "to": "hand",
+      "unless_already_in_hand": true,
       "target": "none"
     }
   ],
@@ -23,7 +24,7 @@
     "into": "mali_magarc_primordial",
     "cost": 4
   },
-  "text": "Ao Entrar: cria uma Ruptura de Magarc na sua mão.\nTransformar (4): Mali Magarc Primordial.",
+  "text": "Ao Entrar: se você não tiver uma Ruptura de Magarc na mão, cria uma na sua mão.\nTransformar (4): Mali Magarc Primordial.",
   "flavor": [
     "Fui rei da magia quando ela ainda não tinha nome. Vocês chamam de feitiço o que pediram emprestado de mim.",
     "Antes do primeiro feitiço havia o dragão. O feitiço foi o que sobrou dele."

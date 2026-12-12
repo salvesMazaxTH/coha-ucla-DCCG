@@ -3,21 +3,28 @@ extends Effect
 ## "add_card": creates a brand new copy of card `card` for the controller (use it with target "none").
 ##   "card": the card id (e.g. "bola_de_neve").
 ##   "to": "deck_top" (default, the next draw) or "hand".
+##   "unless_already_in_hand": skips creation if the controller already holds that card id.
 ##   "depth": only for "deck_top", the card lands at a random place among the top `depth` cards (default 1 = the very top).
 ## A Bola de Neve created while its owner is at Grande level is born Grande (GameState._move does it).
 
 var card_id := ""
 var destination := "deck_top"
 var depth := 1
+var unless_already_in_hand := false
 
 func _read_parameters(data: Dictionary) -> void:
 	card_id = String(data.get("card", ""))
 	destination = String(data.get("to", "deck_top"))
 	depth = maxi(1, int(data.get("depth", 1)))
+	unless_already_in_hand = bool(data.get("unless_already_in_hand", false))
 
 func apply(context: EffectContext, _target_uid: int) -> void:
 	var game := context.game
 	var player: Dictionary = game.players[context.controller]
+	if unless_already_in_hand:
+		for held: Card in player["hand"]:
+			if held.card_id == card_id:
+				return
 	var created := Card.new(game._uid(), card_id, context.controller)
 	if destination == "hand":
 		player["hand"].append(created)

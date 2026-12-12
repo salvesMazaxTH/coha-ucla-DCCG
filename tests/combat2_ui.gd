@@ -195,7 +195,65 @@ func _run() -> void:
 	_test_sanctuary_provision_preview()
 	_test_censo_touch_sacrifice()
 	await process_frame
+	await _test_match_modal_during_opponent_play()
+	await process_frame
 	quit(1 if failures else 0)
+
+
+func _test_match_modal_during_opponent_play() -> void:
+	for confirm in [false, true]:
+		main.start_match(true, "agua", "fogo")
+		main.ai_timer.stop()
+		var g: GameState = main.g
+		for p in 2:
+			g.mulligan(p, [])
+		var enemy := g.opponent(main.viewer)
+		g.active = enemy
+		g.phase = "main"
+		g.step = "main1"
+		g.priority = enemy
+		g.window = ""
+		g.players[enemy]["mana_sources"] = [true, true, true]
+		g._sync_mana(enemy)
+		main._render_now()
+		if confirm:
+			main.table_overlays.ask_concede()
+		else:
+			main.table_overlays.open_pause_menu()
+		await process_frame
+		var modal: Control = main.concede_view
+		var canvas := modal.get_parent() as CanvasLayer
+		var focused := root.gui_get_focus_owner()
+		check(canvas != null and canvas.layer > 0 and modal.is_ancestor_of(focused),
+			"match modal opens above table effects and focuses a safe button")
+		var spell := Card.new(g._uid(), "bola_de_fogo", enemy, "hand")
+		g.players[enemy]["hand"].append(spell)
+		var events := g.play_card(enemy, spell.uid, GameState.LEADER_UID[main.viewer])
+		check(not events.is_empty(), "opponent play starts a real spell animation with modal open")
+		if not events.is_empty():
+			main._play_events(events)
+		await process_frame
+		check(main.concede_view == modal and modal.is_visible_in_tree() and root.gui_get_focus_owner() == focused,
+			"opponent animation leaves the current modal visible and focused")
+		var hp: int = g.players[main.viewer]["leader_hp"]
+		if confirm:
+			for pressed: bool in [true, false]:
+				var click := InputEventMouseButton.new()
+				click.button_index = MOUSE_BUTTON_LEFT
+				click.pressed = pressed
+				click.position = focused.get_global_transform_with_canvas() * (focused.size / 2.0)
+				click.global_position = click.position
+				root.push_input(click, true)
+		else:
+			var escape := InputEventKey.new()
+			escape.keycode = KEY_ESCAPE
+			escape.pressed = true
+			root.push_input(escape)
+		check(main.concede_view == null and g.phase != "over" and g.players[main.viewer]["leader_hp"] == hp,
+			"the modal can be dismissed during the animation without conceding or acting on the table")
+		main.ai_timer.stop()
+		main.reset_animation_state()
+		await process_frame
 
 
 func _test_sanctuary_provision_preview() -> void:

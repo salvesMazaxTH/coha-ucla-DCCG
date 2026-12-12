@@ -176,12 +176,12 @@ func _check_battery_refill() -> void:
 		for i in range(2):
 			g.players[p].graveyard.append(Card.new(g._uid(), "labareda", p, "graveyard"))
 		_check(g.can_use_ability(p), "Mali can activate with two spells in graveyard")
-		g.use_ability(p)
+		g.use_ability(p, 0, 0, g.players[p].graveyard.map(func(c: Card): return c.uid))
 		for i in range(8):
 			if g.stack.is_empty():
 				break
 			g.pass_priority(g.priority)
-		_check(int(g.players[p].battery) == cap, "Mali fills an empty Battery to %d" % cap)
+		_check(int(g.players[p].battery) == 1, "Mali restores only one orb with a Battery cap of %d" % cap)
 		if cap == 3:
 			g.players[p].battery = 0
 			var gain: Effect = EffectRegistry.parse_list([{"action": "gain_battery", "amount": 1}])[0]

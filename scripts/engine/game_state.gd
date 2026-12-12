@@ -2848,11 +2848,29 @@ func graveyard_cost_cards(p: int, ab: Dictionary) -> Array:
 	return payers
 
 
-## Pays a graveyard_cost: the oldest matching cards of p's graveyard are banished.
-func _pay_graveyard_cost(p: int, ab: Dictionary) -> void:
-	var payers := graveyard_cost_cards(p, ab)
-	for i in ability_graveyard_cost_amount(ab):
-		var c: Card = payers[i]
+## Resolve every UID before paying anything. Selection is public, but only the controller's
+## eligible graveyard cards can pay; identical printed cards still have distinct UIDs.
+func selected_graveyard_cost_cards(p: int, ab: Dictionary, uids: Array) -> Array[Card]:
+	var chosen: Array[Card] = []
+	if uids.size() != ability_graveyard_cost_amount(ab):
+		return chosen
+	if uids.is_empty():
+		return chosen
+	var eligible := {}
+	for card: Card in graveyard_cost_cards(p, ab):
+		eligible[card.uid] = card
+	for raw_uid in uids:
+		if not (raw_uid is int or (raw_uid is float and is_finite(raw_uid) and raw_uid == floorf(raw_uid))):
+			return []
+		if not eligible.has(int(raw_uid)):
+			return []
+		chosen.append(eligible[int(raw_uid)])
+		eligible.erase(int(raw_uid))
+	return chosen
+
+
+func _pay_graveyard_cost(p: int, payers: Array[Card]) -> void:
+	for c: Card in payers:
 		players[p]["graveyard"].erase(c)
 		players[p]["banished"].append(c)
 		_move(c, "banished")
@@ -3744,15 +3762,19 @@ func block(p: int, blocker_uid: int) -> Array:
 	return flush_events()
 
 
-func use_ability(p: int, target: int = 0, payer: int = 0) -> Array:
+func use_ability(p: int, target: int = 0, payer: int = 0, grave_payers: Array = []) -> Array:
 	_trigger_hold += 1
-	return _end_action_hold(_use_ability(p, target, payer))
+	return _end_action_hold(_use_ability(p, target, payer, grave_payers))
 
 
-func _use_ability(p: int, target: int = 0, payer: int = 0) -> Array:
+func _use_ability(p: int, target: int, payer: int, grave_payers: Array) -> Array:
 	if not can_use_ability(p):
 		return []
 	var ab: Dictionary = CardDB.leader(players[p]["leader_id"])["ability"]
+	var grave_cost := ability_graveyard_cost_amount(ab)
+	var grave_cards := selected_graveyard_cost_cards(p, ab, grave_payers)
+	if grave_payers.size() != grave_cost or grave_cards.size() != grave_cost:
+		return []
 	if ab.has("extra_cost") and not leader_ability_cost_payers(p).has(payer):
 		return []
 	var spec := target_spec(ab["effects"])
@@ -3778,7 +3800,7 @@ func _use_ability(p: int, target: int = 0, payer: int = 0) -> Array:
 				"paid": true,
 			}
 		)
-	_pay_graveyard_cost(p, ab)
+	_pay_graveyard_cost(p, grave_cards)
 	players[p]["ability_used"] = true
 	if ab.has("extra_cost"):
 		_pay_extra_cost(ab["extra_cost"], payer)

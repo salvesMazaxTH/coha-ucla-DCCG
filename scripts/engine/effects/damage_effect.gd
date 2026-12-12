@@ -15,6 +15,7 @@ extends Effect
 ## "amount_from": "own_graveyard_cards" deals `amount` damage per `divisor` cards in the controller's graveyard (Ossada Rancorosa).
 ## "graveyard_kind": with own_graveyard_cards, only cards of that type (unit/spell/artifact) in the graveyard count.
 ## "amount_from": "distinct_spells_cast_this_turn" counts other names cast by the controller this turn.
+## "distinct_spell_damage_tier": {"min_names", "amount_per_name"} replaces the per-name rate at that threshold.
 ## "requires_allied_unit": a card ID (or any ID in a list) must be on the controller's board at resolution.
 ## "spend_momentum": true (with momentum_left) also spends all that Momentum (Curto-Circuito).
 ## "amount_from": "healing_this_round" deals `amount` damage per Vida the controller's Leader and units recovered this turn (Banquete Carmesim).
@@ -26,6 +27,7 @@ extends Effect
 
 var amount := 0
 var amount_from := ""
+var distinct_spell_damage_tier: Dictionary = {}
 var ally_reduce: Dictionary = {}
 var adjacent_amount := 0
 var freezes_target := false
@@ -50,6 +52,7 @@ func _read_parameters(data: Dictionary) -> void:
 	spends_momentum = bool(data.get("spend_momentum", false))
 	amount = int(data.get("amount", 0))
 	amount_from = String(data.get("amount_from", ""))
+	distinct_spell_damage_tier = data.get("distinct_spell_damage_tier", {})
 	ally_reduce = data.get("ally_reduce", {})
 	adjacent_amount = int(data.get("adjacent_amount", 0))
 	freezes_target = bool(data.get("freeze", false))
@@ -106,7 +109,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		if damage_amount <= 0:
 			return
 	if amount_from == "distinct_spells_cast_this_turn":
-		damage_amount = amount * game.distinct_spell_names_cast(context.controller, context.source_id())
+		var names := game.distinct_spell_names_cast(context.controller, context.source_id())
+		var per_name := amount
+		if not distinct_spell_damage_tier.is_empty() and names >= maxi(1, int(distinct_spell_damage_tier.get("min_names", 1))):
+			per_name = int(distinct_spell_damage_tier.get("amount_per_name", amount))
+		damage_amount = per_name * names
 		if damage_amount <= 0:
 			return
 	if amount_from == "healing_this_round":
@@ -148,13 +155,16 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	# the neighbours are found before any damage, so they stay the same if the target dies
 	var neighbour_uids := _neighbours_of(game, victim) if adjacent_amount > 0 else []
 	var damage_dealt := game.deal_damage(target_uid, damage_amount, null)
+	var heal_block_turns := int(raw.get("block_healing_turns_on_hit", 0))
+	if heal_block_turns > 0 and damage_dealt > 0 and victim != null and game.hp_left(victim) > 0:
+		game.block_healing_on_unit(victim, heal_block_turns)
 	# deaths are settled later, so a victim left with no Vida on the board is the one this damage killed
 	if source_gain_per_kill > 0 and victim != null and damage_dealt > 0 and victim.hp_left() <= 0:
 		_grant_kill_bonus(context)
 	for neighbour_uid in neighbour_uids:
 		damage_dealt += game.deal_damage(neighbour_uid, adjacent_amount + amplifier_bonus, null)
 	if heals_by_damage_dealt:
-		game._heal_leader(context.controller, damage_dealt, context.heal_origin())
+		game._heal_leader(context.controller, damage_dealt, context.heal_origin(), game.find_unit(context.self_uid), true)
 		if heals_source_too:
 			_heal_source_unit(context, damage_dealt)
 	# a unit the damage already killed is gone from the board, so find_unit finds nothing to freeze

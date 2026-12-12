@@ -16,12 +16,12 @@
       "zones": [
         "board"
       ],
-      "every_n_events": 2,
+      "every_n_events": 3,
       "action": "draw",
       "target": "own_leader",
       "amount": 1
     }
   ],
-  "text": "Condicional: a cada 2 feitiços que você lança, você compra 1 carta.",
+  "text": "Condicional: a cada 3 feitiços que você lança, você compra 1 carta.",
   "flavor": "Mali jura que nunca a criou. Ela só estoura, toda vez, no mesmo lugar onde ele acabou de conjurar."
 }

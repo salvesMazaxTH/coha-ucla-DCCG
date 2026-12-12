@@ -9,7 +9,7 @@
   "cost": 5,
   "atk": 4,
   "hp": 7,
-  "keywords": ["voo"],
+  "keywords": ["voo", "escudo_magico"],
   "art": "neutra/mali_magarc_primordial.webp",
   "effects": [],
   "activated": {

@@ -424,6 +424,9 @@ func _apply(g: GameState, p: int, m: Dictionary) -> Array:
 		"prepare": return g.prepare_card(p, int(m.get("uid", 0)))
 		"incarnation": return g.cast_incarnation(p, int(m.get("target", 0)), int(m.get("slot", -1)), int(m.get("banish", 0)))
 		"ability": return g.use_ability(p, int(m.get("target", 0)), int(m.get("payer", 0)))
+		"ability_grave_cost":
+			var grave_payers: Variant = m.get("grave_payers")
+			return g.use_ability(p, int(m.get("target", 0)), int(m.get("payer", 0)), grave_payers) if grave_payers is Array and not grave_payers.is_empty() else []
 		"equip_from_field": return g.equip_from_field(p, int(m.get("uid", 0)), int(m.get("target", 0)))
 		"activate": return g.activate(p, int(m.get("uid", 0)), int(m.get("target", 0)), int(m.get("payer", 0)))
 		"effect_choice": return g.choose_effect_option(p, int(m.get("index", -1)), int(m.get("target", 0)))

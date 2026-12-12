@@ -13,6 +13,12 @@ var grave_scroll: ScrollContainer
 var grave_owner := 0
 var grave_filter := "all"
 var grave_drag_ms := -1000 ## last finger-drag in the viewer: taps right after it are not clicks
+var grave_cost_mode := false
+var grave_cost_selected: Array[int] = []
+var _grave_cost_faces := {}
+var _grave_cost_needed := 0
+var _grave_cost_count: Label
+var _grave_cost_confirm: Button
 var search_scroll: ScrollContainer ## the one-row card strip of the open pick window (null when none)
 ## Vislumbrar / Garimpar answer being built: the card order left to right (first = new top card) and the
 ## cards marked to leave the deck. Reset whenever the pending search changes.
@@ -24,6 +30,7 @@ var search_drag_ms := -1000 ## last scroll of that strip: taps and long-presses 
 const SWIPE_START_DISTANCE := 14.0
 
 var host
+var _match_modal_layer: CanvasLayer
 
 func _init(host_node) -> void:
 	host = host_node
@@ -593,13 +600,16 @@ func ask_confirm(title: String, text: String, yes_label: String, no_label: Strin
 	var no: Button = host.make_button(no_label, close_concede)
 	no.custom_minimum_size = Vector2(460, 48)
 	box.add_child(no)
-	_center_modal(box)
+	_mount_match_modal(no)
 
 
-## Opens the dimmed full-screen modal in the persistent `concede_view` slot and returns the empty
-## column (already holding the gold title) for the caller to fill; call `_center_modal(box)` when done.
+## A separate canvas keeps board animations below dialogs even if an FX node raises its z-index.
 func _open_modal_box(title: String) -> VBoxContainer:
+	_match_modal_layer = CanvasLayer.new()
+	_match_modal_layer.name = &"MatchModalLayer"
+	_match_modal_layer.layer = 10
 	host.concede_view = Control.new()
+	host.concede_view.theme = host.theme
 	host.concede_view.set_anchors_preset(Control.PRESET_FULL_RECT)
 	host.concede_view.mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
@@ -618,16 +628,18 @@ func _open_modal_box(title: String) -> VBoxContainer:
 	box.add_theme_constant_override("separation", 14)
 	pc.add_child(box)
 	box.add_child(host.make_label(title, 34, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 6))
-	host.concede_view.add_child(pc)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	host.concede_view.add_child(center)
+	center.add_child(pc)
+	_match_modal_layer.add_child(host.concede_view)
 	return box
 
 
-func _center_modal(box: VBoxContainer) -> void:
-	var pc: Control = box.get_parent()
-	host.add_child(host.concede_view)
-	pc.reset_size()
-	pc.position = (Vector2(host.stage_w, host.STAGE_H) - pc.size) / 2.0
-	host.center_in_screen.call_deferred(pc)
+func _mount_match_modal(safe_button: Button) -> void:
+	host.add_child(_match_modal_layer)
+	safe_button.grab_focus()
 
 
 ## The in-game menu: settings and the ways out, without leaving the match. Same persistent slot as the
@@ -693,7 +705,7 @@ func open_pause_menu() -> void:
 	)
 	leave_button.custom_minimum_size = Vector2(460, 48)
 	box.add_child(leave_button)
-	_center_modal(box)
+	_mount_match_modal(continue_button)
 
 
 ## Confirmation before leaving the table for the main menu (the only way out that isn't a concede).
@@ -707,9 +719,11 @@ func _ask_leave_match() -> void:
 
 
 func close_concede() -> void:
-	if host.concede_view:
-		host.concede_view.queue_free()
-		host.concede_view = null
+	if is_instance_valid(_match_modal_layer):
+		_match_modal_layer.hide()
+		_match_modal_layer.queue_free()
+	_match_modal_layer = null
+	host.concede_view = null
 
 
 func _confirm_concede() -> void:
@@ -724,11 +738,16 @@ const GRAVE_FILTERS := [["all", "TODAS"], ["unit", "CRIATURAS"], ["spell", "FEIT
 
 
 ## Persistent viewer (survives re-renders) for either player's graveyard, newest card first.
-func show_graveyard(p: int) -> void:
-	if host.grave_view and grave_owner == p:
+func picking_graveyard_cost() -> bool:
+	return grave_cost_mode and is_instance_valid(host.grave_view)
+
+
+func show_graveyard(p: int, paying_cost := false) -> void:
+	if host.grave_view and grave_owner == p and not paying_cost and not grave_cost_mode:
 		close_graveyard()
 		return
 	close_graveyard()
+	grave_cost_mode = paying_cost
 	grave_owner = p
 	grave_filter = "requiem" if requiem_uids(p).size() > 0 else "all" # the glow on the icon promised a castable card in here
 	host.grave_view = Control.new()
@@ -764,10 +783,17 @@ func show_graveyard(p: int) -> void:
 
 func close_graveyard() -> void:
 	if host.grave_view:
+		host.grave_view.hide()
 		host.grave_view.queue_free()
 		host.grave_view = null
 		grave_scroll = null
 		grave_panel = null
+	grave_cost_mode = false
+	grave_cost_selected.clear()
+	_grave_cost_faces.clear()
+	_grave_cost_needed = 0
+	_grave_cost_count = null
+	_grave_cost_confirm = null
 
 
 ## Uids of the Réquiem cards the viewer can cast from the own graveyard right now (empty for the opponent's).
@@ -789,8 +815,28 @@ func refresh_graveyard() -> void:
 		grave_panel.remove_child(c)
 		c.queue_free()
 	var entries: Array = host.g.players[grave_owner]["graveyard"].duplicate()
+	var castable_uids: Array = []
+	var payment_hint := ""
+	if grave_cost_mode:
+		if grave_owner != host.viewer or not host.viewer_can_act() or not host.g.can_use_ability(grave_owner, true):
+			close_graveyard()
+			return
+		var ability: Dictionary = CardDB.leader(host.g.players[grave_owner]["leader_id"])["ability"]
+		_grave_cost_needed = host.g.ability_graveyard_cost_amount(ability)
+		if _grave_cost_needed <= 0:
+			close_graveyard()
+			return
+		var kind := String(ability["graveyard_cost"].get("kind", ""))
+		var kinds := {"spell": "feitiços", "unit": "criaturas", "artifact": "artefatos", "enchantment": "encantamentos"}
+		payment_hint = "Escolha %d %s para banir como custo de %s." % [
+			_grave_cost_needed, kinds.get(kind, "cartas"), ability.get("name", "habilidade")]
+		entries = host.g.graveyard_cost_cards(grave_owner, ability)
+		var allowed := entries.map(func(c: Card): return c.uid)
+		grave_cost_selected = grave_cost_selected.filter(func(uid: int): return allowed.has(uid))
+		_grave_cost_faces.clear()
+	else:
+		castable_uids = requiem_uids(grave_owner)
 	entries.reverse() # newest first
-	var castable_uids := requiem_uids(grave_owner)
 	var counts := { "all": entries.size(), "unit": 0, "spell": 0, "artifact": 0, "enchantment": 0, "requiem": castable_uids.size() }
 	for grave_card: Card in entries:
 		var grave_data := CardDB.card(grave_card.card_id)
@@ -818,7 +864,8 @@ func refresh_graveyard() -> void:
 	var grave_owner_leader_name: String = CardDB.leader(host.g.players[grave_owner]["leader_id"])["name"]
 	titles.add_child(
 		host.make_label(
-			"%s · %s · %d %s" % [whose, grave_owner_leader_name, n, "carta" if n == 1 else "cartas"],
+			payment_hint if grave_cost_mode else
+				"%s · %s · %d %s" % [whose, grave_owner_leader_name, n, "carta" if n == 1 else "cartas"],
 			17,
 			UITheme.TEXT_DIM,
 			HORIZONTAL_ALIGNMENT_LEFT,
@@ -839,30 +886,32 @@ func refresh_graveyard() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
 	box.add_child(tabs)
-	var filters: Array = GRAVE_FILTERS.duplicate()
-	if not castable_uids.is_empty():
-		filters.push_front(["requiem", "RÉQUIEM"])
-	for f in filters:
-		var fid: String = f[0]
-		var b: Button = host.make_button(
-			"%s  %d" % [f[1], counts[fid]],
-			func():
-				grave_filter = fid
-				refresh_graveyard(),
-			grave_filter == fid,
-		)
-		b.custom_minimum_size = Vector2(0, 44)
-		b.disabled = counts[fid] == 0 and fid != "all"
-		tabs.add_child(b)
+	tabs.visible = not grave_cost_mode
+	if not grave_cost_mode:
+		var filters: Array = GRAVE_FILTERS.duplicate()
+		if not castable_uids.is_empty():
+			filters.push_front(["requiem", "RÉQUIEM"])
+		for f in filters:
+			var fid: String = f[0]
+			var b: Button = host.make_button(
+				"%s  %d" % [f[1], counts[fid]],
+				func():
+					grave_filter = fid
+					refresh_graveyard(),
+				grave_filter == fid,
+			)
+			b.custom_minimum_size = Vector2(0, 44)
+			b.disabled = counts[fid] == 0 and fid != "all"
+			tabs.add_child(b)
 
 	# card grid
 	var shown: Array = entries
-	if grave_filter == "requiem":
+	if not grave_cost_mode and grave_filter == "requiem":
 		shown = entries.filter(
 			func(grave_card: Card):
 				return castable_uids.has(grave_card.uid),
 		)
-	elif grave_filter != "all":
+	elif not grave_cost_mode and grave_filter != "all":
 		shown = entries.filter(
 			func(grave_card: Card):
 				return CardDB.has_type(CardDB.card(grave_card.card_id), grave_filter),
@@ -899,19 +948,65 @@ func refresh_graveyard() -> void:
 			var cv: CardView = host.new_format_card(grave_card.card_id, host.display_instance_for_card(grave_card), 1.1)
 			cv.snowball_level = int(host.g.players[grave_owner]["snowball"])
 			cv.text_suffix = scale_suffix(grave_owner, CardDB.card(grave_card.card_id), grave_card.card_id)
-			if grave_owner == host.viewer and host.g.is_requiem(grave_card):
+			if not grave_cost_mode and grave_owner == host.viewer and host.g.is_requiem(grave_card):
 				# Réquiem shows the actual cost from here and glows when it can be cast now
 				cv.cost_override = host.g.cost_of(host.viewer, CardDB.card(grave_card.card_id), grave_card)
 				if castable_uids.has(grave_card.uid):
 					cv.highlight = host.OK
-			cv.left_clicked.connect(_grave_card_click)
-			cv.right_clicked.connect(_grave_card_click)
+			if grave_cost_mode:
+				_grave_cost_faces[grave_card.uid] = cv
+				cv.left_clicked.connect(_toggle_grave_cost)
+			else:
+				cv.left_clicked.connect(_grave_card_click)
+				cv.right_clicked.connect(_grave_card_click)
 			grid.add_child(cv)
 		grave_scroll = sc
 		_restore_scroll.call_deferred(sc, keep)
+	if grave_cost_mode:
+		var actions := HBoxContainer.new()
+		actions.alignment = BoxContainer.ALIGNMENT_CENTER
+		actions.add_theme_constant_override("separation", 14)
+		box.add_child(actions)
+		var cancel: Button = host.make_button("CANCELAR", close_graveyard)
+		cancel.custom_minimum_size = Vector2(140, 48)
+		actions.add_child(cancel)
+		_grave_cost_count = host.make_label("", 18, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+		_grave_cost_count.custom_minimum_size = Vector2(170, 48)
+		_grave_cost_count.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		actions.add_child(_grave_cost_count)
+		_grave_cost_confirm = host.make_button("CONFIRMAR BANIMENTO", _confirm_grave_cost, true)
+		_grave_cost_confirm.custom_minimum_size = Vector2(260, 48)
+		actions.add_child(_grave_cost_confirm)
+		_update_grave_cost_selection()
 	host.grave_view.move_to_front()
 	if host.overlay:
 		host.overlay.move_to_front()
+
+
+func _toggle_grave_cost(v: CardView) -> void:
+	if not picking_graveyard_cost() or Time.get_ticks_msec() - grave_drag_ms <= 250 or not _grave_cost_faces.has(v.uid):
+		return
+	if grave_cost_selected.has(v.uid):
+		grave_cost_selected.erase(v.uid)
+	elif grave_cost_selected.size() < _grave_cost_needed:
+		grave_cost_selected.append(v.uid)
+	_update_grave_cost_selection()
+
+
+func _update_grave_cost_selection() -> void:
+	for uid in _grave_cost_faces:
+		_grave_cost_faces[uid].highlight = host.SEL if grave_cost_selected.has(uid) else Color.TRANSPARENT
+	_grave_cost_count.text = "%d/%d escolhidos" % [grave_cost_selected.size(), _grave_cost_needed]
+	_grave_cost_confirm.disabled = grave_cost_selected.size() != _grave_cost_needed
+
+
+func _confirm_grave_cost() -> void:
+	if not picking_graveyard_cost() or grave_cost_selected.size() != _grave_cost_needed:
+		return
+	var owner := grave_owner
+	var uids := grave_cost_selected.duplicate()
+	close_graveyard()
+	host.choose_leader_grave_cost(owner, uids)
 
 
 func _grave_card_click(v: CardView) -> void:
@@ -1737,6 +1832,6 @@ func open_stops_menu() -> void:
 	var done: Button = host.make_button("PRONTO", close_concede, true)
 	done.custom_minimum_size = Vector2(460, 54)
 	box.add_child(done)
-	_center_modal(box)
+	_mount_match_modal(done)
 
 

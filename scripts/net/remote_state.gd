@@ -113,7 +113,10 @@ func prepare_card(_p: int, hand_uid: int) -> Array:
 func cast_incarnation(_p: int, target: int = 0, slot: int = -1, banish_uid: int = 0) -> Array:
 	return _act({"a": "incarnation", "target": target, "slot": slot, "banish": banish_uid})
 
-func use_ability(_p: int, target: int = 0, payer: int = 0) -> Array:
+func use_ability(_p: int, target: int = 0, payer: int = 0, grave_payers: Array = []) -> Array:
+	# Older servers must reject the new action rather than silently choosing cards on our behalf.
+	if not grave_payers.is_empty():
+		return _act({"a": "ability_grave_cost", "target": target, "payer": payer, "grave_payers": grave_payers})
 	return _act({"a": "ability", "target": target, "payer": payer})
 
 func equip_from_field(_p: int, uid: int, target: int) -> Array:

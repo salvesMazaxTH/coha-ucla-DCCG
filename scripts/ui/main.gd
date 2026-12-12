@@ -5029,10 +5029,6 @@ func _on_dev_tool_action(action: String, parameters: Dictionary) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if is_instance_valid(overlay) and overlay.name == &"PlaySacrificePicker" and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
-		table_overlays.close_overlay()
-		get_viewport().set_input_as_handled()
-		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12 and dev_mode_enabled:
 		_toggle_dev_tools()
 		get_viewport().set_input_as_handled()
@@ -5043,6 +5039,16 @@ func _input(e: InputEvent) -> void:
 		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
 		toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(concede_view):
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			table_overlays.close_concede()
+			get_viewport().set_input_as_handled()
+		# Let GUI events reach the modal, not table keyboard shortcuts or drag handlers.
+		return
+	if is_instance_valid(overlay) and overlay.name == &"PlaySacrificePicker" and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+		table_overlays.close_overlay()
 		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(artifact_grid) and e is InputEventKey and e.pressed and not e.echo:
@@ -5056,6 +5062,12 @@ func _input(e: InputEvent) -> void:
 		if e.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 			get_viewport().set_input_as_handled()
 			return
+	# Let the graveyard cost panel's own buttons take keyboard input instead of advancing the match.
+	if table_overlays.picking_graveyard_cost() and e is InputEventKey and e.pressed:
+		if e.keycode == KEY_ESCAPE:
+			table_overlays.close_graveyard()
+			get_viewport().set_input_as_handled()
+		return
 	# here (not in _unhandled_input) so a button that kept the focus from a click does not swallow Space / Enter
 	if e is InputEventKey and e.pressed and not e.echo:
 		var key_used := false
@@ -5153,6 +5165,8 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if is_instance_valid(concede_view):
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and g and not overlay:
 		_hint_nudge() # a click that hit nothing: the player may be lost
 	if overlay and e is InputEventMouseButton and e.pressed:
@@ -5166,9 +5180,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if grave_view and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		table_overlays.close_graveyard()
-		return
-	if concede_view and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
-		table_overlays.close_concede() # Esc backs out of the pause menu and of the confirmations
 		return
 	if _token_picker_player >= 0 and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		_close_token_picker()
@@ -5526,6 +5537,10 @@ func _on_ability(p: int) -> void:
 		return
 	var leader: Dictionary = CardDB.leader(g.players[p]["leader_id"])
 	var power: Dictionary = leader["ability"]
+	if g.ability_graveyard_cost_amount(power) > 0:
+		table_overlays.close_overlay()
+		table_overlays.show_graveyard(p, true)
+		return
 	if power.has("extra_cost"):
 		var payers := g.leader_ability_cost_payers(p)
 		render_table()
@@ -5539,6 +5554,19 @@ func _on_ability(p: int) -> void:
 		render_table()
 	else:
 		handle_action_result(g.use_ability(p, 0))
+
+
+func choose_leader_grave_cost(p: int, uids: Array) -> void:
+	if g == null or p != viewer or not viewer_can_act():
+		return
+	if _wait_for_table(choose_leader_grave_cost.bind(p, uids)):
+		return
+	var ability: Dictionary = CardDB.leader(g.players[p]["leader_id"])["ability"]
+	var needed := g.ability_graveyard_cost_amount(ability)
+	if needed <= 0 or not g.can_use_ability(p) or g.selected_graveyard_cost_cards(p, ability, uids).size() != needed:
+		show_toast("Esses feitiços não podem pagar o custo agora.")
+		return
+	handle_action_result(g.use_ability(p, 0, 0, uids))
 
 
 func _choose_leader_sacrifice(payer: int, p: int) -> void:

@@ -10905,19 +10905,23 @@ func _test_mali_leader_graveyard_cost() -> void:
 
 	var hand_before: int = g.players[p]["hand"].size()
 	var momentum_before: int = g.players[p]["momentum"]
-	g.use_ability(p)
+	var unit: Card = g.players[p]["graveyard"][1]
+	check(g.use_ability(p).is_empty() and g.use_ability(p, 0, 0, [second_spell.uid, second_spell.uid]).is_empty()
+		and g.use_ability(p, 0, 0, [unit.uid, third_spell.uid]).is_empty(), "Líder Mali: exige dois feitiços próprios distintos")
+	check(g.players[p]["momentum"] == momentum_before and not g.players[p]["ability_used"], "Líder Mali: escolha inválida não gasta Momentum")
+	g.use_ability(p, 0, 0, [second_spell.uid, third_spell.uid])
 	_resolve_stack(g)
 	var graveyard: Array = g.players[p]["graveyard"]
 	var banished: Array = g.players[p]["banished"]
-	check(banished.has(first_spell) and banished.has(second_spell), "Líder Mali: bane os 2 feitiços mais antigos")
-	check(graveyard.has(third_spell) and not graveyard.has(first_spell), "Líder Mali: o 3º feitiço (mais recente) fica no cemitério")
-	check(first_spell.zone == "banished", "Líder Mali: o feitiço banido muda de zona (%s)" % first_spell.zone)
+	check(banished.has(second_spell) and banished.has(third_spell), "Líder Mali: bane os dois feitiços escolhidos")
+	check(graveyard.has(first_spell) and graveyard.has(unit), "Líder Mali: deixa intactos o primeiro feitiço e a unidade")
+	check(third_spell.zone == "banished", "Líder Mali: o feitiço banido muda de zona (%s)" % third_spell.zone)
 	check(
 		g.players[p]["hand"].size() == hand_before + 1,
 		"Líder Mali: compra 1 carta (%d -> %d)" % [hand_before, g.players[p]["hand"].size()],
 	)
 	check(g.players[p]["momentum"] == momentum_before - 1, "Líder Mali: custa 1 Momentum")
-	check(g.players[p]["battery"] == GameState.BATTERY_CAP, "Líder Mali: enche a Bateria até o limite (%d)" % g.players[p]["battery"])
+	check(g.players[p]["battery"] == 1, "Líder Mali: recarrega só 1 de Bateria (%d)" % g.players[p]["battery"])
 
 	# once per turn: even with another pair of spells in the graveyard it cannot be used again this turn
 	g.players[p]["graveyard"].append(Card.new(g._uid(), "t_mlg_spell", p, "graveyard"))
@@ -10937,11 +10941,11 @@ func _test_mali_leader_graveyard_cost() -> void:
 	g2.players[q]["graveyard"].append(Card.new(g2._uid(), "t_mlg_spell", q, "graveyard"))
 	g2.players[q]["graveyard"].append(Card.new(g2._uid(), "t_mlg_spell", q, "graveyard"))
 	check(g2.can_use_ability(q), "Líder Mali: a Bateria paga o poder Instantâneo")
-	g2.use_ability(q)
+	g2.use_ability(q, 0, 0, g2.players[q]["graveyard"].map(func(c: Card): return c.uid))
 	_resolve_stack(g2)
 	check(
-		g2.players[q]["battery"] == GameState.BATTERY_CAP,
-		"Líder Mali: pago com a Bateria, o poder a enche de novo (%d)" % g2.players[q]["battery"],
+		g2.players[q]["battery"] == 1,
+		"Líder Mali: restaura o único orbe de Bateria que foi pago (%d)" % g2.players[q]["battery"],
 	)
 	check(g2.players[q]["momentum"] == 0, "Líder Mali: pagar com a Bateria não gasta Momentum do Reservatório")
 
@@ -10955,7 +10959,7 @@ func _test_mali_leader_graveyard_cost() -> void:
 	g_full.players[full_owner]["battery"] = GameState.BATTERY_CAP
 	g_full.players[full_owner]["graveyard"].append(Card.new(g_full._uid(), "t_mlg_spell", full_owner, "graveyard"))
 	g_full.players[full_owner]["graveyard"].append(Card.new(g_full._uid(), "t_mlg_spell", full_owner, "graveyard"))
-	g_full.use_ability(full_owner)
+	g_full.use_ability(full_owner, 0, 0, g_full.players[full_owner]["graveyard"].map(func(c: Card): return c.uid))
 	_resolve_stack(g_full)
 	check(
 		g_full.players[full_owner]["battery"] == GameState.BATTERY_CAP and g_full.players[full_owner]["momentum"] == 3,
@@ -11078,7 +11082,7 @@ func _test_set2_neutral_spells() -> void:
 	check(g.cost_of(0, hand_unit.data(), hand_unit) == unit_cost_before, "Afrouxar as Amarras: unidade na mão não muda")
 	check(g.cost_of(0, deck_big.data(), deck_big) == 4, "Afrouxar as Amarras: feitiço no deck não muda")
 
-	# Pipoca Arcana: every 2nd spell its owner casts draws 1 (the opponent's spells do not count)
+	# Pipoca Arcana: every 3rd spell its owner casts draws 1 (the opponent's spells do not count)
 	g = _rich_game()
 	_put(g, 0, "pipoca_arcana")
 	hand_before = g.players[0]["hand"].size()
@@ -11087,9 +11091,12 @@ func _test_set2_neutral_spells() -> void:
 	check(g.players[0]["hand"].size() == hand_before, "Pipoca Arcana: o 1º feitiço não compra (mão %d)" % g.players[0]["hand"].size())
 	g.play_card(0, _give(g, 0, "t_nsp_cost1"), 0)
 	_resolve_whole_stack(g)
+	check(g.players[0]["hand"].size() == hand_before, "Pipoca Arcana: o 2º feitiço ainda não compra")
+	g.play_card(0, _give(g, 0, "t_nsp_cost1"), 0)
+	_resolve_whole_stack(g)
 	check(
 		g.players[0]["hand"].size() == hand_before + 1,
-		"Pipoca Arcana: o 2º feitiço compra 1 (mão %d, esperado %d)" % [g.players[0]["hand"].size(), hand_before + 1],
+		"Pipoca Arcana: o 3º feitiço compra 1 (mão %d, esperado %d)" % [g.players[0]["hand"].size(), hand_before + 1],
 	)
 
 	# Desvelar o Arcano: looks at the top 4, must take a SPELL, which costs 1 less this turn
@@ -12213,7 +12220,7 @@ func _test_censo_and_queima() -> void:
 	)
 
 
-## Lucian Mortasa: replaces death by transforming in place, hitting the enemy Leader for 3 and each enemy unit for 1.
+## Lucian Mortasa: replaces death by transforming in place, hitting the enemy Leader for 4 and each enemy unit for 2.
 ## Soren: each player holding more than 4 cards discards 1 (controller first), the challenged unit loses its Armadura (not its Escudo), the other Dragões Negros get +1 Vida.
 func _test_lucian_soren() -> void:
 	_tcard("t_ls_filler", 1, 5, [])

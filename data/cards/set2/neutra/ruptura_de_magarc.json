@@ -7,17 +7,18 @@
   "cost": 1,
   "speed": "lento",
   "undraftable": true,
-  "art": "neutra/mali_magarc.webp",
+  "art": "neutra/ruptura_de_magarc.webp",
   "effects": [
     {
       "trigger": "on_play",
       "action": "damage",
       "target": "enemy_leader",
-      "amount": 5,
+      "amount": 2,
       "amount_from": "distinct_spells_cast_this_turn",
+      "distinct_spell_damage_tier": { "min_names": 5, "amount_per_name": 4 },
       "requires_allied_unit": ["mali_magarc", "mali_magarc_primordial"]
     }
   ],
-  "text": "Se você controlar Mali Magarc ou Mali Magarc Primordial, causa 5 de dano ao Líder inimigo por outro feitiço de nome diferente que você lançou neste turno.",
+  "text": "Se você controlar Mali Magarc ou Mali Magarc Primordial, causa 2 de dano ao Líder inimigo por nome distinto entre os outros feitiços que você lançou neste turno. Se forem 5 ou mais nomes, causa 4 de dano por nome em vez disso.",
   "flavor": ""
 }

@@ -626,7 +626,11 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				payer = _pick_weakest_sacrifice(g, g.leader_ability_cost_payers(p))
 				if payer == 0:
 					return []
-			return g.use_ability(p, target, payer)
+			var grave_payers: Array[int] = []
+			var grave_count := g.ability_graveyard_cost_amount(ability)
+			for card: Card in g.graveyard_cost_cards(p, ability).slice(0, grave_count):
+				grave_payers.append(card.uid)
+			return g.use_ability(p, target, payer, grave_payers)
 	return []
 
 
