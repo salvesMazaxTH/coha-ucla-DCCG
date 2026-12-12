@@ -573,7 +573,7 @@ func _open_format_picker(ai: bool) -> void:
 	overlay.add_child(dismiss)
 	var panel := Panel.new()
 	panel.position = Vector2(host.stage_w - HUB_MARGIN - 420.0, 160)
-	panel.size = Vector2(420, 300)
+	panel.size = Vector2(420, 60 + DeckDB.FORMATS.size() * 80)
 	panel.add_theme_stylebox_override("panel", UITheme.box(Color("#11131d"), 9, Color("#a78b52"), 2, 18))
 	overlay.add_child(panel)
 	var heading: Label = host.make_label("FORMATO DE JOGO", 17, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_LEFT, "title_bold")
@@ -584,6 +584,7 @@ func _open_format_picker(ai: bool) -> void:
 		"standard": "29 cartas + Encarnação",
 		DeckDB.COMMANDER_FORMAT: "39 cartas + Comandante",
 		DeckDB.GRAND_COMMANDER_FORMAT: "%d cartas + Comandante" % DeckDB.commander_deck_size(DeckDB.GRAND_COMMANDER_FORMAT),
+		DeckDB.XG_COMMANDER_FORMAT: "%d cartas + Comandante" % DeckDB.commander_deck_size(DeckDB.XG_COMMANDER_FORMAT),
 	}
 	for i in DeckDB.FORMATS.size():
 		var format: String = DeckDB.FORMATS[i]

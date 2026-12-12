@@ -1194,7 +1194,7 @@ func leader_is_down(p: int) -> bool:
 
 ## Grande Comandante tracks actual combat damage separately from Vida or healing.
 func commander_damage_limit(p: int) -> int:
-	return DeckDB.GRAND_COMMANDER_DAMAGE_LIMIT if players[p].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT else 0
+	return DeckDB.GRAND_COMMANDER_DAMAGE_LIMIT if DeckDB.is_provision_format(players[p].get("deck_format", "")) else 0
 
 
 func commander_damage_defeat(p: int) -> bool:
@@ -3192,7 +3192,7 @@ func _banish_requiem(c: Card) -> void:
 ## Both seats may independently make one opening decision. decider() still gives shared-screen
 ## and AI scheduling a stable order; it does not gate a player's mulligan.
 func opening_hand_size(p: int) -> int:
-	return GRAND_COMMANDER_START_HAND if players[p].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT else START_HAND
+	return GRAND_COMMANDER_START_HAND if DeckDB.is_provision_format(players[p].get("deck_format", "")) else START_HAND
 
 
 func can_decide_opening_hand(p: int) -> bool:
@@ -3235,7 +3235,7 @@ func mulligan(p: int, hand_uids: Array) -> Array:
 		_draw(p, back.size(), true)
 	if players[0]["mulligan_done"] and players[1]["mulligan_done"]:
 		var second := opponent(first)
-		if players[second].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT:
+		if DeckDB.is_provision_format(players[second].get("deck_format", "")):
 			players[second]["opening_cleanup_exempt"] = true
 		var crystal := Card.new(_uid(), SECOND_PLAYER_CRYSTAL_ID, second)
 		players[second]["hand"].append(crystal)
@@ -3286,7 +3286,7 @@ func provision_devotion_targets(p: int, card_id: String) -> Array:
 
 func provision_options(p: int, hand_uid: int) -> Array:
 	var pl: Dictionary = players[p]
-	if pl.get("deck_format", "") != DeckDB.GRAND_COMMANDER_FORMAT or not _sorcery_time(p) or budget(p, false) < 1:
+	if not DeckDB.is_provision_format(pl.get("deck_format", "")) or not _sorcery_time(p) or budget(p, false) < 1:
 		return []
 	var inst := _hand_card(p, hand_uid)
 	if inst == null or inst.card_id.is_empty():
@@ -6891,7 +6891,7 @@ func _check_upkeep_healing_goal(p: int) -> bool:
 
 ## Fadiga: damage of the next draw from an empty deck. Doubles each time: 2, 4, 8, 16…
 func fatigue_next(p: int) -> int:
-	if players[p].get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT:
+	if DeckDB.is_provision_format(players[p].get("deck_format", "")):
 		return maxi(0, int(players[p]["leader_hp"]))
 	return _progressive_fatigue_next(p)
 
@@ -6906,7 +6906,7 @@ func suffer_fatigue(p: int) -> void:
 	if phase == "over":
 		return
 	var pl: Dictionary = players[p]
-	var grand_commander: bool = pl.get("deck_format", "") == DeckDB.GRAND_COMMANDER_FORMAT
+	var grand_commander: bool = DeckDB.is_provision_format(pl.get("deck_format", ""))
 	if grand_commander and pl["deck"].is_empty():
 		var lethal_damage := fatigue_next(p)
 		pl["fatigue"] += 1

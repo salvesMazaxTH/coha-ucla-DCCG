@@ -160,6 +160,7 @@ func _ready() -> void:
 		store.local_path = local_deck_path
 		store.commander_local_path = local_deck_path
 		store.grand_commander_local_path = local_deck_path
+		store.small_grand_commander_local_path = local_deck_path
 		store.use_web_storage = false
 		store.allow_cloud = false # a test file means a test: never touch the signed-in account
 	add_child(store)
@@ -185,11 +186,11 @@ func _commander_mode() -> bool:
 
 
 func _grand_commander_mode() -> bool:
-	return deck_format == DeckDB.GRAND_COMMANDER_FORMAT
+	return DeckDB.is_provision_format(deck_format)
 
 
 func _commander_deck_size() -> int:
-	return DeckDB.commander_deck_size(deck_format)
+	return DeckDB.commander_deck_size(deck_format, _cards)
 
 
 func _commander_max_copies() -> int:
@@ -253,7 +254,7 @@ func _classify_commander(deck: Dictionary) -> Dictionary:
 	var errors := _commander_errors(deck)
 	var status := "legal"
 	if not errors.is_empty():
-		var over := _count_copies(deck["cards"]) > _commander_deck_size()
+		var over := _count_copies(deck["cards"]) > DeckDB.commander_deck_size(deck_format, deck["cards"])
 		status = "illegal" if over or errors.any(func(error: String) -> bool: return not _missing_commander_item(error)) else "draft"
 	return {"status": status, "errors": errors}
 
@@ -425,8 +426,10 @@ func _autofill_commander() -> void:
 	if missing <= 0:
 		_toast("O deck já tem as %d cartas de compra." % _commander_deck_size(), WARN)
 		return
-	var legal := _pool.filter(func(id: String) -> bool: return DeckDB.commander_card_fits(id, _commander, deck_format))
-	var slots := [11, 16, 16, 13, 11, 7] if _grand_commander_mode() else [5, 9, 9, 7, 5, 4]
+	var legal := _pool.filter(func(id: String) -> bool:
+		return DeckDB.commander_card_fits(id, _commander, deck_format) and (
+			deck_format != DeckDB.COMMANDER_FORMAT or id != DeckDB.FRAGMENT_CARD_ID or _cards.has(id)))
+	var slots := [11, 16, 16, 13, 11, 7] if deck_format == DeckDB.XG_COMMANDER_FORMAT else ([7, 10, 11, 9, 8, 6] if _grand_commander_mode() else [5, 9, 9, 7, 5, 4])
 	for id in _cards:
 		if DeckDB.is_provision(id):
 			continue
@@ -441,9 +444,10 @@ func _autofill_commander() -> void:
 			_toast("Nenhuma Provisão compatível com o Comandante ainda.", WARN)
 			return
 		var provision_total := DeckDB.provision_count(_cards)
-		var provisions_to_add := mini(maxi(0, 15 - provision_total), missing)
-		if provision_total + provisions_to_add < DeckDB.GRAND_COMMANDER_MIN_PROVISIONS:
-			_toast("Libere espaço no deck para completar o mínimo de 10 Provisões.", WARN)
+		var target_provisions := 15 if deck_format == DeckDB.XG_COMMANDER_FORMAT else 8
+		var provisions_to_add := mini(maxi(0, target_provisions - provision_total), missing)
+		if provision_total + provisions_to_add < DeckDB.min_provisions(deck_format):
+			_toast("Libere espaço no deck para completar o mínimo de %d Provisões." % DeckDB.min_provisions(deck_format), WARN)
 			return
 		for i in range(provisions_to_add):
 			var id: String = provisions[i % provisions.size()]
@@ -1070,8 +1074,8 @@ static func _format_tab_tooltip(format: String, title: String, meta: String, act
 	if not DeckDB.is_commander_format(format):
 		return "%s\n%s · até %d cópias por carta (salvo restrições)." % [heading, meta, DeckDB.MAX_COPIES]
 	var rule := "Até %d cópias por carta (salvo restrições)." % DeckDB.commander_max_copies(format)
-	if format == DeckDB.GRAND_COMMANDER_FORMAT:
-		rule = "%d–%d Provisões; demais, uma por nome." % [DeckDB.GRAND_COMMANDER_MIN_PROVISIONS, DeckDB.GRAND_COMMANDER_MAX_PROVISIONS]
+	if DeckDB.is_provision_format(format):
+		rule = "%d–%d Provisões; demais, uma por nome." % [DeckDB.min_provisions(format), DeckDB.max_provisions(format)]
 	return "%s\n%s · %d de Vida inicial\n%s\n%s" % [
 		heading, meta, DeckDB.commander_starting_hp(format), rule, DeckDB.mill_format_note(format)]
 
@@ -1185,7 +1189,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(name_label)
 	var drawn: int = _count_copies(deck["cards"]) if commander_mode else (DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0)
-	var required: int = _commander_deck_size() if commander_mode else DeckDB.required_deck_size(deck["cards"])
+	var required: int = DeckDB.commander_deck_size(deck_format, deck["cards"]) if commander_mode else DeckDB.required_deck_size(deck["cards"])
 	var leader_line := "%d/%d cartas" % [drawn, required]
 	if commander_mode and leader != "":
 		leader_line += " + Comandante"
@@ -2012,7 +2016,7 @@ func _decode_deck_code(code: String) -> Dictionary:
 	var parsed: Dictionary = decoded["payload"]
 	var code_format := String(parsed.get("format", "standard"))
 	if code_format != deck_format:
-		return {"error": "Este código pertence a outro formato. Troque de formato em Meus Decks para importá-lo."}
+		return {"error": "Este código é de %s. Selecione esse formato em Meus Decks para importá-lo." % DeckDB.format_label(code_format)}
 	if _commander_mode():
 		return _decode_commander_deck_code(parsed)
 	var leader := String(parsed.get("leader", ""))
@@ -2070,8 +2074,9 @@ func _decode_commander_deck_code(parsed: Dictionary) -> Dictionary:
 	for error in errors:
 		if not _missing_commander_item(error):
 			return {"error": _humanize(error)}
-	if _count_copies(parsed["cards"]) > _commander_deck_size():
-		return {"error": "%s permite até %d cartas de compra." % [DeckDB.format_label(deck_format), _commander_deck_size()]}
+	var required := DeckDB.commander_deck_size(deck_format, parsed["cards"])
+	if _count_copies(parsed["cards"]) > required:
+		return {"error": "%s permite até %d cartas de compra." % [DeckDB.format_label(deck_format), required]}
 	var cards: Dictionary = {}
 	for raw_id in parsed["cards"]:
 		cards[CardDB.canonical_card_id(String(raw_id))] = int(parsed["cards"][raw_id])
@@ -2263,12 +2268,15 @@ func _build_meters() -> Control:
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]
 	if _commander_mode():
-		rules = [["total", "Cartas", "%d cartas de compra, além do Comandante." % _commander_deck_size()],
+		var total_rule := "%d cartas de compra, além do Comandante." % DeckDB.commander_deck_size(deck_format)
+		if deck_format == DeckDB.COMMANDER_FORMAT:
+			total_rule += " Com Fragmento de Rai’Emofitir: %d cartas e até %d cópias dele." % [DeckDB.COMMANDER_FRAGMENT_DECK_SIZE, DeckDB.COMMANDER_FRAGMENT_MAX_COPIES]
+		rules = [["total", "Cartas", total_rule],
 			["domains", "Domínios", "Neutras ou cartas que compartilham um domínio com o Comandante."],
 			["commander", "Comandante", "Uma criatura Mítica ou Campeã reservada no Santuário. O deck de compra não pode ter criaturas com o mesmo nome."],
 			["commander_champions", "Campeões", "Até %d cópias de Campeões nas cartas de compra. O Comandante não conta. Até três cópias por carta." % DeckDB.COMMANDER_MAX_CHAMPION_COPIES]]
 		if _grand_commander_mode():
-			rules[3] = ["provisions", "Provisões", "De 10 a 25 no deck. Podem ter o mesmo nome. As demais cartas ficam limitadas a uma por nome."]
+			rules[3] = ["provisions", "Provisões", "De %d a %d no deck. Podem ter o mesmo nome. As demais cartas ficam limitadas a uma por nome." % [DeckDB.min_provisions(deck_format), DeckDB.max_provisions(deck_format)]]
 	for definition in rules:
 		var cell := VBoxContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2345,7 +2353,7 @@ func _draw_curve() -> void:
 func _copy_limit(card_id: String) -> int:
 	if _grand_commander_mode():
 		if DeckDB.is_provision(card_id):
-			return clampi(DeckDB.GRAND_COMMANDER_MAX_PROVISIONS - DeckDB.provision_count(_cards) + int(_cards.get(card_id, 0)), 0, DeckDB.GRAND_COMMANDER_MAX_PROVISIONS)
+			return clampi(DeckDB.max_provisions(deck_format) - DeckDB.provision_count(_cards) + int(_cards.get(card_id, 0)), 0, DeckDB.max_provisions(deck_format))
 		var name := DeckDB.card_name_key(card_id)
 		if not _commander.is_empty() and DeckDB.card_name_key(_commander) == name:
 			return 0
@@ -2405,10 +2413,10 @@ func _add_card(card_id: String) -> void:
 	var limit := _copy_limit(card_id)
 	if copies >= limit:
 		if _grand_commander_mode() and DeckDB.is_provision(card_id):
-			_toast("Grande Comandante: o máximo é 25 Provisões no total.", WARN)
+			_toast("%s: o máximo é %d Provisões no total." % [DeckDB.format_label(deck_format), DeckDB.max_provisions(deck_format)], WARN)
 			return
 		if _grand_commander_mode() and limit == 0:
-			_toast("Grande Comandante: só pode haver uma carta de cada nome.", WARN)
+			_toast("%s: só pode haver uma carta de cada nome." % DeckDB.format_label(deck_format), WARN)
 			return
 		_toast("%s: o máximo é %d cópia%s." % [CardDB.card(card_id)["name"], limit, "" if limit == 1 else "s"], WARN)
 		return
@@ -2525,9 +2533,9 @@ func _refresh_deck_panel() -> void:
 		_set_meter("commander", int(not _commander.is_empty()), 1, WARN if _commander.is_empty() else GOOD)
 		if _grand_commander_mode():
 			var provisions := DeckDB.provision_count(_cards)
-			_set_meter("provisions", provisions, DeckDB.GRAND_COMMANDER_MAX_PROVISIONS,
-				BAD if provisions > DeckDB.GRAND_COMMANDER_MAX_PROVISIONS else (WARN if provisions < DeckDB.GRAND_COMMANDER_MIN_PROVISIONS else GOOD),
-				"%d / 10–25" % provisions)
+			_set_meter("provisions", provisions, DeckDB.max_provisions(deck_format),
+				BAD if provisions > DeckDB.max_provisions(deck_format) else (WARN if provisions < DeckDB.min_provisions(deck_format) else GOOD),
+				"%d / %d–%d" % [provisions, DeckDB.min_provisions(deck_format), DeckDB.max_provisions(deck_format)])
 		else:
 			var champions := DeckDB.commander_champion_count(_cards)
 			var champion_limit := DeckDB.COMMANDER_MAX_CHAMPION_COPIES

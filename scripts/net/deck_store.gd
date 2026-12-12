@@ -30,12 +30,15 @@ const LOCAL_PREFIX := "local-"
 const COMMANDER_STORAGE_KEY := "csa_commander_decks_v1"
 const COMMANDER_LOCAL_PATH := "user://commander_decks.json"
 const GRAND_COMMANDER_STORAGE_KEY := "csa_grand_commander_decks_v1"
-const GRAND_COMMANDER_LOCAL_PATH := "user://grand_commander_decks.json"
+const GRAND_COMMANDER_LOCAL_PATH := "user://grand_commander_decks.json" # Legacy XG file
+const SMALL_GRAND_COMMANDER_LOCAL_PATH := "user://small_grand_commander_decks.json"
+const SMALL_GRAND_COMMANDER_STORAGE_KEY := "csa_small_grand_commander_decks_v1"
 
 ## Where guest decks are kept outside the web export. Tests point this somewhere disposable.
 var local_path := "user://decks.json"
 var commander_local_path := COMMANDER_LOCAL_PATH
 var grand_commander_local_path := GRAND_COMMANDER_LOCAL_PATH
+var small_grand_commander_local_path := SMALL_GRAND_COMMANDER_LOCAL_PATH
 var deck_format := "standard"
 var use_web_storage := OS.has_feature("web")
 ## Tests switch this off so they stay on disposable local files even when a Google session is saved on this
@@ -81,10 +84,16 @@ func deck_limit() -> int:
 	return MAX_COMMANDER_DECKS if _is_commander() else MAX_DECKS
 
 func _commander_path() -> String:
-	return grand_commander_local_path if deck_format == DeckDB.GRAND_COMMANDER_FORMAT else commander_local_path
+	match deck_format:
+		DeckDB.XG_COMMANDER_FORMAT: return grand_commander_local_path
+		DeckDB.GRAND_COMMANDER_FORMAT: return small_grand_commander_local_path
+		_: return commander_local_path
 
 func _commander_storage_key() -> String:
-	return GRAND_COMMANDER_STORAGE_KEY if deck_format == DeckDB.GRAND_COMMANDER_FORMAT else COMMANDER_STORAGE_KEY
+	match deck_format:
+		DeckDB.XG_COMMANDER_FORMAT: return GRAND_COMMANDER_STORAGE_KEY
+		DeckDB.GRAND_COMMANDER_FORMAT: return SMALL_GRAND_COMMANDER_STORAGE_KEY
+		_: return COMMANDER_STORAGE_KEY
 
 func account_name() -> String:
 	var auth := _auth()

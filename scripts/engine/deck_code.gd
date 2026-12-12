@@ -25,7 +25,8 @@ const PREFIX_V2 := "CSA2."
 const PREFIX_V3 := "CSA3."
 const PREFIX_V4 := "CSA4."
 const PREFIX_COMMANDER := "CSAC1."
-const PREFIX_GRAND_COMMANDER := "CSAG1."
+const PREFIX_XG_COMMANDER := "CSAG1."
+const PREFIX_GRAND_COMMANDER := "CSAG2."
 # Protocol order is fixed; do not use the UI sorting order to encode a domain.
 const DOMAIN_CODES := ["furia", "fluxo", "tormenta", "devocao", "natureza", "montanha", "trevas"]
 const INDEX_BYTES := 3
@@ -148,7 +149,11 @@ static func _append_index(bytes: PackedByteArray, number: int) -> void:
 static func encode_commander(deck_name: String, commander: String, cards: Dictionary, format := DeckDB.COMMANDER_FORMAT) -> String:
 	var payload := {"name": deck_name.strip_edges().left(DeckDB.MAX_CUSTOM_NAME),
 		"commander": commander, "cards": DeckDB.sorted_cards(cards)}
-	var prefix := PREFIX_GRAND_COMMANDER if format == DeckDB.GRAND_COMMANDER_FORMAT else PREFIX_COMMANDER
+	var prefix := PREFIX_COMMANDER
+	if format == DeckDB.GRAND_COMMANDER_FORMAT:
+		prefix = PREFIX_GRAND_COMMANDER
+	elif format == DeckDB.XG_COMMANDER_FORMAT:
+		prefix = PREFIX_XG_COMMANDER
 	return prefix + _to_base64url(JSON.stringify(payload).to_utf8_buffer())
 
 
@@ -163,7 +168,8 @@ static func _to_base64url(bytes: PackedByteArray) -> String:
 static func decode(code: String) -> Dictionary:
 	var cleaned := code.strip_edges()
 	var grand := cleaned.begins_with(PREFIX_GRAND_COMMANDER)
-	var commander := grand or cleaned.begins_with(PREFIX_COMMANDER)
+	var xg := cleaned.begins_with(PREFIX_XG_COMMANDER)
+	var commander := grand or xg or cleaned.begins_with(PREFIX_COMMANDER)
 	if commander and cleaned.length() > 16384:
 		return {"error": "DeckCode de Comandante longo demais."}
 	var has_domains := cleaned.begins_with(PREFIX_V4)
@@ -189,7 +195,7 @@ static func decode(code: String) -> Dictionary:
 				raw_cards[id] = raw_cards[old_id]
 				raw_cards.erase(old_id)
 	if commander:
-		parsed["format"] = DeckDB.GRAND_COMMANDER_FORMAT if grand else DeckDB.COMMANDER_FORMAT
+		parsed["format"] = DeckDB.GRAND_COMMANDER_FORMAT if grand else (DeckDB.XG_COMMANDER_FORMAT if xg else DeckDB.COMMANDER_FORMAT)
 	else:
 		parsed["format"] = "standard"
 	return {"payload": parsed}

@@ -375,7 +375,7 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 	if cd.get("token", false):
 		txt += "\n[color=#9ad0c0]Ficha:[/color] não vai para o cemitério e nunca vai para a mão: se fosse, é apagada do jogo.\n"
 	if cd.get("type") == "provision":
-		txt += "\n[color=#c6cbd8][b]Provisão · Lenta[/b][/color] · Exclusiva de Grande Comandante. Não vai à Pilha nem ao cemitério.\n"
+		txt += "\n[color=#c6cbd8][b]Provisão · Lenta[/b][/color] · Exclusiva de Grande Comandante e XG Comandante. Não vai à Pilha nem ao cemitério.\n"
 		txt += "[color=#e8c25a][b]Ciclo:[/b][/color] depois do efeito, põe na mão a primeira cópia desta carta a partir do topo do seu deck. As demais Provisões com este nome jogadas neste turno só fazem o Ciclo.\n"
 		txt += "[color=#e8c25a][b]Troca (1x por turno):[/b][/color] se não houver nenhuma cópia no deck, pode pagar 1 de Momentum e comprar 1 carta em vez de jogar a Provisão.\n"
 	var flavor := CardDB.flavor_for(cd, true)

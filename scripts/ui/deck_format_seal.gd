@@ -1,7 +1,7 @@
 extends RefCounted
 ## The same format seals are used by Meus Decks and the match deck picker.
 
-const ACCENTS := [Color("#e9c477"), Color("#8dcbe6"), Color("#c9a9f1")]
+const ACCENTS := [Color("#e9c477"), Color("#8dcbe6"), Color("#c9a9f1"), Color("#f2a88e")]
 
 
 static func accent_for(format: String) -> Color:
@@ -12,6 +12,7 @@ static func _seal_index(format: String) -> int:
 	match format:
 		DeckDB.COMMANDER_FORMAT: return 1
 		DeckDB.GRAND_COMMANDER_FORMAT: return 2
+		DeckDB.XG_COMMANDER_FORMAT: return 3
 		_: return 0
 
 
@@ -40,6 +41,9 @@ static func _draw_seal(glyph: Control, index: int, accent: Color, active: bool) 
 		var crown := PackedVector2Array([Vector2(10, 16), Vector2(15, 20), Vector2(20, 13), Vector2(25, 20), Vector2(30, 16), Vector2(27, 27), Vector2(13, 27), Vector2(10, 16)])
 		glyph.draw_polyline(crown, rim, 1.4, true)
 		glyph.draw_line(Vector2(14, 30), Vector2(26, 30), rim, 1.3, true)
-		if index == 2:
+		if index >= 2:
 			glyph.draw_polyline(PackedVector2Array([Vector2(9, 12), Vector2(20, 7), Vector2(31, 12)]), rim, 1.1, true)
 			glyph.draw_circle(Vector2(20, 23), 1.8, rim)
+		if index == 3:
+			glyph.draw_line(Vector2(15, 23), Vector2(18, 23), rim, 1.0, true)
+			glyph.draw_line(Vector2(22, 23), Vector2(25, 23), rim, 1.0, true)

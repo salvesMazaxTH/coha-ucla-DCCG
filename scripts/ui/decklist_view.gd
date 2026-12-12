@@ -68,7 +68,7 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 	var is_commander: bool = DeckDB.is_commander_format(deck.get("format", ""))
 	if is_commander:
 		var commander_row := DecklistRow.new().setup(incarnation_id, 1, false)
-		commander_row.tooltip_text = "Comandante no Santuário (fora das %d cartas de compra)" % DeckDB.commander_deck_size(deck.get("format", ""))
+		commander_row.tooltip_text = "Comandante no Santuário (fora das %d cartas de compra)" % DeckDB.commander_deck_size(deck.get("format", ""), deck.get("cards", {}))
 		commander_row.tapped.connect(func(tapped_card_id: String): card_chosen.emit(tapped_card_id))
 		var heading := _text("COMANDANTE · SANTUÁRIO", 16, UITheme.GOLD_LIGHT, "bold")
 		column.add_child(heading)

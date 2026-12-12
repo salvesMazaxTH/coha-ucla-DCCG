@@ -35,7 +35,9 @@ func _run() -> void:
 	_check_builder()
 	_check_mono_domain()
 	_check_commander_format()
-	_check_grand_commander_provisions()
+	_check_grand_commander_provisions(DeckDB.GRAND_COMMANDER_FORMAT, 59, 5, 12, "CSAG2.")
+	_check_grand_commander_provisions(DeckDB.XG_COMMANDER_FORMAT, 89, 10, 25, "CSAG1.")
+	_check_legacy_xg_draft()
 	_check_commander_mill()
 	await _check_commander_hub()
 	quit(1 if failures else 0)
@@ -343,27 +345,35 @@ func _check_commander_format() -> void:
 	_check(DeckDB.copy_limit("ronan") == 1 and DeckDB.required_deck_size({}) == 29, "Standard rule caps are unchanged")
 	DeckDB.clear_custom("commander:test")
 
-func _check_grand_commander_provisions() -> void:
-	var format := DeckDB.GRAND_COMMANDER_FORMAT
+func _check_grand_commander_provisions(format: String, size: int, min_count: int, max_count: int, prefix: String) -> void:
 	var provision := "carga_de_emergencia"
 	var commander := "maura_chave_de_raio"
 	var prebuilts := DeckDB.commander_prebuilt_ids(format)
-	_check(DeckDB.commander_deck_size(format) == 79 and prebuilts.size() == 2,
-		"Grande Comandante has 79 draw cards plus the Commander and two valid starters")
+	_check(DeckDB.commander_deck_size(format) == size and prebuilts.size() == 2,
+		"%s has %d draw cards plus the Commander and two valid starters" % [format, size])
 	for id in prebuilts:
 		var deck := DeckDB.get_deck(id)
 		var game := GameState.new(id, id, 42)
-		_check(DeckDB.validate(id).is_empty() and DeckDB.provision_count(deck.cards) == 18
-			and (game.players[0].deck.size() + game.players[0].hand.size()) == 79
+		_check(DeckDB.validate(id).is_empty() and DeckDB.provision_count(deck.cards) in range(min_count, max_count + 1)
+			and (game.players[0].deck.size() + game.players[0].hand.size()) == size
 			and game.players[0].incarnation.card_id == deck.commander
 			and DeckDB.check_commander_deck(NetClient.deck_payload(id)).errors.is_empty(),
-			"%s starts an actual match with the 79-card deck and round-trips via online payload" % id)
+			"%s starts an actual match with its full draw pile and round-trips via online payload" % id)
+	var check_deck := prebuilts[0]
+	var rules := GameState.new(check_deck, check_deck, 1337)
+	_check(rules.players[0].deck_format == format and rules.opening_hand_size(0) == 7
+		and rules.players[0].leader_hp == 35 and rules.commander_damage_limit(0) == 18,
+		"%s keeps seven starting cards, 35 Life and the 18 damage rule" % format)
+	rules.players[0].deck.clear()
+	rules.suffer_fatigue(0)
+	_check(rules.phase == "over" and rules.winner == 1 and rules.players[0].leader_hp == 0,
+		"%s deck-out remains immediately lethal" % format)
 	_check(DeckDB.commander_card_fits(provision, commander, format)
 		and not DeckDB.commander_card_fits(provision, commander)
 		and not DeckDB.commander_card_fits(provision, "apolinario_costura_ossadas", format)
 		and not DeckDB.is_deckable(provision, "drake")
 		and not DeckDB.commander_eligible(provision),
-		"Provisões are Grande Comandante only, respect domains and are never commanders")
+		"Provisões are limited to the two large Commander formats, respect domains and are never commanders")
 	var pool: Array[String] = []
 	var names := {}
 	for raw_id in CardDB.data()["cards"]:
@@ -374,24 +384,25 @@ func _check_grand_commander_provisions() -> void:
 		if not names.has(name_key):
 			names[name_key] = true
 			pool.append(card_id)
-		if pool.size() == 80:
+		if pool.size() == size:
 			break
-	for count: int in [9, 10, 25, 26]:
+	for count: int in [min_count - 1, min_count, max_count, max_count + 1]:
 		var cards := {provision: count}
 		for i in range(DeckDB.commander_deck_size(format) - count):
 			cards[pool[i]] = 1
-		var payload := DeckCode.decode(DeckCode.encode_commander("Provisões", commander, cards, format)).get("payload", {}) as Dictionary
+		var code := DeckCode.encode_commander("Provisões", commander, cards, format)
+		var payload := DeckCode.decode(code).get("payload", {}) as Dictionary
 		var errors: Array = DeckDB.check_commander_deck(payload).errors
 		var imported_cards: Dictionary = payload.get("cards", {})
 		var same_counts: bool = imported_cards.size() == cards.size() and cards.keys().all(
 			func(card_id): return int(imported_cards.get(card_id, 0)) == int(cards[card_id]))
-		_check(errors.is_empty() == (count in [10, 25]) and same_counts,
-			"Grande Comandante deckCode preserves %d copies and validates the 10–25 range (%s)" % [count, str(errors)])
-	var mixed := DeckDB.get_deck("grand_commander:prebuilt:rito_das_ossadas").duplicate(true)
-	mixed.cards["despojos_do_velorio"] = 20
-	_check(DeckDB.check_commander_deck(mixed).errors.any(func(error): return "até 25 Provisões" in error),
-		"the 25-copy limit also applies across different Provisões")
-	var deck := DeckDB.get_deck("grand_commander:prebuilt:oficina_das_engrenagens").duplicate(true)
+		_check(errors.is_empty() == (count in [min_count, max_count]) and same_counts and code.begins_with(prefix) and payload.get("format") == format,
+			"%s deckCode preserves %d copies and validates its range (%s)" % [format, count, str(errors)])
+	var mixed := DeckDB.get_deck(DeckDB.commander_prefix(format) + "prebuilt:rito_das_ossadas").duplicate(true)
+	mixed.cards["despojos_do_velorio"] = max_count
+	_check(DeckDB.check_commander_deck(mixed).errors.any(func(error): return ("até %d Provisões" % max_count) in error),
+		"the combined cap applies across different Provisões")
+	var deck := DeckDB.get_deck(DeckDB.commander_prefix(format) + "prebuilt:oficina_das_engrenagens").duplicate(true)
 	deck.cards[pool[0]] = 2
 	_check(DeckDB.commander_copy_limit(pool[0], commander, format) == 1
 		and not DeckDB.check_commander_deck(deck).errors.is_empty(), "non-Provisões are still singleton")
@@ -402,14 +413,38 @@ func _check_grand_commander_provisions() -> void:
 	builder._open_editor({"id": "", "name": "Provisões", "commander": commander, "cards": {}})
 	_check(builder._pool.has(provision) and builder.catalog.facet_values.type.has("provision"),
 		"Grande Comandante builder lists Provisões and the Provisão filter")
-	for _i in range(26):
+	for _i in range(max_count + 1):
 		builder._add_card(provision)
-	_check(builder._cards.get(provision, 0) == 25 and builder._meters.provisions.value.text == "25 / 10–25",
-		"builder allows adding the twenty-fifth copy, blocks the twenty-sixth and updates the meter")
+	_check(builder._cards.get(provision, 0) == max_count and builder._meters.provisions.value.text == ("%d / %d–%d" % [max_count, min_count, max_count]),
+		"builder enforces the maximum and updates the meter")
 	var imported: Dictionary = builder._decode_commander_deck_code(DeckCode.decode(
 		DeckCode.encode_commander("Provisões", commander, builder._cards, format)).payload)
-	_check(imported.get("deck", {}).get("cards", {}).get(provision, 0) == 25, "builder imports a draft with 25 copies")
+	_check(imported.get("deck", {}).get("cards", {}).get(provision, 0) == max_count, "builder imports a draft with the permitted maximum")
 	builder.queue_free()
+
+
+func _check_legacy_xg_draft() -> void:
+	var legacy := DeckDB.get_deck("grand_commander:prebuilt:oficina_das_engrenagens").duplicate(true)
+	legacy.cards["carga_de_emergencia"] -= 7
+	for id: String in ["craca_de_basalta", "seu_genivaldo_da_balsa", "contador_exagerado"]:
+		legacy.cards.erase(id)
+	var code := DeckCode.encode_commander("Legacy", legacy.commander, legacy.cards, DeckDB.XG_COMMANDER_FORMAT)
+	var payload: Dictionary = DeckCode.decode(code).get("payload", {})
+	var draft = load("res://scripts/ui/deck_builder.gd").new()
+	draft.deck_format = DeckDB.XG_COMMANDER_FORMAT
+	draft.local_deck_path = "user://test_xg_legacy_draft.json"
+	root.add_child(draft)
+	var imported: Dictionary = draft._decode_deck_code(code)
+	_check(code.begins_with("CSAG1.") and payload.get("format") == DeckDB.XG_COMMANDER_FORMAT
+		and imported.get("deck", {}).get("cards", {}).size() == legacy.cards.size()
+		and not DeckDB.check_commander_deck(payload).errors.is_empty(),
+		"79-card legacy CSAG1 imports unchanged to XG builder as a draft, not a legal battle deck")
+	draft.deck_format = DeckDB.GRAND_COMMANDER_FORMAT
+	_check(String(draft._decode_deck_code(code).get("error", "")).contains("XG Comandante"),
+		"legacy code is rejected by the 59-card builder with a format name")
+	_check(DeckStore.GRAND_COMMANDER_LOCAL_PATH != DeckStore.SMALL_GRAND_COMMANDER_LOCAL_PATH,
+		"Grand and XG local stores are separate")
+	draft.queue_free()
 
 
 func _check_commander_mill() -> void:

@@ -63,12 +63,15 @@
     "a_vagante_sombria": 1,
     "jeff": 1,
     "o_inventariante": 1,
-    "despojos_do_velorio": 9,
+    "despojos_do_velorio": 16,
     "provisao_da_natureza": 5,
     "provisao_neutra": 4,
     "carpideira_janine_reis": 1,
     "pira_mundo": 1,
-    "fenix_da_chama_profana": 1
+    "fenix_da_chama_profana": 1,
+    "cancelamento_do_plano_de_saude": 1,
+    "bronca_do_avo": 1,
+    "frenesi_escarlate": 1
   },
   "ai_profile": "midrange"
 }

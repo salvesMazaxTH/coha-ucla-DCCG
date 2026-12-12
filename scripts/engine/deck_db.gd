@@ -8,16 +8,23 @@ extends RefCounted
 ## Cards that are drawn: the deck list without the Encarnação, which waits in the Sanctuary instead.
 const DECK_SIZE := 29
 const COMMANDER_FORMAT := "commander"
-const GRAND_COMMANDER_FORMAT := "grand_commander"
+## Keep the legacy wire/storage id for XG so old decks and codes stay in their own list.
+const XG_COMMANDER_FORMAT := "grand_commander"
+const GRAND_COMMANDER_FORMAT := "small_grand_commander"
 const COMMANDER_STARTING_HP := 25
 const GRAND_COMMANDER_STARTING_HP := 35
 const GRAND_COMMANDER_DAMAGE_LIMIT := 18
 const UNCHANGED_MILL_CARDS := ["morakhan", "karuun", "moenda_do_seu_belmiro"]
-const FORMATS := ["standard", COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
-const GRAND_COMMANDER_DECK_SIZE := 79
-const GRAND_COMMANDER_MIN_PROVISIONS := 10
-const GRAND_COMMANDER_MAX_PROVISIONS := 25
+const FORMATS := ["standard", COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT, XG_COMMANDER_FORMAT]
+const GRAND_COMMANDER_DECK_SIZE := 59
+const GRAND_COMMANDER_MIN_PROVISIONS := 5
+const GRAND_COMMANDER_MAX_PROVISIONS := 12
+const XG_COMMANDER_DECK_SIZE := 89
+const XG_COMMANDER_MIN_PROVISIONS := 10
+const XG_COMMANDER_MAX_PROVISIONS := 25
 const COMMANDER_DECK_SIZE := 39
+const COMMANDER_FRAGMENT_DECK_SIZE := 44
+const COMMANDER_FRAGMENT_MAX_COPIES := 8
 const COMMANDER_MAX_COPIES := 3
 const COMMANDER_MAX_CHAMPION_COPIES := 26
 const COMMANDER_PREFIX := "commander:"
@@ -29,7 +36,8 @@ const MAX_ELITE_CARDS := 16
 const PREBUILT_DIR := "res://data/decks/prebuilt"
 const COMMANDER_PREBUILT_DIR := "res://data/decks/commander"
 const COMMANDER_PREBUILT_PREFIX := "commander:prebuilt:"
-const GRAND_COMMANDER_PREBUILT_DIR := "res://data/decks/grand_commander"
+const XG_COMMANDER_PREBUILT_DIR := "res://data/decks/grand_commander"
+const GRAND_COMMANDER_PREBUILT_DIR := "res://data/decks/small_grand_commander"
 const SECTION_LEADERS := "essencia"
 ## The player's own decks (built in MEUS DECKS) share the hub with the prebuilt ones.
 const SECTION_MINE := "meus"
@@ -45,6 +53,7 @@ static var _decks: Dictionary = {}
 static var _ids: Array[String] = []
 static var _commander_ids: Array[String] = []
 static var _grand_commander_ids: Array[String] = []
+static var _xg_commander_ids: Array[String] = []
 static var _loaded := false
 ## Decks added at run time with register_custom, in the order they were registered.
 static var _custom_decks: Dictionary = {}
@@ -68,6 +77,7 @@ static func _load() -> void:
 	_ids.sort_custom(_prebuilt_order)
 	_load_commander_prebuilts(COMMANDER_PREBUILT_DIR, COMMANDER_FORMAT, _commander_ids)
 	_load_commander_prebuilts(GRAND_COMMANDER_PREBUILT_DIR, GRAND_COMMANDER_FORMAT, _grand_commander_ids)
+	_load_commander_prebuilts(XG_COMMANDER_PREBUILT_DIR, XG_COMMANDER_FORMAT, _xg_commander_ids)
 
 
 static func _load_commander_prebuilts(path: String, format: String, ordered: Array[String]) -> void:
@@ -100,7 +110,10 @@ static func _prebuilt_order(a: String, b: String) -> bool:
 
 static func commander_prebuilt_ids(format := COMMANDER_FORMAT) -> Array[String]:
 	_load()
-	return (_grand_commander_ids if format == GRAND_COMMANDER_FORMAT else _commander_ids).duplicate()
+	match format:
+		GRAND_COMMANDER_FORMAT: return _grand_commander_ids.duplicate()
+		XG_COMMANDER_FORMAT: return _xg_commander_ids.duplicate()
+		_: return _commander_ids.duplicate()
 
 
 ## Standard prebuilt deck ids in display order (decks registered at run time are not included: see custom_ids).
@@ -221,7 +234,25 @@ static func register_custom(
 ## Comandante uses its own format, not a Leader that is listed in the catalog.
 ## Stored cards are the draw pile; the sanctuary copy is represented separately.
 static func is_commander_format(format: Variant) -> bool:
-	return format in [COMMANDER_FORMAT, GRAND_COMMANDER_FORMAT]
+	return format == COMMANDER_FORMAT or is_provision_format(format)
+
+
+static func is_provision_format(format: Variant) -> bool:
+	return format in [GRAND_COMMANDER_FORMAT, XG_COMMANDER_FORMAT]
+
+
+static func min_provisions(format: Variant) -> int:
+	match format:
+		GRAND_COMMANDER_FORMAT: return GRAND_COMMANDER_MIN_PROVISIONS
+		XG_COMMANDER_FORMAT: return XG_COMMANDER_MIN_PROVISIONS
+		_: return 0
+
+
+static func max_provisions(format: Variant) -> int:
+	match format:
+		GRAND_COMMANDER_FORMAT: return GRAND_COMMANDER_MAX_PROVISIONS
+		XG_COMMANDER_FORMAT: return XG_COMMANDER_MAX_PROVISIONS
+		_: return 0
 
 
 ## A format changes the count, not the number of effects or the source card.
@@ -233,7 +264,7 @@ static func mill_format_note(format: Variant) -> String:
 	if not is_commander_format(format):
 		return ""
 	var note := "Efeitos que moem cartas, inclusive do próprio deck, moem o dobro. Morakhan, Karuun e Moenda do Seu Belmiro não mudam."
-	if format == GRAND_COMMANDER_FORMAT:
+	if is_provision_format(format):
 		note += "\nA primeira Fadiga por deck vazio é letal e não pode ser impedida."
 	return note
 
@@ -242,23 +273,27 @@ static func format_label(format: Variant) -> String:
 	match format:
 		COMMANDER_FORMAT: return "Comandante"
 		GRAND_COMMANDER_FORMAT: return "Grande Comandante"
+		XG_COMMANDER_FORMAT: return "XG Comandante"
 		_: return "Padrão"
 
 
 static func commander_starting_hp(format: Variant) -> int:
-	return GRAND_COMMANDER_STARTING_HP if format == GRAND_COMMANDER_FORMAT else COMMANDER_STARTING_HP
+	return GRAND_COMMANDER_STARTING_HP if is_provision_format(format) else COMMANDER_STARTING_HP
 
 
-static func commander_deck_size(format: Variant) -> int:
-	return GRAND_COMMANDER_DECK_SIZE if format == GRAND_COMMANDER_FORMAT else COMMANDER_DECK_SIZE
+static func commander_deck_size(format: Variant, cards: Dictionary = {}) -> int:
+	match format:
+		GRAND_COMMANDER_FORMAT: return GRAND_COMMANDER_DECK_SIZE
+		XG_COMMANDER_FORMAT: return XG_COMMANDER_DECK_SIZE
+		_: return COMMANDER_FRAGMENT_DECK_SIZE if format == COMMANDER_FORMAT and int(cards.get(FRAGMENT_CARD_ID, 0)) > 0 else COMMANDER_DECK_SIZE
 
 
 static func commander_max_copies(format: Variant) -> int:
-	return 1 if format == GRAND_COMMANDER_FORMAT else COMMANDER_MAX_COPIES
+	return 1 if is_provision_format(format) else COMMANDER_MAX_COPIES
 
 
 static func commander_prefix(format: Variant) -> String:
-	return "grand_commander:" if format == GRAND_COMMANDER_FORMAT else COMMANDER_PREFIX
+	return String(format) + ":" if is_provision_format(format) else COMMANDER_PREFIX
 
 
 static func card_name_key(card_id: String) -> String:
@@ -328,8 +363,8 @@ static func commander_copy_limit(card_id: String, commander_id: String, format :
 	if commander_name_reserved(card_id, commander_id):
 		return 0
 	if is_provision(card_id):
-		return GRAND_COMMANDER_MAX_PROVISIONS if format == GRAND_COMMANDER_FORMAT else 0
-	var limit := commander_max_copies(format)
+		return max_provisions(format)
+	var limit := COMMANDER_FRAGMENT_MAX_COPIES if format == COMMANDER_FORMAT and card_id == FRAGMENT_CARD_ID else commander_max_copies(format)
 	return mini(limit, int((CardDB.data()["cards"].get(card_id, {}) as Dictionary).get("max_copies", limit)))
 
 
@@ -349,11 +384,11 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 	for raw_id in raw["cards"]:
 		var id := CardDB.canonical_card_id(String(raw_id))
 		var count: Variant = raw["cards"][raw_id]
-		if commander_name_reserved(id, commander_id) or (format == GRAND_COMMANDER_FORMAT and card_name_key(id) == card_name_key(commander_id)):
+		if commander_name_reserved(id, commander_id) or (is_provision_format(format) and card_name_key(id) == card_name_key(commander_id)):
 			errors.append("%s: a criatura tem o mesmo nome do Comandante. Remova do deck de compra; ela já está no Santuário." % id)
 			continue
-		if is_provision(id) and format != GRAND_COMMANDER_FORMAT:
-			errors.append("%s: Provisões só podem entrar em Grande Comandante." % id)
+		if is_provision(id) and not is_provision_format(format):
+			errors.append("%s: Provisões só podem entrar em Grande Comandante e XG Comandante." % id)
 			continue
 		if (count is int or count is float) and count > 1 and has_unique_copy_limit(id):
 			errors.append("%s: Única. Só pode haver 1 cópia no deck de compra." % id)
@@ -365,7 +400,7 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 		if not commander_card_fits(id, commander_id, format):
 			errors.append("%s: carta indisponível ou fora dos domínios do Comandante." % id)
 			continue
-		if format == GRAND_COMMANDER_FORMAT and not is_provision(id):
+		if is_provision_format(format) and not is_provision(id):
 			var name_key := card_name_key(id)
 			if seen_names.has(name_key):
 				errors.append("%s: só pode haver uma carta de cada nome." % id)
@@ -373,19 +408,19 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 			seen_names[name_key] = true
 		cards[id] = int(count)
 		total += int(count)
-	var required := commander_deck_size(format)
+	var required := commander_deck_size(format, cards)
 	if total != required:
 		errors.append("O deck precisa ter %d cartas além do Comandante (tem %d)." % [required, total])
 	if format == COMMANDER_FORMAT:
 		var champions := commander_champion_count(cards)
 		if champions > COMMANDER_MAX_CHAMPION_COPIES:
 			errors.append("O deck de compra só pode ter até %d cópias de Campeões (tem %d)." % [COMMANDER_MAX_CHAMPION_COPIES, champions])
-	if format == GRAND_COMMANDER_FORMAT:
+	if is_provision_format(format):
 		var provisions := provision_count(cards)
-		if provisions < GRAND_COMMANDER_MIN_PROVISIONS:
-			errors.append("O deck precisa ter pelo menos %d Provisões (tem %d)." % [GRAND_COMMANDER_MIN_PROVISIONS, provisions])
-		elif provisions > GRAND_COMMANDER_MAX_PROVISIONS:
-			errors.append("O deck só pode ter até %d Provisões (tem %d)." % [GRAND_COMMANDER_MAX_PROVISIONS, provisions])
+		if provisions < min_provisions(format):
+			errors.append("O deck precisa ter pelo menos %d Provisões (tem %d)." % [min_provisions(format), provisions])
+		elif provisions > max_provisions(format):
+			errors.append("O deck só pode ter até %d Provisões (tem %d)." % [max_provisions(format), provisions])
 	var title := str(raw.get("name", "")).strip_edges().left(MAX_CUSTOM_NAME)
 	return {"deck": {
 		"format": format,
@@ -723,7 +758,7 @@ static func is_in_leader_domain(leader_id: String, card_id: String) -> bool:
 ## conservatively reserved; when a Leader is supplied, the other Leaders' Champions are draftable.
 ## Tokens and cards that only enter through effects or transformations are never draftable.
 static func is_deckable(card_id: String, leader_id := "", format := "standard") -> bool:
-	if is_provision(card_id) and format != GRAND_COMMANDER_FORMAT:
+	if is_provision(card_id) and not is_provision_format(format):
 		return false
 	var c := CardDB.card(card_id)
 	var leader_card_blocked := CardDB.is_leader_card(card_id) and leader_id == ""
@@ -776,7 +811,7 @@ static func validate_cards(leader_id: String, cards: Dictionary, selected_incarn
 		if n > limit:
 			errors.append("%s: mais de %d cópia%s" % [id, limit, "" if limit == 1 else "s"])
 		if is_provision(String(id)):
-			errors.append("%s: Provisões só podem entrar em Grande Comandante." % id)
+			errors.append("%s: Provisões só podem entrar em Grande Comandante e XG Comandante." % id)
 		if c.get("transform_only", false):
 			errors.append("%s: só entra em jogo por transformação" % id)
 		if c.get("undraftable", false):
