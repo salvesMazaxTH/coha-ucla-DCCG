@@ -15607,8 +15607,9 @@ func _test_ai_snowball_combo() -> void:
 	var accelerated := _new_game()
 	_quiet(accelerated)
 	accelerated.active = 0
-	_fill_reservoir(accelerated, 0, 10)
-	accelerated.players[0]["momentum"] = 7
+	accelerated.players[0]["mana_sources"] = [true, true, true, true, true, true]
+	accelerated.players[0]["battery"] = 0
+	accelerated._sync_mana(0)
 	accelerated.players[0]["incarnation"]["in_zone"] = false
 	accelerated.players[0]["hand"].clear()
 	_put(accelerated, 1, "t_ai_snowball_target")
@@ -15634,7 +15635,7 @@ func _test_ai_snowball_combo() -> void:
 		"IA Bola: usa Ritual primeiro quando ele torna Ladeira + Bola pagáveis",
 	)
 	_resolve_stack(accelerated)
-	check(int(accelerated.players[0]["momentum"]) == 9, "IA Bola: o Ritual deixa Momentum suficiente para a sequência")
+	check(int(accelerated.players[0]["momentum"]) == 7, "IA Bola: o Ritual deixa Momentum suficiente para a sequência")
 	var accelerated_ladeira_play := SimpleAI.step(accelerated, 0)
 	check(
 		not accelerated_ladeira_play.is_empty()
@@ -16348,14 +16349,18 @@ func _test_self_response() -> void:
 	check(g.stack.is_empty(), "sem jogada legal pra quem lançou: a pilha resolve direto quando o oponente passa")
 
 
-## Deck "Ladeira Ascendente": Ritual do Degelo (+3 Momentum agora, -2 no próximo turno; não mexe no nível), Ladeira Abaixo e Sem Freio (sobe metade do nível, arredondada para cima),
+## Deck "Ladeira Ascendente": Ritual do Degelo (+2 Momentum agora, -2 no próximo turno; não mexe no nível), Ladeira Abaixo e Sem Freio (sobe metade do nível, arredondada para cima),
 ## a Wanessa que vira Tempesfrost ao cruzar para Grande, e a Bola de Neve que a Tempesfrost lança no Líder.
 ## Fixture: turn-8 resources (8 Momentum + 2 Bateria), Wanessa untransformed, Bola de Neve level 3-5.
 func _combo_game(level: int, enemy_units: int, momentum: int, battery: int) -> Dictionary:
 	var g := _glacial_game()
 	var a := g.active
 	var o := g.opponent(a)
-	g.players[a]["momentum"] = momentum
+	g.players[a]["mana_sources"] = []
+	for _i in momentum:
+		g.players[a]["mana_sources"].append(true)
+	g.players[a]["temporary_mana"] = 0
+	g._sync_mana(a)
 	g.players[a]["battery"] = battery
 	g.players[a]["snowball"] = level
 	g.players[o]["leader_hp"] = 60
@@ -16973,7 +16978,7 @@ func _test_glacial_combo() -> void:
 			var first_enemy: Card = setup["enemies"][0]
 			var waiting_bola := Card.new(g._uid(), "bola_de_neve", a, "hand")
 			g.players[a]["hand"].append(waiting_bola)
-			# Ladeira goes FIRST: the Ritual's +3 Momentum is capped at 10, so casting it with 8 Momentum wastes 1 and the Grande no longer fits
+			# Keep the Ladeira, Ritual, Ladeira sequence; it now spends all eleven resources.
 			_cast_and_resolve(g, a, "ladeira_abaixo_e_sem_freio")
 			check(
 				int(g.players[a]["snowball"]) == _after_ladeira(level),
@@ -17006,8 +17011,8 @@ func _test_glacial_combo() -> void:
 			)
 			var grande_cost := g.cost_of(a, CardDB.card(waiting_bola.card_id))
 			check(
-				grande_cost == 3 and g.budget(a, true) == 4,
-				"combo (%s): sobram 4 de Momentum para a Grande Bola de Neve (custo %d, sobra %d)"
+				grande_cost == 3 and g.budget(a, true) == 3,
+				"combo (%s): sobram 3 de Momentum para a Grande Bola de Neve (custo %d, sobra %d)"
 				% [label, grande_cost, g.budget(a, true)],
 			)
 			g.play_card(a, waiting_bola.uid, first_enemy.uid)
@@ -17016,7 +17021,7 @@ func _test_glacial_combo() -> void:
 					break
 				g.pass_priority(g.priority)
 			g.flush_events()
-			check(g.budget(a, true) == 1, "combo (%s): o combo do 8º turno termina com 1 de Momentum sobrando" % label)
+			check(g.budget(a, true) == 0, "combo (%s): o combo do 8º turno gasta todo o Momentum" % label)
 			_hit(g, princess, GameState.LEADER_UID[o])
 			var leader_damage: int = 60 - int(g.players[o]["leader_hp"])
 			check(leader_damage >= 10, "combo (%s): dano ao Líder inimigo foi %d (esperado 10 ou mais)" % [label, leader_damage])
@@ -17037,17 +17042,17 @@ func _test_glacial_combo() -> void:
 	_cast_and_resolve(twice_game, twice["me"], "ritual_do_degelo")
 	_cast_and_resolve(twice_game, twice["me"], "ritual_do_degelo")
 	check(
-		int(twice_game.players[twice["me"]]["momentum"]) == 9 and int(twice_game.players[twice["me"]]["next_momentum"]) == -4,
-		"dois Rituais: Momentum 5 - 1 + 3 - 1 + 3 = 9 e dívida de 4 no próximo turno",
+		int(twice_game.players[twice["me"]]["momentum"]) == 7 and int(twice_game.players[twice["me"]]["next_momentum"]) == -4,
+		"dois Rituais: Momentum 5 - 1 + 2 - 1 + 2 = 7 e dívida de 4 no próximo turno",
 	)
 
-	# Ritual alone: the level stays put and the 3 Momentum come back (net +2)
+	# Ritual alone: the level stays put and the 2 Momentum come back (net +1)
 	var ritual := _combo_game(3, 1, 7, 0)
 	var ritual_game: GameState = ritual["game"]
 	_cast_and_resolve(ritual_game, ritual["me"], "ritual_do_degelo")
 	check(
-		int(ritual_game.players[ritual["me"]]["snowball"]) == 3 and int(ritual_game.players[ritual["me"]]["momentum"]) == 9,
-		"Ritual do Degelo: o nível continua 3 e o Momentum é 7 - 1 + 3 = 9",
+		int(ritual_game.players[ritual["me"]]["snowball"]) == 3 and int(ritual_game.players[ritual["me"]]["momentum"]) == 8,
+		"Ritual do Degelo: o nível continua 3 e o Momentum é 7 - 1 + 2 = 8",
 	)
 	check(
 		int(ritual_game.players[ritual["me"]]["next_momentum"]) == -2,

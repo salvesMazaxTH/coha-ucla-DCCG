@@ -190,7 +190,7 @@ static func _simulate_line(g: GameState, p: int, options: Dictionary) -> Diction
 		var ritual_cost := g.cost_of(p, ritual.data(), ritual)
 		if ritual_cost > budget:
 			return {}
-		budget += 3 - ritual_cost # the Ritual pays for itself and gives 3 Momentum (it doesn't touch the level)
+		budget += int(ritual.data()["effects"][0]["amount"]) - ritual_cost # read the actual Ritual gain
 		order.append(ritual.uid)
 	var gertrudes: Card = options["gertrudes"]
 	if gertrudes != null:

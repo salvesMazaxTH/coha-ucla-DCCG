@@ -2120,6 +2120,7 @@ func _render_equipment_badge(unit: Card, owner: int, unit_view: CardView, board_
 const ENCHANT_TINT := Color("#bb9dea")
 const PERMANENT_GAP := 16.0
 const DESKTOP_PERMANENT_GAP := 8.0
+const DESKTOP_ENEMY_SANCTUARY_GAP := 16.0
 var _desktop_permanent_rects := {}
 
 func _mana_hud_x(width: float) -> float:
@@ -2145,10 +2146,12 @@ func _side_rail_rect(p: int) -> Rect2:
 func _desktop_permanent_rect(p: int) -> Rect2:
 	var edge := _mana_hud_x(ManaOrbHudScript.FRAME_WIDTH) - ManaOrbHudScript.FRAME_BLEED.x - 12.0
 	var left := maxf(SANCTUARY_X, -position.x + 12.0)
-	var y := SANCTUARY_Y_ME + 309.0 if p == viewer else maxf(1.0, _screen_top() + 1.0)
 	var width := clampf(edge - left, 220.0, 330.0)
 	if p != viewer:
-		return Rect2(left, y, width, SANCTUARY_Y_OP - y)
+		# Use the space above the stage when available, without clipping stacked cards.
+		var top := maxf(1.0 - DESKTOP_ENEMY_SANCTUARY_GAP, _screen_top() + 1.0)
+		return Rect2(left, top, width, SANCTUARY_Y_OP - DESKTOP_ENEMY_SANCTUARY_GAP - top)
+	var y := SANCTUARY_Y_ME + 309.0
 	const HEIGHT := 150.0
 	# Measure the resting fan, including the rotated corners of prepared cards.
 	# A large hand narrows this strip instead of forcing every card into a thumbnail.

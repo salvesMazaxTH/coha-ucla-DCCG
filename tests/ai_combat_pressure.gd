@@ -47,14 +47,16 @@ func _drake(own_hp: int, enemy_hp: int, strike: int, should_attack: bool, label:
 	g.refresh_scaling()
 	_check(SimpleAI._guaranteed_face_damage(g, 0, [drake]) == 6, label + ": predicts all 6 unblocked damage")
 	SimpleAI.step(g, 0)
-	_check(g.combat_system().declared_attackers.has(drake.uid) == should_attack, label + ": declaration")
+	# With no defense window, the engine may already have resolved these hits.
+	var attacked := g.combat_system().declared_attackers.has(drake.uid) or int(g.players[1]["leader_hp"]) < enemy_hp
+	_check(attacked == should_attack, label + ": declaration or resolved hit")
 	return g
 
-func _plain_blocker(g: GameState) -> Card:
+func _plain_blocker(g: GameState, p := 1) -> Card:
 	const ID := "ai_test_plain_blocker"
 	CardDB.data()["cards"][ID] = {"name": ID, "type": "unit", "atk": 2, "hp": 3,
 		"keywords": [], "effects": [], "cost": 1, "rarity": "uncommon", "essence": "neutra"}
-	return _unit(g, 1, ID)
+	return _unit(g, p, ID)
 
 
 func _rusco_attack(power: int, enemy_shield: bool, should_attack: bool, label: String) -> void:
@@ -146,7 +148,42 @@ func _test_frenzy() -> void:
 	_check(SimpleAI._plan_card_play(g, 0, card).is_empty(), "Frenesi: keeps the second copy when one is enough")
 
 
+func _test_overload(own_hp: int, attack: int, should_swing: bool, label: String, mixed := false) -> void:
+	var g := _game()
+	g.players[0]["leader_hp"] = own_hp
+	g.players[1]["leader_hp"] = 25
+	var good_attacker: Card = null
+	for i in (3 if attack == 1 else 4):
+		var unit := _plain_blocker(g, 0)
+		unit.atk = attack
+		unit.hp = 2
+		if mixed and i == 0:
+			unit.keywords.append("voo")
+			good_attacker = unit
+	var blocker := _plain_blocker(g)
+	blocker.atk = 5
+	blocker.hp = 8
+	g.refresh_scaling()
+	var ready: Array = g.players[0]["board"]
+	var expected_damage := (ready.size() - 1) * attack
+	_check(SimpleAI._guaranteed_face_damage(g, 0, ready) == expected_damage, label + ": group pressure accounts for the shared blocker")
+	SimpleAI.step(g, 0)
+	var declared := g.combat_system().declared_attackers
+	var expected_count := ready.size() if should_swing else (1 if mixed else 0)
+	_check(declared.size() == expected_count and (not mixed or declared.has(good_attacker.uid)), label + ": real AI attack declaration")
+	if should_swing and declared.size() == expected_count:
+		for i in 24:
+			if g.phase != "combat":
+				break
+			SimpleAI.step(g, g.decider())
+		_check(int(g.players[1]["leader_hp"]) == 25 - expected_damage, label + ": actual damage matches the coordinated swing")
+
+
 func _run() -> void:
+	_test_overload(25, 3, true, "overload: accepts one bad exchange for nine face damage")
+	_test_overload(25, 3, true, "overload: beats just sending the safe flyer", true)
+	_test_overload(5, 3, false, "overload: keeps blockers against a lethal return")
+	_test_overload(25, 1, false, "overload: only two damage is not worth a creature")
 	_rusco_attack(7, false, false, "trade with 4 damage")
 	_rusco_attack(8, false, true, "trade with 5 damage")
 	_rusco_attack(9, true, false, "lost unit with 6 damage")

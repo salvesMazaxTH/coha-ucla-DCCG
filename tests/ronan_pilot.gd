@@ -18,7 +18,6 @@ const SOPRA_DAMAGE := 1
 const BOLA_DAMAGE := 3
 const ERUPCAO_LEADER_DAMAGE := 4
 const PAVIO_DAMAGE := 1
-const RITUAL_MOMENTUM := 3
 
 ## Own turn number -> how many games fired the burst on that turn (read by the sim for its report).
 static var fired_by_turn := {}
@@ -158,7 +157,7 @@ static func _best_line(g: GameState, p: int, extra_momentum: int, look_ahead: bo
 									best = line
 	return best
 
-## Plays a line out on paper: Rituals first (each pays for itself and gives 3), then the Arauto, then the Irinas and
+## Plays a line out on paper: Rituals first (each contributes its printed gain minus its current cost), then the Arauto, then the Irinas and
 ## Sopras (doubled by the Arauto), then the spells and Pavio. {} when it cannot be paid, else {order, damage}.
 static func _price_line(g: GameState, p: int, budget: int, line: Dictionary) -> Dictionary:
 	var order: Array = []
@@ -168,7 +167,7 @@ static func _price_line(g: GameState, p: int, budget: int, line: Dictionary) -> 
 		var ritual_cost := g.cost_of(p, ritual.data(), ritual)
 		if ritual_cost > left:
 			return {}
-		left += RITUAL_MOMENTUM - ritual_cost
+		left += int(ritual.data()["effects"][0]["amount"]) - ritual_cost
 		order.append(ritual.uid)
 	var multiplier := 2 if line["doubled"] else 1
 	for arauto: Card in line["arauto"]:

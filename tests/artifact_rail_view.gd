@@ -183,8 +183,40 @@ func _run() -> void:
 	await _desmontador_input(false, 1)
 	await _desmontador_input(false, 2)
 	await _inventariante_input()
+	await _check_desktop_enemy_sanctuary_gap()
 	await _check_phone_enemy_rail()
 	quit(failures)
+
+
+func _check_desktop_enemy_sanctuary_gap() -> void:
+	var main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	main.start_match(true, "fogo", "agua")
+	main.ai_timer.stop()
+	var game: GameState = main.g
+	game.mulligan(0, [])
+	game.mulligan(1, [])
+	var enemy := game.opponent(main.viewer)
+	var artifact := Card.new(game._uid(), "cristal_do_poder", enemy, "relics")
+	var charm := Card.new(game._uid(), "cheia_da_primavera", enemy, "enchantments")
+	game.players[enemy]["relics"].append(artifact)
+	game.players[enemy]["enchantments"].append(charm)
+	for w: Vector2i in [Vector2i(1600, 1034), Vector2i(1920, 1080)]:
+		root.size = w
+		await process_frame
+		main._render_now()
+		var sanctuary_top: float = main.table.sockets[0].position.y
+		var artifact_bounds: Rect2 = main.visual_rect_of(main.views[artifact.uid])
+		var charm_bounds: Rect2 = main.visual_rect_of(main.views[charm.uid])
+		for bounds: Rect2 in [artifact_bounds, charm_bounds]:
+			_check(bounds.position.y >= main._screen_top() and sanctuary_top - bounds.end.y >= 15.0,
+				"desktop %s: enemy permanent stays visible with room above the sanctuary" % w)
+		var own_rail: Rect2 = main.artifact_rail_rect(main.viewer)
+		_check(is_equal_approx(own_rail.position.y, main.SANCTUARY_Y_ME + 309.0),
+			"desktop %s: own shelf stays where it was" % w)
+	main.queue_free()
+	await process_frame
 
 
 func _check_phone_enemy_rail() -> void:

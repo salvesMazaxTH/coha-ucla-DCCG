@@ -8,6 +8,8 @@ const FREE_KILL_BONUS := 10 ## challenge score added for a kill that costs nothi
 ## face_point_value_late (AIProfile) applies with the enemy Leader at NEAR_END_HP or below, or from LATE_GAME_TURN on
 const TRAMPLE_TRADE_MIN_DAMAGE := 5
 const TRAMPLE_LOSS_MIN_DAMAGE := 7
+const OVERLOAD_MIN_EXTRA_DAMAGE := 5
+const OVERLOAD_EXTRA_BLOCKER_COST := 2
 const FRENZY_CARD_ID := "frenesi_escarlate"
 const FRENZY_MIN_FACE_GAIN := 4
 const FRENZY_PREVIEW_TARGETS := 8
@@ -1918,6 +1920,31 @@ static func _attack_plan(g: GameState, p: int) -> Array[int]:
 		if worth:
 			chosen.append(attacker.uid)
 			held_damage = tapped_damage
+	# One additional candidate, not a search over attacker subsets. A blocker
+	# that would win every separate duel cannot block every attacker at once.
+	if ready.size() >= 3 and ready.size() > chosen.size() and face_power >= OVERLOAD_MIN_EXTRA_DAMAGE:
+		if not trample_blockers_loaded:
+			trample_blockers = _combat_ready_blockers(g, enemy)
+		if not trample_blockers.is_empty() and ready.size() - trample_blockers.size() >= 2:
+			var kept: Array[Card] = []
+			var swing := chosen.duplicate()
+			var exposed := {}
+			for attacker in ready:
+				if chosen.has(attacker.uid):
+					kept.append(attacker)
+				else:
+					swing.append(attacker.uid)
+				# Even a Prontidão attacker could die in a block: don't rely on it
+				# to survive on defense when justifying this extra aggression.
+				exposed[attacker.uid] = true
+			var current_face := 0 if kept.is_empty() else _guaranteed_face_damage(g, p, kept)
+			var damage_needed := OVERLOAD_MIN_EXTRA_DAMAGE + OVERLOAD_EXTRA_BLOCKER_COST * (trample_blockers.size() - 1)
+			if face_power - current_face >= damage_needed:
+				var return_damage := _projected_counterattack(g, p, return_attackers, swing, exposed)
+				if return_damage * 2 >= leader_hp:
+					damage_needed += maxi(0, return_damage - held_damage)
+				if return_damage < leader_hp and face_power - current_face >= damage_needed:
+					return swing
 	return chosen
 
 
