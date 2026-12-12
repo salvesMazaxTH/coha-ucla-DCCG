@@ -328,6 +328,12 @@ func _shuffle(arr: Array) -> void:
 func emit_event(e: Dictionary) -> void:
 	_events.append(e)
 	var kind: String = e.get("type", "")
+	# These results already name the exact copy publicly. Only remember it if it actually reached the hand
+	# (some search results attach a Fragment instead; returned tokens disappear).
+	if kind in ["search_take", "return_to_hand"] or (kind == "card_created" and e.get("to", "") == "hand"):
+		var held := _hand_card(int(e["player"]), int(e["uid"]))
+		if held != null:
+			held.revealed_in_hand = true
 	if kind in ["mill", "discard"]:
 		_broadcast_deck_or_hand_loss(e, kind)
 	if _forecasts.is_empty() or _forecast_outcome != 0:
@@ -435,6 +441,7 @@ func open_sofi_vision(p: int, source_uid: int) -> void:
 			var top: Card = deck.back()
 			cards.append({"uid": top.uid, "card_id": top.card_id, "vision_zone": pair[1]})
 	for card: Card in players[opponent(p)]["hand"]:
+		card.revealed_in_hand = true
 		cards.append({"uid": card.uid, "card_id": card.card_id, "vision_zone": "enemy_hand"})
 	search_return = phase
 	pending_search = {"player": p, "source_uid": source_uid, "look": true, "sofi_vision": true, "cards": cards}
@@ -754,6 +761,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		players[c.owner]["graveyard"].erase(c)
 		to_zone = ""
 	if from_zone != to_zone:
+		c.revealed_in_hand = false
 		c.healing_progress = 0
 		if from_zone == "board" and _combat_system != null:
 			_combat_system.life_charged.erase(c.uid)
@@ -5297,6 +5305,7 @@ func _begin_enemy_hand_bottom(
 	var options: Array = []
 	var looked_cards: Array = []
 	for c: Card in players[opponent(p)]["hand"]:
+		c.revealed_in_hand = true
 		looked_cards.append({ "uid": c.uid, "card_id": c.card_id })
 		var card_type: String = CardDB.card(c.card_id)["type"]
 		var allowed: bool = (exclude_type == "" or card_type != exclude_type) and (only_type == "" or card_type == only_type)

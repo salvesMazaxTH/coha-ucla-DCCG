@@ -261,6 +261,7 @@ var lock_rattle := 0.0:
 var _lock_tween: Tween
 var _rattled_this_press := false ## one rattle per press, however long the finger keeps pulling
 var shadow := true
+var battlefield_stats_only := false ## experimental face: art, icons and current Attack/Life only
 var static_stack_edge := false ## background copy: just the still frame and art
 ## Voo on the board: the card is lifted off the table and drifts in a slow, endless loop (up, down and
 ## sideways), while its shadow stays on the table below it. Main sets it every render; gaining or losing Voo rises or lands smoothly.
@@ -301,6 +302,77 @@ const TOKEN_FRAME := preload("res://scripts/ui/token_card_frame.gd")
 var _token_face := false
 var _spell_face := false
 var _face_transform := Transform2D.IDENTITY
+var _battlefield_stats: BattlefieldStatsBadge
+
+## Live, non-interactive face layer. It never gets baked into an angled card photo.
+class BattlefieldStatsBadge extends Node2D:
+	const FONT_PX := 24
+	var attack := ""
+	var life := ""
+	var attack_ink := Color.WHITE
+	var life_ink := Color.WHITE
+	var _plate: StyleBoxFlat
+
+	func set_values(atk: int, hp: int, atk_ink: Color, hp_ink: Color) -> void:
+		var next_attack := str(atk)
+		var next_life := str(hp)
+		if next_attack == attack and next_life == life and atk_ink == attack_ink and hp_ink == life_ink:
+			return
+		attack = next_attack
+		life = next_life
+		attack_ink = atk_ink
+		life_ink = hp_ink
+		queue_redraw()
+
+	func _draw() -> void:
+		if _plate == null:
+			_plate = UITheme.box(Color("#151923"), 10, Color("#b1a382"), 1)
+		var font := UITheme.font("heavy")
+		var atk_width := font.get_string_size(attack, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX).x
+		var hp_width := font.get_string_size(life, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX).x
+		var w := maxf(68.0, atk_width + hp_width + 34.0)
+		var plate_rect := Rect2(-w / 2.0, -16.0, w, 32.0)
+		draw_style_box(_plate, plate_rect)
+		var baseline := (font.get_ascent(FONT_PX) - font.get_descent(FONT_PX)) * 0.5
+		var content_w := atk_width + hp_width + 14.0
+		var x := -content_w / 2.0
+		draw_string(font, Vector2(x, baseline), attack, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX, attack_ink)
+		var divider_x := roundf(x + atk_width + 7.0)
+		draw_line(Vector2(divider_x, -8), Vector2(divider_x, 8), Color("#9a9282"), 1.4, true)
+		draw_string(font, Vector2(x + atk_width + 14.0, baseline), life, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX, life_ink)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSFORM_CHANGED and is_instance_valid(_battlefield_stats) and _battlefield_stats.visible:
+		_place_battlefield_stats()
+
+
+func _place_battlefield_stats() -> void:
+	var angle := get_global_transform_with_canvas().get_rotation()
+	var half_depth := lerpf(_face_size.y, _face_size.x, absf(sin(angle))) * 0.5
+	var badge_scale := _face_size.x / BASE.x
+	var offset := Vector2(0.0, half_depth - 20.0 * badge_scale).rotated(-angle)
+	_battlefield_stats.rotation = -angle
+	_battlefield_stats.position = _face_transform * (_face_size * 0.5 + offset)
+	_battlefield_stats.scale = Vector2.ONE * badge_scale * _face_transform.x.length()
+
+
+func _sync_battlefield_stats(cd: Dictionary) -> void:
+	if not battlefield_stats_only or face_down or fatigue > 0 or cd.get("type", "") != "unit":
+		if is_instance_valid(_battlefield_stats):
+			_battlefield_stats.hide()
+		return
+	if not is_instance_valid(_battlefield_stats):
+		_battlefield_stats = BattlefieldStatsBadge.new()
+		_battlefield_stats.name = &"BattlefieldStatsBadge"
+		_battlefield_stats.z_index = 16
+		add_child(_battlefield_stats)
+		set_notify_transform(true)
+	var stats := _unit_face_stats(cd)
+	_battlefield_stats.set_values(stats[0], stats[1], stats[2], stats[3])
+	_place_battlefield_stats()
+	_battlefield_stats.show()
+
 
 var _t := 0.0
 var _redraw_acc := 0.0
@@ -346,6 +418,8 @@ const BADGES := {
 	"obsessao": Color("#ff7f6e"),
 	"prudencia": Color("#9fd0ff"),
 	"pacifista": Color("#f3f5ed"),
+	"rompante": Color("#ff987c"),
+	"rapidez": Color("#8eece4"),
 	"prontidao": Color("#ffd27a"),
 	"intimidacao": Color("#ffa24d"),
 	"salvaguarda": Color("#9ff0d0"),
@@ -477,7 +551,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	set_process(true)
 	# Tags and target badges belong to the previous state; the shield shader child can safely be reused.
 	for child in get_children():
-		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _spiritual_dodge and child != _fragment_aura and child != _life_strike_glow and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
+		if child != _battlefield_stats and child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _spiritual_dodge and child != _fragment_aura and child != _life_strike_glow and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
 			remove_child(child)
 			child.queue_free()
 	if is_instance_valid(_card_glow):
@@ -746,6 +820,7 @@ func prepare_photo_painter(signature: Dictionary, padding: float, slot_height: f
 	snowball_level = signature["snowball_level"]
 	text_bonuses = signature["text_bonuses"]
 	commander_rules = bool(signature.get("commander_rules", false))
+	battlefield_stats_only = bool(signature.get("battlefield_stats_only", false))
 	_painting_photo = true
 	_photo_padding = padding
 	_photo_slot_height = slot_height
@@ -1455,6 +1530,7 @@ func _find_ready_photo(pop: float) -> CardPhotoStudio.Photo:
 		"snowball_level": snowball_level,
 		"text_bonuses": text_bonuses,
 		"commander_rules": commander_rules,
+		"battlefield_stats_only": battlefield_stats_only,
 		"inst": inst,
 	}
 	var photo := CardPhotoStudio.lookup(signature)
@@ -1493,7 +1569,8 @@ func _photo_shows_card_data(photo: CardPhotoStudio.Photo) -> bool:
 	return taken["card_id"] == card_id and taken["face_down"] == face_down \
 		and taken["cost_override"] == cost_override and taken["snowball_level"] == snowball_level \
 		and taken["text_bonuses"] == text_bonuses and taken["inst"] == inst \
-		and bool(taken.get("commander_rules", false)) == commander_rules
+		and bool(taken.get("commander_rules", false)) == commander_rules \
+		and bool(taken.get("battlefield_stats_only", false)) == battlefield_stats_only
 
 ## Draws one of the two still parts captured by CardPhotoStudio.
 func _draw_photo_slot(photo: CardPhotoStudio.Photo, slot: int) -> void:
@@ -1571,11 +1648,13 @@ func _draw() -> void:
 	var s := _face_size.x / BASE.x
 	var r := Rect2(Vector2.ZERO, _face_size)
 	if fatigue > 0:
+		_sync_battlefield_stats({})
 		_draw_fatigue(r, s, 10.0 * s)
 		return
 	var pulse := 0.5 + 0.5 * sin(_t * 4.0)
 	var look := _face_look(s, 10.0 * s)
 	var rad: float = look["rad"]
+	_sync_battlefield_stats(look["cd"])
 	_draw_live_auras(look)
 	_place_card_glow(face_origin, pop, s, look)
 	if photo != null:
@@ -1590,7 +1669,7 @@ func _draw() -> void:
 		_draw_photo_slot(photo, 1)
 	else:
 		_draw_lettering_and_gems(look)
-	if inst.has("healing_goal") and not inst.get("board_healing_badge", false):
+	if not battlefield_stats_only and inst.has("healing_goal") and not inst.get("board_healing_badge", false):
 		_draw_healing_progress(s)
 	_place_champion_gem(face_origin, pop, s, look["trim"], look["cd"].get("rarity", "") == "champion" and not look["is_token"])
 	# forbidden to play: padlock and chains over the finished face, drawn live (they sway and glint)
@@ -1863,7 +1942,10 @@ func _place_life_strike_glow(face_origin: Vector2, pop: float, s: float, is_toke
 	var center := Vector2(_face_size.x - (25.0 if is_token else 14.0) * s, _face_size.y - (26.0 if is_token else 15.0) * s)
 	# Extend beyond the gem: the board cards are small and the cue must read at playing distance.
 	var radius := 39.0 * s * pop
-	_life_strike_glow.position = face_origin + center * pop - Vector2.ONE * radius
+	var visual_center := face_origin + center * pop
+	if battlefield_stats_only and is_instance_valid(_battlefield_stats) and _battlefield_stats.visible:
+		visual_center = _battlefield_stats.transform * Vector2(17, 0)
+	_life_strike_glow.position = visual_center - Vector2.ONE * radius
 	_life_strike_glow.size = Vector2.ONE * radius * 2.0
 	_life_strike_glow.show()
 
@@ -1877,52 +1959,53 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 	var art: Rect2 = look["art"]
 	_kw_badges(art, cd, s, full_art)
 
-	if full_art: # champions: tribe + element are just lettering on the shaded art, no plate
-		var tribe_label := String({"enchantment": "ENCANTAMENTO", "provision": "PROVISÃO"}.get(cd.get("type"), CardDB.tribe_and_element_label(cd).to_upper()))
-		if tribe_label != "":
-			var tribe_font := UITheme.font("bold")
-			var tribe_size := _fit(tribe_font, tribe_label, 8.0 * s, art.size.x - 16 * s)
-			var tribe_color := Color("#d3f5ff") if not String(cd.get("tribe_display", "")).strip_edges().is_empty() else Color("#e9dcc0")
-			_text(tribe_font, tribe_label, Vector2(_face_size.x / 2, _face_size.y * (98.0 / BASE.y) + tribe_size * 0.36), tribe_size, tribe_color)
+	if not battlefield_stats_only:
+		if full_art: # champions: tribe + element are just lettering on the shaded art, no plate
+			var tribe_label := String({"enchantment": "ENCANTAMENTO", "provision": "PROVISÃO"}.get(cd.get("type"), CardDB.tribe_and_element_label(cd).to_upper()))
+			if tribe_label != "":
+				var tribe_font := UITheme.font("bold")
+				var tribe_size := _fit(tribe_font, tribe_label, 8.0 * s, art.size.x - 16 * s)
+				var tribe_color := Color("#d3f5ff") if not String(cd.get("tribe_display", "")).strip_edges().is_empty() else Color("#e9dcc0")
+				_text(tribe_font, tribe_label, Vector2(_face_size.x / 2, _face_size.y * (98.0 / BASE.y) + tribe_size * 0.36), tribe_size, tribe_color)
 
-	if full_art: # champions keep the official style: centred name over the art, cost badge in the corner
-		_draw_full_art_name(cd["name"], s, trim)
-	else:
-		_draw_top_name_plate(cd["name"], look)
-		_draw_bottom_type_plate(cd, look)
-		if look["window_kind"] == "rect": # the corner diamonds sit on top of the plate's corners
-			for corner: Vector2 in [art.position, Vector2(art.end.x, art.position.y)]:
-				_diamond(corner, 3.2 * s, trim)
+		if full_art: # champions keep the official style: centred name over the art, cost badge in the corner
+			_draw_full_art_name(cd["name"], s, trim)
+		else:
+			_draw_top_name_plate(cd["name"], look)
+			_draw_bottom_type_plate(cd, look)
+			if look["window_kind"] == "rect": # the corner diamonds sit on top of the plate's corners
+				for corner: Vector2 in [art.position, Vector2(art.end.x, art.position.y)]:
+					_diamond(corner, 3.2 * s, trim)
 
-	# As in UCLA 3, the spell seal owns the lower face. Rules remain in the inspect overlay,
-	# where even long text and live values stay readable.
-	if cd["type"] == "spell":
-		var spell_sy := _face_size.y / BASE.y
-		_text(UITheme.font("heavy"), "FEITIÇO", Vector2(_face_size.x / 2.0, 159.0 * spell_sy), 7.5 * minf(s, spell_sy), Color("#c7d5df"))
-	else:
-		var panel := Rect2(Vector2(10, 126 if full_art else 127) * s, Vector2(BASE.x - 20, 34 if full_art else 33) * s)
-		if not full_art: # on a full-art card the keyword tags sit straight on the shaded art
-			_rrect_fill(panel, 4 * s, Color(0, 0, 0, 0.38))
-			_rrect_line(panel, 4 * s, Color(trim, 0.25), 1 * s)
-			_draw_panel_watermark(panel, cd, s)
-		var lines := _panel_lines(cd)
-		var bf := UITheme.font("bold")
-		if lines.is_empty() and cd["type"] == "artifact" and not full_art:
-			# no tag to show (the effect is a plain "Ao Entrar"): the rules text itself fills the panel, as on a spell,
-			# leaving room at the right for the durability shield
-			var text_rect := panel.grow_individual(-3 * s, -1 * s, -(14.0 if cd.has("durability") else 3.0) * s, -1 * s)
-			_wrapped_text(bf, face_rules_text(cd), text_rect, 11.0 * s, 6.0 * s, Color("#f1e8d4"))
-		# keyword / trigger tags: as big as the panel allows (a bigger size beats perfect proportions on a phone)
-		var tag_font_size := 13.0 * s
-		var tag_line_height := 13.5 * s
-		var ly := panel.get_center().y + 4.0 * s - (lines.size() - 1) * tag_line_height / 2.0
-		if not (full_art and cd["type"] == "unit" and _draw_compact_long_tag_pair(bf, lines, panel, s)):
-			for ln in lines:
-				var room := panel.size.x - 12 * s
-				if cd["type"] == "unit" and ly > 142 * s:
-					room = _face_size.x - 2 * 29 * s # lines low in the panel sit between the atk/hp gems
-				_text_segments(bf, ln, Vector2(_face_size.x / 2, ly), tag_font_size, room)
-				ly += tag_line_height
+		# As in UCLA 3, the spell seal owns the lower face. Rules remain in the inspect overlay,
+		# where even long text and live values stay readable.
+		if cd["type"] == "spell":
+			var spell_sy := _face_size.y / BASE.y
+			_text(UITheme.font("heavy"), "FEITIÇO", Vector2(_face_size.x / 2.0, 159.0 * spell_sy), 7.5 * minf(s, spell_sy), Color("#c7d5df"))
+		else:
+			var panel := Rect2(Vector2(10, 126 if full_art else 127) * s, Vector2(BASE.x - 20, 34 if full_art else 33) * s)
+			if not full_art: # on a full-art card the keyword tags sit straight on the shaded art
+				_rrect_fill(panel, 4 * s, Color(0, 0, 0, 0.38))
+				_rrect_line(panel, 4 * s, Color(trim, 0.25), 1 * s)
+				_draw_panel_watermark(panel, cd, s)
+			var lines := _panel_lines(cd)
+			var bf := UITheme.font("bold")
+			if lines.is_empty() and cd["type"] == "artifact" and not full_art:
+				# no tag to show (the effect is a plain "Ao Entrar"): the rules text itself fills the panel, as on a spell,
+				# leaving room at the right for the durability shield
+				var text_rect := panel.grow_individual(-3 * s, -1 * s, -(14.0 if cd.has("durability") else 3.0) * s, -1 * s)
+				_wrapped_text(bf, face_rules_text(cd), text_rect, 11.0 * s, 6.0 * s, Color("#f1e8d4"))
+			# keyword / trigger tags: as big as the panel allows (a bigger size beats perfect proportions on a phone)
+			var tag_font_size := 13.0 * s
+			var tag_line_height := 13.5 * s
+			var ly := panel.get_center().y + 4.0 * s - (lines.size() - 1) * tag_line_height / 2.0
+			if not (full_art and cd["type"] == "unit" and _draw_compact_long_tag_pair(bf, lines, panel, s)):
+				for ln in lines:
+					var room := panel.size.x - 12 * s
+					if cd["type"] == "unit" and ly > 142 * s:
+						room = _face_size.x - 2 * 29 * s # lines low in the panel sit between the atk/hp gems
+					_text_segments(bf, ln, Vector2(_face_size.x / 2, ly), tag_font_size, room)
+					ly += tag_line_height
 
 	# rarity or token seal on the bottom edge, crest on the top edge
 	if is_token:
@@ -1932,46 +2015,55 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 	if not _spell_face and not is_token:
 		_diamond(Vector2(_face_size.x / 2, 2.5 * s), 3.5 * s, trim)
 
-	# gems
-	var cost: int = cost_override if cost_override >= 0 else int(cd["cost"])
-	var cost_col := cost_number_color(cost, int(cd["cost"]))
-	if is_token:
-		pass # tokens are conjured, never paid for from hand
-	elif _spell_face:
-		var badge_scale := minf(s, _face_size.y / BASE.y)
-		_gem("orb", Vector2(14, 14) * (_face_size / BASE), 13 * badge_scale, COST_COL, str(cost), cost_col, badge_scale)
-		_speed_badge(Vector2(_face_size.x - 9.0 * s, 15.0 * badge_scale), String(cd.get("speed", "lento")), 0.72 * badge_scale, true)
-	elif full_art:
-		_gem("orb", Vector2(BASE.x - 14, 14) * s, 13 * s, COST_COL, str(cost), cost_col, s)
-	else:
-		_gem("orb", Vector2(art.end.x - 9 * s, art.position.y - TOP_PLATE_HEIGHT * s / 2), 11 * s, COST_COL, str(cost), cost_col, s)
+	if not battlefield_stats_only:
+		# gems
+		var cost: int = cost_override if cost_override >= 0 else int(cd["cost"])
+		var cost_col := cost_number_color(cost, int(cd["cost"]))
+		if is_token:
+			pass # tokens are conjured, never paid for from hand
+		elif _spell_face:
+			var badge_scale := minf(s, _face_size.y / BASE.y)
+			_gem("orb", Vector2(14, 14) * (_face_size / BASE), 13 * badge_scale, COST_COL, str(cost), cost_col, badge_scale)
+			_speed_badge(Vector2(_face_size.x - 9.0 * s, 15.0 * badge_scale), String(cd.get("speed", "lento")), 0.72 * badge_scale, true)
+		elif full_art:
+			_gem("orb", Vector2(BASE.x - 14, 14) * s, 13 * s, COST_COL, str(cost), cost_col, s)
+		else:
+			_gem("orb", Vector2(art.end.x - 9 * s, art.position.y - TOP_PLATE_HEIGHT * s / 2), 11 * s, COST_COL, str(cost), cost_col, s)
 	if cd["type"] == "unit":
-		var atk: int = int(cd["atk"])
-		var hp: int = int(cd["hp"])
-		var atk_col := Color.WHITE
-		var hp_col := Color.WHITE
-		if inst.has("damage"):
-			var intrinsic_atk := int(inst.get("intrinsic_atk", 0))
-			var live_atk: int = max(0, inst["atk"] + intrinsic_atk + inst["temp_atk"] + int(inst.get("temp_atk_until_next_turn", 0)) + int(inst.get("bonus_atk", 0)) + int(inst.get("fragments", 0)))
-			atk_col = stat_value_color(live_atk, atk + intrinsic_atk)
-			atk = live_atk
-			var intrinsic_hp := int(inst.get("intrinsic_hp", 0))
-			var live_max_hp: int = inst["hp"] + intrinsic_hp + int(inst.get("bonus_hp", 0)) + int(inst.get("temp_hp", 0)) + int(inst.get("temp_hp_until_next_turn", 0))
-			hp_col = Color("#ff8a80") if inst["damage"] > 0 else (Color("#a8ffa0") if live_max_hp > hp + intrinsic_hp else Color.WHITE)
-			hp = max(0, live_max_hp - inst["damage"])
-		elif not inst.get("permanent_buffs", {}).is_empty() or inst.has("lasting_growth_atk"):
-			var persistent: Dictionary = inst.get("permanent_buffs", {})
-			atk += int(persistent.get("atk", 0)) + int(inst.get("lasting_growth_atk", 0))
-			hp += int(persistent.get("hp", 0)) + int(inst.get("lasting_growth_hp", 0))
-			atk_col = Color("#a8ffa0") if atk > int(cd["atk"]) else Color.WHITE
-			hp_col = Color("#a8ffa0") if hp > int(cd["hp"]) else Color.WHITE
+		if battlefield_stats_only:
+			return # the live layer supplies the upright badge in both baked and live modes
+		var stats := _unit_face_stats(cd)
 		var stat_margin := (25.0 if is_token else 14.0) * s
 		var stat_y := _face_size.y - (26.0 if is_token else 15.0) * s
-		_gem("diamond", Vector2(stat_margin, stat_y), 13.5 * s, ATK_COL, str(atk), atk_col, s)
-		_gem("shield", Vector2(_face_size.x - stat_margin, stat_y), 12.5 * s, HP_COL, str(hp), hp_col, s)
+		_gem("diamond", Vector2(stat_margin, stat_y), 13.5 * s, ATK_COL, str(stats[0]), stats[2], s)
+		_gem("shield", Vector2(_face_size.x - stat_margin, stat_y), 12.5 * s, HP_COL, str(stats[1]), stats[3], s)
 	elif cd.has("durability"):
 		# the points left on the field (equipment included), the total everywhere else
 		_durability_icon(Vector2(_face_size.x - 14 * s, _face_size.y - 15 * s), 12.5 * s, s, int(inst.get("durability_left", cd["durability"])), JSON.stringify(cd).contains("durability_cost"))
+
+## Same printed/current values and same independent color rules for both badge styles.
+func _unit_face_stats(cd: Dictionary) -> Array:
+	var atk: int = int(cd["atk"])
+	var hp: int = int(cd["hp"])
+	var atk_col := Color.WHITE
+	var hp_col := Color.WHITE
+	if inst.has("damage"):
+		var intrinsic_atk := int(inst.get("intrinsic_atk", 0))
+		var live_atk: int = max(0, inst["atk"] + intrinsic_atk + inst["temp_atk"] + int(inst.get("temp_atk_until_next_turn", 0)) + int(inst.get("bonus_atk", 0)) + int(inst.get("fragments", 0)))
+		atk_col = stat_value_color(live_atk, atk + intrinsic_atk)
+		atk = live_atk
+		var intrinsic_hp := int(inst.get("intrinsic_hp", 0))
+		var live_max_hp: int = inst["hp"] + intrinsic_hp + int(inst.get("bonus_hp", 0)) + int(inst.get("temp_hp", 0)) + int(inst.get("temp_hp_until_next_turn", 0))
+		hp_col = Color("#ff8a80") if inst["damage"] > 0 else (Color("#a8ffa0") if live_max_hp > hp + intrinsic_hp else Color.WHITE)
+		hp = max(0, live_max_hp - inst["damage"])
+	elif not inst.get("permanent_buffs", {}).is_empty() or inst.has("lasting_growth_atk"):
+		var persistent: Dictionary = inst.get("permanent_buffs", {})
+		atk += int(persistent.get("atk", 0)) + int(inst.get("lasting_growth_atk", 0))
+		hp += int(persistent.get("hp", 0)) + int(inst.get("lasting_growth_hp", 0))
+		atk_col = Color("#a8ffa0") if atk > int(cd["atk"]) else Color.WHITE
+		hp_col = Color("#a8ffa0") if hp > int(cd["hp"]) else Color.WHITE
+	return [atk, hp, atk_col, hp_col]
+
 
 ## A short first tag and an unusually long second tag can use three close, optically
 ## aligned lines. The upper half of the long tag can use the width above the gems.
@@ -2125,6 +2217,8 @@ func _bright_border_style(style: Dictionary) -> Dictionary:
 ## essence gems), and a long smooth fade to dark from the middle of the card down, where the name,
 ## tribe and keyword tags are written.
 func _draw_full_art_shading(art: Rect2, s: float) -> void:
+	if battlefield_stats_only:
+		return
 	var shade := Color(0.02, 0.015, 0.03)
 	s = _face_size.y / BASE.y
 	_window_vgrad(Rect2(art.position, Vector2(art.size.x, 30 * s)), Color(shade, 0.5), Color(shade, 0))
@@ -2476,7 +2570,7 @@ static func dot_badge_color(dot_id: String) -> Color:
 ## (`radius_by_count[n - 1]` is the radius for n medallions). With more statuses than that, the first
 ## ones keep fixed slots and the LAST slot takes turns showing the leftover ones: it pops each time it
 ## changes, and a segmented ring around it shows how many are taking turns and which one is up.
-static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_edge: float, top: float, bottom: float, radius_by_count: Array, scale: float, time: float, pulse := 0.5, text_scale := 1.0) -> void:
+static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_edge: float, top: float, bottom: float, radius_by_count: Array, scale: float, time: float, pulse := 0.5, text_scale := 1.0, show_fragment_caption := true) -> void:
 	var active_ids: Array = []
 	for dot_id in STATUS_ORDER:
 		if int(amounts.get(dot_id, 0)) > 0:
@@ -2501,7 +2595,7 @@ static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_ed
 			# the new status pops in: starts a bit small and settles to full size (ease-out)
 			var settle := clampf(fposmod(time, STATUS_TURN_SECONDS) / 0.22, 0.0, 1.0)
 			slot_radius = radius * (1.0 - 0.45 * pow(1.0 - settle, 3.0))
-		draw_dot_badge(target, center, slot_radius, scale, shown_id, int(amounts[shown_id]), pulse, text_scale)
+		draw_dot_badge(target, center, slot_radius, scale, shown_id, int(amounts[shown_id]), pulse, text_scale, show_fragment_caption)
 		if in_sharing_slot:
 			var current_index := turn_number % taking_turns.size()
 			_draw_turn_ring(target, center, radius * 1.3, scale, taking_turns, current_index)
@@ -2541,14 +2635,14 @@ static func _draw_turn_ring(target: CanvasItem, center: Vector2, ring_radius: fl
 
 ## Shared live-marker badge used by unit cards and LeaderView. The icon and count deliberately sit in
 ## the same medallion, so a marker never becomes invisible just because the target is a unit or Leader.
-static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, scale: float, dot_id: String, amount: int, pulse := 0.5, text_scale := 1.0) -> void:
+static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, scale: float, dot_id: String, amount: int, pulse := 0.5, text_scale := 1.0, show_fragment_caption := true) -> void:
 	if target == null or amount <= 0:
 		return
 	var col := dot_badge_color(dot_id)
 	var deep: Color = {"silenciada": Color("#171728"), "veneno": Color("#241332"), "sangramento": Color("#5d1723"), "atordoada": Color("#4a3200"), "sem_cura": Color("#4a1024"), "fragmento": Color("#2a0a4a")}.get(dot_id, Color("#7d2114"))
 	var danger := dot_id == "veneno" and amount >= 6
 	var pulse_alpha := 0.6 + 0.4 * clampf(float(pulse), 0.0, 1.0)
-	if dot_id == "fragmento":
+	if dot_id == "fragmento" and show_fragment_caption:
 		_draw_fragment_label(target, center, radius, scale, col, deep, pulse_alpha, text_scale)
 	target.draw_circle(center + Vector2(0, 1.4 * scale), radius * 1.2, Color(0, 0, 0, 0.62))
 	target.draw_circle(center, radius * 1.16, deep)
@@ -2578,6 +2672,17 @@ static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, s
 			var point_angle := -PI / 2.0 + point_index * TAU / 10.0
 			var point_radius := (0.82 if point_index % 2 == 0 else 0.36) * radius
 			icon.append(center + Vector2(cos(point_angle), sin(point_angle)) * point_radius)
+	elif dot_id == "congelar":
+		# The live freeze badge shares the status column, not the burn icon.
+		for ray in 6:
+			var dir := Vector2.from_angle(ray * TAU / 6.0 - PI / 2.0)
+			var tip := center + dir * radius * 0.78
+			var branch := center + dir * radius * 0.48
+			var edge := col.lightened(0.55)
+			target.draw_line(center, tip, edge, 1.15 * scale, true)
+			for side in [-1.0, 1.0]:
+				var leaf := branch + (dir * 0.20 + dir.orthogonal() * 0.20 * float(side)) * radius
+				target.draw_line(branch, leaf, edge, 1.0 * scale, true)
 	elif dot_id == "sem_cura":
 		_draw_blocked_cross(target, center, radius, scale, col)
 	elif dot_id == "fragmento":
@@ -2710,7 +2815,9 @@ func _status_amounts() -> Dictionary:
 		if status_id == "silenciada":
 			amount = 1 if not silence_badge_hidden and inst.get("over", {}).get("silenced", false) else 0
 		elif status_id == "atordoada":
-			amount = 1 if inst.has("stunned") else 0
+			amount = int(inst.get("stunned", 0))
+		elif status_id == "congelar":
+			amount = int(inst.get("frozen", amount))
 		elif status_id == "sem_cura":
 			amount = heal_block_turns_left_of_view(inst)
 		if amount > 0:
@@ -2726,7 +2833,7 @@ func _draw_dot_badges(art: Rect2, s: float, pulse: float) -> void:
 	var radius_by_count := [10 * s * DOT_BADGE_ENLARGEMENT, 10 * s * 1.35, 10 * s]
 	var amounts := _status_amounts()
 	_status_overflow = amounts.size() > MAX_STATUS_MEDALLIONS
-	draw_status_column(self, amounts, _face_size.x, column_top, column_bottom, radius_by_count, s, _t, pulse)
+	draw_status_column(self, amounts, _face_size.x, column_top, column_bottom, radius_by_count, s, _t, pulse, 1.0, not battlefield_stats_only)
 
 const SIDE_BADGE_SHRINK := 0.9 ## keyword medallion size when a card shows 3 or more
 const SIDE_BADGE_SPACING := 23.0 ## distance between medallions of the column, at full size
@@ -2739,7 +2846,14 @@ const SIDE_BADGE_OVERHANG := 0.4 ## how much of the medallion's radius sits insi
 ## tightens to stay above the name plate.
 func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	var kws := _keywords(cd)
-	var shown_keywords: Array = BADGES.keys().filter(func(kw: String) -> bool: return kws.has(kw))
+	var rapidez_level := rapidez_of_view(cd, inst)
+	var in_field := battlefield_stats_only and inst.has("damage")
+	var shown_keywords: Array = BADGES.keys().filter(func(kw: String) -> bool:
+		if kw == "rapidez":
+			return in_field and rapidez_level > 0
+		if kw == "rompante" and not in_field:
+			return false
+		return kws.has(kw))
 	var armor_value := armor_of_view(cd, inst)
 	var shows_use_badge: bool = inst.has("damage") and cd.get("activated", {}).get("exhaust", false)
 	var constants_nullified: bool = inst.get("over", {}).get("constants_nullified", false)
@@ -2753,6 +2867,8 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	for kw in shown_keywords:
 		c = _side_badge_position(art, badge_index, total, s, shrink, full_art)
 		var amount := maxi(1, repulsao_of_view(cd, inst)) if kw == "repulsao" else 0
+		if kw == "rapidez" and int(inst.get("frozen", 0)) == 0 and int(inst.get("stunned", 0)) == 0:
+			amount = rapidez_level
 		_kw_badge(kw, c, radius, s, amount)
 		badge_index += 1
 	if armor_value > 0:
@@ -2786,7 +2902,8 @@ func _prepared_badge(c: Vector2, r: float, s: float) -> void:
 	draw_circle(c, r * 1.07, violet.darkened(0.15))
 	draw_circle(c, r, violet.darkened(0.78))
 	draw_arc(c, r * 1.07, 0, TAU, 24, Color(violet.lightened(0.4), 0.8), 0.8 * s, true)
-	_text(UITheme.font("heavy"), "P", c + Vector2(0, r * 0.32), r, Color("#f0e0ff"))
+	if not battlefield_stats_only:
+		_text(UITheme.font("heavy"), "P", c + Vector2(0, r * 0.32), r, Color("#f0e0ff"))
 
 ## Medalhão de marcadores +1/+1 (portado do playtester de Magic): disco verde com "+N", N = quantos marcadores a criatura tem agora.
 ## Só primitivas, desenhado ao vivo enquanto a criatura tiver ao menos um marcador.
@@ -2800,7 +2917,8 @@ func _counters_badge(c: Vector2, r: float, s: float, amount: int) -> void:
 	draw_arc(c, r * 1.07, 0, TAU, 24, Color(green.lightened(0.4), 0.8), 0.8 * s, true)
 	var label := counter_badge_label(amount)
 	var size := r * (1.0 if absi(amount) < 10 else 0.78)
-	_text(UITheme.font("heavy"), label, c + Vector2(0, size * 0.32), size, Color("#d8ffd8"))
+	if not battlefield_stats_only:
+		_text(UITheme.font("heavy"), label, c + Vector2(0, size * 0.32), size, Color("#d8ffd8"))
 
 ## A full-art card keeps its domain seal in the top-left corner, so its column starts lower. The spacing
 ## closes up when the column would run past the bottom of the art.
@@ -2845,6 +2963,8 @@ func _durability_icon(c: Vector2, r: float, s: float, points_left: int, can_wear
 	var crack := _unit_pts(c, r, [[0.12, -0.9], [-0.1, -0.5], [0.16, -0.2], [-0.04, 0.12], [0.2, 0.42], [0.08, 0.7]])
 	draw_polyline(crack, Color("#120d06"), 1.9 * s, true)
 	draw_polyline(crack, Color(brass.lightened(0.35), 0.75), 0.7 * s, true)
+	if battlefield_stats_only and not can_wear_out:
+		return
 	var number_color := Color("#ff7a6b") if can_wear_out and points_left <= 1 else Color.WHITE
 	var font := UITheme.font("heavy")
 	var font_size := int(r * 1.3)
@@ -2909,6 +3029,23 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 	var g := r * 0.8 # glyph radius
 	var lit := col.lightened(0.15)
 	match kw:
+		"rompante": # a horizontal arrow clears an open bronze gate
+			var gate := c + Vector2(-0.28, 0) * g
+			draw_arc(gate, g * 0.63, PI * 0.50, PI * 1.50, 16, lit, 1.25 * s, true)
+			draw_line(gate + Vector2(0, -0.63) * g, gate + Vector2(0.35, -0.63) * g, lit, 1.25 * s, true)
+			draw_line(gate + Vector2(0, 0.63) * g, gate + Vector2(0.35, 0.63) * g, lit, 1.25 * s, true)
+			var arrow := _unit_pts(c, g, [[-0.52, -0.12], [0.33, -0.12], [0.33, -0.40], [0.93, 0], [0.33, 0.40], [0.33, 0.12], [-0.52, 0.12]])
+			draw_colored_polygon(arrow, Color("#fff4dd"))
+		"rapidez": # a gauge hugs the numeral; no bolt (already reserved for Ativar)
+			var dial := c + Vector2(0, 0.08) * r
+			var rim := lit if amount > 0 else Color("#8599a1")
+			draw_arc(dial, r * 0.79, PI * 1.02, PI * 1.98, 18, rim, 1.0 * s, true)
+			for segment in 3:
+				var angle := PI * (1.17 + 0.33 * segment)
+				var dir := Vector2.from_angle(angle)
+				var tick := rim if segment < amount else Color(rim, 0.34)
+				draw_line(dial + dir * r * 0.63, dial + dir * r * 0.88, tick, 1.45 * s, true)
+			_text(UITheme.font("heavy"), str(amount), c + Vector2(0, 0.51) * r, r * 1.44, Color("#e9fffb") if amount > 0 else Color("#a0abb4"))
 		"pacifista":
 			draw_line(c + Vector2(-0.42, -0.78) * g, c + Vector2(-0.42, 0.82) * g, Color("#e8e9df"), 1.8 * s, true)
 			var flag := _unit_pts(c, g, [[-0.38, -0.72], [-0.06, -0.80], [0.28, -0.65], [0.68, -0.72], [0.68, -0.04], [0.28, 0.04], [-0.06, -0.10], [-0.38, -0.02]])
@@ -2995,7 +3132,7 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 				var tip := aim + dir * ag * 0.92
 				var base := aim + dir * ag * 0.6
 				draw_colored_polygon(PackedVector2Array([tip, base + side * ag * 0.2, base - side * ag * 0.2]), lit)
-			if amount > 0:
+			if amount > 0 and not battlefield_stats_only:
 				var num_fs := r * (0.9 if amount < 10 else 0.72) * 1.42
 				_text(UITheme.font("heavy"), str(amount), c + Vector2(0, 0.32 * num_fs), num_fs, Color("#e8f6ff"))
 		"inerte": # a crossed-out spark: this unit cannot act or turn
@@ -3342,6 +3479,8 @@ func _placeholder(art: Rect2, cd: Dictionary, col: Color, s: float) -> void:
 		draw_circle(c, (46 - i * 5) * s, Color(col.lightened(0.4), 0.05))
 	var kind: String = String(CardDB.essences_of(cd)[0]) if cd["type"] == "unit" else ("equipment" if CardDB.is_equipment(cd) else cd["type"])
 	_draw_flat_sigil(kind, c, 26 * s)
+	if battlefield_stats_only:
+		return
 	var f := UITheme.font("title_bold")
 	var initial := String(cd["name"]).substr(0, 1)
 	_text(f, initial, Vector2(art.end.x - 12 * s, art.end.y - 6 * s), 13 * s, Color(1, 1, 1, 0.35))

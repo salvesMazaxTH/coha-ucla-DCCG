@@ -60,6 +60,7 @@ var supreme_shield := false ## Escudo Supremo: one charge that absorbs absolutel
 var supreme_shield_expires := "" ## "" = until used; "next_turn" = until its owner's next turn starts; "end_turn" = until the current turn ends
 var exhausted := false
 var reservoir_revealed_turn := -1 ## face-up only during the turn this card entered the Reservoir
+var revealed_in_hand := false ## this exact copy is known until it leaves the hand
 var face_up_in_deck := false ## given back from the Reservoir: sits face-up at the deck bottom, skipped by the Reservoir
 var sick := true
 var bonus_atk := 0 ## from "constante" scale effects (see GameState.refresh_scaling)
@@ -661,6 +662,8 @@ func event_counters() -> Array:
 ## JSON form: {uid, card_id} off the board (plus "discount" in hand); the full unit on the board.
 func to_dict() -> Dictionary:
 	var d := {"uid": uid, "card_id": card_id}
+	if zone == "hand" and revealed_in_hand:
+		d["revealed_in_hand"] = true
 	if zone == "enchantments" and healing_progress > 0:
 		d["healing_progress"] = healing_progress
 	if lasting_growth_atk != 0 or lasting_growth_hp != 0:
@@ -840,6 +843,7 @@ func to_dict() -> Dictionary:
 ## Rebuilds a card from to_dict() output (network mirror). Board cards need "owner".
 static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card:
 	var c := Card.new(int(d["uid"]), String(d["card_id"]), int(d.get("owner", owner_player)), in_zone)
+	c.revealed_in_hand = in_zone == "hand" and bool(d.get("revealed_in_hand", false))
 	c.discount = int(d.get("discount", 0))
 	c.turn_discount = int(d.get("turn_discount", 0))
 	c.cost_zero_turn = int(d.get("cost_zero_turn", -1))

@@ -118,7 +118,7 @@ var _locked_hand_uids := { } ## hand card uid -> true if it was chained (play re
 const LOCK_STAGGER_SECONDS := 0.07 ## delay between the chain lock-ins of cards locked at the same moment
 const MAX_LOCK_SOUNDS := 4 ## a full hand locking at once plays at most this many clanks
 var hand_uids := { } ## viewer's hand cards in the current render
-var enemy_hand_backs := {} ## uid -> anonymous card back, kept apart from targetable views
+var enemy_hand_backs := {} ## uid -> hand view (back or revealed), kept apart from targetable views
 var enemy_hand_count: Label
 var entry_interdiction_badges := {} ## player -> public ward counter in the current render
 const HandLimitWarningScript = preload("res://scripts/ui/hand_limit_warning.gd")
@@ -1431,6 +1431,7 @@ const HAND_SCALE := 1.4875 ## hand cards are cut at the bottom, so they can be b
 const HAND_SCALE_MIN := 1.3
 const HAND_VISIBLE := 0.78 ## share of a hand card's height that shows (the rest hangs off the screen until hover/click)
 const ENEMY_HAND_SCALE := 0.8
+const REVEALED_ENEMY_HAND_SCALE := 0.54
 const ENEMY_HAND_SHOWN := 0.3 ## share of an (upside-down) enemy card that peeks in from the top edge
 const HAND_SHRINK_FROM := 7 ## the hand keeps its full size up to this many cards
 const HAND_SHRINK_TO := 10
@@ -1548,6 +1549,13 @@ func new_format_card(card_id: String, instance: Dictionary = {}, size_scale := 1
 	return card
 
 
+# Keep the experiment limited to permanents actually on the board, not inspect views.
+func _new_battlefield_card(card_id: String, instance: Dictionary, size_scale: float) -> CardView:
+	var card := new_format_card(card_id, instance, size_scale)
+	card.battlefield_stats_only = true
+	return card
+
+
 func display_instance_for_card(card: Card) -> Dictionary:
 	if card == null:
 		return { }
@@ -1564,28 +1572,37 @@ func _screen_bottom() -> float:
 	return get_viewport().get_visible_rect().end.y - position.y
 
 
-## Opponent's hand: face-down cards fanned along the top edge.
+## Hidden cards keep the old fan; known copies sit upright and can be inspected, never targeted.
 func _render_enemy_hand(p: int) -> void:
-	var n: int = g.players[p]["hand"].size()
-	var card_back_signature := [ENEMY_HAND_SCALE] # every card back looks the same: only its place changes
+	var hand: Array = g.players[p]["hand"]
+	var n := hand.size()
 	for i in n:
+		var card: Card = hand[i]
+		var revealed := card.revealed_in_hand and not card.card_id.is_empty()
+		var face_id := card.card_id if revealed else ""
 		var k := float(i) - (n - 1) / 2.0
-		var card_back_piece := "enemy_hand%d" % i
-		var v: CardView = _kept_piece(card_back_piece, card_back_signature)
+		var piece := "enemy_hand%d" % i
+		var signature := [card.uid, face_id] if revealed else []
+		var v: CardView = _kept_piece(piece, signature)
 		if v == null:
-			v = new_format_card("", { }, ENEMY_HAND_SCALE)
-			v.face_down = true
-			table_keeper.keep(layer, card_back_piece, v, card_back_signature)
-		enemy_hand_backs[g.players[p]["hand"][i].uid] = v
+			var instance := {"uid": card.uid} if revealed else {}
+			v = new_format_card(face_id, instance, REVEALED_ENEMY_HAND_SCALE if revealed else ENEMY_HAND_SCALE)
+			v.face_down = not revealed
+			if revealed:
+				v.left_clicked.connect(table_overlays.show_overlay)
+				v.right_clicked.connect(table_overlays.show_overlay)
+			table_keeper.keep(layer, piece, v, signature)
+		enemy_hand_backs[card.uid] = v
 		v.show()
 		v.remove_meta(&"draw_pending")
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.mouse_filter = Control.MOUSE_FILTER_STOP if revealed else Control.MOUSE_FILTER_IGNORE
 		_center_pivot(v)
-		v.rotation = PI - deg_to_rad(k * 4.0) # upside down, as if held facing the opponent
-		v.position = Vector2(
-			lane_cx + EHAND_DX + k * 30 - v.size.x / 2.0,
-			_screen_top() - v.size.y * (1.0 - ENEMY_HAND_SHOWN) + k * k * 1.2,
-		)
+		v.rotation = 0.0 if revealed else PI - deg_to_rad(k * 4.0)
+		v.z_index = 2 if revealed else 0
+		var top := _screen_top() + 2.0
+		if not revealed:
+			top = _screen_top() - v.size.y * (1.0 - ENEMY_HAND_SHOWN) + k * k * 1.2
+		v.position = Vector2(lane_cx + EHAND_DX + k * 30 - v.size.x / 2.0, top)
 	if n > 0:
 		var count_signature := ["%d" % n]
 		var cnt: Label = _kept_piece("enemy_hand_count", count_signature)
@@ -1832,7 +1849,7 @@ func _render_combat_horde(p: int, cell_index: int, plan: Dictionary) -> void:
 	var widget: Control = _kept_piece(piece, sig)
 	if widget == null:
 		widget = TokenShelfScript.new()
-		var front := new_format_card(data["card_id"], data["inst"], 0.84)
+		var front := _new_battlefield_card(data["card_id"], data["inst"], 0.84)
 		var detail := "%d TIPOS" % types if types > 1 else ""
 		widget.setup(front, count, 0, detail, "Veja a composição da horda e escolha uma ficha individual.", hot, _leader_color(p))
 		var badge: Label = widget.get_node("TokenCount")
@@ -2012,7 +2029,7 @@ func _render_board(p: int, y: float) -> void:
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = new_format_card(unit.card_id, unit_view_data, face_scale)
+			v = _new_battlefield_card(unit.card_id, unit_view_data, face_scale)
 			v.text_suffix = text_suffix
 			v.left_clicked.connect(_on_unit_click)
 			v.right_clicked.connect(table_overlays.show_overlay)
@@ -2038,6 +2055,15 @@ func _render_board(p: int, y: float) -> void:
 				if counter["event"] == "unit_speed_gained":
 					_place_impulse_badge(v, counter)
 					break
+		else:
+			var readings := PackedStringArray()
+			for counter: Dictionary in event_counters:
+				readings.append("%d/%d" % [int(counter["count"]), int(counter["goal"])])
+			var limit := int(unit.data().get("conditional_uses_per_turn", 0))
+			if limit > 1:
+				readings.append("%d/%d" % [int(unit_view_data.get("conditional_uses_now", 0)), limit])
+			if not readings.is_empty():
+				_place_progress_badge(v, " | ".join(readings))
 		if not grid or face_scale >= 0.62:
 			_combat_tags(v, unit)
 		if unit.is_token() and _token_combat_ids.has(unit.uid) and targeting.is_empty():
@@ -2064,6 +2090,28 @@ func _place_impulse_badge(v: CardView, counter: Dictionary) -> void:
 	tracker.call("sync_count", int(counter["count"]), int(counter["goal"]))
 
 
+## Ratios that used to share a line with the rules tag. Keep just the live numbers.
+func _place_progress_badge(v: CardView, text: String) -> void:
+	var badge := make_label(text, 14, Color("#dcf5ec"), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 2)
+	badge.name = &"BoardProgress"
+	badge.set_meta(TABLE_DECORATION, true)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.z_index = 13
+	var plate := UITheme.box(Color("#15202b"), 6, Color("#66889b"), 1)
+	plate.content_margin_left = 6
+	plate.content_margin_right = 6
+	plate.content_margin_top = 2
+	plate.content_margin_bottom = 2
+	badge.add_theme_stylebox_override("normal", plate)
+	v.add_child(badge)
+	badge.reset_size()
+	var pose := v.get_transform()
+	var center := pose * (v.size * 0.5)
+	badge.rotation = -v.rotation
+	badge.scale = Vector2.ONE / v.scale
+	badge.position = pose.affine_inverse() * (center - badge.size * 0.5).round()
+
+
 func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, board_y: float) -> void:
 	var preview_count := mini(2, unit.equipped_cards.size())
 	for preview_index in preview_count:
@@ -2072,7 +2120,7 @@ func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, boar
 		var equipment_data := { "uid": worn.uid }
 		if worn.durability_left() >= 0:
 			equipment_data["durability_left"] = worn.durability_left()
-		var preview := new_format_card(worn.card_id, equipment_data, board_card_scale())
+		var preview := _new_battlefield_card(worn.card_id, equipment_data, board_card_scale())
 		var peek := 6 + 6 * preview_index
 		preview.position = Vector2(
 			unit_view.position.x + 4 + 4 * preview_index,
@@ -2388,7 +2436,7 @@ func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) 
 			v = null
 		var is_new_view := v == null
 		if is_new_view:
-			v = new_format_card(relic.card_id, relic_view_data, scale)
+			v = _new_battlefield_card(relic.card_id, relic_view_data, scale)
 			v.text_suffix = text_suffix
 			v.tooltip_text = card_name(relic.card_id)
 			v.left_clicked.connect(_on_enchantment_click if enchantments else _on_relic_click)
@@ -2400,6 +2448,15 @@ func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) 
 				var tracker := ArtifactRailScript.healing_badge(relic.healing_progress, healing_goal)
 				tracker.position = Vector2(roundf((v.size.x - tracker.size.x) / 2.0), v.size.y - tracker.size.y + 2.0)
 				v.add_child(tracker)
+			var storage_limit := int(relic.data().get("momentum_store", 0))
+			if storage_limit > 0:
+				# Centered on the face, above the bottom-right durability shield.
+				var charge := make_label("%d/%d" % [relic.stored_momentum, storage_limit], 15, Color("#dcf5ec"), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 3)
+				charge.name = &"StoredMomentumCount"
+				charge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				charge.size = Vector2(v.size.x, 22)
+				charge.position.y = roundf(v.size.y * 0.48 - charge.size.y * 0.5)
+				v.add_child(charge)
 		_center_pivot(v)
 		v.position = rect.position + ArtifactRailScript.card_offset(j, visible_groups.size(), rect.size.x, overflow and not compact, scale) + Vector2(right_anchor, 0.0)
 		v.ability_ready = p == viewer and targeting.is_empty() and viewer_can_act() and g.can_activate(viewer, relic.uid, true)
@@ -2752,7 +2809,7 @@ func _render_token_pile(p: int, key: String, biggest: Array, index: int, remaini
 	var signature := [representative.card_id, stack_face, biggest.size(), remaining, primary, captions, hot, overflow_highlight, top, _leader_color(p), combat_shelf]
 	var shelf: Control = _kept_piece(piece, signature)
 	if shelf == null:
-		var front := new_format_card(representative.card_id, stack_face, 0.84)
+		var front := _new_battlefield_card(representative.card_id, stack_face, 0.84)
 		front.highlight = OK if top != 0 else Color.TRANSPARENT
 		shelf = TokenShelfScript.new()
 		shelf.name = "TokenShelf%d" % p
@@ -3274,6 +3331,12 @@ func _tag(v: Control, t: String, col: Color, font_px := 11) -> void:
 ## They sit over the centre of the card art, making the pick order readable at a glance.
 ## Repeated targets get one badge per pick ("1" and "2").
 func _add_target_badges(v: Control, numbers: Array) -> void:
+	if v is CardView and v.battlefield_stats_only:
+		var picks := PackedStringArray()
+		for n in numbers:
+			picks.append(str(n))
+		_tag(v, "ALVO " + " · ".join(picks), SEL)
+		return
 	var badge_size := 60.0
 	for i in numbers.size():
 		var badge := PanelContainer.new()

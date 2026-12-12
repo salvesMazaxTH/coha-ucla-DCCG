@@ -1,7 +1,7 @@
 class_name StateView
 extends RefCounted
-## What a given seat is allowed to know about a GameState: the opponent's hand and
-## both decks and face-down banished cards are reduced to uid-only placeholders (card_id ""). Prepared cards are public.
+## What a seat may see: unrevealed hand cards, decks and face-down banished cards hide the card ID.
+## Prepared cards and exact copies already revealed in hand are visible.
 
 const HIDDEN := ""
 
@@ -14,6 +14,18 @@ static func _mask(cards: Array) -> Array:
 		var card_uid: int = card.uid if card is Card else card["uid"]
 		out.append({"uid": card_uid, "card_id": HIDDEN})
 	return out
+
+## Only the revealed identity is shared; unrelated per-copy hand modifiers stay private.
+static func _opponent_hand_view(cards: Array) -> Array:
+	var out: Array = []
+	for card: Dictionary in cards:
+		var visible := bool(card.get("revealed_in_hand", false))
+		var item := {"uid": int(card["uid"]), "card_id": String(card["card_id"]) if visible else HIDDEN}
+		if visible:
+			item["revealed_in_hand"] = true
+		out.append(item)
+	return out
+
 
 static func _reservoir_view(cards: Array, current_turn: int) -> Array:
 	var out: Array = []
@@ -73,7 +85,7 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 				else:
 					banished_view.append({"uid": int(card_data["uid"]), "card_id": HIDDEN})
 			player["banished"] = banished_view
-			player["hand"] = _mask(player["hand"])
+			player["hand"] = _opponent_hand_view(player["hand"])
 			player["reservoir"] = _reservoir_view(player["reservoir"], g.turn)
 		players.append(player)
 	var search: Dictionary = g.pending_search.duplicate(true)

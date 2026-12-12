@@ -46,6 +46,7 @@ static func dress_stack(card: CardView, count: int) -> void:
 	for depth in range(edges, 0, -1):
 		var copy := CardView.new().setup(card.card_id, card.inst, scale_factor)
 		copy.commander_rules = card.commander_rules
+		copy.battlefield_stats_only = card.battlefield_stats_only
 		copy.uid = 0
 		copy.static_stack_edge = true
 		copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -57,7 +58,7 @@ static func dress_stack(card: CardView, count: int) -> void:
 		copy.set_process(false)
 	var badge := Label.new()
 	badge.text = "×%d" % count
-	badge.position = Vector2(3, -6)
+	badge.position = Vector2(3, -20 if card.battlefield_stats_only else -6)
 	badge.custom_minimum_size = Vector2(28, 19)
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge.add_theme_font_override("font", UITheme.font("bold"))
@@ -72,13 +73,13 @@ static func dress_stack(card: CardView, count: int) -> void:
 
 
 ## At table size the number stays independent of the face scale (including on a fan).
-static func healing_badge(progress: int, goal: int) -> Label:
+static func healing_badge(progress: int, goal: int, show_number := true) -> Label:
 	var ready := progress >= goal
 	var ink := Color("#dcf5ec") if not ready else Color("#fff0c1")
 	var edge := Color("#538c83") if not ready else Color("#d4b16e")
 	var badge := Label.new()
 	badge.name = &"HealingProgress"
-	badge.text = "%d/%d" % [progress, goal]
+	badge.text = "%d/%d" % [progress, goal] if show_number else ""
 	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -89,7 +90,7 @@ static func healing_badge(progress: int, goal: int) -> Label:
 	plate.content_margin_left = 5.0
 	plate.content_margin_right = 5.0
 	badge.add_theme_stylebox_override("normal", plate)
-	badge.size = Vector2(maxf(55.0, badge.get_combined_minimum_size().x), 29.0)
+	badge.size = Vector2(maxf(55.0, badge.get_combined_minimum_size().x), 29.0 if show_number else 9.0)
 	badge.z_index = 4
 	var track := ColorRect.new()
 	track.color = Color(edge, 0.34)
