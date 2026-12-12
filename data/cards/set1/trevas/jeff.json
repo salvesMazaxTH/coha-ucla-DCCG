@@ -27,13 +27,16 @@
       "hp": 1
     },
     {
-      "trigger": "on_death",
+      "listen": "card_moved",
+      "scope": "self",
+      "zones": ["graveyard"],
+      "when": {"to": "graveyard"},
       "action": "revive_self_delayed",
       "target": "none",
       "keeps_incarnation": true
     }
   ],
-  "text": "Única.\nCondicional: sempre que outra criatura aliada vai do campo para o cemitério, esta carta recebe +1/+1 permanentemente, onde quer que esteja.\nAo Morrer: volta ao campo no fim do turno seguinte.",
+  "text": "Única.\nCondicional: sempre que outra criatura aliada vai do campo para o cemitério, esta carta recebe +1/+1 permanentemente, onde quer que esteja.\nCondicional: quando esta carta vai para o cemitério, volta ao campo no fim do turno seguinte.",
   "flavor": [
     "Todo mundo me deve uma. Eu só cobro no fim.",
     "Chegou cedo? Sem pressa. A fila anda sozinha.",

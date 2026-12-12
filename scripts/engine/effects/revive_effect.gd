@@ -77,10 +77,18 @@ func _revive_self(context: EffectContext) -> void:
 func _schedule_self_revive(context: EffectContext) -> void:
 	var game := context.game
 	var dying := context.dying_card
-	if dying == null or dying.pending_self_revive_half_life or (dying.incarnation and not keeps_incarnation):
+	var came_from_board := true
+	if context.event != null and context.event.trigger == "card_moved":
+		var from_zone := String(context.event.data.get("from", ""))
+		if from_zone == "graveyard":
+			return # a card already waiting must not postpone its return
+		dying = context.event.source
+		came_from_board = from_zone == "board"
+	if dying == null or dying.zone != "graveyard" or dying.pending_self_revive_half_life or (dying.incarnation and not keeps_incarnation):
 		return
-	var new_attack: int = dying.atk - dying.lasting_growth_atk + attack_change
-	var new_health: int = dying.hp - dying.lasting_growth_hp + health_change
+	var print_data := dying.data()
+	var new_attack: int = (dying.atk - dying.lasting_growth_atk if came_from_board else int(print_data["atk"])) + attack_change
+	var new_health: int = (dying.hp - dying.lasting_growth_hp if came_from_board else int(print_data["hp"])) + health_change
 	if new_attack + dying.lasting_growth_atk <= 0 or new_health + dying.lasting_growth_hp <= 0:
 		return
 	dying.pending_self_revive_turn = game.turn + 1

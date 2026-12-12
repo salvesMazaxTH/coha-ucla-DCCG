@@ -63,6 +63,7 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 					visible_provision_copies[name_key] = g.provision_has_deck_copy(i, candidate.card_id)
 			player["visible_provision_copies"] = visible_provision_copies
 		if i != seat:
+			player["lasting_growth"] = {} # card IDs in the private ledger may belong to a hidden card
 			var banished_view: Array = []
 			for card_data: Dictionary in player["banished"]:
 				if (int(card_data.get("prepared_turn", -1)) >= 0

@@ -17,4 +17,6 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		return
 	if context.event != null and context.event.source != null and context.event.source.card_id == card_id:
 		return
-	context.game.add_lasting_growth(context.controller, card_id, attack_gain, health_gain)
+	var listener := context.game.find_unit(context.self_uid)
+	var announce: bool = listener != null and listener.zone == "board" and listener.card_id == card_id
+	context.game.add_lasting_growth(context.controller, card_id, attack_gain, health_gain, announce)

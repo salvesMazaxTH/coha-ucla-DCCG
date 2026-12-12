@@ -207,8 +207,10 @@ func _offer(card: Card, effect: Effect, event: GameEvent) -> void:
 	if effect.every_n_events > 1 and not _is_nth_event(card, effect):
 		return # an "every_n_events" effect: this event only moved its count forward
 	var pending := PendingTrigger.new(card, [effect], context, effect.trigger)
-	if effect.action == "modify_cost" or card.zone in ["hand", "deck"]:
-		game._run_effects(context, [effect]) # hidden bookkeeping must not reveal cards on the stack
+	if effect.action == "modify_cost" or card.zone in ["hand", "deck"] \
+			or (effect.action == "lasting_growth" and card.zone != "board") \
+			or (effect.action == "revive_self_delayed" and effect.listen == "card_moved"):
+		game._run_effects(context, [effect]) # private growth and delayed scheduling need no stack item
 	elif effect.immediate:
 		pending.resolve(game)
 	else:

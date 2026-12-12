@@ -845,7 +845,7 @@ func grow_critico(striker: Card) -> int:
 
 ## A "lasting_growth" effect (Jeff): `owner`'s card `card_id` gains +atk/+hp for good, on EVERY copy the owner
 ## has (deck, hand, field, graveyard, banished...) and on the copies that show up later (the Santuário's too).
-func add_lasting_growth(owner: int, card_id: String, atk_gain: int, hp_gain: int) -> void:
+func add_lasting_growth(owner: int, card_id: String, atk_gain: int, hp_gain: int, announce := false) -> void:
 	var growth: Dictionary = players[owner]["lasting_growth"].get(card_id, {"atk": 0, "hp": 0})
 	growth["atk"] = int(growth["atk"]) + atk_gain
 	growth["hp"] = int(growth["hp"]) + hp_gain
@@ -854,7 +854,8 @@ func add_lasting_growth(owner: int, card_id: String, atk_gain: int, hp_gain: int
 		for copy: Card in players[owner][zone]:
 			if copy.card_id == card_id:
 				copy.add_lasting_growth(atk_gain, hp_gain)
-	emit_event({"type": "lasting_growth", "player": owner, "card_id": card_id, "atk": growth["atk"], "hp": growth["hp"]})
+	if announce:
+		emit_event({"type": "lasting_growth", "player": owner, "card_id": card_id, "atk": growth["atk"], "hp": growth["hp"]})
 
 
 ## The X of a "shared_x" card (Drex): its printed start plus every time one of its owner's copies grew it.
@@ -7248,13 +7249,14 @@ func _returns_to_hand_after_death(effects: Array) -> bool:
 	return false
 
 
-## True when the Encarnação's Ao Morrer is a revive_self_delayed with "keeps_incarnation" (Jeff The Death):
+## True when the Encarnação schedules a delayed return on death or on entering the graveyard:
 ## it waits in the graveyard and returns as the Encarnação instead of going back to the Santuário.
 func _incarnation_revives_after_death(effects: Array) -> bool:
 	for effect: Effect in effects:
 		if (
-			effect is ReviveEffect and effect.trigger == "on_death"
-			and effect.action == "revive_self_delayed" and effect.keeps_incarnation
+			effect is ReviveEffect and effect.action == "revive_self_delayed" and effect.keeps_incarnation
+			and (effect.trigger == "on_death" or (effect.listen == "card_moved" and effect.scope == "self"
+				and effect.listens_in("graveyard") and effect.when.get("to") == "graveyard"))
 		):
 			return true
 	return false
