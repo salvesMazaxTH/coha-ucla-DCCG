@@ -11,7 +11,7 @@ func _check(ok: bool, label: String) -> void:
 		failures += 1
 
 func _run() -> void:
-	_check(CardDB.errors().is_empty(), "catalog validates")
+	_check(CardDB.errors().is_empty(), "catalog validates: " + str(CardDB.errors()))
 	_drex()
 	_nerithia()
 	_nerithia_block_combat()
@@ -58,11 +58,11 @@ func _drex() -> void:
 	g.add_dot_markers(victim, "sangramento", 1)
 	g.resolve_dot(victim, "sangramento")
 	_drain(g)
-	_check(drex.atk == 3 and drex.hp == 4 and drex.armor == 1 and g.players[p].leader_hp == 14, "enemy bleeding gives attack, armor and heals 4, not max life")
+	_check(drex.atk == 3 and drex.hp == 4 and drex.armor == 1 and g.players[p].leader_hp == 10, "first trigger gives attack and armor without healing")
 	g.emit_unit_healed(ally, 1, "spell")
 	g.emit_unit_healed(ally, 1, "unit", drex)
 	_drain(g)
-	_check(drex.atk == 3 and g.players[p].leader_hp == 14, "spell healing and Drex's own healing do not qualify")
+	_check(drex.atk == 3 and g.players[p].leader_hp == 10, "spell healing and Drex's own healing do not qualify")
 	drex.damage = 1
 	var effect := HealEffect.new()
 	effect.setup({"action": "heal_unit", "target": "ally_unit", "amount": 1})
@@ -70,16 +70,20 @@ func _drex() -> void:
 	context.self_uid = ally.uid
 	effect.apply(context, drex.uid)
 	_drain(g)
-	_check(drex.atk == 4 and drex.armor == 2 and g.players[p].leader_hp == 18, "another allied creature's healing gives the same benefit")
+	_check(drex.atk == 4 and drex.armor == 2 and g.players[p].leader_hp == 15, "second trigger from another allied creature gives both buffs and heals 5")
 	g.add_leader_dot_markers(q, "sangramento", 1)
 	g._resolve_leader_dot(q, "sangramento")
 	_drain(g)
-	_check(drex.atk == 4 and drex.armor == 2 and g.players[p].leader_hp == 18, "a third trigger does not exceed the shared per-turn cap")
+	_check(drex.atk == 4 and drex.armor == 2 and g.players[p].leader_hp == 15, "a third trigger does not exceed the shared per-turn cap")
 	g.turn += 1
 	g.add_leader_dot_markers(q, "sangramento", 1)
 	g._resolve_leader_dot(q, "sangramento")
 	_drain(g)
-	_check(drex.atk == 5 and drex.armor == 3 and g.players[p].leader_hp == 22, "next turn triggers again when the enemy Leader takes bleed damage")
+	_check(drex.atk == 5 and drex.armor == 3 and g.players[p].leader_hp == 15, "the first trigger of a new turn buffs again without healing")
+	g.add_leader_dot_markers(q, "sangramento", 1)
+	g._resolve_leader_dot(q, "sangramento")
+	_drain(g)
+	_check(drex.atk == 6 and drex.armor == 4 and g.players[p].leader_hp == 20, "second Bleeding trigger on the new turn heals 5")
 	g = _game()
 	p = g.active
 	q = g.opponent(p)
@@ -107,7 +111,12 @@ func _nerithia() -> void:
 	var q := g.opponent(p)
 	var ner := _place(g, "nerithia", p)
 	_check(int(ner.data().get("cost")) == 5 and ner.atk == 4 and ner.hp == 5 and ner.armor == 1
-		and not ner.has_kw("rompante") and not ner.has_kw("roubo_de_vida") and not ner.has_kw("imunidade_trevas"), "Nerithia costs 5 and has the approved 4/5, Armor 1 and keywords")
+		and not ner.has_kw("rompante") and not ner.has_kw("roubo_de_vida") and ner.has_kw("imunidade_trevas"), "Nerithia costs 5 and has 4/5, Armor 1 and Protection against Trevas")
+	var dark := _place(g, "leone_daverio", q)
+	g.combat_damage = true
+	_check(g.deal_combat_damage(ner.uid, 4, dark) == 0 and ner.damage == 0 and ner.armor == 1,
+		"Protection prevents opposing Trevas combat damage without spending Armor")
+	g.combat_damage = false
 	g.fire_trigger(ner, "on_challenge")
 	_drain(g)
 	_check(ner.atk_total() == 4, "no stronger ally leaves her Attack unchanged")

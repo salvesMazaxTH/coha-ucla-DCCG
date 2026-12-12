@@ -1,0 +1,26 @@
+{
+  "name": "Blyskartri",
+  "set": 3,
+  "art": "fluxo/blyskartri_lider.webp",
+  "incarnation": "blyskartri",
+  "essences": [
+    "fluxo",
+    "tormenta"
+  ],
+  "ability": {
+    "name": "Corrente Ascendente",
+    "cost": 3,
+    "speed": "instantaneo",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "buff",
+        "target": "ally_unit",
+        "temp": true,
+        "rapidez_temp": 1,
+        "extend_dodge_this_turn": true
+      }
+    ],
+    "text": "Instantânea. 3 de Momentum, 1x por turno: uma criatura aliada à sua escolha ganha +1 de Rapidez neste turno. Se ela tiver Esquiva, pode gastá-la neste turno também para evitar um feitiço ou habilidade inimiga que a tenha como alvo, exceto se for Instantânea."
+  }
+}

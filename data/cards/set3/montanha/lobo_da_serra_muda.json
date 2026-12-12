@@ -31,7 +31,8 @@
   "atk": 4,
   "hp": 4,
   "keywords": [
-    "sobrepujanca"
+    "sobrepujanca",
+    "vigilancia"
   ],
   "flavor": "Na serra, a neve apaga todas as pegadas. A matilha ainda sabe por onde passar.",
   "art": "montanha/lobo_da_serra_muda.webp"

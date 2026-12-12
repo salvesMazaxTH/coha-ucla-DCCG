@@ -157,6 +157,18 @@ func absorbed_by_supreme_shield(context: EffectContext, holder: Card) -> bool:
 ## Every shield that can stop this effect on `holder`, weakest first. aimed_by_choice: the effect lands on
 ## `holder` because it was picked as the target (Escudo Mágico only stops those).
 func cancelled_by_any_shield(context: EffectContext, holder: Card, aimed_by_choice: bool) -> bool:
+	if aimed_by_choice and holder.owner != context.controller:
+		if context.dodged_uids.has(holder.uid):
+			return true
+		if context.game.has_aimed_dodge(holder):
+			var speed := context.source_speed
+			if speed.is_empty() and context.is_spell_source():
+				speed = context.game.speed_of(CardDB.card(context.source_card_id))
+			if speed != "instantaneo":
+				holder.dodge_turn = context.game.turn
+				context.dodged_uids.append(holder.uid)
+				context.game.emit_event({"type": "dodge", "uid": holder.uid, "src": context.self_uid, "aimed_effect": true})
+				return true
 	return cancelled_by_magic_shield(context, holder, aimed_by_choice) or absorbed_by_supreme_shield(context, holder)
 
 ## Applies the effect to one target. Shields come first (see cancelled_by_any_shield).

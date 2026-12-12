@@ -1,0 +1,62 @@
+{
+  "name": "Blyskartri",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "fluxo",
+    "tormenta"
+  ],
+  "tribe": [
+    "espirito"
+  ],
+  "cost": 4,
+  "atk": 2,
+  "hp": 4,
+  "keywords": [
+    "rapidez:1",
+    "esquiva"
+  ],
+  "art": "fluxo/blyskartri.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "buff",
+      "target": "other_ally_unit",
+      "rapidez_temp": 1,
+      "keywords": [
+        "esquiva"
+      ],
+      "temp": true
+    },
+    {
+      "listen": "unit_speed_gained",
+      "scope": "ally",
+      "zones": [
+        "board"
+      ],
+      "every_n_events": 2,
+      "action": "damage",
+      "target": "lowest_life_enemy_unit",
+      "amount": 3
+    }
+  ],
+  "activated": {
+    "cost": 2,
+    "speed": "rapido",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "buff",
+        "target": "other_ally_unit",
+        "rapidez_temp": 1,
+        "keywords": [
+          "esquiva"
+        ],
+        "temp": true
+      }
+    ]
+  },
+  "text": "Ao Entrar: outra criatura aliada à sua escolha ganha +1 de Rapidez e Esquiva neste turno.\nAo Ativar (2) {rapido} (1x por turno): outra criatura aliada à sua escolha ganha +1 de Rapidez e Esquiva neste turno.\nCondicional: sempre que uma criatura aliada ganha Rapidez, Blyskartri recebe 1 marcador de Impulso. Quando recebe o segundo, remove os dois e causa 3 de dano à criatura inimiga com menos Vida atual (a primeira da esquerda em caso de empate).",
+  "flavor": "A corrente só precisa de alguém que vá na frente."
+}

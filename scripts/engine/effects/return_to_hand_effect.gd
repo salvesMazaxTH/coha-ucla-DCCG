@@ -11,14 +11,17 @@ extends Effect
 ##   "needs_drawn_card": true (optional): the return only happens if a card was drawn earlier in this same
 ##   effect run (Naelys pays for the return with her draw).
 
+## "draw_on_return": N (optional): draws N only after an allied card actually reaches your hand.
 var cost_increase := 0
 var discount_returned_this_turn := 0
 var needs_drawn_card := false
+var draw_on_return := 0
 
 func _read_parameters(data: Dictionary) -> void:
 	cost_increase = int(data.get("cost_increase", 0))
 	discount_returned_this_turn = int(data.get("discount_returned_this_turn", 0))
 	needs_drawn_card = bool(data.get("needs_drawn_card", false))
+	draw_on_return = maxi(0, int(data.get("draw_on_return", 0)))
 
 func apply(context: EffectContext, target_uid: int) -> void:
 	var card := context.game.find_card(target_uid)
@@ -30,3 +33,5 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			context.returned_ally_count += 1
 		if discount_returned_this_turn > 0:
 			card.turn_discount += discount_returned_this_turn
+		if draw_on_return > 0 and owner_player == context.controller and card.owner == context.controller:
+			context.game._draw(context.controller, draw_on_return)

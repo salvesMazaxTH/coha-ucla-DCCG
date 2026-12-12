@@ -1,0 +1,19 @@
+{
+  "name": "Craca de Basalta",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "fera"
+  ],
+  "essence": "montanha",
+  "cost": 2,
+  "atk": 1,
+  "hp": 3,
+  "keywords": [
+    "imunidade_fluxo"
+  ],
+  "effects": [],
+  "text": "",
+  "flavor": "A maré mudou de ideia. Ela, não."
+}

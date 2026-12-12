@@ -1,0 +1,65 @@
+{
+  "name": "Ryeskarone",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "furia",
+    "trevas"
+  ],
+  "tribe": [
+    "espirito"
+  ],
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "roubo_de_vida"
+  ],
+  "art": "furia/ryeskarone.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "buff",
+      "target": "other_ally_unit",
+      "atk": 2,
+      "keywords": [
+        "roubo_de_vida"
+      ],
+      "temp": true
+    },
+    {
+      "listen": "combat_damage_dealt",
+      "scope": "other_ally",
+      "when": {
+        "is_combat_hit": true,
+        "via_lifesteal": true
+      },
+      "own_turn_only": true,
+      "zones": [
+        "board"
+      ],
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "hp": 1
+    }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "lento",
+    "once_per_turn": true,
+    "unit_life_cost": 2,
+    "effects": [
+      {
+        "action": "damage",
+        "target": "enemy_unit",
+        "amount": 3,
+        "block_healing_turns_on_hit": 1
+      }
+    ]
+  },
+  "text": "Ao Entrar: outra criatura aliada à sua escolha ganha +2 de Ataque e Roubo de Vida neste turno.\nAo Ativar (1) {lento} (1x por turno; Ryeskarone paga 2 de sua Vida): causa 3 de dano a uma criatura inimiga à sua escolha. Se causar dano, ela não pode recuperar Vida até o fim do próximo turno de quem a controla.\nCondicional (1x por turno, no seu turno): quando outra criatura aliada causa dano de combate com Roubo de Vida, Ryeskarone ganha +1/+1 permanente.",
+  "flavor": "Ele nunca pede um preço que não esteja disposto a pagar.",
+  "conditional_uses_per_turn": 1
+}

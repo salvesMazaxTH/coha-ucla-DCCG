@@ -1,0 +1,28 @@
+{
+  "name": "Semeadora do Pousio",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "demihumano"
+  ],
+  "essence": "natureza",
+  "cost": 4,
+  "atk": 3,
+  "hp": 4,
+  "keywords": [],
+  "art": "natureza/semeadora_do_pousio.webp",
+  "effects": [
+    {
+      "trigger": "on_turn_end",
+      "action": "draw",
+      "target": "none",
+      "amount": 2,
+      "if": {
+        "not": "played_card_this_turn"
+      }
+    }
+  ],
+  "text": "No Fim do Seu Turno: se você não jogou nenhuma carta neste turno, compra 2 cartas.",
+  "flavor": "A terra também sabe trabalhar sozinha."
+}

@@ -1,0 +1,25 @@
+{
+  "name": "Seu Genivaldo da Balsa",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "fluxo",
+  "cost": 3,
+  "atk": 2,
+  "hp": 3,
+  "keywords": [],
+  "art": "fluxo/seu_genivaldo_da_balsa.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "return_to_hand",
+      "target": "other_ally_unit",
+      "draw_on_return": 1
+    }
+  ],
+  "text": "Ao Entrar: você pode devolver outra criatura aliada à sua mão. Se fizer isso, compra 1 carta.",
+  "flavor": "A maré vira. Eu faço a volta."
+}

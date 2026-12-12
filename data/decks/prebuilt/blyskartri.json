@@ -1,0 +1,31 @@
+{
+  "name": "Rastro de Impulso",
+  "description": "Abra com criaturas baratas e ganhe tempo com Lança das Marés. Corrente de Ar e Corrente Ascendente alimentam o Impulso de Blyskartri. Com Drake em campo, leve uma criatura a Rapidez 2 para que ela tenha Ataque Duplo.",
+  "order": 34,
+  "leader": "blyskartri",
+  "ai_profile": "midrange",
+  "domains": [
+    "fluxo",
+    "tormenta"
+  ],
+  "cards": {
+    "wendy_pingo_curto": 2,
+    "diabrete_eletrico": 2,
+    "pippa_ziguezague": 2,
+    "corrente_de_ar": 2,
+    "fio_desencapado": 2,
+    "choque_de_largada": 2,
+    "draco_lanca_aerea": 2,
+    "bencao_das_profundezas": 2,
+    "negacao_de_neraqa": 1,
+    "lanca_das_mares": 2,
+    "naelys": 1,
+    "drake": 1,
+    "blyskartri": 1,
+    "kazeminus": 1,
+    "kira_ventomarcha": 2,
+    "gaivota_paraquedista": 2,
+    "relampagos_gemeos": 1,
+    "raio_encadeado": 2
+  }
+}

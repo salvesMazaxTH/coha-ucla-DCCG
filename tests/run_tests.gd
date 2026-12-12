@@ -8807,17 +8807,17 @@ func _test_drex_deck() -> void:
 	g.resolve_dot(victim, "sangramento")
 	g.check_state()
 	_resolve_whole_stack(g)
-	check(vampire.atk == 3 and vampire.hp == 4 and vampire.armor == 1 and g.players[g.active]["leader_hp"] == 14,
-		"Drex: Sangramento dá +1 de Ataque, +1 de Armadura e cura 4")
+	check(vampire.atk == 3 and vampire.hp == 4 and vampire.armor == 1 and g.players[g.active]["leader_hp"] == 10,
+		"Drex: primeiro disparo pelo Sangramento dá +1 de Ataque e +1 de Armadura, sem cura")
 	g.emit_unit_healed(vampire, 1, "unit", healer)
 	g.check_state()
 	_resolve_whole_stack(g)
-	check(vampire.atk == 4 and vampire.armor == 2 and g.players[g.active]["leader_hp"] == 18,
-		"Drex: cura de outra criatura aliada concede o mesmo bônus")
+	check(vampire.atk == 4 and vampire.armor == 2 and g.players[g.active]["leader_hp"] == 15,
+		"Drex: segundo disparo por cura aliada dá os mesmos bônus e cura 5")
 	g.emit_unit_healed(vampire, 1, "unit", healer)
 	g.check_state()
 	_resolve_whole_stack(g)
-	check(vampire.atk == 4 and g.players[g.active]["leader_hp"] == 18, "Drex: Condicional só dispara duas vezes no turno")
+	check(vampire.atk == 4 and g.players[g.active]["leader_hp"] == 15, "Drex: Condicional só dispara duas vezes no turno")
 
 	# Coagulhão: Ao Entrar makes the Sangramento tick at once on every enemy without consuming it, its Leader heals by the full damage, Ao Morrer ticks again (also without consuming)
 	_tcard("t_target_dummy", 1, 12, [])
@@ -10873,8 +10873,8 @@ func _test_magni() -> void:
 
 ## Mali Magarc (desconto persistente em feitiços, reação ao feitiço inimigo, eco na forma Primordial) e a Constante
 ## "spell_amplifier" da Ottilia Varnholt.
-## The Mali Magarc Leader: Instantânea, 1 Momentum, banishes the 2 oldest SPELLS of the owner's graveyard (generic
-## "graveyard_cost"), draws 1 card and refills the Bateria to its cap. Not once per turn.
+## The Mali Magarc Leader: Instantânea, 1 Momentum, banishes 2 chosen SPELLS from the owner's graveyard,
+## draws 1 card and restores 1 Battery orb; once per turn.
 func _test_mali_leader_graveyard_cost() -> void:
 	_tspell("t_mlg_spell", "instantaneo", [])
 	_tcard("t_mlg_unit", 1, 1, [])
@@ -12233,12 +12233,12 @@ func _test_lucian_soren() -> void:
 	_resolve_stack(g)
 	check(g.find_unit(lucian.uid) == lucian and lucian.card_id == "lucian_mortasa_primordial", "Lucian: vira o Primordial sem deixar o campo")
 	check(
-		g.players[o]["leader_hp"] == leader_before - 3,
-		"Lucian Primordial: Ao Entrar causa 3 ao Líder inimigo (%d -> %d)" % [leader_before, g.players[o]["leader_hp"]],
+		g.players[o]["leader_hp"] == leader_before - 4,
+		"Lucian Primordial: Ao Entrar causa 4 ao Líder inimigo (%d -> %d)" % [leader_before, g.players[o]["leader_hp"]],
 	)
 	check(
-		g.hp_left(enemy_unit) == 19,
-		"Lucian Primordial: Ao Entrar também causa 1 a cada unidade inimiga (%d)" % g.hp_left(enemy_unit),
+		g.hp_left(enemy_unit) == 18,
+		"Lucian Primordial: Ao Entrar também causa 2 a cada unidade inimiga (%d)" % g.hp_left(enemy_unit),
 	)
 	check(
 		CardDB.card("lucian_mortasa_primordial").get("transform_only", false),

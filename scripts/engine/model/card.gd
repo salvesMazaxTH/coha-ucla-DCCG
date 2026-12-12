@@ -100,6 +100,7 @@ var equipped_cards: Array[Card] = [] ## the equipment this unit wears, oldest fi
 var worn_grant: Dictionary = {} ## on an equipment card: what it gave its unit ({atk, hp, armor, keywords}); taken back when it leaves
 var cap_atk_gain := 0 ## attack given so far by "cap_atk" buffs
 var dodge_turn := -1 ## turn its Esquiva was last used
+var aimed_dodge_turn := -1 ## turn its Esquiva can also avoid a targeted non-Instant effect
 var leader_struck_turn := -1 ## turn it last struck the enemy Leader in combat, even if the blow did 0 damage
 var last_combat_damage_turn := -1
 var last_combat_damage_owner := -1
@@ -313,6 +314,7 @@ func enter_board(is_incarnation: bool, overrides: Dictionary = {}) -> void:
 	worn_grant = {}
 	cap_atk_gain = 0
 	dodge_turn = -1
+	aimed_dodge_turn = -1
 	leader_struck_turn = -1
 	activated_turn = -1
 	capped_heal_turn = -1
@@ -479,6 +481,7 @@ func silence() -> void:
 	rapidez_until_next_turn = 0
 	temp_rapidez = 0
 	lost_keywords = [] # nothing left to give back
+	aimed_dodge_turn = -1
 	shield = false
 	magic_shield = false
 	magic_shield_until_next_turn = false
@@ -809,6 +812,8 @@ func to_dict() -> Dictionary:
 		d["cap_atk_gain"] = cap_atk_gain
 	if dodge_turn >= 0:
 		d["dodge_turn"] = dodge_turn
+	if aimed_dodge_turn >= 0:
+		d["aimed_dodge_turn"] = aimed_dodge_turn
 	if leader_struck_turn >= 0:
 		d["leader_struck_turn"] = leader_struck_turn
 	if activated_turn >= 0:
@@ -935,6 +940,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 		c.equipped_cards.append(worn)
 	c.cap_atk_gain = int(d.get("cap_atk_gain", 0))
 	c.dodge_turn = int(d.get("dodge_turn", -1))
+	c.aimed_dodge_turn = int(d.get("aimed_dodge_turn", -1))
 	c.leader_struck_turn = int(d.get("leader_struck_turn", -1))
 	c.activated_turn = int(d.get("activated_turn", -1))
 	c.activated_zone_used = bool(d.get("activated_zone_used", false))

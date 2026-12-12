@@ -2033,6 +2033,11 @@ func _render_board(p: int, y: float) -> void:
 		if is_new_view:
 			table_keeper.keep(layer, unit_piece, v, unit_signature)
 		views[unit.uid] = v
+		if unit.card_id == "blyskartri":
+			for counter: Dictionary in event_counters:
+				if counter["event"] == "unit_speed_gained":
+					_place_impulse_badge(v, counter)
+					break
 		if not grid or face_scale >= 0.62:
 			_combat_tags(v, unit)
 		if unit.is_token() and _token_combat_ids.has(unit.uid) and targeting.is_empty():
@@ -2044,6 +2049,19 @@ func _render_board(p: int, y: float) -> void:
 		if not unit.equipped_cards.is_empty():
 			_render_equipment_preview(unit, p, v, y)
 			_render_equipment_badge(unit, p, v, y, card_size)
+
+
+## Same attachment model as the order badge, but opposite it on the face.
+## Use the visual bounds so the counter stays upright when the creature taps.
+func _place_impulse_badge(v: CardView, counter: Dictionary) -> void:
+	var tracker := v.get_node_or_null("ImpulseTracker")
+	if tracker == null:
+		tracker = preload("res://scripts/ui/impulse_tracker.gd").new()
+		tracker.name = &"ImpulseTracker"
+		tracker.z_index = 19
+		v.add_child(tracker)
+	tracker.call("place_on", v, _is_phone())
+	tracker.call("sync_count", int(counter["count"]), int(counter["goal"]))
 
 
 func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, board_y: float) -> void:
@@ -3180,6 +3198,7 @@ func _pick_target_when_settled(uid: int) -> void:
 func _decorate_unit(v: CardView, unit: Card, p: int) -> void:
 	v.floating = g.has_kw(unit, "voo")
 	v.pacifist_ribbons = g.phase == "combat" and g.has_kw(unit, "pacifista")
+	v.spiritual_dodge_active = g.has_aimed_dodge(unit)
 	# reminder for new players: "Ao Ativar" (and Transformar) can be used now, even the turn it is summoned
 	v.ability_ready = (
 		p == viewer and targeting.is_empty() and viewer_can_act()

@@ -53,6 +53,10 @@ func _hit(g: GameState, pirate: Card, target: Card, amount: int = 1) -> void:
 	g.combat_damage = false
 
 func _run() -> void:
+	_check(CardDB.card(B).get("rarity") == "mythic" and not DeckDB.counts_as_commander_champion(B), "Baltazar is Mythic and does not count toward the Champion cap")
+	var ouro := JSON.parse_string(FileAccess.get_file_as_string("res://data/decks/commander/ouro_a_proa.json")) as Dictionary
+	var checked := DeckDB.check_commander_deck(ouro)
+	_check(DeckDB.commander_eligible(B) and checked["errors"].is_empty() and checked["deck"].get("commander") == B, "Ouro a Proa remains legal with Baltazar as Commander: " + str(checked["errors"]))
 	var new_errors := CardDB.errors().filter(func(e): return "baltazar" in e or "mestre_do_lastro" in e or "acumulador_do_porao" in e)
 	_check(new_errors.is_empty(), "new card validation " + str(new_errors))
 	_check(DeckDB.commander_card_fits(M, B) and DeckDB.commander_card_fits(P, B) and DeckDB.commander_card_fits("garimpeira_do_veio_cego", B), "Commander accepts both Pirate cards and Mountain generator")

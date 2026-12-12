@@ -1,0 +1,28 @@
+{
+  "name": "Ryeskarone",
+  "set": 3,
+  "art": "furia/ryeskarone_lider.webp",
+  "incarnation": "ryeskarone",
+  "essences": [
+    "furia",
+    "trevas"
+  ],
+  "ability": {
+    "name": "Pacto de Brasa",
+    "cost": 2,
+    "speed": "rapido",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "buff",
+        "target": "ally_unit",
+        "temp": true,
+        "hp": 2,
+        "keywords": [
+          "roubo_de_vida"
+        ]
+      }
+    ],
+    "text": "Rápida. 2 de Momentum, 1x por turno: uma criatura aliada à sua escolha ganha +0/+2 e Roubo de Vida neste turno."
+  }
+}

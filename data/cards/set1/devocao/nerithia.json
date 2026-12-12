@@ -12,7 +12,7 @@
   "atk": 4,
   "hp": 5,
   "max_copies": 1,
-  "keywords": [],
+  "keywords": ["imunidade_trevas"],
   "art": "devocao/nerithia.webp",
   "effects": [
     {

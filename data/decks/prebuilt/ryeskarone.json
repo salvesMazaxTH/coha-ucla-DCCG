@@ -1,0 +1,34 @@
+{
+  "name": "Preço em Sangue",
+  "description": "Irina e Ysolde pressionam cedo. Use Pacto de Brasa para sustentar uma troca e fortalecer Ryeskarone quando outro aliado causar dano de combate com Roubo de Vida. Banquete Carmesim transforma a cura do turno em dano para fechar a partida.",
+  "order": 35,
+  "leader": "ryeskarone",
+  "ai_profile": "midrange",
+  "domains": [
+    "furia",
+    "trevas"
+  ],
+  "cards": {
+    "irina_lancachamas": 1,
+    "nicanor": 1,
+    "ysolde_estocada": 2,
+    "bola_de_fogo": 2,
+    "bronca_do_avo": 2,
+    "banquete_carmesim": 2,
+    "esporas_do_rei_exangue": 2,
+    "ronan": 1,
+    "ryeskarone": 1,
+    "drake": 1,
+    "leone_daverio": 1,
+    "gorvakharr": 1,
+    "akane": 1,
+    "ralia": 1,
+    "sebastian_ignis": 1,
+    "vael": 1,
+    "drex": 1,
+    "lady_anemia": 2,
+    "conde_gotejante": 2,
+    "visconde_mordisco": 2,
+    "pacto_de_mortalha": 2
+  }
+}

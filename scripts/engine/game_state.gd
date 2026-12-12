@@ -246,6 +246,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"momentum_lock_turn": -1,
 		"healing_this_round": 0,
 		"last_spell_cast_turn": -1,
+		"last_card_played_turn": -1,
 		"spell_names_cast_this_turn": {},
 		"healing_last_round": 0,
 		"damage_this_round": 0,
@@ -2886,6 +2887,9 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 	var ab: Dictionary = card_of(c).get("activated", { })
 	if ab.is_empty() or not can_cast_speed(p, speed_of(ab)) or int(ab["cost"]) > budget(p, battery_pays(ab)):
 		return false
+	var unit_life_cost := int(ab.get("unit_life_cost", 0))
+	if unit_life_cost > 0 and (not is_unit or hp_left(c) <= unit_life_cost):
+		return false
 	if ab.get("exhaust", false) and is_unit:
 		if c.exhausted or has_kw(c, "inerte") or (c.sick and not has_kw(c, "rompante")):
 			return false
@@ -3362,6 +3366,7 @@ func _play_provision(p: int, c: Card, cd: Dictionary, mode: int, target_uid: int
 			return []
 	_pay(p, 1, false)
 	pl["hand"].erase(c)
+	_note_card_played(p, cd)
 	_move(c, "")
 	emit_event({"type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "cost": 1, "provision_mode": mode})
 	if mode == PROVISION_TRADE:
@@ -3462,7 +3467,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		for amulet: Card in discount_amulets:
 			lose_durability(amulet, int(amulet.data()["spell_discount"].get("durability_cost", 0)))
 	pl["banished" if from_exile else ("graveyard" if from_graveyard else "hand")].erase(inst)
-	_note_card_played_for_rusco(p, cd)
+	_note_card_played(p, cd)
 	_move(inst, "")
 	var play_event := { "type": "play", "player": p, "uid": hand_uid, "card_id": inst.card_id, "cost": paid_cost }
 	if target != 0:
@@ -3546,7 +3551,7 @@ func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0
 	if not cd.get("subito_fixed", false) and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { }
 	players[p]["hand"].erase(inst)
-	_note_card_played_for_rusco(p, cd)
+	_note_card_played(p, cd)
 	_move(inst, "")
 	emit_event({ "type": "play", "player": p, "uid": inst.uid, "card_id": inst.card_id, "subito": true, "cost": paid_cost })
 	if banish_uid != 0:
@@ -3556,9 +3561,10 @@ func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0
 	return flush_events()
 
 
-## Rusco: remembers that p played a card with cost, ATK or HP exactly 2 this turn
-## (from the hand, with Súbito or from the Santuário).
-func _note_card_played_for_rusco(p: int, card_data: Dictionary) -> void:
+## Records an accepted play, not an effect that simply puts a card into play.
+## Rusco also remembers whether any such play had cost, ATK or HP exactly 2.
+func _note_card_played(p: int, card_data: Dictionary) -> void:
+	players[p]["last_card_played_turn"] = turn
 	if int(card_data.get("cost", 0)) == 2 or int(card_data.get("atk", 0)) == 2 or int(card_data.get("hp", 0)) == 2:
 		players[p]["played_two"] = true
 
@@ -3583,7 +3589,7 @@ func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int
 	pl["incarnation"]["casts"] += 1
 	var c := Card.new(_uid(), pl["incarnation"]["card_id"], p)
 	c.permanent_buffs = pl["incarnation"].get("permanent_buffs", { }).duplicate(true)
-	_note_card_played_for_rusco(p, CardDB.card(c.card_id)) # casting from the Santuário is playing a card too
+	_note_card_played(p, CardDB.card(c.card_id)) # casting from the Santuário is playing a card too
 	emit_event({ "type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "incarnation": true, "cost": paid_cost })
 	if must_banish:
 		slot = _banish_for_room(p, banish_uid, slot)
@@ -3622,6 +3628,12 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 	_pay(p, int(ab["cost"]) + tax, battery_pays(ab))
 	if tax > 0:
 		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
+	var unit_life_cost := int(ab.get("unit_life_cost", 0))
+	if unit_life_cost > 0:
+		# Life payment is not damage for rule triggers; it cannot be warded or stolen.
+		c.damage += unit_life_cost
+		emit_event({"type": "damage", "uid": c.uid, "amount": unit_life_cost, "src": 0,
+			"hp_after": hp_left(c), "paid": true})
 	var armor_paid := 0
 	if payer_uid != 0:
 		armor_paid = _pay_activation_cost(p, payer_uid, ab)
@@ -6168,6 +6180,10 @@ func damage_after_armor(c: Card, amount: int) -> int:
 	return maxi(1, amount - armor_of(c))
 
 
+func has_aimed_dodge(unit: Card) -> bool:
+	return unit.aimed_dodge_turn == turn and unit.dodge_turn != turn and has_kw(unit, "esquiva")
+
+
 func deal_damage(t: int, amount: int, source: Card) -> int:
 	return _deal_damage_internal(t, amount, source, false)
 
@@ -6392,9 +6408,10 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		var dealer := source.owner if source != null else opponent(victim_owner)
 		if dealer != victim_owner:
 			players[dealer]["damage_this_round"] = int(players[dealer]["damage_this_round"]) + dealt
-	if source != null and has_kw(source, "roubo_de_vida"):
+	var via_lifesteal := source != null and has_kw(source, "roubo_de_vida")
+	if via_lifesteal:
 		# the lifesteal keyword is a unit healing, so "healed_by": "unit" listeners hear it
-		_heal_leader(source.owner, dealt, "unit", source)
+		_heal_leader(source.owner, dealt, "unit", source, true)
 	# Ao Causar Dano de Combate: the unit that really dealt combat (or fight) damage fires once per damage instance.
 	# Effect damage never fires it, so a damage effect on this trigger can't fire itself again.
 	# "dealer_atk" keeps its Ataque at the moment of the hit, in case it died before the effect resolves.
@@ -6419,6 +6436,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		var combat_hit := GameEvent.new("combat_damage_dealt", source.owner, source)
 		combat_hit.other_uid = t
 		combat_hit.amount = dealt
+		combat_hit.data["is_combat_hit"] = is_combat_hit
+		combat_hit.data["via_lifesteal"] = via_lifesteal
 		bus().emit(combat_hit)
 	return dealt
 
@@ -6741,7 +6760,7 @@ func potential_leader_heal(p: int, amount: int) -> int:
 
 ## `healed_by` says who is healing (see EffectContext.heal_origin); "" for heals with no effect behind them
 ## (the lifesteal keyword counts as a unit healing: "unit"). `healer` is the unit whose lifesteal heals, if any.
-func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null) -> void:
+func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null, via_lifesteal := false) -> void:
 	if leader_heal_prevented(p, amount):
 		return
 	var pl: Dictionary = players[p]
@@ -6751,7 +6770,7 @@ func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null) -> 
 		pl["leader_hp"] += healed
 		pl["healing_this_round"] = int(pl["healing_this_round"]) + healed
 		emit_event({ "type": "heal", "uid": LEADER_UID[p], "amount": healed, "hp_after": pl["leader_hp"] })
-		_emit_leader_healed(p, healed, hp_before, healed_by, healer)
+		_emit_leader_healed(p, healed, hp_before, healed_by, healer, via_lifesteal)
 
 
 ## A Leader heal with a hard budget per turn ("per_turn_cap" on a heal_leader effect, e.g. Tox Vipranna and Drex 10).
@@ -6840,7 +6859,7 @@ func _emit_unit_life_restored(unit: Card, amount: int) -> void:
 	bus().emit(restored)
 
 
-func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", healer: Card = null) -> void:
+func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", healer: Card = null, via_lifesteal := false) -> void:
 	# When known, keep the healing creature as the source of a Leader heal.
 	var healed := GameEvent.new("leader_healed", p, healer)
 	healed.amount = amount
@@ -6848,6 +6867,7 @@ func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", h
 	healed.hp_after = players[p]["leader_hp"]
 	healed.data = { "healed_by": healed_by, "healer_uid": healer.uid if healer != null else 0,
 		"healer_owner": healer.owner if healer != null else -1 }
+	healed.data["via_lifesteal"] = via_lifesteal
 	_record_healing_goal(p, amount)
 	bus().emit(healed)
 

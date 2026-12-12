@@ -247,6 +247,7 @@ func resolve_stack() -> void:
 				var resolve_context := EffectContext.new(game, p, "on_play" if item["kind"] == "card" else "")
 				resolve_context.source_card_id = String(item.get("card_id", "")) if item["kind"] == "card" else ""
 				resolve_context.is_leader_ability = item["kind"] == "ability"
+				resolve_context.source_speed = String(item.get("speed", "lento"))
 				resolve_context.chosen_target = int(item["target"])
 				resolve_context.forced_target = item.get("forced_target", false)
 				resolve_context.second_target = int(item.get("target2", 0))

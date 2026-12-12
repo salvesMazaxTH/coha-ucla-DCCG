@@ -11,6 +11,8 @@ var banish_visual_group := 0 ## equal only for targets of the same simultaneous 
 var self_uid := 0 ## the unit whose effects these are (0 for spells and leader abilities)
 var other_uid := 0 ## the opposing unit in combat triggers (blocker, attacker, damage source)
 var source_card_id := "" ## the card being resolved from the stack (spells...), "" when a unit's own effect runs
+var source_speed := "" ## exact speed of a resolved stack item (including activated abilities)
+var dodged_uids: Array[int] = [] ## aimed targets that dodged the current source
 var is_leader_ability := false ## these effects are a Leader's ability
 var chosen_target := 0 ## the target picked when the card was played
 var forced_target := false ## the chosen target needs no re-check (a Bola de Neve cast by a unit aims at what the unit attacked)
@@ -93,6 +95,8 @@ func for_then_effects() -> EffectContext:
 	child.self_uid = self_uid
 	child.source_card_id = source_card_id
 	child.is_leader_ability = is_leader_ability
+	child.source_speed = source_speed
+	child.dodged_uids = dodged_uids
 	child.chosen_target = second_target
 	child.second_target = second_target
 	child.dying_card = dying_card
@@ -104,6 +108,8 @@ func for_choice_effects(picked_target: int) -> EffectContext:
 	child.other_uid = other_uid
 	child.source_card_id = source_card_id
 	child.is_leader_ability = is_leader_ability
+	child.source_speed = source_speed
+	child.dodged_uids = dodged_uids
 	child.chosen_target = picked_target
 	child.second_target = second_target
 	child.forced_target = forced_target

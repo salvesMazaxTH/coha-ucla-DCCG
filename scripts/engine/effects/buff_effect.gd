@@ -84,6 +84,7 @@ var tribe_bonus_health := 0
 var only_tribe: Array = [] ## "only_tribe": the target must share one of these tribe or the buff does nothing
 var only_rarity: Array = [] ## "only_rarity": the target must be one of these rarities or the buff does nothing
 var cleanse := false
+var extend_dodge_this_turn := false
 var attack_multiplier := 1
 var copy_minimum_gain := 0 ## "copy_atk_min_gain": the copy never gives less than this much Ataque
 var added_rapidez_this_turn := 0 ## "rapidez_temp": Rapidez added on top until the end of the turn
@@ -97,6 +98,7 @@ func _read_parameters(data: Dictionary) -> void:
 	only_tribe = data.get("only_tribe", [])
 	only_rarity = data.get("only_rarity", [])
 	cleanse = bool(data.get("cleanse", false))
+	extend_dodge_this_turn = bool(data.get("extend_dodge_this_turn", false))
 	attack_multiplier = int(data.get("atk_multiply", 1))
 	copy_minimum_gain = int(data.get("copy_atk_min_gain", 0))
 	attack = int(data.get("atk", 0))
@@ -157,6 +159,10 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		var grants: Array = unit.permanent_buffs.get("artifact_attack_grants", [])
 		grants.append(artifact_attack_grant.merged({"source": context.source_id()}))
 		unit.permanent_buffs["artifact_attack_grants"] = grants
+	if extend_dodge_this_turn and game.has_kw(unit, "esquiva"):
+		unit.aimed_dodge_turn = game.turn
+	var tracks_speed := minimum_rapidez > 0 or temporary_rapidez > 0 or added_rapidez_this_turn > 0
+	var speed_before := unit.rapidez_total() if tracks_speed else 0
 	if cleanse:
 		game.cleanse_unit_markers(unit)
 	if copy_attack_source == "highest_ally":
@@ -321,6 +327,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if not shield_visual.is_empty():
 		buff_event["shield_visual"] = shield_visual
 	game.emit_event(buff_event)
+	if tracks_speed and unit.rapidez_total() > speed_before:
+		game.bus().emit(GameEvent.new("unit_speed_gained", unit.owner, unit))
 
 ## Gives the unit one keyword; with `only_this_turn` it ends with the turn (shields and plain keywords alike).
 func _grant_keyword(unit: Card, keyword: String, only_this_turn: bool) -> void:

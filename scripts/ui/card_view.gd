@@ -89,6 +89,14 @@ var rapidez_sparks := false: ## the unit has Rapidez and combat is on: sparks ci
 		if rapidez_sparks != value:
 			rapidez_sparks = value
 			queue_redraw()
+var spiritual_dodge_active := false:
+	set(value):
+		if spiritual_dodge_active == value:
+			return
+		spiritual_dodge_active = value
+		if not value and is_instance_valid(_spiritual_dodge):
+			_spiritual_dodge.hide()
+		queue_redraw()
 var pacifist_ribbons := false:
 	set(value):
 		if pacifist_ribbons == value:
@@ -317,6 +325,7 @@ static var _indestructible_shader: Shader
 var _indestructible_glow: ColorRect = null ## animated steel rim and sheen of Indestrutível (see _place_indestructible_glow)
 const PACIFIST_RIBBON_SHADER = preload("res://scripts/ui/shaders/pacifist_ribbons.gdshader")
 var _pacifist_ribbons: Control
+var _spiritual_dodge: ColorRect
 static var _rapidez_sparks_shader: Shader
 var _rapidez_sparks: ColorRect = null ## animated sparks circling a fast unit during combat (see _place_rapidez_sparks)
 static var _fragment_aura_shader: Shader
@@ -412,6 +421,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	ability_ready = false
 	rapidez_sparks = false
 	pacifist_ribbons = false
+	spiritual_dodge_active = false
 	dim = false
 	cost_override = -1
 	text_suffix = ""
@@ -467,7 +477,7 @@ func update_card(id: String, instance: Dictionary = {}, size_scale := 1.0) -> vo
 	set_process(true)
 	# Tags and target badges belong to the previous state; the shield shader child can safely be reused.
 	for child in get_children():
-		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _fragment_aura and child != _life_strike_glow and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
+		if child != _shield_dome and child != _indestructible_glow and child != _rapidez_sparks and child != _pacifist_ribbons and child != _spiritual_dodge and child != _fragment_aura and child != _life_strike_glow and child != _card_glow and child != _safeguard_veil and child != _champion_gem_layer:
 			remove_child(child)
 			child.queue_free()
 	if is_instance_valid(_card_glow):
@@ -1801,6 +1811,7 @@ func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector
 	_place_indestructible_glow(face_origin, pop, s, _is_indestructible_now())
 	_place_rapidez_sparks(face_origin, pop, s, rapidez_sparks and not face_down and fatigue <= 0)
 	_place_pacifist_ribbons(face_origin, pop, s)
+	_place_spiritual_dodge(face_origin, pop)
 	_place_fragment_aura(face_origin, pop, s, int(inst.get("fragments", 0)) if not face_down and fatigue <= 0 else 0)
 	if inst.has("frozen"):
 		_draw_frost(art, s)
@@ -1815,6 +1826,25 @@ func _draw_live_art_overlays(look: Dictionary, pulse: float, face_origin: Vector
 		# a dark violet veil over the art, then the skull medallion on the upper-right corner
 		draw_colored_polygon(_art_window, Color("#2a0a4a", 0.28))
 		_doom_badge(Vector2(art.end.x - 11 * s, art.position.y + 11 * s), 10 * s, s)
+
+
+## UCLA 3's ready Mobility ribbons, kept as a single shader so the face can stay baked.
+func _place_spiritual_dodge(face_origin: Vector2, pop: float) -> void:
+	if not spiritual_dodge_active or face_down:
+		if is_instance_valid(_spiritual_dodge):
+			_spiritual_dodge.hide()
+		return
+	if not is_instance_valid(_spiritual_dodge):
+		_spiritual_dodge = ColorRect.new()
+		_spiritual_dodge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_spiritual_dodge.z_index = 5
+		var wind := ShaderMaterial.new()
+		wind.shader = load("res://scripts/ui/shaders/mobility_wind.gdshader")
+		_spiritual_dodge.material = wind
+		add_child(_spiritual_dodge)
+	_spiritual_dodge.position = face_origin
+	_spiritual_dodge.size = _face_size * pop
+	_spiritual_dodge.show()
 
 
 func _place_life_strike_glow(face_origin: Vector2, pop: float, s: float, is_token: bool) -> void:

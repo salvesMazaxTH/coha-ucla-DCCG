@@ -225,6 +225,10 @@ func _offer(card: Card, effect: Effect, event: GameEvent) -> void:
 func _is_nth_event(card: Card, effect: Effect) -> bool:
 	var key := "every_" + str(CardDB.def(card.card_id).effects().find(effect))
 	var count := int(card.trigger_counts.get(key, 0)) + 1
+	if effect.listen == "unit_speed_gained":
+		# Presentation only: preserve each charge even if several grants resolve in one batch.
+		var discharged := count >= effect.every_n_events
+		game.emit_event({"type": "impulse_progress", "uid": card.uid, "count": 0 if discharged else count, "discharge": discharged})
 	if count >= effect.every_n_events:
 		card.trigger_counts.erase(key)
 		return true

@@ -140,7 +140,7 @@ func _run() -> void:
 		_check(lucian.dot_markers.is_empty() and lucian.unripe_dot_markers.is_empty() and lucian.frozen == 0 and lucian.stunned == 0
 			and lucian.condemned_turn == 0 and lucian.heal_blocked_until == -1 and not lucian.keywords.has("pacifista"), "negative statuses cleansed")
 		_check(lucian.shield and lucian.armor == 2 and lucian.keywords.has("prontidao") and lucian.exhausted, "positive modifiers and exhaustion retained")
-		_check(g.players[1]["leader_hp"] == before - 3 and foe.damage == 1, "Primordial effect runs once")
+		_check(g.players[1]["leader_hp"] == before - 4 and foe.damage == 2, "Primordial effect deals 4 to the enemy leader and 2 to the enemy unit, once")
 		lucian.damage = 50
 		g.check_state()
 		_check(g.find_unit(uid) == null and g.players[0]["graveyard"].has(lucian), "Primordial dies normally")

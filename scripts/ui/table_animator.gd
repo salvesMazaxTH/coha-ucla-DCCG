@@ -754,6 +754,15 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		if e.has("uid") and not protected_exchange and et not in ["silence", "shield_break"]:
 			statuses.at(e, actors.get(e["uid"]), cursor)
 		match et:
+			"impulse_progress":
+				var impulse_view: Control = actors.get(e["uid"])
+				if is_instance_valid(impulse_view):
+					var tracker := impulse_view.get_node_or_null("ImpulseTracker")
+					if tracker != null:
+						var pulse := tracker.create_tween()
+						if cursor > 0.0:
+							pulse.tween_interval(cursor)
+						pulse.tween_callback(tracker.animate_count.bind(int(e["count"]), bool(e["discharge"])))
 			"trigger":
 				var source_view: Control = actors.get(e["uid"])
 				var from_pile := source_view == null and pile_origins.has(e["uid"])
@@ -991,7 +1000,10 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 						"heal_prevented": "Bloqueada!",
 					}[e["type"]]
 					var col: Color = Color("#6fd0ff")
-					if e["type"] == "magic_shield_break":
+					if e["type"] == "dodge" and e.get("aimed_effect", false):
+						lbl = "Esquiva espiritual!"
+						col = Color("#a6d8ff")
+					elif e["type"] == "magic_shield_break":
 						col = Color("#c9a8ff")
 					elif e["type"] == "supreme_shield_break":
 						col = Color("#ffd86b")
