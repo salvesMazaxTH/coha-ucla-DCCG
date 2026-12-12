@@ -46,32 +46,12 @@
     },
     {
       "trigger": "on_opp_upkeep",
-      "action": "choose_effect",
-      "target": "none",
-      "options": [
-        {
-          "title": "Ganhar +1 de Ataque e +1 de Vida",
-          "effects": [
-            {
-              "action": "buff",
-              "target": "self",
-              "atk": 1,
-              "hp": 1
-            }
-          ]
-        },
-        {
-          "title": "Não usar",
-          "effects": [
-            {
-              "action": "shout",
-              "target": "none"
-            }
-          ]
-        }
-      ]
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "hp": 1
     }
   ],
-  "text": "Repulsão 2.\nAo Entrar: você pode causar 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início da Manutenção do Oponente: esta criatura pode receber um bônus permanente de +1 de Ataque e +1 de Vida.",
+  "text": "Repulsão 2.\nAo Entrar: você pode causar 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início da Manutenção do Oponente: esta criatura ganha +1 de Ataque e +1 de Vida permanentemente.",
   "flavor": "Carrega a Luz Sagrada sem pressa. Ela, por conta própria, chega em todo mundo."
 }

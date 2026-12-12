@@ -15,13 +15,6 @@
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "discard_hand_random",
-      "who": "both",
-      "target": "none",
-      "amount": 1
-    },
-    {
-      "trigger": "on_enter",
       "action": "mill",
       "who": "self",
       "target": "none",
@@ -33,6 +26,20 @@
       "who": "enemy",
       "target": "none",
       "amount": 1
+    },
+    {
+      "trigger": "on_enter",
+      "action": "discard_hand_random",
+      "who": "enemy",
+      "target": "none",
+      "amount": 1
+    },
+    {
+      "trigger": "on_enter",
+      "action": "discard_hand_pick",
+      "target": "none",
+      "optional": true,
+      "draw_after": 1
     },
     {
       "listen": "deck_or_hand_loss",
@@ -47,6 +54,6 @@
       "hp": 1
     }
   ],
-  "text": "Ao Entrar: cada jogador descarta 1 carta aleatória e mói 1 carta do próprio deck.\nCondicional: a cada 6 cartas moídas ou descartadas pelos jogadores, esta criatura ganha +1/+1 permanente.",
+  "text": "Ao Entrar: cada jogador mói 1 carta. O oponente descarta 1 carta aleatória. Você pode descartar 1 carta à sua escolha. Se fizer isso, compra 1 carta.\nCondicional: a cada 6 cartas moídas ou descartadas pelos jogadores, esta criatura ganha +1/+1 permanente.",
   "flavor": "Cada página perdida passa a fazer parte do Arquivista."
 }

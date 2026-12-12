@@ -1226,6 +1226,7 @@ func render_search_reveal() -> void:
 	var hand_summon: bool = host.g.pending_search.get("hand_summon", false)
 	var hand_bottom: bool = host.g.pending_search.get("hand_bottom", false)
 	var own_hand_bottom: bool = host.g.pending_search.get("own_hand_bottom", false)
+	var optional_discard: bool = host.g.pending_search.get("own_hand_discard", false)
 	var hidden: bool = (look or discard_hand or hand_summon or hand_bottom or own_hand_bottom) and not host.viewer_can_act()
 	# the options of a deck search are shown only to the searcher; the opponent just sees that a search is happening
 	var deck_search: bool = host.g.pending_search.get("deck_search", false)
@@ -1256,7 +1257,7 @@ func render_search_reveal() -> void:
 	elif hand_bottom:
 		title = "MÃO DO OPONENTE"
 	elif own_hand_bottom:
-		title = "FUNDO DO DECK"
+		title = "DESCARTAR DA MÃO" if optional_discard else "FUNDO DO DECK"
 	elif discard_hand:
 		title = "DESCARTAR DA MÃO"
 	elif inventory:
@@ -1506,7 +1507,10 @@ func render_search_reveal() -> void:
 		whole_deck_hint += " Deslize para o lado para ver o deck todo."
 	var hand_tax_amount: int = int(host.g.pending_search.get("cost_increase", 0))
 	var hint: String
-	if own_hand_bottom:
+	if optional_discard:
+		var draw_after := int(host.g.pending_search.get("draw_after", 0))
+		hint = "Escolha uma carta para descartar e comprar %d, ou não descarte nenhuma." % draw_after if draw_after > 0 else "Escolha uma carta para descartar, ou não descarte nenhuma."
+	elif own_hand_bottom:
 		hint = (
 			"Clique em uma carta da sua mão para colocá-la no fundo do deck e comprar %d; ou escolha nenhuma."
 			% int(host.g.pending_search.get("draw_after", 1))

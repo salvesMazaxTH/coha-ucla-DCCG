@@ -62,6 +62,7 @@ func _init() -> void:
 	_test_furia_blood_cards()
 	_test_cuspidor_de_brasas()
 	_test_camundongo_solicito()
+	_test_lucien_manutencao()
 	_test_furia_remaining_cards()
 	_test_furia_blood_price_cards()
 	_test_setup()
@@ -15026,18 +15027,53 @@ func _test_cuspidor_de_brasas() -> void:
 func _test_camundongo_solicito() -> void:
 	check(not str(CardDB.errors()).contains("camundongo_solicito"), "Camundongo Solícito: sem erro de validação do catálogo")
 	check(CardDB.essences_of(CardDB.card("camundongo_solicito")) == ["fluxo", "devocao"], "Camundongo Solícito é de Fluxo e Devoção")
-	# Ao Entrar: compra 1 carta e cura 1 de Vida do Líder escolhido
+	for use_effect in [true, false]:
+		var g := _new_game()
+		_quiet(g)
+		g.active = 0
+		g.priority = 0
+		g.phase = "main"
+		g.step = "main1"
+		g.summon_window = false
+		g.players[0]["momentum"] = 10
+		g.players[0]["leader_hp"] -= 5
+		var leader_hp_before: int = g.players[0]["leader_hp"]
+		var hand_before: int = g.players[0]["hand"].size()
+		var mouse_uid := _give(g, 0, "camundongo_solicito")
+		g.play_card(0, mouse_uid)
+		_resolve_stack(g)
+		check(g.find_unit(mouse_uid) != null, "Camundongo entra em campo mesmo se o efeito for recusado")
+		check(g.phase == "effect_choice", "Camundongo espera permissao antes de comprar ou curar")
+		check(g.players[0]["hand"].size() == hand_before and g.players[0]["leader_hp"] == leader_hp_before,
+			"Camundongo nao compra nem cura antes da escolha")
+		if g.phase == "effect_choice":
+			check(g.effect_choice_targets(0).has(GameState.LEADER_UID[0]), "Camundongo pode escolher o proprio Lider")
+			g.choose_effect_option(0, 0 if use_effect else 1, GameState.LEADER_UID[0] if use_effect else 0)
+		_resolve_stack(g)
+		var delta := 1 if use_effect else 0
+		check(g.players[0]["hand"].size() == hand_before + delta, "Camundongo compra 1 apenas se aceitar")
+		check(g.players[0]["leader_hp"] == leader_hp_before + delta, "Camundongo cura 1 apenas se aceitar")
+		check(g.phase != "effect_choice", "Camundongo libera o jogo depois da escolha")
+
+
+func _test_lucien_manutencao() -> void:
 	var g := _new_game()
 	_quiet(g)
-	g.players[0]["momentum"] = 10
-	g.players[0]["leader_hp"] -= 5
-	var leader_hp_before: int = g.players[0]["leader_hp"]
-	var hand_before: int = g.players[0]["hand"].size()
-	var mouse_uid := _play_aimed(g, 0, "camundongo_solicito", GameState.LEADER_UID[0])
-	check(g.find_unit(mouse_uid) != null, "Camundongo Solícito entra em campo")
-	# a mão perde o próprio Camundongo (jogado) e ganha 1 carta comprada
-	check(g.players[0]["hand"].size() == hand_before + 1, "Camundongo Solícito: compra 1 carta ao entrar")
-	check(g.players[0]["leader_hp"] == leader_hp_before + 1, "Camundongo Solícito: cura 1 de Vida do Líder")
+	var lucien := Card.new(g._uid(), "lucien", 0, "board")
+	lucien.enter_board(false)
+	g.players[0]["board"].append(lucien)
+	var atk := lucien.atk_total()
+	var hp := lucien.hp_total()
+	g._start_turn(1, false)
+	_resolve_stack(g)
+	check(g.phase != "effect_choice", "Lucien nao pede confirmacao no turno adversario")
+	check(lucien.atk_total() == atk + 1 and lucien.hp_total() == hp + 1, "Lucien ganha +1/+1 na manutencao adversaria")
+	g._start_turn(0, false)
+	_resolve_stack(g)
+	check(lucien.atk_total() == atk + 1 and lucien.hp_total() == hp + 1, "Lucien nao cresce na propria manutencao")
+	g._start_turn(1, false)
+	_resolve_stack(g)
+	check(lucien.atk_total() == atk + 2 and lucien.hp_total() == hp + 2, "Buff permanente do Lucien acumula")
 
 
 func _test_furia_remaining_cards() -> void:

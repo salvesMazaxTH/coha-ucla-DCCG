@@ -48,12 +48,24 @@ func _run() -> void:
 		_card_in(g, "leone_daverio", seat, "deck")
 		_card_in(g, "labareda", seat, "hand")
 	var echo := _card_in(g, ECHO, p, "board")
+	g.flush_events()
 	g.fire_trigger(echo, "on_turn_end")
+	g.flush_pending_to_stack()
+	var quiet := g.flush_events()
+	_check(g.stack.is_empty() and not quiet.any(func(ev: Dictionary) -> bool:
+		return ev.get("type") in ["stack_push", "trigger"]), "Eco with no mill produces no stack item or trigger feedback")
 	_settle(g)
 	_check(echo.atk_total() == 1, "Eco does not grow with no enemy mills")
 	var arch := Card.new(g._uid(), ARCH, p)
 	g._summon(p, arch, false, 0, {}, true, -1, true)
 	_settle(g)
+	_check(g.phase == "search" and g.decider() == p and g.pending_search.get("own_hand_discard", false), "only the controller gets the optional discard picker")
+	var rejected_uid: int = g.players[q]["graveyard"].back().uid
+	_check(g.choose_search(p, rejected_uid).is_empty() and g.phase == "search", "opponent card cannot pay the optional discard")
+	var chosen_uid: int = g.players[p]["hand"][0].uid
+	g.choose_search(p, chosen_uid)
+	_settle(g)
+	_check(g.players[p]["hand"].size() == 1 and g.players[p]["hand"][0].card_id == "leone_daverio", "chosen discard is followed by one draw")
 	for seat in [p, q]:
 		var grave: Array = g.players[seat]["graveyard"]
 		_check(grave.size() == 2 and grave.any(func(c: Card) -> bool: return c.card_id == "leone_daverio"),
@@ -61,7 +73,13 @@ func _run() -> void:
 	_check(arch.atk_total() == 4 and arch.hp_total() == 5, "initial four milling/discard events do not buff yet")
 
 	_check(echo.atk_total() == 1, "the first enemy mill does not buff Eco before end")
+	g.flush_events()
 	g.fire_trigger(echo, "on_turn_end")
+	g.flush_pending_to_stack()
+	var offered := g.flush_events()
+	_check(g.stack.any(func(it: Dictionary) -> bool: return it.get("uid") == echo.uid)
+		and offered.any(func(ev: Dictionary) -> bool: return ev.get("type") == "stack_push"),
+		"Eco after milling enters the actual stack normally")
 	_settle(g)
 	_check(echo.atk_total() == 2, "Eco gains +1 attack at end of own turn after one enemy mill")
 	var mill := {"action":"mill", "target":"none", "amount":1, "who":"enemy"}
@@ -83,4 +101,28 @@ func _run() -> void:
 		g.fire_trigger(echo, "on_turn_end")
 		_settle(g)
 	_check(echo.atk_total() == 4, "Eco caps growth at permanent +3")
+	for accept: bool in [false, true]:
+		var cg := GameState.new("fogo", "agua", 217)
+		cg.mulligan(0, [])
+		cg.mulligan(1, [])
+		cg.phase = "main"
+		cg.step = "main1"
+		cg.priority = cg.active
+		var owner := cg.active
+		for seat in 2:
+			cg.players[seat].deck_format = DeckDB.COMMANDER_FORMAT
+			cg.players[seat].hand.clear()
+			cg.players[seat].deck.clear()
+			_card_in(cg, "labareda", seat, "hand")
+			for j in 3:
+				_card_in(cg, "leone_daverio", seat, "deck")
+		var a := Card.new(cg._uid(), ARCH, owner)
+		cg._summon(owner, a, false, 0, {}, true, -1, true)
+		_settle(cg)
+		var chosen: Card = cg.players[owner].hand[0]
+		cg.choose_search(owner, chosen.uid if accept else 0)
+		_settle(cg)
+		_check(cg.players[owner].hand.size() == 1 and cg.players[owner].hand[0].card_id == ("leone_daverio" if accept else "labareda"),
+			"accept replaces the discard, decline preserves the hand")
+		_check(a.atk_total() == (5 if accept else 4), "commander mills four; only accepting adds the sixth loss")
 	quit(1 if failed else 0)

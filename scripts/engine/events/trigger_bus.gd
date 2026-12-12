@@ -40,6 +40,7 @@ func _fire_own_effects(event: GameEvent) -> void:
 	var effects: Array = []
 	var all_effects: Array = card.data().get("effects", [])
 	var times_fired := _count_staged_trigger(card, all_effects, event.trigger)
+	var context: EffectContext = null
 	for i in all_effects.size():
 		var e: Dictionary = all_effects[i]
 		if e.get("trigger", "") != event.trigger:
@@ -68,6 +69,13 @@ func _fire_own_effects(event: GameEvent) -> void:
 			continue # an Ao Causar Dano de Combate effect that only reacts when the hit destroyed the unit (Gorvakharr)
 		if e.get("trigger", "") == event.trigger and e.get("own_turn_only", false) and game.active != card.owner:
 			continue # an "own turn only" effect during the opponent's turn
+		if effects.is_empty() and _is_public_turn_check(e.get("if")):
+			# This is a check on what already happened when the trigger was offered,
+			# not a condition a preceding effect of this own-trigger run can satisfy.
+			if context == null:
+				context = _own_context(event)
+			if not ConditionRegistry.parse(e["if"]).check(context):
+				continue
 		if e.get("trigger", "") == event.trigger and e.get("once_per_turn", false):
 			if card.used_turn.get(i, -1) == game.turn:
 				continue # "once per turn" effect already used this turn
@@ -81,16 +89,40 @@ func _fire_own_effects(event: GameEvent) -> void:
 		effects.append(e)
 	if effects.is_empty():
 		return
-	var context := EffectContext.new(game, card.owner, event.trigger)
-	context.self_uid = card.uid
-	context.other_uid = event.other_uid
-	context.event = event
+	if context == null:
+		context = _own_context(event)
 	game.queue_trigger(PendingTrigger.new(card, effects, context, event.trigger))
 	var wear := 0
 	for e: Dictionary in effects:
 		wear += int(e.get("durability_cost", 0))
 	if wear > 0:
 		game.lose_durability(card, wear)
+
+func _own_context(event: GameEvent) -> EffectContext:
+	var context := EffectContext.new(game, event.source.owner, event.trigger)
+	context.self_uid = event.source.uid
+	context.other_uid = event.other_uid
+	context.event = event
+	return context
+
+
+## Only checks of recorded turn history are safe to reject here. A condition on private
+## contents, current targets, or an earlier effect belongs to resolution as before.
+static func _is_public_turn_check(value: Variant) -> bool:
+	if value is String:
+		return value in ["cast_spell_this_turn", "played_card_this_turn", "played_two",
+			"struck_enemy_leader_this_turn", "armor_spent_last_turn"]
+	if not value is Dictionary:
+		return false
+	if value.has("compare"):
+		return value["compare"] is Dictionary and value["compare"].get("stat", "") == "milled_this_turn"
+	if value.has("not"):
+		return _is_public_turn_check(value["not"])
+	for op in ["all", "any"]:
+		if value.has(op) and value[op] is Array:
+			return not value[op].is_empty() and value[op].all(_is_public_turn_check)
+	return false
+
 
 ## Own-trigger effects with "max_per_turn": N fire at most N times a turn. Takes one use of effect `index` and
 ## says whether there was one left.

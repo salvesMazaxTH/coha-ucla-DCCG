@@ -19,17 +19,39 @@
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "draw",
-      "target": "own_leader",
-      "amount": 1
-    },
-    {
-      "trigger": "on_enter",
-      "action": "heal_unit",
-      "target": "ally_or_own_leader",
-      "amount": 1
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Comprar e recuperar Vida",
+          "confirm_before_aim": true,
+          "detail": "Compre 1 carta e escolha uma criatura aliada ou o seu Líder para recuperar 1 de Vida.",
+          "effects": [
+            {
+              "action": "draw",
+              "target": "own_leader",
+              "amount": 1
+            },
+            {
+              "action": "heal_unit",
+              "target": "ally_or_own_leader",
+              "amount": 1
+            }
+          ]
+        },
+        {
+          "title": "Pular Efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
     }
   ],
-  "text": "Ao Entrar: você compra 1 carta. Uma criatura aliada ou o seu Líder, à sua escolha, recupera 1 de Vida.",
+  "text": "Ao Entrar: você pode comprar 1 carta e fazer uma criatura aliada ou o seu Líder, à sua escolha, recuperar 1 de Vida.",
   "flavor": ""
 }

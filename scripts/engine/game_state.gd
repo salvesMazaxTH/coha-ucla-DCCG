@@ -5376,7 +5376,7 @@ func _finish_enemy_hand_bottom(p: int, card_uid: int, declined: bool) -> Array:
 ## Wendell Comportão ("hand_to_bottom"): the player may put ONE card of their own hand at the bottom of their own deck.
 ## If they do, they draw `draw_after` cards (a loot that never shrinks the hand). Declining (uid 0) does nothing and draws nothing.
 ## The hand is private to its owner, like the discard screen.
-func _begin_own_hand_bottom(p: int, draw_after: int, source_uid: int) -> void:
+func _begin_own_hand_bottom(p: int, draw_after: int, source_uid: int, discard_instead := false) -> void:
 	if phase == "search":
 		return
 	if players[p]["hand"].is_empty():
@@ -5386,9 +5386,11 @@ func _begin_own_hand_bottom(p: int, draw_after: int, source_uid: int) -> void:
 	for c: Card in players[p]["hand"]:
 		options.append({ "uid": c.uid, "card_id": c.card_id })
 	pending_search = { "player": p, "source_uid": source_uid, "cards": options, "own_hand_bottom": true, "draw_after": draw_after }
+	if discard_instead:
+		pending_search["own_hand_discard"] = true
 	search_return = phase
 	phase = "search"
-	emit_event({ "type": "own_hand_bottom_pick", "player": p, "source_uid": source_uid })
+	emit_event({ "type": "discard_pick" if discard_instead else "own_hand_bottom_pick", "player": p, "source_uid": source_uid })
 
 
 ## The answer to the screen above: the picked card goes to the bottom of the deck (the FRONT of the array: draws pop the back),
@@ -5402,9 +5404,14 @@ func _finish_own_hand_bottom(p: int, card_uid: int, declined: bool) -> Array:
 		if sent_to_bottom == null:
 			return []
 		players[p]["hand"].erase(sent_to_bottom)
-		players[p]["deck"].push_front(sent_to_bottom)
-		_move(sent_to_bottom, "deck")
-		emit_event({ "type": "own_hand_bottom", "player": p, "uid": card_uid, "card_id": sent_to_bottom.card_id })
+		if pending_search.get("own_hand_discard", false):
+			players[p]["graveyard"].append(sent_to_bottom)
+			_move(sent_to_bottom, "graveyard")
+			emit_event({ "type": "discard", "player": p, "uid": card_uid, "card_id": sent_to_bottom.card_id })
+		else:
+			players[p]["deck"].push_front(sent_to_bottom)
+			_move(sent_to_bottom, "deck")
+			emit_event({ "type": "own_hand_bottom", "player": p, "uid": card_uid, "card_id": sent_to_bottom.card_id })
 		pending_search.clear()
 		phase = search_return
 		_draw(p, draw_after)

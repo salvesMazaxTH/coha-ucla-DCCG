@@ -73,6 +73,8 @@ func open_choice(context: EffectContext) -> void:
 		var opponent_discards: bool = String(raw.get("who", "self")) == "opponent"
 		if opponent_discards:
 			context.game._begin_hand_discard(context.game.opponent(context.controller), context.self_uid, true)
+		elif raw.get("optional", false):
+			context.game._begin_own_hand_bottom(context.controller, int(raw.get("draw_after", 0)), context.self_uid, true)
 		else:
 			context.game._begin_hand_discard(context.controller, context.self_uid)
 	elif action == "discard_if_over":
