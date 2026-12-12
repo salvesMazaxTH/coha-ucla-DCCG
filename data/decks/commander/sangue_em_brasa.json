@@ -1,0 +1,28 @@
+{
+  "name": "Sangue em Brasa",
+  "description": "Midrange agressivo de Fúria e Trevas. Vael e Sebastian pressionam cedo, enquanto Drex e Rália ajudam a sustentar as trocas. Ryeskarone transforma Roubo de Vida em pressão, e Banquete Carmesim converte a cura do turno em dano direto.",
+  "order": 40,
+  "commander": "ryeskarone",
+  "cards": {
+    "akane": 1,
+    "banquete_carmesim": 2,
+    "bola_de_fogo": 2,
+    "capa_de_ultima_hora": 2,
+    "drake": 1,
+    "drex": 3,
+    "frenesi_escarlate": 3,
+    "gorvakharr": 3,
+    "isarelis": 3,
+    "leone_daverio": 3,
+    "lucian_mortasa": 2,
+    "ralia": 2,
+    "rusco": 1,
+    "scamarlate_violeta": 1,
+    "sebastian_ignis": 3,
+    "vael": 3,
+    "victoria": 1,
+    "ysolde_estocada": 2,
+    "zeladora_shhh": 1
+  },
+  "ai_profile": "midrange"
+}
