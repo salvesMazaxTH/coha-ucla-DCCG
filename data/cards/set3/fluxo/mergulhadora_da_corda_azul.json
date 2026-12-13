@@ -1,0 +1,50 @@
+{
+  "name": "Mergulhadora da Corda Azul",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "fluxo",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 2,
+  "atk": 2,
+  "hp": 2,
+  "keywords": [],
+  "art": "fluxo/mergulhadora_da_corda_azul.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Devolver à mão",
+          "confirm_before_aim": true,
+          "detail": "Você pode devolver à mão outra criatura aliada de custo 2 ou menos.",
+          "effects": [
+            {
+              "action": "return_to_hand",
+              "target": "other_ally_unit",
+              "unit_filter": {
+                "max_cost": 2
+              }
+            }
+          ]
+        },
+        {
+          "title": "Pular Efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar: você pode devolver à mão outra criatura aliada de custo 2 ou menos."
+}

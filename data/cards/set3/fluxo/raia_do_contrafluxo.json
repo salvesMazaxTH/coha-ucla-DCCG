@@ -1,0 +1,54 @@
+{
+  "name": "Raia do Contrafluxo",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "fluxo",
+  "tribe": [
+    "fera"
+  ],
+  "cost": 3,
+  "atk": 2,
+  "hp": 3,
+  "keywords": [],
+  "art": "fluxo/raia_do_contrafluxo.webp",
+  "effects": [
+    {
+      "listen": "spell_cast",
+      "scope": "ally",
+      "zones": [
+        "board"
+      ],
+      "once_per_turn": true,
+      "when": {
+        "quick_spell": true,
+        "off_turn": true
+      },
+      "if": {
+        "compare": {
+          "stat": "units",
+          "who": "enemy",
+          "op": ">",
+          "value": 0
+        }
+      },
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Reduzir Ataque",
+          "detail": "Escolha uma criatura inimiga. Ela perde 2 de Ataque neste turno.",
+          "effects": [
+            {
+              "action": "buff",
+              "target": "enemy_unit",
+              "atk": -2,
+              "temp": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Condicional (1x por turno, no turno inimigo): quando você joga um feitiço Rápido ou Instantâneo, uma criatura inimiga à sua escolha perde 2 de Ataque neste turno."
+}
