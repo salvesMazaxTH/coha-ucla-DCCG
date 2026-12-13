@@ -93,9 +93,58 @@ Nesta bateria, a mediana geral das criaturas e dos artefatos foi **zero**. Nenhu
 
 **Anotação rápida:** Bola de Fogo no geral; Raio Encadeado em consistência; Sineiro Sem Pressa na abertura; Fio Desencapado pra recuperar mesa; Cervo Musgoso no topdeck; Devolução ao Remetente pra responder.
 
+## Custo 3
+
+**2026-12-13 · Régua v1.1 · 126 cartas:** 83 criaturas, 32 feitiços, 6 artefatos e 5 encantamentos. Sem Provisões elegíveis. **7.560 comparações válidas**, 60 por carta e nenhuma incompleta. Catálogo local na base `e4ae7553`, incluindo mudanças locais; Godot 4.7.2 headless, um processo com prioridade baixa.
+
+**Correção v1.1:** o baralho provisório usado ao construir o cenário era curto demais para a mão inicial. Ao trocar o baralho pela situação de teste, a régua v1 mantinha a Fadiga já acumulada. Agora começa em zero para os dois lados. Situações, seeds, horizonte e função de avaliação continuam iguais. Os custos 1 e 2 acima são registros históricos v1; não use para comparar efeitos sensíveis à Fadiga sem rodar novamente.
+
+O valor de Hora Extra Compulsória na primeira passagem (+23,02 de mediana) foi descartado: um replay confirmou que ela dava 32 de dano em vez de partir do primeiro tick de 2. Com a correção, ficou em +0,61 de mediana e +0,24 de média.
+
+A carta de teste saiu da mão em 3.073 das 7.560 comparações (40,6%); 116 das 126 cartas tiveram mediana zero. Nesse horizonte curto, média e recortes ajudam a desempatar. Sair da mão não garante que a carta resolveu.
+
+### Criaturas
+
+| Carta | Mediana | Média | Úteis / 60 | Piorou | Destaque |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Aurelia Cabo-Solto | +0,68 | +1,88 | 30 | 0 | Maior mediana (+0,68); Mais comparações úteis (30/60) |
+| Alderion, Arauto da Primavera | 0,00 | +4,19 | 25 | 0 | Maior média (+4,19); Melhor abertura (+6,10) |
+| Teodoro Sangue-Quente | 0,00 | +3,26 | 25 | 0 | Melhor topdeck (+13,99) |
+| Vulnara | 0,00 | +2,56 | 25 | 0 | Melhor resposta (+2,90) |
+| Kai | 0,00 | +3,40 | 25 | 0 | Entre as três maiores médias do tipo |
+| Capitã Boné-de-Lado | 0,00 | +3,28 | 25 | 0 | Entre as três maiores médias do tipo |
+
+### Feitiços
+
+| Carta | Mediana | Média | Úteis / 60 | Piorou | Destaque |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Repique da Queda | +1,60 | +1,81 | 38 | 1 | Maior mediana (+1,60); Mais comparações úteis (38/60); Melhor mesa disputada (+1,60); Melhor atrás na mesa (+1,80) |
+| Queima de Arquivo | 0,00 | +3,46 | 25 | 0 | Maior média (+3,46); Melhor abertura (+3,55) |
+| Brinde Envenenado | 0,00 | +2,32 | 26 | 0 | Melhor topdeck (+10,68) |
+| Negação de Neraqa | 0,00 | +2,23 | 14 | 0 | Melhor resposta (+11,46) |
+| Hora Extra Compulsória | +0,61 | +0,24 | 30 | 9 | Recalculada com Fadiga inicial zero |
+
+### Artefatos
+
+| Carta | Mediana | Média | Úteis / 60 | Piorou | Destaque |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Garrafão Curativo | 0,00 | +1,18 | 25 | 0 | Maior média (+1,18); Mais comparações úteis (25/60); Melhor abertura (+1,39); Melhor topdeck (+4,05); Melhor resposta (+0,89) |
+| A Fotocopiadora Primordial | 0,00 | +0,53 | 18 | 0 | Entre as três maiores médias do tipo |
+| Moedor de Sucata | 0,00 | +0,53 | 18 | 0 | Entre as três maiores médias do tipo |
+
+### Encantamentos
+
+| Carta | Mediana | Média | Úteis / 60 | Piorou | Destaque |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Vigília dos Sem-Túmulo | 0,00 | +0,89 | 23 | 0 | Maior média (+0,89); Mais comparações úteis (23/60); Melhor abertura (+1,35); Melhor resposta (+0,17) |
+| O Tempo Fecha | 0,00 | +0,86 | 23 | 0 | Melhor topdeck (+2,58) |
+| Oficina de Portas Abertas | 0,00 | +0,83 | 23 | 0 | Entre as três maiores médias do tipo |
+
+**Anotação rápida:** maior média: **Alderion, Arauto da Primavera** (+4,19); abertura: **Alderion, Arauto da Primavera** (+6,10); mesa disputada: **Repique da Queda** (+1,60); recuperação: **Repique da Queda** (+1,80); topdeck: **Teodoro Sangue-Quente** (+13,99); resposta: **Negação de Neraqa** (+11,46).
+
 ## Próximas rodadas
 
-**Custo 3:** ainda não rodado.
+**Custo 4:** ainda não rodado.
 
 Para cada custo novo, acrescentar uma seção com **data, base do catálogo, versão da régua, cartas testadas e número de comparações válidas**. Separar criaturas, feitiços, artefatos, encantamentos e Provisões quando aplicável. Anotar o melhor geral, a melhor abertura da curva, o melhor resultado atrás na mesa, o melhor topdeck e a melhor resposta.
 
