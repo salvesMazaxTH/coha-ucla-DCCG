@@ -66,6 +66,6 @@ static func _random_common_unit(g: GameState) -> String:
 		candidates.append(String(card_id))
 	candidates.sort()
 	if candidates.is_empty():
-		push_error("summon_random_playtest não encontrou uma unidade Comum jogável")
+		push_error("summon_random_playtest não encontrou uma unidade Incomum jogável")
 		return ""
 	return candidates[g.rng.randi_range(0, candidates.size() - 1)]

@@ -2,7 +2,7 @@
   "name": "Tesouro",
   "set": 3,
   "type": "artifact",
-  "rarity": "common",
+  "rarity": "uncommon",
   "essence": "neutra",
   "cost": 0,
   "token": true,
