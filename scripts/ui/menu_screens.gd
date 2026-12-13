@@ -600,7 +600,7 @@ func _open_format_picker(ai: bool) -> void:
 		option.position = Vector2(12, 50 + i * 80)
 		option.size = Vector2(396, 72)
 		option.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		option.tooltip_text = DeckDB.mill_format_note(format)
+		option.tooltip_text = "\n".join([DeckDB.mill_format_note(format), DeckDB.fixed_heal_format_note(format)]).strip_edges()
 		var normal := UITheme.box(Color("#30291f") if selected else Color("#1b1d2a"), 5, Color("#c9a65a") if selected else Color("#41414a"), 1)
 		var hover := normal.duplicate() as StyleBoxFlat
 		hover.bg_color = Color("#3a3030")

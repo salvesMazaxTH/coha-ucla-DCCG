@@ -5,7 +5,7 @@ extends RefCounted
 
 const HIDDEN := ""
 
-const CARD_ZONES := ["deck", "hand", "board", "relics", "enchantments", "graveyard", "banished", "reservoir"]
+const CARD_ZONES := ["deck", "hand", "board", "relics", "enchantments", "graveyard", "banished", "exile", "reservoir"]
 
 ## Hides which cards these are: keeps only the uid. Accepts Card objects or card dicts.
 static func _mask(cards: Array) -> Array:
@@ -78,10 +78,8 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 			player["lasting_growth"] = {} # card IDs in the private ledger may belong to a hidden card
 			var banished_view: Array = []
 			for card_data: Dictionary in player["banished"]:
-				if (int(card_data.get("prepared_turn", -1)) >= 0
-					or int(card_data.get("sealed_by_uid", 0)) > 0
-					or int(card_data.get("plunder_until", -1)) >= 0):
-					banished_view.append(card_data) # Preparar exiles face up.
+				if int(card_data.get("sealed_by_uid", 0)) > 0:
+					banished_view.append(card_data) # The seal may publicly identify its prisoner.
 				else:
 					banished_view.append({"uid": int(card_data["uid"]), "card_id": HIDDEN})
 			player["banished"] = banished_view

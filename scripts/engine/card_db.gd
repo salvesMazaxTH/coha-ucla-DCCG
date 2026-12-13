@@ -709,6 +709,8 @@ static func incarnation_options(leader_id: String) -> Array[String]:
 ## A cataloged listener uses the same ID for rules, card tags and trigger announcements.
 static func display_trigger_id(effect: Dictionary) -> String:
 	var id := String(effect.get("display_trigger", effect.get("listen", effect.get("trigger", ""))))
+	if id == "unit_entered" and effect.get("scope") == "enemy":
+		id = "enemy_unit_entered"
 	return id if data()["triggers"].has(id) else ""
 
 

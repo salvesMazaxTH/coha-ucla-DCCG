@@ -259,6 +259,7 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"enchantments": [],
 		"graveyard": [],
 		"banished": [],
+		"exile": [],
 		# cost_mod and non-death upgrades are shared by the Santuário and every copy in play
 		"incarnation": { "card_id": incarnation_id, "in_zone": true, "casts": 0, "cost_mod": 0, "permanent_buffs": { } },
 		"ability_used": false,
@@ -747,9 +748,14 @@ func shuffle_into_deck(c: Card) -> bool:
 ## `extra_data` is added to the card_moved event ("unit_died": true tells that an equipment fell because its unit died).
 func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	var from_zone := c.zone
+	if to_zone == "graveyard" and from_zone in ["hand", "deck"] and not c.incarnation and c.data().get("exile_instead_of_graveyard", false):
+		players[c.owner]["graveyard"].erase(c)
+		players[c.owner]["exile"].append(c)
+		to_zone = "exile"
+		c.exile_discount_turn = turn
+		emit_event({"type": "exile", "player": c.owner, "uid": c.uid, "card_id": c.card_id})
 	if c.plunder_home >= 0 and to_zone in ["graveyard", "hand", "deck", "banished"]:
-		if not (from_zone == "deck" and to_zone == "banished" and c.plunder_until >= turn):
-			_redirect_plunder_to_owner(c, to_zone)
+		_redirect_plunder_to_owner(c, to_zone)
 	c.face_up_in_deck = false
 	if from_zone == "reservoir":
 		return # cards deposited there are permanent and cannot be moved by effects
@@ -773,7 +779,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 			c.capture_permanent_buffs()
 		elif from_zone != "hand":
 			c.reset_permanent_buffs()
-	elif to_zone in ["graveyard", "banished", "deck", "relics", "equipped", "reservoir"] or (to_zone == "" and from_zone == "board"):
+	elif to_zone in ["graveyard", "banished", "exile", "deck", "relics", "equipped", "reservoir"] or (to_zone == "" and from_zone == "board"):
 		c.reset_permanent_buffs()
 	elif to_zone == "sanctuary" and c.incarnation:
 		players[c.owner]["incarnation"]["permanent_buffs"] = c.permanent_buffs.duplicate(true)
@@ -783,6 +789,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		if int(l.get("provision_return_uid", 0)) == c.uid:
 			l.erase("provision_return_uid")
 	if from_zone == "board" and to_zone != "board":
+		c.destroyed_by_effect_player = -1
 		c.requiem_sacrifice_turn = -1
 		c.last_combat_damage_turn = -1
 		c.last_combat_damage_owner = -1
@@ -802,10 +809,12 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		to_zone = ""
 		c.incarnation = false # this copy is gone; the Santuário makes a fresh one on the next cast
 		_incarnation_leaves(c.owner)
-	if to_zone != "banished":
+	if to_zone != "exile":
 		c.plunder_until = -1
 		c.plunder_group = 0
 		c.prepared_turn = -1
+		c.exile_discount_turn = -1
+	if to_zone != "banished":
 		c.sealed_by_uid = 0
 	c.zone = to_zone
 	if to_zone != "hand":
@@ -843,7 +852,7 @@ func grow_critico(striker: Card) -> int:
 	var reached: int = int(players[owner]["critico_growth"].get(striker.card_id, 0))
 	var new_level := mini(4, maxi(reached, striker.critico) + 1)
 	players[owner]["critico_growth"][striker.card_id] = new_level
-	for zone in ["deck", "hand", "board", "relics", "graveyard", "banished"]:
+	for zone in ["deck", "hand", "board", "relics", "graveyard", "banished", "exile"]:
 		for copy: Card in players[owner][zone]:
 			if copy.card_id == striker.card_id:
 				copy.critico = new_level
@@ -858,7 +867,7 @@ func add_lasting_growth(owner: int, card_id: String, atk_gain: int, hp_gain: int
 	growth["atk"] = int(growth["atk"]) + atk_gain
 	growth["hp"] = int(growth["hp"]) + hp_gain
 	players[owner]["lasting_growth"][card_id] = growth
-	for zone in ["deck", "hand", "board", "relics", "graveyard", "banished"]:
+	for zone in ["deck", "hand", "board", "relics", "graveyard", "banished", "exile"]:
 		for copy: Card in players[owner][zone]:
 			if copy.card_id == card_id:
 				copy.add_lasting_growth(atk_gain, hp_gain)
@@ -1841,13 +1850,15 @@ func _since_last_turn(p: int, kind: String) -> int:
 ## Never below 0, or below the effect's "min_cost".
 func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 	# per-copy discounts; stacks with cost_reduction, same "min_cost" floor
-	if card != null and card.zone == "banished" and card.prepared_turn >= 0:
+	if card != null and card.zone == "exile" and card.prepared_turn >= 0:
 		return 0
 	var c := int(cd["cost"]) - (card.discount + card.turn_discount if card != null else 0)
 	if card != null:
 		c += card.cost_mod # permanent per-copy change (modify_cost), kept in every zone
 		if card.incarnation:
 			c += incarnation_cost_mod(p)
+	if card != null and card.zone == "exile" and card.exile_discount_turn >= 0 and card.exile_discount_turn == turn:
+		c -= int(cd["cost"]) / 2
 	var floor_cost := 0
 	for e in cd.get("effects", []):
 		if e.get("action", "") != "cost_reduction":
@@ -1862,6 +1873,8 @@ func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 				n = players[p]["graveyard"].size() / maxi(1, int(e.get("divisor", 1)))
 			"unspent_momentum":
 				n = 1 if int(players[p]["unspent"]) >= int(e.get("threshold", 1)) else 0
+			"filled_orbs_before_refill":
+				n = int(players[p]["unspent"])
 			"saved_momentum":
 				n = 1 if int(players[p]["saved_momentum"]) >= int(e.get("threshold", 1)) else 0
 			"starting_momentum_surplus":
@@ -2306,8 +2319,9 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 					if eligible:
 						out.append(enchantment.uid)
 		"enemy_stack":
+			var targeted_trigger_exception := effects.any(func(e): return e.get("include_targeted_triggers", false))
 			for it in stack:
-				if it["player"] != p and not stack_system().is_uncounterable(it):
+				if it["player"] != p and not stack_system().is_uncounterable(it, targeted_trigger_exception):
 					out.append(it["sid"])
 			# a counter's own filters (max_cost, only_if_ability...) also bind an Ao Ativar that counters, not only a spell
 			# (a kicker price, if any, is checked against the budget by card_targets)
@@ -2673,7 +2687,7 @@ func can_play(p: int, hand_uid: int, allow_unreachable := false) -> bool:
 	var cd := CardDB.card(inst.card_id)
 	if cd.get("type", "") == "provision":
 		return inst.zone == "hand" and not provision_options(p, hand_uid).is_empty()
-	if inst.zone == "banished" and inst.prepared_turn >= 0 and not _sorcery_time(p):
+	if inst.zone == "exile" and inst.prepared_turn >= 0 and not _sorcery_time(p):
 		return false # prepared cards are always cast at sorcery timing
 	if is_play_restricted(p, cd) or not play_condition_met(p, cd):
 		return false
@@ -2946,6 +2960,8 @@ func can_activate(p: int, uid: int, allow_unreachable := false) -> bool:
 		var sacrifice: Dictionary = ab["sacrifice_artifacts"]
 		if loose_artifacts_named(p, String(sacrifice["card"])).size() < int(sacrifice["amount"]):
 			return false
+	if ab.has("destroy_cost_over_payer"):
+		return true # the eligible payer check above also required an affordable, legal target
 	var spec := target_spec(ab["effects"])
 	return (
 		spec == "" or not affordable_aims(p, valid_targets(p, spec, uid, false, ab["effects"]), int(ab["cost"]), battery_pays(ab)).is_empty()
@@ -2993,7 +3009,33 @@ func activation_cost_option_targets(p: int, uid: int, index: int) -> Array:
 	var option: Dictionary = options[index]
 	if survival_ward_active(p) and option.get("pick") in ["ally_unit", "other_ally_unit"]:
 		return [] # paid unit sacrifices must actually remove the unit
-	return ChoiceOptions.targets(self, p, uid, 0, option)
+	var targets := ChoiceOptions.targets(self, p, uid, 0, option)
+	var ability: Dictionary = card_of(_activatable_card(uid)).get("activated", {})
+	if ability.has("destroy_cost_over_payer"):
+		return targets.filter(func(payer: int) -> bool: return not activation_targets_for_payer(p, uid, payer).is_empty())
+	return targets
+
+
+## Target choices for the second half of a sacrifice-to-destroy activation.
+## Filter by the sacrifice's printed cost and by payable Repulsão before taking any payment.
+func activation_targets_for_payer(p: int, uid: int, payer_uid: int) -> Array:
+	var source := _activatable_card(uid)
+	if source == null:
+		return []
+	var ability: Dictionary = card_of(source).get("activated", {})
+	var effects: Array = ability.get("effects", [])
+	var targets := valid_targets(p, target_spec(effects), uid, false, effects)
+	if not ability.has("destroy_cost_over_payer"):
+		return targets
+	var payer := find_unit(payer_uid)
+	if payer == null or payer.owner != p or payer.uid == uid or hp_left(payer) <= 0:
+		return []
+	var ceiling := int(payer.data()["cost"]) + int(ability["destroy_cost_over_payer"])
+	var eligible := targets.filter(func(target: int) -> bool:
+		var enemy := find_unit(target)
+		return enemy != null and hp_left(enemy) > 0 and int(enemy.data()["cost"]) <= ceiling
+	)
+	return affordable_aims(p, eligible, int(ability["cost"]), battery_pays(ability))
 
 
 func activation_cost_option_available(p: int, uid: int, index: int) -> bool:
@@ -3003,6 +3045,9 @@ func activation_cost_option_available(p: int, uid: int, index: int) -> bool:
 	var option: Dictionary = options[index]
 	if survival_ward_active(p) and option.get("pick") in ["ally_unit", "other_ally_unit"]:
 		return false
+	var ability: Dictionary = card_of(_activatable_card(uid)).get("activated", {})
+	if ability.has("destroy_cost_over_payer"):
+		return not activation_cost_option_targets(p, uid, index).is_empty()
 	return ChoiceOptions.available(self, p, uid, 0, option)
 
 
@@ -3195,8 +3240,8 @@ func _castable_card(p: int, uid: int) -> Card:
 	for c: Card in players[p]["graveyard"]:
 		if c.uid == uid and is_requiem(c):
 			return c
-	for c: Card in players[p]["banished"]:
-		if c.uid == uid and (is_prepared_ready(p, c) or is_plunder_ready(p, c)):
+	for c: Card in players[p]["exile"]:
+		if c.uid == uid and (is_prepared_ready(p, c) or is_plunder_ready(p, c) or c.exile_discount_turn >= 0):
 			return c
 	return null
 
@@ -3447,7 +3492,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		return []
 	var inst := _castable_card(p, hand_uid)
 	var from_graveyard := inst.zone == "graveyard" # Réquiem
-	var from_exile := inst.zone == "banished"
+	var from_exile := inst.zone == "exile"
 	var from_prepared := from_exile and inst.prepared_turn >= 0
 	var plunder_group := inst.plunder_group if from_exile else 0
 	var cd := CardDB.card(inst.card_id)
@@ -3493,7 +3538,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		# each amulet whose discount was used loses its Durability cost (its own "durability_cost" in the spell_discount rule)
 		for amulet: Card in discount_amulets:
 			lose_durability(amulet, int(amulet.data()["spell_discount"].get("durability_cost", 0)))
-	pl["banished" if from_exile else ("graveyard" if from_graveyard else "hand")].erase(inst)
+	pl[inst.zone].erase(inst)
 	_note_card_played(p, cd)
 	_move(inst, "")
 	var play_event := { "type": "play", "player": p, "uid": hand_uid, "card_id": inst.card_id, "cost": paid_cost }
@@ -3649,6 +3694,11 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 			return []
 		if spec == "":
 			target = 0
+	var destroy_ceiling := -1
+	if ab.has("destroy_cost_over_payer"):
+		if not activation_targets_for_payer(p, uid, payer_uid).has(target):
+			return [] # incompatible pair: spend neither Momentum nor the creature
+		destroy_ceiling = int(find_unit(payer_uid).data()["cost"]) + int(ab["destroy_cost_over_payer"])
 	var tax := repulsao_tax(p, [target]) if spec != "" else 0
 	if int(ab["cost"]) + tax > budget(p, battery_pays(ab)):
 		return []
@@ -3685,6 +3735,8 @@ func _activate(p: int, uid: int, target: int = 0, payer: int = 0) -> Array:
 		destroy_relic(c)
 		record_artifact_sacrifice(c)
 	var paid_fields := { "armor_paid": armor_paid } if armor_paid > 0 else { }
+	if destroy_ceiling >= 0:
+		paid_fields["destroy_ceiling"] = destroy_ceiling
 	var is_unit_mana := find_unit(uid) != null and _is_temporary_orb_ability(ab["effects"])
 	if is_unit_mana or is_mana_ability(ab, spec):
 		var mana_context := EffectContext.new(self, p, "")
@@ -4506,8 +4558,8 @@ func _resolve_stack() -> void:
 	stack_system().resolve_stack()
 
 
-func _counter(p: int, sid: int) -> void:
-	stack_system().counter(p, sid)
+func _counter(p: int, sid: int, include_targeted_triggers := false) -> void:
+	stack_system().counter(p, sid, include_targeted_triggers)
 
 
 ## Pay-to-destroy first targets on the stack, then chooses a payment mode and a specific card.
@@ -4991,14 +5043,20 @@ func _announce(c: Card, effects: Array, trigger: String) -> bool:
 	var is_listen := trigger.begins_with(Effect.LISTEN_PREFIX)
 	if is_listen and c.zone in ["hand", "deck"]:
 		return false
-	var shown_trigger := "condicional" if is_listen else trigger
-	if is_listen and not effects.is_empty():
+	var shown_trigger := _trigger_display_key(effects, trigger, "condicional")
+	emit_event({ "type": "trigger", "uid": c.uid, "player": c.owner, "card_id": c.card_id, "trigger": shown_trigger })
+	return true
+
+
+func _trigger_display_key(effects: Array, trigger: String, listener_fallback: String) -> String:
+	if not trigger.begins_with(Effect.LISTEN_PREFIX):
+		return trigger
+	if not effects.is_empty():
 		var entry: Dictionary = effects[0].raw if effects[0] is Effect else effects[0]
 		var display_trigger := CardDB.display_trigger_id(entry)
 		if not display_trigger.is_empty():
-			shown_trigger = display_trigger
-	emit_event({ "type": "trigger", "uid": c.uid, "player": c.owner, "card_id": c.card_id, "trigger": shown_trigger })
-	return true
+			return display_trigger
+	return listener_fallback
 
 
 ## Tells the UI that the card running `context` yells `text` (an effect's "shout"). Cosmetic only.
@@ -5732,7 +5790,7 @@ func _begin_enemy_grave_banish(p: int, source_uid: int, amount: int, leader_heal
 		return
 	pending_search = {
 		"player": p, "source_uid": source_uid, "cards": options,
-		"enemy_grave_banish": mini(amount, options.size()), "leader_heal": leader_heal,
+		"enemy_grave_banish": mini(amount, options.size()), "leader_heal": fixed_leader_heal_amount(opponent(p), leader_heal),
 		"either_grave": either, "banish_source_wear": wear,
 		"picked_uids": [],
 	}
@@ -6223,8 +6281,8 @@ func has_aimed_dodge(unit: Card) -> bool:
 	return unit.aimed_dodge_turn == turn and unit.dodge_turn != turn and has_kw(unit, "esquiva")
 
 
-func deal_damage(t: int, amount: int, source: Card) -> int:
-	return _deal_damage_internal(t, amount, source, false)
+func deal_damage(t: int, amount: int, source: Card, shot_origin_uid := 0) -> int:
+	return _deal_damage_internal(t, amount, source, false, "", false, shot_origin_uid)
 
 
 func deal_combat_damage(target_uid: int, amount: int, source: Card) -> int:
@@ -6283,7 +6341,7 @@ func _reflect_combat_damage(t: int, source: Card) -> int:
 	return own_leader
 
 
-func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false) -> int:
+func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0) -> int:
 	if amount <= 0:
 		return 0
 	t = _reflect_combat_damage(t, source)
@@ -6330,6 +6388,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		if is_combat_hit and commander_damage_limit(tp) > 0 and _counts_as_opposing_commander(tp, source):
 			players[tp]["commander_combat_damage"] += amount
 			damage_event["commander_damage_delta"] = amount
+		if shot_origin_uid != 0:
+			damage_event["shot_origin_uid"] = shot_origin_uid
 		emit_event(damage_event)
 		var damaged := GameEvent.new("leader_damaged", tp, source)
 		damaged.amount = amount
@@ -6377,7 +6437,10 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			amount = damage_after_armor(c, amount)
 			if c.shield:
 				c.shield = false
-				emit_event({ "type": "shield_break", "uid": t, "src": src_uid })
+				var shield_event := { "type": "shield_break", "uid": t, "src": src_uid }
+				if shot_origin_uid != 0:
+					shield_event["shot_origin_uid"] = shot_origin_uid
+				emit_event(shield_event)
 				return 0
 		# Baluarte Santo: cancel the complete damage instance if it would kill this unit.
 		# For combat Toque Letal, any connected hit is lethal unless the target is immune.
@@ -6401,6 +6464,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			damage_event["combat_hit"] = true
 		if damage_kind != "":
 			damage_event["dot"] = damage_kind
+		if shot_origin_uid != 0:
+			damage_event["shot_origin_uid"] = shot_origin_uid
 		emit_event(damage_event)
 		var unit_hurt := GameEvent.new("unit_damaged", c.owner, c)
 		unit_hurt.other_uid = src_uid
@@ -6791,6 +6856,10 @@ func leader_life_uncapped(p: int) -> bool:
 
 
 ## Amount a normal heal can gain before heal-blocking is considered.
+func fixed_leader_heal_amount(p: int, amount: int) -> int:
+	return DeckDB.fixed_leader_heal_amount(amount, DeckDB.is_commander_format(players[p].get("deck_format", "")))
+
+
 func potential_leader_heal(p: int, amount: int) -> int:
 	if leader_life_uncapped(p):
 		return maxi(0, amount)
@@ -7165,6 +7234,7 @@ func _move_dead_units() -> void:
 				if hp_left(c) <= 0:
 					if _prevent_unit_death(c):
 						c.banish_on_death = false
+						c.destroyed_by_effect_player = -1
 						c.sacrificed = false # it lived: a later, ordinary death is not a sacrifice
 						changed = true
 						continue
@@ -7176,8 +7246,10 @@ func _move_dead_units() -> void:
 						changed = true
 						continue
 					if _replace_death_with_transform(c):
+						c.destroyed_by_effect_player = -1
 						changed = true
 						continue
+					var destroyer_player: int = c.destroyed_by_effect_player
 					var dead_uid: int = c.uid # a revive_self below gives c a new uid
 					var dying_is_token: bool = c.data().get("token", false) # "not_token" effects ignore a token dying
 					var dying_card_id: String = c.card_id # "dying_card" effects only hear this card (Luto: Myrra)
@@ -7257,6 +7329,8 @@ func _move_dead_units() -> void:
 					var died_event := GameEvent.new("unit_died", p, c)
 					died_event.amount = dying_veneno_markers
 					died_event.data = { "was_token": dying_is_token, "card_id": dying_card_id }
+					if destroyer_player >= 0:
+						died_event.data["destroyer_player"] = destroyer_player
 					bus().emit(died_event)
 
 
@@ -8396,7 +8470,9 @@ func flush_pending_to_stack() -> void:
 		var item := {
 			"sid": _uid(), "player": pt.controller(), "kind": "trigger",
 			"uid": source.uid if source != null else 0, "card_id": source.card_id if source != null else "",
-			"target": 0, "target2": 0, "speed": "rapido", "trigger_as": pt.announce_as,
+			"target": pt.context.chosen_target if find_unit(pt.context.chosen_target) != null else 0,
+			"target2": pt.context.second_target if find_unit(pt.context.second_target) != null else 0, "speed": "rapido",
+			"trigger_as": _trigger_display_key(pt.effects, pt.announce_as, pt.announce_as),
 		}
 		_trigger_items[int(item["sid"])] = pt
 		stack.append(item)
@@ -8598,12 +8674,12 @@ func castable_card(p: int, uid: int) -> Card:
 
 
 func is_prepared_ready(p: int, c: Card) -> bool:
-	return c != null and c.zone == "banished" and c.owner == p and c.prepared_turn >= 0 and c.prepared_turn < turn
+	return c != null and c.zone == "exile" and c.owner == p and c.prepared_turn >= 0 and c.prepared_turn < turn
 
 
 ## A Pilhagem offer is distinct from Preparar: a plundered card is never free.
 func is_plunder_ready(p: int, c: Card) -> bool:
-	return c.zone == "banished" and c.owner == p and c.plunder_until >= turn
+	return c.zone == "exile" and c.owner == p and c.plunder_until >= turn
 
 
 ## Move the temporary play permission to the original owner's zone, never to their hand
@@ -8624,16 +8700,22 @@ func _redirect_plunder_to_owner(c: Card, zone: String) -> void:
 
 
 func _end_plunder_offer(p: int, group: int) -> void:
-	for c: Card in (players[p]["banished"] as Array).duplicate():
+	for c: Card in (players[p]["exile"] as Array).duplicate():
 		if c.plunder_group == group and c.plunder_home >= 0:
-			_redirect_plunder_to_owner(c, "banished")
+			_banish_expired_plunder(c)
 
 
 func _expire_plunder_offers() -> void:
 	for p in players:
-		for c: Card in (p["banished"] as Array).duplicate():
+		for c: Card in (p["exile"] as Array).duplicate():
 			if c.plunder_home >= 0 and c.plunder_until < turn:
-				_redirect_plunder_to_owner(c, "banished")
+				_banish_expired_plunder(c)
+
+
+func _banish_expired_plunder(c: Card) -> void:
+	players[c.owner]["exile"].erase(c)
+	players[c.owner]["banished"].append(c)
+	_move(c, "banished")
 
 
 ## Pilhagem X: exile the top X face up, with permission to play one until the
@@ -8652,8 +8734,8 @@ func plunder(p: int, amount: int) -> Array:
 		c.plunder_home = victim
 		c.plunder_until = until
 		c.plunder_group = group
-		players[p]["banished"].append(c)
-		_move(c, "banished")
+		players[p]["exile"].append(c)
+		_move(c, "exile")
 		taken.append(c)
 	if not taken.is_empty():
 		emit_event({
@@ -8667,8 +8749,8 @@ func plunder(p: int, amount: int) -> Array:
 ## Cards in the extra fan waiting for Preparar or an open Pilhagem offer.
 func prepared_cards(p: int) -> Array:
 	var out: Array = []
-	for c: Card in players[p]["banished"]:
-		if c.owner == p and (c.prepared_turn >= 0 or is_plunder_ready(p, c)):
+	for c: Card in players[p]["exile"]:
+		if c.owner == p and (c.prepared_turn >= 0 or c.exile_discount_turn >= 0 or is_plunder_ready(p, c)):
 			out.append(c)
 	return out
 
@@ -8676,7 +8758,7 @@ func prepared_cards(p: int) -> Array:
 func playable_prepared_cards(p: int) -> Array:
 	var out: Array = []
 	for c: Card in prepared_cards(p):
-		if (is_prepared_ready(p, c) or is_plunder_ready(p, c)) and can_play(p, c.uid):
+		if can_play(p, c.uid):
 			out.append(c)
 	out.reverse()
 	return out
@@ -8700,8 +8782,8 @@ func prepare_card(p: int, hand_uid: int) -> Array:
 	var cost := int(cd.get("preparar_cost", 0))
 	_pay(p, cost, false)
 	players[p]["hand"].erase(inst)
-	players[p]["banished"].append(inst)
-	_move(inst, "banished")
+	players[p]["exile"].append(inst)
 	inst.prepared_turn = turn
+	_move(inst, "exile")
 	emit_event({ "type": "prepare", "player": p, "uid": inst.uid, "card_id": inst.card_id, "cost": cost })
 	return flush_events()

@@ -1105,7 +1105,9 @@ func _render_option_prompt() -> void:
 		for option: Dictionary in options:
 			for field in ["title", "detail", "reason"]:
 				if option.has(field):
-					option[field] = CommanderWordingScript.render(String(option[field]))
+					var raw := String(option[field])
+					# Provision details were rendered when built, so never apply the numerical override twice.
+					option[field] = CommanderWordingScript.render_fixed_healing(raw, commander_rules) if option_prompt.get("effect_choice", false) else CommanderWordingScript.render(raw)
 	var source := String(option_prompt.get("card_id", ""))
 	var binary: Dictionary = option_prompt.get("optional_effect", {})
 	var pc := make_veil(0.84)
@@ -3566,6 +3568,10 @@ func _mark_prepared_card(v: CardView, ready: bool) -> void:
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var caption := "PREPARADA · 0" if ready else "PREPARADA"
 	var ink := Color(0.93, 0.86, 1.0)
+	if v.inst.has("exile_discount_turn"):
+		var exiled_card := g.castable_card(viewer, v.uid)
+		caption = "EXÍLIO · %d" % g.cost_of(viewer, CardDB.card(v.card_id), exiled_card)
+		v.modulate = Color.WHITE
 	if v.inst.has("plunder_until"):
 		caption = "PILHADA" if int(v.inst["plunder_until"]) > g.turn else "PILHADA · ÚLTIMO TURNO"
 		v.modulate = Color.WHITE
@@ -5295,7 +5301,7 @@ func _on_hand_click(v: CardView) -> void:
 		"mulligan":
 			table_overlays.show_overlay(v)
 		"discard":
-			if not v.inst.has("prepared_turn") and not v.inst.has("plunder_until"):
+			if not v.inst.has("prepared_turn") and not v.inst.has("plunder_until") and not v.inst.has("exile_discount_turn"):
 				_toggle_pick(v.uid, g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
 		"main", "combat":
 			table_overlays.show_overlay(v) # a click/tap only inspects; playing is drag & drop (no misclicks)
@@ -5684,6 +5690,8 @@ func _aim_target_ids() -> Array:
 		if targeting["kind"] == "unit_ability": # an Ao Ativar that counters: same filters as the spell
 			return g.valid_targets(viewer, "enemy_stack", int(targeting["uid"]), false, _aimed_effects())
 		return []
+	if targeting["kind"] == "unit_ability" and targeting.has("payer"):
+		return g.activation_targets_for_payer(viewer, int(targeting["uid"]), int(targeting["payer"]))
 	if targeting["kind"] == "unit_cost":
 		return g.activation_cost_option_targets(viewer, int(targeting["uid"]), int(targeting["mode"]))
 	if targeting["kind"] == "room_banish":
@@ -6443,7 +6451,8 @@ func _sync_combat_arrows() -> void:
 
 func _trigger_pill_text(trigger_as: String) -> String:
 	var names := { "on_death": "AO MORRER", "on_attack": "AO ATACAR", "on_enter": "AO ENTRAR", "on_cast": "AO CONJURAR" }
-	return String(names.get(trigger_as, "GATILHO"))
+	var catalog_label := String(CardDB.data()["triggers"].get(trigger_as, {}).get("name", "GATILHO"))
+	return String(names.get(trigger_as, catalog_label.to_upper()))
 
 
 func _saved_stops() -> Dictionary:

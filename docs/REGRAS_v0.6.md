@@ -100,7 +100,8 @@ Cada jogador tem um **Líder** com vida entre 20 e 30. Vence quem zerar a vida d
 - **Repulsão N:** o inimigo paga N de mana extra para escolher esta unidade como alvo de feitiço ou habilidade. A Bateria segue a velocidade da ação. Área, efeitos aleatórios e escolhas que não sejam declarar alvos não pagam. O UCLA 1 não tem Tributo nem Deck de Fontes.
 - **Bônus permanentes de Ataque e Vida:** acompanham a mesma unidade se ela voltar do campo para a mão.
 - **Maestria:** quando um feitiço seu resolve, suas criaturas com Maestria ganham +1 de Poder e +1 de Vida até o fim do turno. Se o feitiço for anulado ou perder todos os alvos, não conta.
-- **Preparar N:** na sua Fase Principal, com a pilha vazia, pague N com seus orbes e bana a carta da mão com a face para cima. Preparar não vai à pilha. Em uma Fase Principal sua posterior, você pode conjurá-la dali sem pagar o custo de mana.
+- **Exílio e Banimento:** cartas exiladas e jogáveis aparecem junto à mão, mas não contam como cartas na mão. Banimento não permite jogar cartas.
+- **Preparar N:** na sua Fase Principal, com a pilha vazia, pague N de Momentum e exile a carta da mão com a face para cima. Preparar não vai à pilha. Na Fase Principal de um turno seu posterior, com a pilha vazia, você pode jogá-la do Exílio sem pagar o custo de Momentum.
 
 ## Velocidade, pilha e janelas
 

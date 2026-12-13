@@ -1,0 +1,43 @@
+{
+  "name": "Vardem",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "trevas",
+  "element": "sombra",
+  "tribe": [
+    "revenante"
+  ],
+  "cost": 6,
+  "atk": 5,
+  "hp": 5,
+  "keywords": [
+    "intimidacao",
+    "toque_letal"
+  ],
+  "exile_instead_of_graveyard": true,
+  "art": "trevas/vardem.webp",
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "enemy",
+      "once_per_turn": true,
+      "action": "sequence",
+      "target": "event_source",
+      "then": [
+        {
+          "action": "buff",
+          "target": "event_source",
+          "hp": -1
+        },
+        {
+          "action": "buff",
+          "target": "self",
+          "hp": 1
+        }
+      ]
+    }
+  ],
+  "text": "Condicional: se Vardem fosse da mão ou do deck para o cemitério, é exilado em vez disso. Você pode jogá-lo do Exílio. Até o fim daquele turno, ele custa 3 de Momentum a menos.\nAo Entrar um Inimigo (1x por turno): a criatura que entrou recebe −0/−1 e Vardem recebe +0/+1, ambos permanentemente.",
+  "flavor": "Os mortos deviam responder ao chamado. Ele só não previa ouvir a própria voz."
+}

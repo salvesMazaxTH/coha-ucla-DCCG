@@ -686,6 +686,12 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		# (a unit sent back to the hand only gets a shot from a spell, the ones with an element color,
 		# like the wind blade of Rajada de Quintal; a unit's own bounce triggers keep no shot)
 		var is_spell_bounce := et == "return_to_hand" and trig_color.a > 0.0
+		var shot_origin_uid := int(e.get("shot_origin_uid", 0))
+		if shot_origin_uid != 0:
+			var origin_pile: Control = pile_anchors.get(pile_targets.get(shot_origin_uid))
+			var origin: Control = actors.get(shot_origin_uid, origin_pile)
+			if origin != null:
+				shot_source = origin
 		var hit_uid := int(e.get("uid", 0))
 		var pile_target: Control = pile_anchors.get(pile_targets.get(hit_uid))
 		var shot_target: Control = actors.get(hit_uid, pile_target)
@@ -1158,7 +1164,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				var p := int(e["player"])
 				var player: String = host.player_name(p)
 				var title: String = host.card_name(String(e["card_id"]))
-				var body := "Pode ser jogada sem pagar o custo em um turno posterior de quem a preparou."
+				var body := "Exilada com a face para cima. Pode ser jogada do Exílio sem pagar Momentum na Fase Principal de um turno seu posterior, com a Pilha vazia."
 				var hold := 1.10 if p == viewer else 1.65
 				_action_banner("PREPARAR · %s" % player, title, body, cursor, hold, "PrepareFeedback")
 				cursor += 0.20 + hold

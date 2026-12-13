@@ -1077,7 +1077,7 @@ static func _format_tab_tooltip(format: String, title: String, meta: String, act
 	if DeckDB.is_provision_format(format):
 		rule = "%d–%d Provisões; demais, uma por nome." % [DeckDB.min_provisions(format), DeckDB.max_provisions(format)]
 	return "%s\n%s · %d de Vida inicial\n%s\n%s" % [
-		heading, meta, DeckDB.commander_starting_hp(format), rule, DeckDB.mill_format_note(format)]
+		heading, meta, DeckDB.commander_starting_hp(format), rule, "\n".join([DeckDB.mill_format_note(format), DeckDB.fixed_heal_format_note(format)])]
 
 
 func _signature() -> String:

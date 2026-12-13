@@ -260,6 +260,15 @@ static func mill_amount(base: int, card_id: String, commander_rules: bool) -> in
 	return base * 2 if commander_rules and card_id not in UNCHANGED_MILL_CARDS else base
 
 
+## Only applies to a fixed amount of healing addressed to a player, never a creature.
+static func fixed_leader_heal_amount(base: int, commander_rules: bool) -> int:
+	return ceili(base / 2.0) if commander_rules and base > 2 else base
+
+
+static func fixed_heal_format_note(format: Variant) -> String:
+	return "Curas fixas de 3 ou mais ao jogador são reduzidas à metade, arredondando para cima. Curas proporcionais e de criaturas não mudam." if is_commander_format(format) else ""
+
+
 static func mill_format_note(format: Variant) -> String:
 	if not is_commander_format(format):
 		return ""

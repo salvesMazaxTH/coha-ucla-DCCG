@@ -34,6 +34,8 @@ var freezes_target := false
 var stuns_target := false
 var amount_if_frozen := 0
 var amount_if_stunned := 0
+## One untargeted jump from a previously stunned unit to the next living enemy, or to their Leader.
+var jump_if_stunned := 0
 var amount_if_leader := 0
 var heals_by_damage_dealt := false
 var heals_source_too := false
@@ -59,6 +61,7 @@ func _read_parameters(data: Dictionary) -> void:
 	stuns_target = bool(data.get("stun", false))
 	amount_if_frozen = int(data.get("amount_if_frozen", 0))
 	amount_if_stunned = int(data.get("amount_if_stunned", 0))
+	jump_if_stunned = int(data.get("jump_if_stunned", 0))
 	amount_if_leader = int(data.get("amount_if_leader", 0))
 	heals_by_damage_dealt = bool(data.get("lifesteal", false))
 	heals_source_too = bool(data.get("lifesteal_self", false))
@@ -154,7 +157,10 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		damage_amount = clampi(damage_amount, 0, maxi(0, leader_hp - 1))
 	# the neighbours are found before any damage, so they stay the same if the target dies
 	var neighbour_uids := _neighbours_of(game, victim) if adjacent_amount > 0 else []
+	var jump_uid := _jump_after_stunned(game, victim, context.controller) if jump_if_stunned > 0 else 0
 	var damage_dealt := game.deal_damage(target_uid, damage_amount, null)
+	if jump_uid != 0:
+		game.deal_damage(jump_uid, jump_if_stunned, null, target_uid)
 	var heal_block_turns := int(raw.get("block_healing_turns_on_hit", 0))
 	if heal_block_turns > 0 and damage_dealt > 0 and victim != null and game.hp_left(victim) > 0:
 		game.block_healing_on_unit(victim, heal_block_turns)
@@ -213,6 +219,21 @@ func _current_attack_of_source(context: EffectContext) -> int:
 	if context.event != null:
 		return int(context.event.data.get("dealer_atk", 0))
 	return 0
+
+func _jump_after_stunned(game: GameState, victim: Card, controller: int) -> int:
+	if victim == null or victim.owner == controller or not victim.is_stunned():
+		return 0
+	var board: Array = game.players[victim.owner]["board"]
+	var start := board.find(victim)
+	if start < 0:
+		return 0
+	# Scan rightward only. If no living unit remains on that side, the jump hits the Leader.
+	for index in range(start + 1, board.size()):
+		var next: Card = board[index]
+		if next != null and game.hp_left(next) > 0:
+			return next.uid
+	return GameState.LEADER_UID[victim.owner]
+
 
 ## The units right to the left and right of `unit` on its owner's board.
 func _neighbours_of(game: GameState, unit: Card) -> Array:

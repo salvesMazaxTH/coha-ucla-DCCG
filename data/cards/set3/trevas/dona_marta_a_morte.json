@@ -1,0 +1,48 @@
+{
+  "name": "Dona Marta, a Morte",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "tribe": [
+    "divindade"
+  ],
+  "essence": "trevas",
+  "element": "sombra",
+  "cost": 5,
+  "atk": 4,
+  "hp": 4,
+  "keywords": [],
+  "art": "trevas/dona_marta_a_morte.webp",
+  "effects": [
+    {
+      "listen": "unit_died",
+      "scope": "enemy_destroyed_by_you",
+      "action": "buff",
+      "target": "self",
+      "atk": 1,
+      "hp": 1
+    }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "lento",
+    "once_per_turn": true,
+    "extra_cost": {
+      "kind": "pay_one_of",
+      "options": [
+        {
+          "pick": "other_ally_unit"
+        }
+      ]
+    },
+    "destroy_cost_over_payer": 1,
+    "effects": [
+      {
+        "action": "destroy",
+        "target": "enemy_unit"
+      }
+    ]
+  },
+  "text": "Ao Ativar (1) {lento} (1x por turno; sacrifique outra criatura aliada): Destrói uma criatura inimiga à sua escolha que custe até 1 a mais que a sacrificada.\nCondicional: Sempre que um efeito seu destrói uma criatura inimiga, Dona Marta ganha +1/+1 permanente.",
+  "flavor": "Sobe. O caminho é só de ida."
+}

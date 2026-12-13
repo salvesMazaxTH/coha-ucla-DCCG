@@ -57,7 +57,7 @@ func _run() -> void:
 		and made.any(func(e): return e.type == "stack_push" and e.item.card_id == SPELL),
 		"Veto itself remains answerable before it arms")
 	finish(g)
-	check(g.players[0].entry_interdictions == [7] and g.priority == 1, "Veto resolves and is public before the next summon")
+	check(g.players[0].entry_interdictions == [6] and g.priority == 1, "Veto resolves and is public before the next summon")
 	var before: int = g.players[1].hand.size()
 	var events := g.play_card(1, creature.uid)
 	check(spent(events, "summon") and g.find_unit(creature.uid) == null and g.players[1].graveyard.has(creature)
@@ -96,32 +96,36 @@ func _run() -> void:
 		"answering an Ao Entrar keeps the creature on the board but stops its ability")
 
 	g = game()
-	g.arm_entry_interdiction(0, 7)
+	g.arm_entry_interdiction(0, 6)
 	var big := Card.new(g._uid(), "lorde_alwyn_severyn", 1)
 	g._summon(1, big, false, 0, {}, false, -1, false, true)
 	var ally := Card.new(g._uid(), "fagulha_bocejante", 0)
 	g._summon(0, ally, false, 0)
-	check(g.find_unit(big.uid) == big and g.find_unit(ally.uid) == ally and g.players[0].entry_interdictions == [7],
+	check(g.find_unit(big.uid) == big and g.find_unit(ally.uid) == ally and g.players[0].entry_interdictions == [6],
 		"expensive and allied creatures do not spend the ward")
-	var seven: String = ""
+	var by_cost := {}
 	for id in CardDB.data().cards:
 		var cd := CardDB.card(id)
-		if cd.type == "unit" and cd.cost == 7 and not cd.get("token", false):
-			seven = id
-			break
-	var exact := Card.new(g._uid(), seven, 1)
+		if cd.type == "unit" and int(cd.cost) in [6, 7] and not cd.get("token", false):
+			by_cost[int(cd.cost)] = id
+	check(by_cost.has(6) and by_cost.has(7), "fixtures include printed cost 6 and 7")
+	var seven := Card.new(g._uid(), by_cost[7], 1)
+	g._summon(1, seven, false, 0, {}, false, -1, false, true)
+	check(g.find_unit(seven.uid) == seven and g.players[0].entry_interdictions == [6],
+		"cost 7 enters without spending the ward")
+	var exact := Card.new(g._uid(), by_cost[6], 1)
 	g._summon(1, exact, false, 0)
-	check(not seven.is_empty() and g.players[1].graveyard.has(exact) and g.players[0].entry_interdictions.is_empty(),
-		"seven is inclusive; effect-based summons qualify by printed cost")
+	check(g.players[1].graveyard.has(exact) and g.players[0].entry_interdictions.is_empty(),
+		"six is inclusive; effect-based summons qualify by printed cost")
 	var after := Card.new(g._uid(), "fagulha_bocejante", 1)
 	g._summon(1, after, false, 0)
 	check(g.find_unit(after.uid) == after, "one copy wards exactly one event")
 
-	g.arm_entry_interdiction(0, 7)
-	g.arm_entry_interdiction(0, 7)
+	g.arm_entry_interdiction(0, 6)
+	g.arm_entry_interdiction(0, 6)
 	g._finish_turn()
 	var remote := RemoteState.new("agua", "fogo")
 	remote.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 1))))
-	check(remote.players[0].entry_interdictions == [7, 7], "multiple armed copies survive across turns and online snapshots")
-	check(g.consume_entry_interdiction(1, "eryon", 999, "summon") and g.players[0].entry_interdictions == [7], "one occurrence spends one armed copy")
+	check(remote.players[0].entry_interdictions == [6, 6], "multiple armed copies survive across turns and online snapshots")
+	check(g.consume_entry_interdiction(1, "eryon", 999, "summon") and g.players[0].entry_interdictions == [6], "one occurrence spends one armed copy")
 	quit(failures)

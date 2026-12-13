@@ -14,7 +14,7 @@ extends RefCounted
 ## is where the Encarnação waits before being cast: it has no card there, so its listening effects run
 ## at once instead of being queued, and can only do things that need no target (modify_cost).
 
-const ZONES := ["board", "relics", "enchantments", "hand", "deck", "graveyard", "banished"]
+const ZONES := ["board", "relics", "enchantments", "hand", "deck", "graveyard", "banished", "exile"]
 const SANCTUARY := "sanctuary"
 ## The zone of an equipment while a unit wears it: the card is in no list of the player, it hangs from its unit.
 const EQUIPPED := "equipped"
@@ -317,6 +317,9 @@ func _scope_matches(scope: String, card: Card, event: GameEvent) -> bool:
 			var healer_uid := int(event.data.get("healer_uid", 0))
 			return event.player == card.owner and healer_uid > 0 and healer_uid != card.uid \
 				and int(event.data.get("healer_owner", -1)) == card.owner
+		"enemy_destroyed_by_you":
+			return event.player != card.owner and int(event.data.get("destroyer_player", -1)) == card.owner \
+				and card.zone == "board" and game.hp_left(card) > 0
 		"enemy": return event.player != card.owner
 	return true
 

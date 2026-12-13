@@ -52,15 +52,33 @@ func _hold_before_auto_resolution() -> bool:
 func _init(game_state: GameState) -> void:
 	game = game_state
 
-## Gatilhos and abilities flagged "uncounterable" cannot be countered.
-## Defensive compatibility for old creature/Súbito stack items; new summons never create either.
-func is_uncounterable(it: Dictionary) -> bool:
-	if it["kind"] in ["enter_trigger", "trigger", "creature", "subito"]:
+## Gatilhos are normally uncounterable. An explicit targeted-trigger exception (Lana) only
+## reaches an ability with a chosen target already on the stack, never an explicitly protected item.
+func is_uncounterable(it: Dictionary, include_targeted_triggers := false) -> bool:
+	if it.get("uncounterable", false):
 		return true
-	if it["kind"] == "ability":
-		return CardDB.leader(game.players[it["player"]]["leader_id"])["ability"].get("uncounterable", false)
-	# Playing an artifact cannot be countered, but activating one (including Equipar) can.
-	return it["kind"] == "card" and CardDB.has_type(CardDB.card(it["card_id"]), "artifact")
+	match it["kind"]:
+		"enter_trigger", "trigger":
+			if not include_targeted_triggers or (int(it.get("target", 0)) == 0 and int(it.get("target2", 0)) == 0):
+				return true
+			if it["kind"] == "enter_trigger":
+				return effects_of(it).any(func(e): return e.get("trigger") == "on_enter" and e.get("uncounterable", false))
+			var pending: PendingTrigger = game._trigger_items.get(int(it["sid"]))
+			return pending != null and pending.effects.any(func(e):
+				return (e.raw if e is Effect else e).get("uncounterable", false)
+			)
+		"creature", "subito":
+			return true # defensive compatibility; new summons never create these items
+		"ability":
+			return CardDB.leader(game.players[it["player"]]["leader_id"])["ability"].get("uncounterable", false)
+		"unit_ability":
+			return CardDB.card(it["card_id"]).get("activated", {}).get("uncounterable", false)
+		"artifact_equip":
+			return CardDB.card(it["card_id"]).get("equip_from_field", {}).get("uncounterable", false)
+		"card":
+			var data := CardDB.card(it["card_id"])
+			return data.get("uncounterable", false) or CardDB.has_type(data, "artifact")
+	return false
 
 func stack_item(sid: int) -> Dictionary:
 	for it in game.stack:
@@ -99,6 +117,17 @@ func targets_countering_side(item: Dictionary) -> bool:
 		if unit != null and unit.owner == defender:
 			return true
 	return false
+
+## Lana counts only explicitly aimed allied creature slots; Leaders and loose relics do not count.
+func targets_countering_creature(it: Dictionary) -> bool:
+	for chosen in [int(it.get("target", 0)), int(it.get("target2", 0))]:
+		if chosen <= 0:
+			continue
+		var unit := game.find_unit(chosen)
+		if unit != null and unit.owner == game.opponent(int(it["player"])):
+			return true
+	return false
+
 
 ## True when the stack item has an effect that destroys or banishes units ("only_if_destroys" counters, Intercessão).
 func item_destroys_units(item: Dictionary) -> bool:
@@ -139,12 +168,18 @@ func item_is_area_effect(item: Dictionary) -> bool:
 ## 0 up to max_cost, kicker_cost up to kicker_max_cost, -1 when out of reach.
 func counter_extra(cd: Dictionary, sid: int) -> int:
 	var it := stack_item(sid)
-	if it.is_empty() or is_uncounterable(it):
+	if it.is_empty():
 		return -1
-	for e in cd["effects"]:
+	var effects: Array = cd.get("effects", [])
+	var include_targeted_triggers := effects.any(func(e): return e.get("include_targeted_triggers", false))
+	if is_uncounterable(it, include_targeted_triggers):
+		return -1
+	for e in effects:
 		if e.get("action", "") not in ["counter", "counter_unless_pay"]:
 			continue
 		if e.get("only_if_targets_ally", false) and not targets_countering_side(it):
+			return -1
+		if e.get("only_if_targets_ally_creature", false) and not targets_countering_creature(it):
 			return -1
 		if e.get("only_if_destroys", false) and not item_destroys_units(it):
 			return -1
@@ -154,8 +189,10 @@ func counter_extra(cd: Dictionary, sid: int) -> int:
 			return -1
 		if e.get("only_if_spell", false) and not item_is_spell(it):
 			return -1
-		if e.get("only_if_spell_or_ability", false) and not (item_is_spell(it) or item_is_ability(it)):
-			return -1
+		if e.get("only_if_spell_or_ability", false):
+			var qualifying_trigger: bool = e.get("include_targeted_triggers", false) and it["kind"] in ["enter_trigger", "trigger"]
+			if not (item_is_spell(it) or item_is_ability(it) or qualifying_trigger):
+				return -1
 		var c := stack_cost(it)
 		if c <= int(e.get("max_cost", 99)):
 			return 0
@@ -223,8 +260,12 @@ func resolve_stack() -> void:
 			return
 		# an Ao Entrar never fizzles: a target that left is simply skipped by the effect itself
 		var spec := "" if is_enter else game.target_spec(effects)
-		var validation_effects := effects if spec == "ally_artifact" or game._has_action(effects, "destroy_enchantment") else []
+		var targeted_trigger_counter := spec == "enemy_stack" and effects.any(func(e): return e.get("include_targeted_triggers", false))
+		var validation_effects := effects if spec == "ally_artifact" or targeted_trigger_counter or game._has_action(effects, "destroy_enchantment") else []
 		var gone := spec != "" and not game.valid_targets(p, spec, int(item["uid"]), false, validation_effects).has(int(item["target"]))
+		if item.has("destroy_ceiling"):
+			var victim := game.find_unit(int(item["target"]))
+			gone = gone or victim == null or int(victim.data()["cost"]) > int(item["destroy_ceiling"])
 		if item["kind"] == "artifact_equip":
 			gone = not game.equip_targets_from_field(p, int(item["uid"])).has(int(item["target"]))
 		if item.get("forced_target", false):
@@ -484,12 +525,16 @@ func release_equipment(c: Card, unit_died := false, only: Card = null) -> void:
 		game.emit_event({"type": "equipment_break", "uid": c.uid, "equip_uid": eq.uid, "card_id": eq.card_id})
 
 ## Removes stack item `sid` without resolving it; a countered card goes to the graveyard.
-func counter(p: int, sid: int) -> void:
+func counter(p: int, sid: int, include_targeted_triggers := false) -> void:
 	var it := stack_item(sid)
-	if it.is_empty() or is_uncounterable(it):
+	if it.is_empty() or is_uncounterable(it, include_targeted_triggers):
 		return
 	game.stack.erase(it)
-	if it.get("virtual", false):
+	if it["kind"] == "trigger":
+		game.take_trigger_item(sid)
+	elif it["kind"] == "enter_trigger":
+		pass # only the effect was countered; its source remains a normal creature in play
+	elif it.get("virtual", false):
 		pass # a countered unit-cast Bola just disappears
 	elif it["kind"] in ["card", "subito", "creature"]:
 		var countered := take_stack_card(it)

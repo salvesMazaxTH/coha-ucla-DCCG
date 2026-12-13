@@ -21,7 +21,10 @@ func apply_to(context: EffectContext, target_uid: int) -> void:
 	if countered_item.is_empty():
 		return
 	var item_owner := int(countered_item["player"])
-	game._counter(context.controller, target_uid)
+	var include_targeted_triggers := bool(raw.get("include_targeted_triggers", false))
+	if include_targeted_triggers and (item_owner == context.controller or game.counter_extra({ "effects": [raw] }, target_uid) < 0):
+		return # target must still be an opposing item that aims at an allied creature
+	game._counter(context.controller, target_uid, include_targeted_triggers)
 	if not game.stack_system().stack_item(target_uid).is_empty():
 		return # it was uncounterable: nothing was cancelled, so nobody gets the prize
 	if owner_draws > 0:

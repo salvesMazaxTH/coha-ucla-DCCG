@@ -1104,7 +1104,7 @@ class DeckPile extends Control:
 						status = "Condição cumprida, mas não há espaço no campo: libere uma casa."
 					else:
 						status = "Condição cumprida, mas não há recursos para pagar o custo de %d (%s)." % [fee, resources]
-			return "%s\n%s\n\n%s" % [card.get("name", ""), CommanderWording.render(String(card.get("text", "")), commander_rules), status]
+			return "%s\n%s\n\n%s" % [card.get("name", ""), CommanderWording.render_fixed_healing(String(card.get("text", "")), commander_rules), status]
 
 		func _draw() -> void:
 			var state := String(watch.get("state", "waiting"))

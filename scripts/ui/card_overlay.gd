@@ -319,7 +319,11 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 			formatted_body += "\n\n[b][i](%s)[/i][/b]" % PROVISION_REMINDER
 		txt += "[font_size=32]%s[/font_size]\n\n" % formatted_body
 	if instance.has("prepared_turn"):
-		txt += "[font_size=26][color=#d9b6ff][b]Preparada:[/b] no exílio. Joga-se sem pagar o custo de Momentum em uma fase principal de um turno seu posterior.[/color][/font_size]\n\n"
+		txt += "[font_size=26][color=#d9b6ff][b]Preparada:[/b] no Exílio. Joga-se sem pagar o custo de Momentum na Fase Principal de um turno seu posterior, com a Pilha vazia.[/color][/font_size]\n\n"
+	elif instance.has("plunder_until"):
+		txt += "[font_size=26][color=#ffe1b5][b]Pilhada:[/b] no Exílio. Pode ser jogada pelo custo normal enquanto a oferta de Pilhagem estiver aberta.[/color][/font_size]\n\n"
+	elif instance.has("exile_discount_turn"):
+		txt += "[font_size=26][color=#d9b6ff][b]Exilada:[/b] pode ser jogada do Exílio. O desconto só vale no turno em que foi exilada.[/color][/font_size]\n\n"
 	var counters := int(instance.get("counters", 0))
 	if counters != 0:
 		var sign := "+1/+1" if counters > 0 else "−1/−1"

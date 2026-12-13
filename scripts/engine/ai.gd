@@ -476,6 +476,21 @@ static func _crystal_unlocks_follow_up(g: GameState, p: int, crystal: Card, held
 
 
 static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
+	if not g.stack.is_empty():
+		for holder: Card in g.players[p]["board"]:
+			var answer: Dictionary = holder.data().get("activated", {})
+			var answer_effects: Array = answer.get("effects", [])
+			if not answer_effects.any(func(e): return e.get("only_if_targets_ally_creature", false)) or not g.can_activate(p, holder.uid):
+				continue
+			var targets := g.valid_targets(p, "enemy_stack", holder.uid, false, answer_effects)
+			if not targets.is_empty():
+				var best := int(targets.back())
+				for sid: int in targets:
+					if g.stack_cost(g.stack_system().stack_item(sid)) > g.stack_cost(g.stack_system().stack_item(best)):
+						best = sid
+				var events := g.activate(p, holder.uid, best)
+				if not events.is_empty():
+					return events
 	# the road to lethal comes first, before the Momentum is spent on anything else: burn, Ao Entrar damage,
 	# Rompante and this-turn buffs that, added to the board's hits, finish the enemy Leader
 	if g.active == p and g.stack.is_empty():
@@ -535,6 +550,10 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		# untargeted Ao Ativar, before attacking (e.g. Yuki's temporary attack)
 		var ability: Dictionary = unit.data().get("activated", {})
 		var activated_effects: Array = ability.get("effects", [])
+		if ability.has("destroy_cost_over_payer") and g.can_activate(p, unit.uid):
+			var trade := _pick_sacrifice_destroy(g, p, unit.uid)
+			if not trade.is_empty():
+				return g.activate(p, unit.uid, trade["target"], trade["payer"])
 		if ability.has("sacrifice_artifacts") and g.target_spec(activated_effects) == "enemy_unit" and g.can_activate(p, unit.uid):
 			var shot := _pick_target(g, p, "enemy_unit", ability, unit.uid, true)
 			var victim := g.find_unit(shot)
@@ -1107,7 +1126,8 @@ static func _healing_projection(g: GameState) -> GameState:
 static func _heal_is_worth_it(g: GameState, p: int, effect: Dictionary) -> bool:
 	var amount := int(effect.get("amount", 99))
 	var projected := _healing_projection(g)
-	var leader_missing := 0 if projected.leader_heal_blocked(p) else projected.potential_leader_heal(p, amount)
+	var leader_amount := projected.fixed_leader_heal_amount(p, amount) if HealEffect.has_fixed_amount(effect) and effect.get("action", "") in ["heal_unit", "heal_leader"] else amount
+	var leader_missing := 0 if projected.leader_heal_blocked(p) else projected.potential_leader_heal(p, leader_amount)
 	var most_missing := 0
 	var total_unit_missing := 0
 	for unit: Card in projected.players[p]["board"]:
@@ -1116,10 +1136,12 @@ static func _heal_is_worth_it(g: GameState, p: int, effect: Dictionary) -> bool:
 	var target: String = effect.get("target", "")
 	if target == "own_leader" or (projected.leader_life_uncapped(p) and effect.get("action", "") == "heal_leader"):
 		most_missing = leader_missing
+		amount = leader_amount
 	elif target == "all_ally_units":
 		most_missing = total_unit_missing
 	elif target == "ally_or_own_leader":
-		most_missing = maxi(most_missing, leader_missing)
+		if leader_missing > 0 and leader_missing >= maxi(1, leader_amount - 1):
+			return true
 	var leader_in_danger: bool = (projected.players[p]["leader_hp"] <= 8 and leader_missing >= 2 and target != "all_ally_units")
 	return most_missing >= maxi(1, amount - 1) or leader_in_danger
 
@@ -1436,6 +1458,24 @@ static func _pick_fight(g: GameState, p: int) -> Array:
 					best_score = score
 					best_pair = [ally.uid, enemy.uid]
 	return best_pair
+
+
+## Sacrifice to destroy: compare complete legal pairs, not an arbitrary payer and target.
+static func _pick_sacrifice_destroy(g: GameState, p: int, uid: int) -> Dictionary:
+	var best := {}
+	var best_gain := 0
+	for payer_uid: int in g.extra_cost_payers(p, uid):
+		var ally := g.find_unit(payer_uid)
+		for target_uid: int in g.activation_targets_for_payer(p, uid, payer_uid):
+			var target := g.find_unit(target_uid)
+			if g.has_kw(target, "indestrutivel") or target.magic_shield or target.supreme_shield \
+					or target.death_ward_armed or g.survival_ward_active(target.owner):
+				continue
+			var gain := _unit_value(g, target) - _unit_value(g, ally) + 2 - g.repulsao_tax(p, [target_uid])
+			if gain > best_gain:
+				best_gain = gain
+				best = { "payer": payer_uid, "target": target_uid }
+	return best
 
 
 ## Additional sacrifice cost: give up the weakest ally, or nobody (0) when every ally is too strong to lose.
@@ -3010,7 +3050,8 @@ static func _most_damaged(g: GameState, p: int, options: Array, effects: Array =
 	var leader_heal_amount := 0
 	for effect: Dictionary in effects:
 		if effect.get("action", "") in ["heal_unit", "heal_leader"]:
-			leader_heal_amount += int(effect.get("amount", 0))
+			var base_amount := int(effect.get("amount", 0))
+			leader_heal_amount += projected.fixed_leader_heal_amount(p, base_amount) if HealEffect.has_fixed_amount(effect) else base_amount
 	var best_uid := 0
 	var most_damage := -1
 	for uid in options:

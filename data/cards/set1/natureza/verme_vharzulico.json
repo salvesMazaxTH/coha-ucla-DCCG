@@ -22,6 +22,7 @@
       "options": [
         {
           "title": "ATIVAR EFEITO",
+          "detail": "Você compra 1 carta e seu Líder recupera 5 de Vida.",
           "effects": [
             {
               "action": "draw",
@@ -53,6 +54,7 @@
       "options": [
         {
           "title": "ATIVAR EFEITO",
+          "detail": "Você compra 1 carta e seu Líder recupera 5 de Vida.",
           "effects": [
             {
               "action": "draw",

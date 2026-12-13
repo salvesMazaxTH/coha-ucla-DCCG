@@ -1,0 +1,68 @@
+{
+  "name": "Teyran",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "tormenta",
+  "element": "raio",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 10,
+  "atk": 7,
+  "hp": 5,
+  "keywords": [
+    "rapidez:1",
+    "longo_alcance"
+  ],
+  "art": "tormenta/teyran.webp",
+  "hit_fx": "raio",
+  "effects": [
+    {
+      "action": "cost_reduction",
+      "per": "filled_orbs_before_refill",
+      "amount": 1,
+      "min_cost": 2
+    },
+    {
+      "trigger": "on_enter",
+      "action": "damage",
+      "target": "enemy_unit",
+      "amount": 4,
+      "jump_if_stunned": 4
+    },
+    {
+      "trigger": "on_attack",
+      "action": "choose_effect",
+      "target": "none",
+      "skip_if_only_pass": true,
+      "options": [
+        {
+          "title": "Disparo elétrico",
+          "detail": "Pode causar 4 de dano a uma criatura inimiga à sua escolha. Se já estava Atordoada, causa 4 à próxima inimiga à direita ou, se não houver, ao Líder inimigo.",
+          "hit_fx": "raio",
+          "effects": [
+            {
+              "action": "damage",
+              "target": "enemy_unit",
+              "amount": 4,
+              "jump_if_stunned": 4
+            }
+          ]
+        },
+        {
+          "title": "Pular Efeito",
+          "skip": true,
+          "effects": [
+            {
+              "action": "shout",
+              "target": "none"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "text": "Custa 1 de Momentum a menos por orbe ainda cheio no início do seu turno, antes do ganho e da recarga (mínimo 2).\nAo Entrar e Ao Atacar: Pode causar 4 de dano a uma criatura inimiga à sua escolha. Se já estava Atordoada, causa 4 à próxima inimiga à direita ou, se não houver, ao Líder inimigo.",
+  "flavor": ""
+}

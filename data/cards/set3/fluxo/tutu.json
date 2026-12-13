@@ -1,0 +1,17 @@
+{
+  "name": "Tutu",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "fluxo",
+  "cost": 1,
+  "atk": 1,
+  "hp": 3,
+  "token": true,
+  "keywords": [
+    "provocacao"
+  ],
+  "art": "fluxo/tutu.webp",
+  "effects": [],
+  "text": "Ficha: não vai para o cemitério ao morrer."
+}

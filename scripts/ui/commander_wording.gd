@@ -63,6 +63,10 @@ const PLAYER_LIFE_VERBS := {
 
 static var _player_heal := RegEx.create_from_string("(?i)(você|(?:o )?jogador adversário|cada jogador) (não pode )?(recupera|recuperar|recuperou|cura|curar|curou)(?= (?:[0-9]+(?: ou mais)? de |a mesma quantidade de )?Vida\\b)")
 static var _mixed_heal := RegEx.create_from_string("(?i)uma criatura aliada ou (?:o )?seu líder, à sua escolha, recupera ([0-9]+) de Vida")
+# Only numerical healing of a player; leave totals, thresholds, creature heals and proportional clauses alone.
+static var _shared_player_heal := RegEx.create_from_string("(?i)(?:o )?seu líder e ((?:todas as suas criaturas|cada criatura aliada|cada uma das suas criaturas em campo)) recuperam ([0-9]+) de Vida")
+static var _healing_condition_end := RegEx.create_from_string("(?i)\\b(?:se|quando|sempre que)\\s+$")
+static var _fixed_player_heal := RegEx.create_from_string("(?i)\\b((?:você|(?:o )?jogador adversário|cada jogador|ambos os jogadores) (?:pode (?:comprar [0-9]+ cartas? e )?)?ganh(?:a|ar|am) )([0-9]+)(?= de Vida\\b(?! (?:por|para cada|vezes|ou mais|a cada|multiplicad)))")
 static var _cache := {}
 # Match only explicit mill quantities, never draw, discard, or "cartas moídas" thresholds.
 static var _mill_rule := RegEx.create_from_string("(?i)(mói )([0-9]+) cartas?\\b")
@@ -70,13 +74,28 @@ static var _provision_mill_rule := RegEx.create_from_string("(?i)((?:põe|ponha)
 
 
 static func render_card(text: String, card_id: String, enabled: bool) -> String:
-	var result := render(text, enabled)
+	var result := render_fixed_healing(text, enabled)
 	if DeckDB.mill_amount(1, card_id, enabled) == 1:
 		return result
 	if result.containsn("mói "):
 		result = _render_mill_amount(result, _mill_rule, card_id)
 	if card_id == "despojos_do_velorio":
 		result = _render_mill_amount(result, _provision_mill_rule, card_id, " do topo")
+	return result
+
+
+## For raw, printed text only. Already-effective engine messages must use render() instead.
+static func render_fixed_healing(text: String, enabled: bool) -> String:
+	var result := render(text, enabled)
+	if not enabled or not result.containsn("ganh"):
+		return result
+	var matches := _fixed_player_heal.search_all(result)
+	for i in range(matches.size() - 1, -1, -1):
+		var matched := matches[i]
+		if _healing_condition_end.search(result.left(matched.get_start())) != null:
+			continue
+		var count := DeckDB.fixed_leader_heal_amount(int(matched.get_string(2)), enabled)
+		result = result.left(matched.get_start(2)) + str(count) + result.substr(matched.get_end(2))
 	return result
 
 
@@ -97,6 +116,14 @@ static func render(text: String, enabled := true) -> String:
 	if _cache.has(text):
 		return String(_cache[text])
 	var result := text
+	for matched in _shared_player_heal.search_all(result):
+		var group := matched.get_string(1)
+		var verb := "recuperam" if group.to_lower().begins_with("todas") else "recupera"
+		var amount := matched.get_string(2)
+		var replacement := "você ganha %s de Vida e %s %s %s de Vida" % [amount, group, verb, amount]
+		if matched.get_string().left(1) == matched.get_string().left(1).to_upper():
+			replacement = replacement.left(1).to_upper() + replacement.substr(1)
+		result = result.replace(matched.get_string(), replacement)
 	for row in AGREEMENT:
 		result = _replace_sentence_case(result, row[0], row[1])
 	result = _replace_sentence_case(result, "Recupera 3 de Vida do seu Líder ou de uma criatura aliada à sua escolha.",

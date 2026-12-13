@@ -59,6 +59,11 @@ func _read_parameters(data: Dictionary) -> void:
 	per_turn_cap = int(data.get("per_turn_cap", 0))
 	source_temp_hp = int(data.get("source_temp_hp", 0))
 
+## The numeric minimum/addend of a proportional heal does not make the heal fixed.
+static func has_fixed_amount(data: Dictionary) -> bool:
+	return String(data.get("per", "")).is_empty() and String(data.get("amount_from", "")).is_empty()
+
+
 ## What "heal_leader" heals right now: the sacrificed unit's Attack, or `amount`, or the triggering event's damage (whole, or half when that is more).
 func _leader_heal_amount(context: EffectContext) -> int:
 	if amount_from == "sacrificed_atk":
@@ -87,6 +92,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	match action:
 		"heal_leader":
 			var heal_amount := _leader_heal_amount(context)
+			if per.is_empty() and amount_from.is_empty():
+				heal_amount = context.game.fixed_leader_heal_amount(context.controller, heal_amount)
 			if per_turn_cap > 0:
 				context.game._apply_capped_leader_heal(context, heal_amount, per_turn_cap, source_temp_hp, origin_override)
 			else:
@@ -111,13 +118,14 @@ func apply(context: EffectContext, target_uid: int) -> void:
 				unit.damage = 0
 				context.game.emit_unit_healed(unit, healed_amount, context.heal_origin(), healer)
 		"heal_unit":
-			if target_uid < 0: # a Leader was picked: heal the controller's Leader
-				var leader_player := context.controller
-				var potential_heal := context.game.potential_leader_heal(leader_player, amount)
-				context.game._heal_leader(leader_player, amount, context.heal_origin(), healer)
+			var leader_player: int = GameState.LEADER_UID.find(target_uid)
+			if leader_player >= 0:
+				var leader_amount := context.game.fixed_leader_heal_amount(leader_player, amount) if per.is_empty() and amount_from.is_empty() else amount
+				var potential_heal := context.game.potential_leader_heal(leader_player, leader_amount)
+				context.game._heal_leader(leader_player, leader_amount, context.heal_origin(), healer)
 				if cleanse:
 					context.game.cleanse_leader_markers(leader_player)
-				if overflow_max_hp > 0 and amount > potential_heal and not context.game.leader_heal_blocked(leader_player):
+				if overflow_max_hp > 0 and leader_amount > potential_heal and not context.game.leader_heal_blocked(leader_player):
 					context.game._raise_leader_max(leader_player, overflow_max_hp, context.heal_origin())
 				return
 			var unit := context.game.find_unit(target_uid)

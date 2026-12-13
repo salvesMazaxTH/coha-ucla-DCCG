@@ -152,6 +152,10 @@
       "name": "Ao Entrar um Aliado",
       "text": "O efeito acontece quando outra criatura que você controla entra em campo."
     },
+    "enemy_unit_entered": {
+      "name": "Ao Entrar um Inimigo",
+      "text": "O efeito acontece quando uma criatura controlada pelo oponente entra em campo."
+    },
     "on_ally_token_summon": {
       "name": "Ficha Aliada Entra",
       "text": "O efeito acontece quando uma ficha sua entra em campo."
@@ -317,7 +321,7 @@
     },
     "pilhagem": {
       "name": "Pilhagem",
-      "text": "Pilhagem X: exila as X cartas do topo do deck inimigo, viradas para cima. Até o fim do seu próximo turno, você pode jogar uma delas pagando o custo normalmente. As demais continuam exiladas. As cartas ainda pertencem ao oponente.",
+      "text": "Pilhagem X: exila as X cartas do topo do deck inimigo com a face para cima. Até o fim do seu próximo turno, você pode jogar uma delas do Exílio pagando o custo normalmente. Ao jogar uma delas ou quando o prazo acabar, as cartas que restarem dessa Pilhagem são banidas. Elas pertencem ao oponente.",
       "category": "action"
     },
     "longo_alcance": {
@@ -355,7 +359,7 @@
     },
     "preparar": {
       "name": "Preparar",
-      "text": "Na sua Fase Principal, com a pilha vazia, pague o custo de Preparar e bana esta carta da mão com a face para cima. Em um turno seu posterior, você pode jogá-la de lá sem pagar o custo de Momentum. Preparar não vai para a pilha."
+      "text": "Na sua Fase Principal, com a pilha vazia, pague o custo de Preparar e exile esta carta da mão com a face para cima. Na Fase Principal de um turno seu posterior, com a pilha vazia, você pode jogá-la do Exílio sem pagar o custo de Momentum. Preparar não vai para a pilha."
     },
     "maestria": {
       "name": "Maestria",

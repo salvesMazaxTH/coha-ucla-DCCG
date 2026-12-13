@@ -36,7 +36,7 @@ func run() -> void:
 	g.pay_momentum(p, g.budget(p, false), false)
 	check(g.playable_prepared_cards(p) == [c] and g.cost_of(p, cd, c) == 0, "free on later own main phase")
 	g.play_card(p, c.uid)
-	check(c.zone == "stack" and c.prepared_turn == -1 and g.prepared_cards(p).is_empty(), "free cast still goes on the stack")
+	check(c.zone == "board" and c.prepared_turn == -1 and g.prepared_cards(p).is_empty(), "free creature cast leaves Exile and enters directly")
 	for i in range(4):
 		if g.stack.is_empty():
 			break

@@ -1,0 +1,41 @@
+{
+  "name": "Lana",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "fluxo",
+  "cost": 4,
+  "atk": 2,
+  "hp": 3,
+  "keywords": [
+    "escudo_magico"
+  ],
+  "art": "fluxo/lana.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "tutu",
+      "count": 1
+    }
+  ],
+  "activated": {
+    "cost": 2,
+    "speed": "instantaneo",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "counter",
+        "target": "enemy_stack",
+        "only_if_targets_ally_creature": true,
+        "only_if_spell_or_ability": true,
+        "include_targeted_triggers": true
+      }
+    ]
+  },
+  "text": "Ao Entrar: Invoca Tutu (ficha 1/3 com Provocação).\nAo Ativar (2) {instantaneo} (1x por turno): Anula um feitiço ou habilidade inimiga na Pilha que tenha uma criatura aliada como alvo."
+}

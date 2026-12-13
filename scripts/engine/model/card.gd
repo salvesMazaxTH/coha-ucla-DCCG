@@ -73,6 +73,7 @@ var surge_active := false ## the surge was on at the last refresh: Escudo is gra
 var plunder_until := -1 ## Last turn of a face-up Pilhagem offer.
 var plunder_group := 0 ## Playing one card closes the other offers in its group.
 var plunder_home := -1 ## Real owner, separate from temporary on-board control.
+var exile_discount_turn := -1 ## Turn this copy received its playable exile replacement.
 var prepared_turn := -1 ## When this public banished card was prepared; -1 if not prepared.
 var counters := 0 ## Marcadores +1/+1; entram em atk/hp, mas não são bônus que sobrevivem à volta para a mão.
 var frozen := 0 ## marcadores de Congelamento (perde 1 no fim do próprio turno)
@@ -116,6 +117,7 @@ var heal_blocked_until := -1 ## while game turn <= this, this unit cannot recove
 var leader_damage_guard_turn := -1 ## turn in which this card reduced the first damage to its Leader
 var death_ward_armed := false ## a free-standing artifact is ready to prevent one allied unit death
 var sealed_by_uid := 0 ## A temporary, public exile bound to this exact board instance.
+var destroyed_by_effect_player := -1 ## controller of a pending explicit destruction, reset on leaving the board
 var banish_on_death := false ## its lethal damage came from a "banish_what_it_kills" unit: when it dies it is banished instead (see GameState._move_dead_units)
 var sacrificed := false ## its lethal damage is a sacrifice: the Aliado Morre it causes is told so ("dying_sacrificed", Inspetora Orna Lutuosa); read and cleared in GameState._move_dead_units
 var durability_used := 0 ## Durability points this artifact has lost so far (see durability_left)
@@ -131,12 +133,12 @@ var stored_momentum := 0 ## Momentum held by an artifact with "momentum_store": 
 ## Fields copy_modifiers_from leaves alone: who the card is and where it is, what only matters in other zones, and
 ## what a unit DID (not what was done to it).
 const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnation", "equipped_cards", "worn_grant",
-		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "requiem_sacrifice_turn", "home_owner", "plunder_until", "plunder_group", "plunder_home",
+		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "requiem_sacrifice_turn", "home_owner", "exile_discount_turn", "plunder_until", "plunder_group", "plunder_home",
 		"intrinsic_atk", "intrinsic_hp",
 		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp", "pending_self_revive_half_life",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
 		"trigger_counts", "dodge_turn", "leader_struck_turn", "last_combat_damage_turn", "last_combat_damage_owner", "activated_turn", "activated_zone_used", "zone_used_effects", "provision_bonuses", "capped_heal_turn", "capped_heal_total",
-		"capped_heal_locked", "heal_blocked_until", "leader_damage_guard_turn", "death_ward_armed", "banish_on_death", "durability_used", "durability_uses",
+		"capped_heal_locked", "heal_blocked_until", "leader_damage_guard_turn", "death_ward_armed", "destroyed_by_effect_player", "banish_on_death", "durability_used", "durability_uses",
 		"stored_momentum"]
 
 ## Card-data fields that are an ability or a keyword's number: silence() deletes them from the unit.
@@ -675,9 +677,11 @@ func to_dict() -> Dictionary:
 		return d
 	if zone == "banished" and sealed_by_uid != 0:
 		d["sealed_by_uid"] = sealed_by_uid
-	if zone == "banished" and prepared_turn >= 0:
+	if zone == "exile" and exile_discount_turn >= 0:
+		d["exile_discount_turn"] = exile_discount_turn
+	if zone == "exile" and prepared_turn >= 0:
 		d["prepared_turn"] = prepared_turn
-	if zone == "banished" and plunder_until >= 0:
+	if zone == "exile" and plunder_until >= 0:
 		d["plunder_until"] = plunder_until
 		d["plunder_group"] = plunder_group
 	if plunder_home >= 0:
@@ -863,6 +867,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.supreme_shield = bool(d.get("supreme_shield", false))
 	c.supreme_shield_expires = String(d.get("supreme_shield_expires", ""))
 	c.over = d.get("over", {})
+	c.exile_discount_turn = int(d.get("exile_discount_turn", -1))
 	c.prepared_turn = int(d.get("prepared_turn", -1))
 	c.plunder_until = int(d.get("plunder_until", -1))
 	c.plunder_group = int(d.get("plunder_group", 0))
