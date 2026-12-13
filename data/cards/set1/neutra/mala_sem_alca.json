@@ -17,7 +17,7 @@
   "equipped_grant": {"atk": 1, "hp": 1},
   "reequip_random_ally_on_bearer_death": true,
   "effects": [],
-  "text": "Equipar (1): concede +1/+1 à criatura equipada. Condicional: quando a criatura equipada morrer, esta carta se equipa a outra criatura aliada aleatória, sem pagar o custo de Equipar. Se não houver outra aliada, fica solta.",
+  "text": "Equipar (1): Concede +1/+1 à criatura equipada.\nCondicional: Quando a criatura equipada morre, a Mala se equipa de graça a outra criatura aliada aleatória. Se não houver outra, fica solta.",
   "flavor": "Ninguém sabe de quem é. Todo mundo sabe quem vai carregar.",
   "art": "neutra/mala_sem_alca.webp"
 }

@@ -13,7 +13,7 @@
     { "trigger": "on_play", "action": "stun", "target": "all_enemy_units" },
     { "trigger": "on_play", "action": "damage", "target": "random_enemy_unit_spread", "hits": 5, "amount": 1 }
   ],
-  "text": "Todas as criaturas em campo, as suas inclusive, ficam com no máximo 2 de Ataque e 2 de Vida (criaturas menores não crescem). Criaturas inimigas ficam Atordoadas. Distribui 5 de dano aleatoriamente entre as criaturas inimigas, em 5 golpes de 1.",
-  "face_text": "Todas as criaturas, as suas inclusive, ficam com no máximo 2/2 de atributos. As inimigas ficam Atordoadas e levam 5 golpes de 1 de dano, aleatórios.",
+  "text": "Limita o Ataque e a Vida de todas as criaturas a 2. Atordoa as inimigas; depois, distribui entre elas 5 golpes aleatórios de 1 de dano.",
+  "face_text": "Limita o Ataque e a Vida de todas as criaturas a 2. Atordoa as inimigas; depois, distribui entre elas 5 golpes aleatórios de 1 de dano.",
   "flavor": "Quando o sino toca pela última vez, até os santos sentam no chão."
 }

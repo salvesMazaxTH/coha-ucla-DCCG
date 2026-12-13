@@ -25,5 +25,5 @@
       "bottom_on_miss": true
     }
   ],
-  "text": "Coloca um Tesouro (ficha de Artefato) em campo. Depois, você olha as 4 cartas do topo do seu deck. Você pode revelar 1 Pirata entre elas e colocá-lo na sua mão. As demais vão para o fundo do deck."
+  "text": "Cria um Tesouro (ficha de Artefato). Você pode revelar um Pirata das 4 cartas do topo do deck e pô-lo na mão. As demais vão ao fundo do deck."
 }
