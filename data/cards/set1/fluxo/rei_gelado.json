@@ -23,6 +23,7 @@
       "action": "freeze_slots",
       "count": 5,
       "ignores_immunity": true,
+      "exhaust_units": false,
       "target": "none"
     },
     {
@@ -30,9 +31,10 @@
       "action": "freeze_slots",
       "count": 1,
       "ignores_immunity": true,
+      "exhaust_units": false,
       "target": "none"
     }
   ],
-  "text": "Ao Entrar: congela 5 espaços aleatórios do campo inimigo. O congelamento ignora imunidade; criaturas neles são congeladas e exauridas; espaços vazios não aceitam ocupantes até o fim do próximo turno do oponente.\nNo Início da Sua Manutenção: congela 1 espaço aleatório do campo inimigo da mesma forma.",
+  "text": "Ao Entrar: congela 5 espaços aleatórios do campo inimigo, ignorando imunidade. Os espaços vazios ficam bloqueados até o fim do próximo turno inimigo.\nNo Início da Sua Manutenção: repete em 1 espaço inimigo aleatório.",
   "flavor": "Reina sobre tudo que já parou de se mexer."
 }

@@ -2,17 +2,20 @@ class_name FreezeSlotsEffect
 extends Effect
 ## "freeze_slots": Rei Gelado. Freezes random slots of the ENEMY field (use it with target "none").
 ##   "count": N  how many of the BOARD_LIMIT slots are frozen (default 5), occupied or not.
-## A unit standing in a frozen slot is frozen AND exhausted. An empty frozen slot accepts no permanent
+##   "exhaust_units": false skips exhaustion (as on Rei Gelado); defaults to true.
+## A unit standing in a frozen slot is frozen and may be exhausted. An empty frozen slot accepts no permanent
 ## (GameState.has_free_slot counts it as taken) and thaws at the END of its owner's next turn, so the
 ## owner really feels it.
 ## Only slots that can still be frozen are rolled: units that are not Congelada yet and empty slots that are
 ## not frozen yet (the free ones, not the ones taken by a relic). If there are fewer than `count`, all of them are hit.
 
 var count := 5
+var exhaust_units := true
 var ignores_immunity := false
 
 func _read_parameters(data: Dictionary) -> void:
 	count = int(data.get("count", 5))
+	exhaust_units = bool(data.get("exhaust_units", true))
 	ignores_immunity = bool(data.get("ignores_immunity", false))
 
 func apply(context: EffectContext, _target_uid: int) -> void:
@@ -47,7 +50,8 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		var freeze := FreezeEffect.new()
 		freeze.ignores_immunity = ignores_immunity
 		freeze.apply(context, unit.uid)
-		ExhaustEffect.new().apply(context, unit.uid)
+		if exhaust_units:
+			ExhaustEffect.new().apply(context, unit.uid)
 
 	if blocked_count > 0:
 		victim_state["frozen_slots"] += blocked_count

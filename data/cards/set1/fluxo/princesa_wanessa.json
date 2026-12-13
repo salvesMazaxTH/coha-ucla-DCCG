@@ -20,11 +20,6 @@
       "target": "enemy_unit"
     },
     {
-      "trigger": "on_enter",
-      "action": "exhaust",
-      "target": "enemy_unit"
-    },
-    {
       "listen": "spell_cast",
       "scope": "ally",
       "zones": [
@@ -62,6 +57,6 @@
       "into": "wanessa_tempesfrost"
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é congelada e exaurida.\nCondicional: uma vez por turno, no seu turno, ao lançar um feitiço de Gelo, congela uma criatura inimiga aleatória.\nQuando você lançar uma Grande Bola de Neve, ou quando sua Bola de Neve virar Grande, esta criatura se transforma em Wanessa Tempesfrost.",
+  "text": "Ao Entrar: você pode congelar uma criatura inimiga à sua escolha.\nCondicional (1x por turno, no seu turno): ao lançar um feitiço de Gelo, congela uma criatura inimiga aleatória.\nQuando você lança Grande Bola de Neve ou sua Bola de Neve vira Grande, transforma-se em Wanessa Tempesfrost.",
   "flavor": "A coroa é de gelo. A paciência também."
 }

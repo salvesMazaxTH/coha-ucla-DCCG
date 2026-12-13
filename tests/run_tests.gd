@@ -1855,7 +1855,7 @@ func _test_summon_random() -> void:
 				0,
 				playtest_card.uid,
 			)
-		check(playable, "summon_random_playtest: carta Comum está pronta para ser jogada")
+		check(playable, "summon_random_playtest: carta Incomum está pronta para ser jogada")
 
 	for id in temporary_ids:
 		CardDB.data()["cards"].erase(id)
@@ -10750,7 +10750,7 @@ func _test_alvara_cassado() -> void:
 	check(not g.players[1 - p]["board"].has(victim), "Alvará Cassado: destrói a unidade escolhida")
 
 
-## Cartorária Irene Siqueira: Ao Entrar summons one unit of the Leader's domain, common, or epic when the Armadura sum of p's units is 4+ (exactly one summon, never more).
+## Cartorária Irene Siqueira: Ao Entrar summons one unit of the Leader's domain, uncommon, or epic when the Armadura sum of p's units is 4+ (exactly one summon, never more).
 func _test_cartoraria() -> void:
 	for armor_sum in [3, 4]:
 		_tcard("t_cartoraria_wall", 1, 9, [])
@@ -13769,6 +13769,7 @@ func _test_eletrica() -> void:
 	a = g.active
 	o = g.opponent(a)
 	var fv := _put(g, a, "fulgurvoltz")
+	check(g.atk_of(fv) == 8 and fv.hp == 8, "fulgurvoltz: entra em campo 8/8")
 	var foe1 := _put(g, o, "tritao_lanceiro") # weak
 	var foe2 := _put(g, o, "serpente_marinha") # weak, but we exhaust it too
 	var foe_strong := _put(g, o, "serpente_marinha")
@@ -13892,7 +13893,7 @@ func _test_eletrica() -> void:
 		g.players[a]["momentum"] == 0 and g.players[a]["battery"] == 2,
 		"voltexz: gasta todo o Momentum depois do bônus, sem tocar na Bateria",
 	)
-	check(g.atk_of(vs) == 8 and vs.rapidez_total() == 3, "voltexz: não bufa a si própria (ATK base 8, Rapidez 3 nativa)")
+	check(g.atk_of(vs) == 9 and vs.hp == 6 and vs.rapidez_total() == 3, "voltexz: não bufa a si própria (9/6, Rapidez 3 nativa)")
 	g = _eletrica_game()
 	a = g.active
 	ally = _put(g, a, "jack")
@@ -17215,14 +17216,14 @@ func _test_glacial_combo() -> void:
 		"Espectro: a outra unidade inimiga não é afetada",
 	)
 
-	# Princesa Wanessa: Ao Entrar also freezes AND exhausts the chosen enemy unit
+	# Princesa Wanessa: Ao Entrar freezes the chosen enemy unit without exhausting it
 	var wanessa := _combo_game(8, 2, 10, 0)
 	var wanessa_game: GameState = wanessa["game"]
 	var wanessa_victim: Card = wanessa["enemies"][0]
 	_cast_and_resolve(wanessa_game, wanessa["me"], "princesa_wanessa")
 	wanessa_game.choose_enter_target(wanessa["me"], wanessa_victim.uid)
 	wanessa_game.flush_events()
-	check(wanessa_victim.exhausted and wanessa_victim.frozen > 0, "Princesa Wanessa: Ao Entrar congela e exaure a unidade escolhida")
+	check(not wanessa_victim.exhausted and wanessa_victim.frozen > 0, "Princesa Wanessa: Ao Entrar congela sem exaurir a unidade escolhida")
 	check(
 		not wanessa["enemies"][1].exhausted and wanessa["enemies"][1].frozen == 0,
 		"Princesa Wanessa: a outra unidade inimiga não é afetada",
@@ -17256,7 +17257,7 @@ func _test_glacial_combo() -> void:
 	).size()
 	check(frozen_off_turn == 0, "Princesa Wanessa: no turno do oponente o feitiço glacial não congela (%d)" % frozen_off_turn)
 
-	# Rei Gelado: 5 random slots of the enemy field. Units in them are frozen+exhausted, empty ones are blocked,
+	# Rei Gelado: 5 random slots of the enemy field. Units in them are frozen without exhausting them; empty ones are blocked,
 	# so units hit + slots blocked is always 5 (whatever the draw)
 	check(int(CardDB.card("rei_gelado")["atk"]) == 6 and int(CardDB.card("rei_gelado")["hp"]) == 9, "Rei Gelado: 6/9")
 	_tcard("t_rei_glacial_immunity", 1, 20, [])
@@ -17283,9 +17284,9 @@ func _test_glacial_combo() -> void:
 		frozen_glacial_targets.size() == 5
 		and frozen_glacial_targets.all(
 			func(c: Card):
-				return c.exhausted,
+				return not c.exhausted,
 		),
-		"Rei Gelado: congela e exaure 5 criaturas de Gelo",
+		"Rei Gelado: congela 5 criaturas de Gelo sem exaurir",
 	)
 	for enemy_count in [0, 3, 6, 8]:
 		var rei := _combo_game(8, enemy_count, 10, 0)
@@ -17305,9 +17306,9 @@ func _test_glacial_combo() -> void:
 		check(
 			frozen_units.all(
 				func(c: Card):
-					return c.exhausted,
+					return not c.exhausted,
 			),
-			"Rei Gelado (%d inimigas): toda unidade atingida também fica exausta" % enemy_count,
+			"Rei Gelado (%d inimigas): nenhuma unidade atingida fica exausta" % enemy_count,
 		)
 		check(
 			rei["enemies"].all(
@@ -17320,6 +17321,18 @@ func _test_glacial_combo() -> void:
 			rei["princess"].frozen == 0 and int(rei_game.players[rei["me"]]["frozen_slots"]) == 0,
 			"Rei Gelado (%d inimigas): o campo de quem lançou não é afetado" % enemy_count,
 		)
+
+	var upkeep_game := _new_game()
+	_quiet(upkeep_game)
+	var upkeep_targets: Array = []
+	for i in GameState.BOARD_LIMIT:
+		upkeep_targets.append(_put(upkeep_game, 1, "t_rei_glacial_immunity"))
+	EffectRegistry.parse(rei_freeze_entries[1]).apply(EffectContext.new(upkeep_game, 0, "rei_gelado"), 0)
+	check(
+		upkeep_targets.filter(func(c: Card): return c.frozen > 0).size() == 1
+		and upkeep_targets.all(func(c: Card): return not c.exhausted),
+		"Rei Gelado: na manutenção congela só uma criatura, sem exaurir",
+	)
 
 	# empty frozen slots take room: with 8 empty slots 5 are blocked, so only 3 units fit
 	var block := _combo_game(8, 0, 10, 0)
@@ -17354,7 +17367,7 @@ func _test_glacial_combo() -> void:
 	_cast_and_resolve(thin_game, thin["me"], "rei_gelado")
 	var newly_hit: Array = thin["enemies"].slice(6).filter(
 		func(c: Card):
-			return c.frozen > 0 and c.exhausted,
+			return c.frozen > 0 and not c.exhausted,
 	)
 	check(newly_hit.size() == 2, "Rei Gelado: as 2 unidades ainda descongeladas são as atingidas (%d)" % newly_hit.size())
 	check(
@@ -18739,7 +18752,7 @@ func _test_sagrada_engine() -> void:
 	_put(g, 0, "t_only_tribe_buff")
 	check(only_angel.magic_shield and not only_human.magic_shield, "buff only_tribe: só a tribo listada ganha o Escudo Mágico")
 
-	# Mefi'Urdim: Ao Entrar heals 10, raises the Baluarte Santo, gives Escudo Mágico to his tribe; Constante +1/+1 to the tribe and himself
+	# Mefi'Urdim: Ao Entrar raises the Baluarte Santo, gives Escudo Mágico to his tribe; Constante +1/+1 to the tribe and himself
 	g = _new_game()
 	_quiet(g)
 	g.players[0]["leader_hp"] = 15
@@ -18747,7 +18760,7 @@ func _test_sagrada_engine() -> void:
 	var mefi_human := _put(g, 0, "t_aura_human")
 	var mefi := _put(g, 0, "mefi_urdim")
 	g._move_dead_units()
-	check(g.players[0]["leader_hp"] == 22, "Mefi'Urdim: Ao Entrar cura 7 do Líder (%d)" % g.players[0]["leader_hp"])
+	check(g.players[0]["leader_hp"] == 15, "Mefi'Urdim: Ao Entrar não cura o Líder (%d)" % g.players[0]["leader_hp"])
 	check(
 		g.players[0]["relics"].any(
 			func(relic: Card):

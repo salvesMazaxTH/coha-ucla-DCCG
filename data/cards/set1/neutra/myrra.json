@@ -35,7 +35,7 @@
       }
     ]
   },
-  "text": "Ao Entrar: você pode conceder +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (2) {rapido}: concede Escudo e, só neste turno, +1 nível de Crítico (mesmo que não tenha Crítico) a uma criatura aliada à sua escolha. Se for o Vael, concede também +1/+1 permanente. Recarrega no início do seu turno.\nSe esta criatura morrer, Vael não perdoa.",
+  "text": "Ao Entrar: Pode dar +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (2) {rapido} (recarrega no início do seu turno): Dá Escudo a uma criatura aliada à sua escolha. Neste turno, ela ganha +1 nível de Crítico, mesmo sem Crítico. Se for Vael, ganha +1/+1 permanente.\nSe Myrra morrer, Vael não perdoa.",
   "flavor": [
     "Volte inteiro. Isso não é um pedido."
   ]

@@ -12,9 +12,9 @@
       "trigger": "on_play",
       "action": "arm_entry_interdiction",
       "target": "none",
-      "max_cost": 7
+      "max_cost": 6
     }
   ],
-  "text": "Anula a primeira destas ações do oponente envolvendo uma criatura de custo 7 ou menos: invocá-la sob o controle dele ou resolver seu Ao Entrar. Uma criatura cuja invocação é anulada vai direto para o cemitério.",
+  "text": "Anula a primeira destas ações do oponente envolvendo uma criatura de custo 6 ou menos: invocá-la sob o controle dele ou resolver seu Ao Entrar. Uma criatura cuja invocação é anulada vai direto para o cemitério.",
   "flavor": "Ele deu o último passo três vezes. Em nenhuma delas chegou."
 }

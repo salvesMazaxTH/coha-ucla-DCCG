@@ -10,11 +10,12 @@
   "essence": "tormenta",
   "element": "raio",
   "cost": 18,
-  "atk": 8,
+  "atk": 9,
   "hp": 6,
   "keywords": [
     "rapidez:3",
-    "voo"
+    "voo",
+    "escudo_magico"
   ],
   "art": "tormenta/voltexz.webp",
   "effects": [
@@ -28,18 +29,6 @@
       "per": "unspent_momentum",
       "amount": -1,
       "max_per_turn": 4
-    },
-    {
-      "listen": "turn_started",
-      "scope": "ally",
-      "zones": ["board"],
-      "if": "unspent_momentum_threshold",
-      "action": "buff",
-      "target": "self",
-      "atk": 2,
-      "hp": 1,
-      "keywords": ["escudo_magico"],
-      "temp": true
     },
     {
       "trigger": "on_enter",
@@ -57,6 +46,6 @@
       "target": "none"
     }
   ],
-  "text": "Ao Entrar: concede +X/+X permanente e Rapidez 1 (se for menor) às suas outras criaturas, onde X é o Momentum restante + 1. Em seguida, você gasta todo o seu Momentum (a Bateria não conta).\nCondicional: no início do seu turno, se sobraram pelo menos 2 orbes de Momentum, o custo desta carta diminui em (1) por orbe de Momentum que sobrou, até (4) por turno, onde quer que ela esteja.\nNo Início da Sua Manutenção: se sobraram pelo menos 2 orbes de Momentum no turno anterior, esta criatura ganha +2/+1 e Escudo Mágico até o fim do turno.",
+  "text": "Ao Entrar: Suas outras criaturas ganham +X/+X permanente e, no mínimo, Rapidez 1. X é seu Momentum restante + 1. Depois, você gasta todo o Momentum, sem gastar Bateria.\nNo Início da Sua Manutenção: Se ainda tiver 2 ou mais orbes de Momentum cheios antes da recarga, o custo de Voltexz diminui em 1 por orbe cheio (até 4 por turno), onde quer que esteja.",
   "flavor": ""
 }

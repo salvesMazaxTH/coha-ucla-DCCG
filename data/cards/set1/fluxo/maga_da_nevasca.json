@@ -19,6 +19,7 @@
       "action": "freeze_slots",
       "count": 3,
       "ignores_immunity": true,
+      "exhaust_units": false,
       "target": "none"
     },
     {
@@ -33,21 +34,8 @@
       "action": "freeze",
       "target": "random_enemy_unit",
       "once_per_turn": true
-    },
-    {
-      "listen": "spell_cast",
-      "scope": "ally",
-      "zones": [
-        "board"
-      ],
-      "when": {
-        "element_gelo": true
-      },
-      "action": "exhaust",
-      "target": "random_enemy_unit",
-      "once_per_turn": true
     }
   ],
-  "text": "Ao Entrar: congela 3 espaços aleatórios do campo inimigo. O congelamento ignora imunidade; criaturas neles são congeladas e exauridas; espaços vazios não aceitam ocupantes até o fim do próximo turno do oponente.\nCondicional: uma vez por turno, quando você lançar um feitiço de Gelo, congela e exaure uma criatura inimiga aleatória.",
+  "text": "Ao Entrar: congela 3 espaços aleatórios do campo inimigo. O congelamento ignora imunidade; criaturas neles são congeladas; espaços vazios não aceitam ocupantes até o fim do próximo turno do oponente.\nCondicional: uma vez por turno, quando você lançar um feitiço de Gelo, congela uma criatura inimiga aleatória.",
   "flavor": "Quando ela ergue as mãos, até a nevasca prende a respiração."
 }

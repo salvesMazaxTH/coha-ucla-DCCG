@@ -53,7 +53,7 @@
       }
     ]
   },
-  "text": "Ao Entrar: você compra 1 carta.\nAo Ativar (0) (1x por turno): você sacrifica outra criatura aliada e ganha orbes de Momentum temporários em número igual ao custo dela (no máximo 4). Até o fim do turno, você só pode jogar cartas neutras.\nNo Fim do Seu Turno: se tiver 11 ou mais orbes de Momentum, você gasta todo o Momentum e esta criatura dá X golpes de 2 de dano em inimigos aleatórios, incluindo o Líder. X é o Momentum gasto menos 4.",
+  "text": "Ao Entrar: Compra 1 carta.\nAo Ativar (0) (1x por turno) {lento}: Sacrifica outra criatura aliada. Ganha seu custo em orbes temporários (até 4). Se isso acontecer, você só pode jogar cartas neutras neste turno.\nNo Fim do Seu Turno: Se tiver 11 ou mais orbes de Momentum, gasta todos. O número de golpes é o total de orbes gastos menos 4. Cada golpe causa 2 de dano a um inimigo aleatório, incluindo o Líder.",
   "flavor": [
     "O fôlego não some. Só muda de dono."
   ]
