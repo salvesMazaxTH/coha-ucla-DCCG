@@ -27,15 +27,22 @@
     "once_per_cycle": true,
     "effects": [
       {
-        "action": "buff",
+        "action": "put_counters",
         "target": "ally_unit",
-        "keywords": ["escudo"],
+        "keywords": [
+          "escudo"
+        ],
         "critico_temp": 1,
-        "bonus_if_card": { "card": "vael", "atk": 1, "hp": 1 }
+        "bonus_if_card": {
+          "card": "vael",
+          "atk": 1,
+          "hp": 1
+        },
+        "amount": 0
       }
     ]
   },
-  "text": "Ao Entrar: Pode dar +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (2) {rapido} (recarrega no início do seu turno): Dá Escudo a uma criatura aliada à sua escolha. Neste turno, ela ganha +1 nível de Crítico, mesmo sem Crítico. Se for Vael, ganha +1/+1 permanente.\nSe Myrra morrer, Vael não perdoa.",
+  "text": "Ao Entrar: Pode dar +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (2) {rapido} (recarrega no início do seu turno): Dá Escudo a uma criatura aliada à sua escolha. Neste turno, ela ganha +1 nível de Crítico, mesmo sem Crítico. Se for Vael, recebe 1 marcador +1/+1.\nSe Myrra morrer, Vael não perdoa.",
   "flavor": [
     "Volte inteiro. Isso não é um pedido."
   ]

@@ -1,0 +1,32 @@
+{
+  "name": "Trovoraz da Mata",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "natureza",
+    "tormenta"
+  ],
+  "element": [
+    "vegetal",
+    "raio"
+  ],
+  "tribe": [
+    "fera"
+  ],
+  "cost": 15,
+  "atk": 10,
+  "hp": 10,
+  "keywords": [
+    "sobrepujanca"
+  ],
+  "art": "natureza/trovoraz_da_mata.webp",
+  "effects": [
+    {
+      "action": "cost_reduction",
+      "per": "allied_board_attack",
+      "amount": 1
+    }
+  ],
+  "text": "Custa (1) a menos por ponto de Ataque somado entre suas criaturas em campo (mínimo (0))."
+}

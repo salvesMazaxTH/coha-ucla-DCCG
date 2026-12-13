@@ -109,6 +109,7 @@ var last_combat_damage_owner := -1
 var activated_turn := -1 ## turn its Ao Ativar was last used
 var activated_zone_used := false ## its zone-limited Ao Ativar was used before leaving this zone
 var zone_used_effects: Dictionary = {} ## effect index -> true once a trigger with "once_per_zone" fired in this zone
+var zone_capped_uses: Dictionary = {} ## card face + effect index -> firings since this card entered this zone
 var provision_bonuses: Dictionary = {} ## provision name keys applied to this instance in its current zone
 var capped_heal_turn := -1 ## turn in which this card last accepted a capped Leader-heal trigger ("per_turn_cap")
 var capped_heal_total := 0 ## requested healing accepted by this card during that turn
@@ -137,7 +138,7 @@ const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnat
 		"intrinsic_atk", "intrinsic_hp",
 		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp", "pending_self_revive_half_life",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
-		"trigger_counts", "dodge_turn", "leader_struck_turn", "last_combat_damage_turn", "last_combat_damage_owner", "activated_turn", "activated_zone_used", "zone_used_effects", "provision_bonuses", "capped_heal_turn", "capped_heal_total",
+		"trigger_counts", "dodge_turn", "leader_struck_turn", "last_combat_damage_turn", "last_combat_damage_owner", "activated_turn", "activated_zone_used", "zone_used_effects", "zone_capped_uses", "provision_bonuses", "capped_heal_turn", "capped_heal_total",
 		"capped_heal_locked", "heal_blocked_until", "leader_damage_guard_turn", "death_ward_armed", "destroyed_by_effect_player", "banish_on_death", "durability_used", "durability_uses",
 		"stored_momentum"]
 
@@ -718,6 +719,8 @@ func to_dict() -> Dictionary:
 		if supreme_shield_expires != "":
 			d["supreme_shield_expires"] = supreme_shield_expires
 	if zone != "board":
+		if zone == "exile" and over.get("thorson_exiled_spell", false):
+			d["over"] = {"thorson_exiled_spell": true}
 		return d
 	d.merge({
 		"owner": owner, "incarnation": incarnation, "atk": atk, "hp": hp, "damage": damage,
@@ -827,6 +830,8 @@ func to_dict() -> Dictionary:
 		d["activated_turn"] = activated_turn
 	if activated_zone_used:
 		d["activated_zone_used"] = true
+	if not zone_capped_uses.is_empty():
+		d["zone_capped_uses"] = zone_capped_uses.duplicate()
 	if not zone_used_effects.is_empty():
 		d["zone_used_effects"] = zone_used_effects.keys()
 	if not provision_bonuses.is_empty():
@@ -953,6 +958,7 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.leader_struck_turn = int(d.get("leader_struck_turn", -1))
 	c.activated_turn = int(d.get("activated_turn", -1))
 	c.activated_zone_used = bool(d.get("activated_zone_used", false))
+	c.zone_capped_uses = d.get("zone_capped_uses", {}).duplicate()
 	for used_index in d.get("zone_used_effects", []):
 		c.zone_used_effects[int(used_index)] = true
 	c.provision_bonuses = d.get("provision_bonuses", {}).duplicate()
@@ -965,9 +971,30 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	return c
 
 
+## Markers belong to this stay in a play zone, not to the travelling card.
+## Don't clear lasting growth, temporary/global rules, durability, or other non-marker state here.
+func clear_zone_markers() -> void:
+	clear_counters()
+	fragments = 0
+	frozen = 0
+	stunned = 0
+	dot_markers.clear()
+	unripe_dot_markers.clear()
+	if not trigger_counts.is_empty():
+		var effects := CardDB.def(card_id).effects()
+		for index in effects.size():
+			var effect: Effect = effects[index]
+			if effect.raw.has("marker_id"):
+				trigger_counts.erase("every_" + str(index))
+	condemned_turn = 0
+	tide_mark = false
+
+
 func clear_counters() -> void:
 	if counters == 0:
 		return
+	atk = maxi(-intrinsic_atk, atk - counters)
+	hp = maxi(1 - intrinsic_hp, hp - counters)
 	counters = 0
 	stat_sources = stat_sources.filter(func(source_entry: Dictionary) -> bool: return not source_entry.has("counters"))
 

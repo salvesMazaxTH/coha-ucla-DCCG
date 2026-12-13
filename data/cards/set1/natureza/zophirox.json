@@ -32,12 +32,11 @@
       "when": {
         "dot": "veneno"
       },
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1
+      "amount": 1
     }
   ],
-  "text": "Tóxico X, onde X é o Ataque desta criatura (com todos os bônus).\nAo Entrar: você pode escolher uma criatura inimiga; ela recebe 1 marcador de Veneno.\nCondicional: sempre que uma criatura inimiga sofrer dano de Veneno, esta criatura ganha +1/+1 permanente.",
+  "text": "Tóxico X, onde X é o Ataque desta criatura (com todos os bônus).\nAo Entrar: você pode escolher uma criatura inimiga; ela recebe 1 marcador de Veneno.\nCondicional: sempre que uma criatura inimiga sofrer dano de Veneno, esta criatura recebe 1 marcador +1/+1.",
   "flavor": "A pele velha fica pra trás. A mordida, não."
 }

@@ -15,6 +15,6 @@
       "max_cost": 6
     }
   ],
-  "text": "Anula a primeira destas ações do oponente envolvendo uma criatura de custo 6 ou menos: invocá-la sob o controle dele ou resolver seu Ao Entrar. Uma criatura cuja invocação é anulada vai direto para o cemitério.",
+  "text": "Até o início do seu próximo turno, anula a próxima invocação ou o próximo Ao Entrar de uma criatura inimiga de custo (6) ou menor. Se anular a invocação, a criatura vai direto ao cemitério.",
   "flavor": "Ele deu o último passo três vezes. Em nenhuma delas chegou."
 }

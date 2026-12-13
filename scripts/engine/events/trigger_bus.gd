@@ -86,6 +86,12 @@ func _fire_own_effects(event: GameEvent) -> void:
 			card.zone_used_effects[i] = true
 		if e.get("trigger", "") == event.trigger and e.has("max_per_turn") and not _spend_capped_use(card, i, int(e["max_per_turn"])):
 			continue # a capped effect that already fired its N times this turn (Tesoureira Troco-Certo)
+		if e.has("max_per_zone"):
+			var zone_key := card.card_id + ":" + str(i)
+			var used := int(card.zone_capped_uses.get(zone_key, 0))
+			if used >= int(e["max_per_zone"]):
+				continue
+			card.zone_capped_uses[zone_key] = used + 1
 		effects.append(e)
 	if effects.is_empty():
 		return

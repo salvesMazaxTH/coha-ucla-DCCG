@@ -47,6 +47,7 @@ extends Effect
 
 ## Grants a live, permanent attack Constante (unlike "per", which sizes a one-shot buff).
 var artifact_attack_grant: Dictionary = {}
+var stat_pairs_are_counters := false
 var attack := 0
 var health := 0
 var health_floor := 0 ## "hp_floor": the Vida that is left (hp_left) never drops under this because of this effect; 0 = no floor
@@ -215,29 +216,41 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	var permanent_changes := {}
 	var end_of_turn_changes := {}
 	var until_next_turn_changes := {}
+	var counters_to_put := 0
 	if temporary:
 		end_of_turn_changes = {"atk": attack_gain, "hp": health_gain, "armor": armor_gain}
+	elif stat_pairs_are_counters and attack_gain == health_gain and attack_gain > 0:
+		counters_to_put += attack_gain
+		permanent_changes = {"armor": armor_gain}
 	else:
 		permanent_changes = {"atk": attack_gain, "hp": health_gain, "armor": armor_gain}
 	until_next_turn_changes = {"atk": temporary_attack_until_next_turn, "hp": temporary_health_until_next_turn, "armor": temporary_armor}
 	if temporary:
 		unit.temp_atk += attack_gain
 		unit.temp_hp += health_gain
-	else:
+	elif counters_to_put == 0:
 		unit.atk += attack_gain
 		unit.hp += health_gain
 	if bonus_card != "" and unit.card_id == bonus_card:
-		unit.atk += bonus_attack
-		unit.hp += bonus_health
-		_add_changes(permanent_changes, {"atk": bonus_attack, "hp": bonus_health})
+		if stat_pairs_are_counters and bonus_attack == bonus_health and bonus_attack > 0:
+			counters_to_put += bonus_attack
+		else:
+			unit.atk += bonus_attack
+			unit.hp += bonus_health
+			_add_changes(permanent_changes, {"atk": bonus_attack, "hp": bonus_health})
 		attack_gain += bonus_attack
 		health_gain += bonus_health
 	if not bonus_tribe.is_empty() and _shares_tribe(unit):
-		unit.atk += tribe_bonus_attack
-		unit.hp += tribe_bonus_health
-		_add_changes(permanent_changes, {"atk": tribe_bonus_attack, "hp": tribe_bonus_health})
+		if stat_pairs_are_counters and tribe_bonus_attack == tribe_bonus_health and tribe_bonus_attack > 0:
+			counters_to_put += tribe_bonus_attack
+		else:
+			unit.atk += tribe_bonus_attack
+			unit.hp += tribe_bonus_health
+			_add_changes(permanent_changes, {"atk": tribe_bonus_attack, "hp": tribe_bonus_health})
 		attack_gain += tribe_bonus_attack
 		health_gain += tribe_bonus_health
+	if counters_to_put > 0:
+		unit.add_counters(counters_to_put, context.source_id())
 	var is_turn_bonus_tribe: bool = not turn_bonus_tribe.is_empty() and _has_any_tribe(unit, turn_bonus_tribe)
 	if is_turn_bonus_tribe and turn_bonus_attack != 0:
 		unit.temp_atk += turn_bonus_attack

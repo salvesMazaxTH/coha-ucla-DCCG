@@ -121,11 +121,32 @@ func _run() -> void:
 	g._summon(1, after, false, 0)
 	check(g.find_unit(after.uid) == after, "one copy wards exactly one event")
 
-	g.arm_entry_interdiction(0, 6)
-	g.arm_entry_interdiction(0, 6)
+	g = game()
+	for i in 2:
+		ward = hand(g, 1, SPELL)
+		g.play_card(1, ward.uid)
+		finish(g)
+	check(g.players[1].entry_interdictions == [6, 6], "two copies cast during the caster's turn both arm")
 	g._finish_turn()
 	var remote := RemoteState.new("agua", "fogo")
-	remote.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 1))))
-	check(remote.players[0].entry_interdictions == [6, 6], "multiple armed copies survive across turns and online snapshots")
-	check(g.consume_entry_interdiction(1, "eryon", 999, "summon") and g.players[0].entry_interdictions == [6], "one occurrence spends one armed copy")
+	remote.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 0))))
+	check(g.active == 0 and remote.players[1].entry_interdictions == [6, 6], "both copies survive the opponent's turn start and the online snapshot")
+	check(g.consume_entry_interdiction(0, "eryon", 999, "summon") and g.players[1].entry_interdictions == [6], "one occurrence spends one armed copy")
+	g._finish_turn()
+	events = g.flush_events()
+	check(g.active == 1 and g.players[1].entry_interdictions.is_empty()
+		and events.any(func(e): return e.type == "entry_interdiction_expired" and e.player == 1 and e.count == 1),
+		"the remaining copy expires at its caster's turn start")
+	remote.apply_snapshot(JSON.parse_string(JSON.stringify(StateView.snapshot(g, 0))))
+	check(remote.players[1].entry_interdictions.is_empty(), "online snapshot removes expired wards")
+
+	g = game()
+	g.priority = 0
+	ward = hand(g, 0, SPELL)
+	g.play_card(0, ward.uid)
+	finish(g)
+	check(g.active == 1 and g.players[0].entry_interdictions == [6], "a copy cast on the opponent's turn remains armed on that turn")
+	g._finish_turn()
+	check(g.active == 0 and not g.consume_entry_interdiction(1, "eryon", 999, "summon"),
+		"off-turn casting expires at the immediately following caster turn start")
 	quit(failures)

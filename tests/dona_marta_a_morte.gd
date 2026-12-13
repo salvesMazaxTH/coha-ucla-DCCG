@@ -120,4 +120,57 @@ func _run() -> void:
 	g.return_to_hand(enemy)
 	resolve(g)
 	ck(payer.zone == "graveyard" and enemy.zone == "hand" and m.atk == 4, "target leaving makes the ability fizzle without refund or growth")
+	_test_zone_growth()
 	quit(failures)
+
+
+func _test_zone_growth() -> void:
+	var g := game()
+	var m := put(g, 0, ID)
+	var other := Card.new(g._uid(), ID, 0, "hand")
+	g.players[0]["hand"].append(other)
+	remove_by(g, 0, "destroy", put(g, 1, ID))
+	g.check_state()
+	resolve(g)
+	ck(m.atk == 5 and m.hp == 5 and other.lasting_growth_atk == 0, "opposing Marta counts, but growth does not leak to other copies")
+	m.temp_atk = 2
+	g.return_to_hand(m)
+	ck(m.zone == "hand" and m.lasting_growth_atk == 1 and m.lasting_growth_hp == 1, "bounce keeps her own growth")
+	g.players[0]["hand"].erase(m)
+	g.players[0]["deck"].append(m)
+	g._move(m, "deck")
+	g.players[0]["deck"].erase(m)
+	g._summon(0, m, false, 0)
+	ck(m.atk == 5 and m.hp == 5, "deck and replay keep growth but clear temporary bonus")
+	remove_by(g, 1, "destroy", m)
+	g.check_state()
+	ck(m.zone == "graveyard" and m.lasting_growth_atk == 1, "destruction keeps her own growth in graveyard")
+	g.players[0]["graveyard"].erase(m)
+	g._summon(0, m, false, 0)
+	ck(m.atk == 5 and m.hp == 5, "reviving the same card restores growth once")
+
+	g = game()
+	g.players[0]["incarnation"]["card_id"] = ID
+	g.players[0]["incarnation"]["in_zone"] = false
+	g.players[0]["incarnation"]["casts"] = 1
+	m = put(g, 0, ID)
+	m.incarnation = true
+	remove_by(g, 0, "destroy", put(g, 1, "lobo_de_tapete"))
+	g.check_state()
+	resolve(g)
+	remove_by(g, 1, "destroy", m)
+	g.check_state()
+	var sanctuary: Dictionary = g.players[0]["incarnation"]
+	ck(sanctuary["in_zone"] and sanctuary.get("lasting_growth_atk", 0) == 1 and sanctuary.get("lasting_growth_hp", 0) == 1, "commander death stores her growth in sanctuary")
+	ck(StateView.snapshot(g, 0)["players"][0]["incarnation"].get("lasting_growth_atk", 0) == 1, "sanctuary growth is present in online snapshot")
+	g.players[0]["mana_sources"] = [true, true, true, true, true, true, true, true, true, true]
+	g.players[0]["momentum"] = 10
+	g.cast_incarnation(0)
+	resolve(g)
+	var board: Array = g.players[0]["board"].filter(func(c: Card): return c.card_id == ID)
+	ck(board.size() == 1 and board[0].uid != m.uid and board[0].atk == 5 and board[0].hp == 5, "recasting from sanctuary restores growth on new instance")
+	if not board.is_empty():
+		g.players[0]["incarnation"]["casts"] = 30
+		remove_by(g, 1, "banish", board[0])
+		var retired: Card = g.players[0]["deck"][0]
+		ck(g.players[0]["incarnation"].get("retired", false) and retired.card_id == ID and retired.lasting_growth_atk == 1 and retired.lasting_growth_hp == 1, "banishment and forced retirement preserve growth at the bottom of deck")

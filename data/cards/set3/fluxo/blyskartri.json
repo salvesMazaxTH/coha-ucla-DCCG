@@ -36,6 +36,7 @@
         "board"
       ],
       "every_n_events": 2,
+      "marker_id": "impulso",
       "action": "damage",
       "target": "lowest_life_enemy_unit",
       "amount": 3

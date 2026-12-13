@@ -773,6 +773,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 			_combat_system.life_charged.erase(c.uid)
 		c.activated_zone_used = false
 		c.zone_used_effects.clear()
+		c.zone_capped_uses = { } # new stay; old queued zone-limited effects cannot apply to this stay
 		c.provision_bonuses.clear()
 	if to_zone == "hand":
 		if from_zone == "board":
@@ -784,17 +785,26 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	elif to_zone == "sanctuary" and c.incarnation:
 		players[c.owner]["incarnation"]["permanent_buffs"] = c.permanent_buffs.duplicate(true)
 		players[c.owner]["incarnation"]["in_zone"] = true
+	# An Encarnação can be reconstructed as a new instance in the Santuário or on retirement.
+	if c.incarnation and to_zone != "board" and from_zone != to_zone:
+		var incarnation: Dictionary = players[c.owner]["incarnation"]
+		incarnation["lasting_growth_atk"] = c.lasting_growth_atk
+		incarnation["lasting_growth_hp"] = c.lasting_growth_hp
 	if from_zone == "board" and to_zone in ["hand", "sanctuary"] and c.incarnation:
 		var l: Dictionary = players[c.owner]["incarnation"]
 		if int(l.get("provision_return_uid", 0)) == c.uid:
 			l.erase("provision_return_uid")
 	if from_zone == "board" and to_zone != "board":
 		c.destroyed_by_effect_player = -1
+		c.over.erase("thorson_remembered_spell")
+		if _combat_system != null:
+			_combat_system.thorson_block_damage.erase(c.uid)
 		c.requiem_sacrifice_turn = -1
 		c.last_combat_damage_turn = -1
 		c.last_combat_damage_owner = -1
-		c.fragments = 0 # a unit that leaves the board loses its Fragmentos (a death hands them on first)
-		c.clear_counters()
+	if from_zone != to_zone and from_zone in ["board", "relics", "equipped", "enchantments"]:
+		# Death captures any explicitly inherited markers before moving the old card.
+		c.clear_zone_markers()
 	if to_zone != "graveyard":
 		c.pending_self_revive_turn = 0 # a delayed return only makes sense while waiting in the graveyard
 		c.pending_self_revive_half_life = false
@@ -1643,7 +1653,9 @@ func _incarnation_leaves(p: int, dead_uid := 0) -> void:
 		emit_event({"type": "provision_commander_return", "player": p, "card_id": l["card_id"], "cost": incarnation_cost(p)})
 		return
 	l["retired"] = true
-	players[p]["deck"].insert(0, Card.new(_uid(), l["card_id"], p, "deck")) # draws pop the back
+	var retiring := Card.new(_uid(), l["card_id"], p, "deck")
+	retiring.add_lasting_growth(int(l.get("lasting_growth_atk", 0)), int(l.get("lasting_growth_hp", 0)))
+	players[p]["deck"].insert(0, retiring) # draws pop the back
 	emit_event({ "type": "incarnation_retired", "player": p, "card_id": l["card_id"] })
 
 
@@ -1850,7 +1862,7 @@ func _since_last_turn(p: int, kind: String) -> int:
 ## Never below 0, or below the effect's "min_cost".
 func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 	# per-copy discounts; stacks with cost_reduction, same "min_cost" floor
-	if card != null and card.zone == "exile" and card.prepared_turn >= 0:
+	if card != null and card.zone == "exile" and (card.prepared_turn >= 0 or card.over.get("thorson_exiled_spell", false)):
 		return 0
 	var c := int(cd["cost"]) - (card.discount + card.turn_discount if card != null else 0)
 	if card != null:
@@ -1869,6 +1881,10 @@ func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 				n = int(players[p]["unspent_turns"])
 			"allied_plants_or_tokens":
 				n = allied_plants_or_tokens(p)
+			"allied_board_attack":
+				for ally: Card in players[p]["board"]:
+					if hp_left(ally) > 0:
+						n += atk_of(ally)
 			"own_graveyard_cards":
 				n = players[p]["graveyard"].size() / maxi(1, int(e.get("divisor", 1)))
 			"unspent_momentum":
@@ -2390,6 +2406,8 @@ func effect_choice_targets(index: int) -> Array:
 	if index < 0 or index >= options.size():
 		return []
 	var option: Dictionary = options[index]
+	if option.has("thorson_spell"):
+		return _thorson_choice_targets(int(pending_effect_choice["player"]), option)
 	return ChoiceOptions.targets(
 		self,
 		int(pending_effect_choice["player"]),
@@ -2404,6 +2422,8 @@ func effect_choice_available(index: int) -> bool:
 	if index < 0 or index >= options.size():
 		return false
 	var option: Dictionary = options[index]
+	if option.has("thorson_spell") and target_spec(option["effects"]) != "":
+		return not effect_choice_targets(index).is_empty()
 	return ChoiceOptions.available(
 		self,
 		int(pending_effect_choice["player"]),
@@ -3241,7 +3261,7 @@ func _castable_card(p: int, uid: int) -> Card:
 		if c.uid == uid and is_requiem(c):
 			return c
 	for c: Card in players[p]["exile"]:
-		if c.uid == uid and (is_prepared_ready(p, c) or is_plunder_ready(p, c) or c.exile_discount_turn >= 0):
+		if c.uid == uid and (is_prepared_ready(p, c) or is_plunder_ready(p, c) or c.exile_discount_turn >= 0 or c.over.get("thorson_exiled_spell", false)):
 			return c
 	return null
 
@@ -3494,6 +3514,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	var from_graveyard := inst.zone == "graveyard" # Réquiem
 	var from_exile := inst.zone == "exile"
 	var from_prepared := from_exile and inst.prepared_turn >= 0
+	var from_thorson := from_exile and bool(inst.over.get("thorson_exiled_spell", false))
 	var plunder_group := inst.plunder_group if from_exile else 0
 	var cd := CardDB.card(inst.card_id)
 	if cd.get("type", "") == "provision":
@@ -3517,7 +3538,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	if spec2 != "" and ((target2 == target and not cd.get("same_target_ok", false)) or not valid_targets(p, spec2).has(target2)):
 		return []
 	var pl: Dictionary = players[p]
-	var discount_amulets := _applicable_discount_equipment(p, cd) # read before paying: the discount is for the first spell only
+	var discount_amulets := [] if from_thorson else _applicable_discount_equipment(p, cd) # read before paying: the discount is for the first spell only
 	var paid_cost := cost_of(p, cd, inst) + (counter_extra(cd, target) if spec == "enemy_stack" else 0)
 	var aimed := [target] if not sacrifice and cd["type"] != "unit" and spec != "" else []
 	if spec2 != "" and not cd.has("extra_cost"):
@@ -3583,6 +3604,8 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		if cd["type"] == "spell":
 			_announce_spell_cast(p, inst, cd)
 		var echo_fields := { }
+		if from_thorson:
+			echo_fields["thorson_first_copy"] = true
 		if cd["type"] == "spell" and int(pl["spell_echo_source"]) != 0:
 			echo_fields["echo_source"] = int(pl["spell_echo_source"]) # this cast is repeated once it resolves
 			pl["spell_echo_source"] = 0
@@ -3661,6 +3684,7 @@ func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int
 	pl["incarnation"]["casts"] += 1
 	var c := Card.new(_uid(), pl["incarnation"]["card_id"], p)
 	c.permanent_buffs = pl["incarnation"].get("permanent_buffs", { }).duplicate(true)
+	c.add_lasting_growth(int(pl["incarnation"].get("lasting_growth_atk", 0)), int(pl["incarnation"].get("lasting_growth_hp", 0)))
 	_note_card_played(p, CardDB.card(c.card_id)) # casting from the Santuário is playing a card too
 	emit_event({ "type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "incarnation": true, "cost": paid_cost })
 	if must_banish:
@@ -3899,8 +3923,8 @@ func transform_into(c: Card, into_id: String, fire_enter := true, lunar := false
 	# to it); debuffs are not inherited. Only the printed numbers change. Equipment is left out here
 	# because it is added back further down.
 	var old_printed: Dictionary = c.data()
-	var carried_atk: int = c.atk - int(old_printed.get("atk", 0))
-	var carried_hp: int = c.hp - int(old_printed.get("hp", 0))
+	var carried_atk: int = c.atk - int(old_printed.get("atk", 0)) - c.counters
+	var carried_hp: int = c.hp - int(old_printed.get("hp", 0)) - c.counters
 	for worn in c.equipped_cards:
 		carried_atk -= int(worn.worn_grant.get("atk", 0))
 		carried_hp -= int(worn.worn_grant.get("hp", 0))
@@ -3917,8 +3941,8 @@ func transform_into(c: Card, into_id: String, fire_enter := true, lunar := false
 	c.used_turn = { }
 	# the "every N events" counts are keyed by effect index, which means something else on the new card
 	c.trigger_counts = { }
-	c.atk = int(cd["atk"]) + maxi(0, carried_atk) # the stat_sources notes stay: they still explain the carried part
-	c.hp = int(cd["hp"]) + maxi(0, carried_hp)
+	c.atk = int(cd["atk"]) + c.counters + maxi(0, carried_atk) # same unit, same +1/+1 counters
+	c.hp = int(cd["hp"]) + c.counters + maxi(0, carried_hp)
 	if kws.has("escudo"):
 		c.shield = true
 	c.magic_shield = c.magic_shield or kws.has("escudo_magico")
@@ -4280,6 +4304,8 @@ func choose_search(p: int, card_uid: int) -> Array:
 		return _finish_destroy_payment(p, card_uid)
 	if pending_search.has("enemy_grave_banish"):
 		return _finish_enemy_grave_banish(p, card_uid)
+	if pending_search.get("thorson_imprint", false):
+		return _finish_thorson_imprint(p, card_uid)
 	if pending_search.get("summon_from", false):
 		return _finish_summon_from(p, card_uid)
 	if card_uid == 0 and pending_search.get("hand_summon", false):
@@ -4799,6 +4825,9 @@ func _summon(
 
 	_move(c, "board")
 	insert_board_card(p, c, slot)
+	var starting_counters := int(summon_data.get("starting_counters", 0))
+	if starting_counters > 0:
+		c.add_counters(starting_counters, String(summon_data.get("counter_source", "")))
 	if summon_data.get("half_life", false):
 		refresh_scaling()
 		c.damage = floori(float(c.hp_total()) * 0.5)
@@ -4916,7 +4945,7 @@ func _trigger_enter(p: int, c: Card, effects: Array, target: int, respond: bool,
 
 
 ## Each spell arms its own one-use ward. These are public player state, so snapshots
-## and previews keep the same number and ordering. No turn limit.
+## and previews keep the same number and ordering until the caster starts their next turn.
 func arm_entry_interdiction(p: int, maximum: int) -> void:
 	var wards: Array = players[p].get("entry_interdictions", [])
 	wards.append(maxi(0, maximum))
@@ -5006,6 +5035,9 @@ func _apply_maestria(p: int) -> void:
 
 func _emit_spell_event(event_type: String, p: int, spell: Card, cd: Dictionary) -> void:
 	var event := GameEvent.new(event_type, p, spell)
+	# Cast listeners need the caster-relative turn and the actual card speed.
+	event.data["quick_spell"] = speed_of(cd) in ["rapido", "instantaneo"]
+	event.data["off_turn"] = active != p
 	for essence_id in CardDB.essences_of(cd):
 		event.data["essence_" + String(essence_id)] = true
 	for element_id in CardDB.elements_of(cd):
@@ -5628,6 +5660,147 @@ func _create_grave_to_hand_fallback(p: int, card_id: String) -> void:
 		return
 	var effect := EffectRegistry.parse({"action": "add_card", "target": "none", "card": card_id, "to": "hand"})
 	effect.apply_to(EffectContext.new(self, p, ""), 0)
+
+
+func _thorson_eligible(card: Card) -> bool:
+	var cd := CardDB.card(card.card_id)
+	return cd.get("type", "") == "spell" and CardDB.has_essence(cd, "tormenta") and int(cd["cost"]) <= 4
+
+
+func begin_thorson_imprint(context: EffectContext) -> void:
+	var p := context.controller
+	var options: Array = []
+	for card: Card in players[p]["graveyard"]:
+		if _thorson_eligible(card):
+			options.append({"uid": card.uid, "card_id": card.card_id})
+	if options.is_empty():
+		return
+	pending_search = {"player": p, "source_uid": context.self_uid, "cards": options, "thorson_imprint": true, "grave_owner": p}
+	search_return = phase
+	phase = "search"
+	emit_event({"type": "search_reveal", "player": p, "source_uid": context.self_uid, "cards": options})
+
+
+func _finish_thorson_imprint(p: int, card_uid: int) -> Array:
+	var original: Card = null
+	for card: Card in players[p]["graveyard"]:
+		if card.uid == card_uid and _thorson_eligible(card):
+			original = card
+			break
+	if original == null:
+		return []
+	var source := find_unit(int(pending_search["source_uid"]))
+	pending_search.clear()
+	phase = search_return
+	players[p]["graveyard"].erase(original)
+	players[p]["banished"].append(original)
+	_move(original, "banished")
+	_emit_banish(original, p, 0)
+	if source != null and source.owner == p:
+		source.over["thorson_remembered_spell"] = original.card_id
+	var copy := Card.new(_uid(), original.card_id, p, "exile")
+	copy.over["thorson_exiled_spell"] = true
+	copy.banish_after_cast = true
+	players[p]["exile"].append(copy)
+	emit_event({"type": "exile", "player": p, "uid": copy.uid, "card_id": copy.card_id})
+	check_state()
+	stack_system().after_search()
+	stack_system().settle()
+	return flush_events()
+
+
+func _thorson_choice_targets(p: int, option: Dictionary) -> Array:
+	var cd := CardDB.card(String(option["thorson_spell"]))
+	var second: bool = option.get("second", false)
+	var first := int(option.get("first_target", 0))
+	var spec := second_spec(cd) if second else card_spec(cd)
+	var out: Array = []
+	for target: int in valid_targets(p, spec, 0, false, [] if second else cd.get("effects", [])):
+		if second and target == first and not cd.get("same_target_ok", false):
+			continue
+		if spec == "enemy_stack" and counter_extra(cd, target) < 0:
+			continue
+		if not _thorson_affordable(p, cd, first if second else target, target if second else 0):
+			continue
+		if not second and second_spec(cd) != "" and _thorson_choice_targets(p, {
+			"thorson_spell": option["thorson_spell"], "first_target": target, "second": true,
+		}).is_empty():
+			continue
+		out.append(target)
+	return out
+
+
+func _thorson_affordable(p: int, cd: Dictionary, target: int, target2: int) -> bool:
+	var tax := repulsao_tax(p, [target, target2] if not cd.has("extra_cost") else [target])
+	var extra := maxi(0, counter_extra(cd, target)) if card_spec(cd) == "enemy_stack" else 0
+	return tax <= budget(p, _battery_pays_card(cd)) and tax + extra <= budget(p, _battery_pays_card(cd), cd)
+
+
+func offer_thorson_spell(context: EffectContext, first_target := 0, second := false) -> void:
+	var source := find_unit(context.self_uid)
+	if source == null or not combat_system().declared_attackers.has(source.uid):
+		return
+	var spell_id := String(source.over.get("thorson_remembered_spell", ""))
+	if spell_id.is_empty():
+		return
+	var cd := CardDB.card(spell_id)
+	if is_play_restricted(context.controller, cd) or not play_condition_met(context.controller, cd):
+		return
+	var spec := second_spec(cd) if second else card_spec(cd)
+	var needs_second := not second and second_spec(cd) != ""
+	if spec == "" and needs_second:
+		offer_thorson_spell(context, 0, true)
+		return
+	var effect := {
+		"action": "thorson_spell", "mode": "pick_second" if needs_second else "cast",
+		"target": spec if spec != "" else "none", "first_target": first_target, "second": second,
+	}
+	var title := "Escolher segundo alvo" if second else "Lançar %s" % cd["name"]
+	var option := {
+		"title": title, "detail": String(cd.get("text", "")), "effects": [effect],
+		"thorson_spell": spell_id, "first_target": first_target, "second": second,
+	}
+	begin_effect_choice(context, {
+		"skip_if_only_pass": true,
+		"options": [option, {"title": "Não lançar", "skip": true, "effects": [{"action": "shout", "target": "none"}]}],
+	})
+
+
+func cast_thorson_spell(context: EffectContext, effect: Dictionary) -> void:
+	var source := find_unit(context.self_uid)
+	if source == null or source.owner != context.controller or not combat_system().declared_attackers.has(source.uid):
+		return
+	var p := context.controller
+	var spell_id := String(source.over.get("thorson_remembered_spell", ""))
+	if spell_id.is_empty():
+		return
+	var cd := CardDB.card(spell_id)
+	var second: bool = effect.get("second", false)
+	var spec := card_spec(cd)
+	var spec2 := second_spec(cd)
+	var target := int(effect["first_target"]) if second else (context.chosen_target if spec != "" else 0)
+	var target2 := context.chosen_target if second else 0
+	if spec != "" and not _thorson_choice_targets(p, {"thorson_spell": spell_id}).has(target):
+		return
+	if spec2 != "" and not _thorson_choice_targets(p, {"thorson_spell": spell_id, "first_target": target, "second": true}).has(target2):
+		return
+	if not _thorson_affordable(p, cd, target, target2):
+		return
+	var tax := repulsao_tax(p, [target, target2] if not cd.has("extra_cost") else [target])
+	var paid := tax + (maxi(0, counter_extra(cd, target)) if spec == "enemy_stack" else 0)
+	_pay(p, paid, _battery_pays_card(cd), cd, tax)
+	if tax > 0:
+		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
+	if cd.has("extra_cost"):
+		_pay_extra_cost(cd["extra_cost"], target2)
+		if phase == "over":
+			return
+	var uid := _uid()
+	combat_system().thorson_block_damage[source.uid] = true
+	_note_card_played(p, cd)
+	emit_event({"type": "play", "player": p, "uid": uid, "card_id": spell_id, "source_uid": source.uid, "target": target, "target2": target2, "cost": paid})
+	_announce_spell_cast(p, Card.new(uid, spell_id, p, "stack"), cd)
+	stack_system().push(p, "card", uid, spell_id, target, speed_of(cd), target2, false, {"virtual": true, "source_uid": source.uid, "thorson_repeat": true})
 
 
 ## Offers the matching cards in p's graveyard; the pick creates a fresh hand copy and leaves the original behind.
@@ -6281,8 +6454,8 @@ func has_aimed_dodge(unit: Card) -> bool:
 	return unit.aimed_dodge_turn == turn and unit.dodge_turn != turn and has_kw(unit, "esquiva")
 
 
-func deal_damage(t: int, amount: int, source: Card, shot_origin_uid := 0) -> int:
-	return _deal_damage_internal(t, amount, source, false, "", false, shot_origin_uid)
+func deal_damage(t: int, amount: int, source: Card, shot_origin_uid := 0, context: EffectContext = null) -> int:
+	return _deal_damage_internal(t, amount, source, false, "", false, shot_origin_uid, context)
 
 
 func deal_combat_damage(target_uid: int, amount: int, source: Card) -> int:
@@ -6341,7 +6514,7 @@ func _reflect_combat_damage(t: int, source: Card) -> int:
 	return own_leader
 
 
-func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0) -> int:
+func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0, context: EffectContext = null) -> int:
 	if amount <= 0:
 		return 0
 	t = _reflect_combat_damage(t, source)
@@ -6467,6 +6640,9 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		if shot_origin_uid != 0:
 			damage_event["shot_origin_uid"] = shot_origin_uid
 		emit_event(damage_event)
+		if context != null and context.thorson_first_copy and c.owner != context.controller and c.hp_left() > 0 and not context.thorson_stun_hits.has(c.uid):
+			context.thorson_stun_hits[c.uid] = true
+			StunEffect.new().apply(context, c.uid)
 		var unit_hurt := GameEvent.new("unit_damaged", c.owner, c)
 		unit_hurt.other_uid = src_uid
 		unit_hurt.amount = amount
@@ -7785,6 +7961,11 @@ func _start_turn(p: int, draw: bool) -> void:
 	var pl: Dictionary = players[p]
 	var next_orb_count := next_turn_mana_orb_count(p)
 	pl["own_turns_started"] += 1
+	var expired_wards: Array = pl["entry_interdictions"]
+	if not expired_wards.is_empty():
+		var expired_count := expired_wards.size()
+		expired_wards.clear()
+		emit_event({"type": "entry_interdiction_expired", "player": p, "count": expired_count})
 	# a new round begins for p: what was healed/dealt since their previous turn started becomes "last round"
 	pl["healing_last_round"] = int(pl["healing_this_round"])
 	pl["healing_this_round"] = 0
@@ -8750,7 +8931,7 @@ func plunder(p: int, amount: int) -> Array:
 func prepared_cards(p: int) -> Array:
 	var out: Array = []
 	for c: Card in players[p]["exile"]:
-		if c.owner == p and (c.prepared_turn >= 0 or c.exile_discount_turn >= 0 or is_plunder_ready(p, c)):
+		if c.owner == p and (c.prepared_turn >= 0 or c.exile_discount_turn >= 0 or is_plunder_ready(p, c) or c.over.get("thorson_exiled_spell", false)):
 			out.append(c)
 	return out
 

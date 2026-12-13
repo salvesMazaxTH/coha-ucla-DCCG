@@ -1,0 +1,37 @@
+{
+  "name": "Thorson",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "tormenta",
+  "element": "raio",
+  "tribe": [
+    "semideus"
+  ],
+  "cost": 8,
+  "atk": 7,
+  "hp": 8,
+  "keywords": [
+    "rapidez:1",
+    "armadura:1",
+    "sobrepujanca"
+  ],
+  "art": "tormenta/thorson.webp",
+  "hit_fx": "raio",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "thorson_spell",
+      "target": "none",
+      "mode": "imprint"
+    },
+    {
+      "trigger": "on_attack",
+      "action": "thorson_spell",
+      "target": "none",
+      "mode": "repeat"
+    }
+  ],
+  "text": "Ao Entrar: Bane do seu cemitério um feitiço de Tormenta de custo (4) ou menor. Exila uma cópia jogável de graça. Se ela ferir uma criatura inimiga, Atordoa essa criatura.\nAo Atacar: Você pode lançar outra cópia de graça. Se lançar, Thorson causa 2 de dano a cada criatura que o bloquear neste combate.",
+  "flavor": ""
+}

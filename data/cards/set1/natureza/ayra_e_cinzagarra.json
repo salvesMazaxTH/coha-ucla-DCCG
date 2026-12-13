@@ -24,7 +24,7 @@
       "target": "none",
       "options": [
         {
-          "title": "Ganhar +1/+1 permanente",
+          "title": "Receber 1 marcador +1/+1",
           "effects": [
             {
               "action": "put_counters",
@@ -55,7 +55,7 @@
       "target": "none",
       "options": [
         {
-          "title": "Conceder +1/+1 permanente e Rompante neste turno",
+          "title": "Colocar 1 marcador +1/+1 e dar Rompante neste turno",
           "effects": [
             {
               "action": "put_counters",
@@ -84,6 +84,6 @@
       ]
     }
   ],
-  "text": "Ao Atacar: você pode conceder +1/+1 permanente a esta criatura.\nAo Entrar um Aliado (exceto ficha): você pode conceder +1/+1 permanente à criatura que entrou e dar Rompante a ela até o fim do turno.",
+  "text": "Ao Atacar: você pode colocar 1 marcador +1/+1 nesta criatura.\nAo Entrar um Aliado (exceto ficha): você pode colocar 1 marcador +1/+1 na criatura que entrou e dar Rompante a ela até o fim do turno.",
   "flavor": "O urso não obedece. Caminha ao lado dela porque quer."
 }

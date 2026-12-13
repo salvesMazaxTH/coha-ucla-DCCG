@@ -32,6 +32,9 @@ Antes de propor ou escrever uma carta, leia por inteiro, se estiverem disponíve
 
 - Prefira o wording descritivo do jogo ("compra 1 carta"), sem copiar o imperativo de Magic. Use "você" quando evita ambiguidade sobre quem age ou recebe o efeito. Mantenha a terminologia de Momentum do UCLA 1.
 
+- **Marcadores de carta** (inclusive +1/+1, Impulso e marcadores de status) só existem enquanto aquela carta está em jogo, na sua zona atual (campo, área de artefatos etc.). Por padrão, limpe-os no motor assim que a carta mudar de zona, salvo regra explícita da carta. Mudar de posição, de controle ou de forma sem mudar de zona não é sair daquela zona. Uma instrução explícita de transferir marcadores pode ler os valores antes da limpeza.
+- Use `put_counters` e escreva «marcador +1/+1» para os ganhos permanentes simétricos que não devem acompanhar a carta entre zonas. Não converta bônus temporários, de um atributo só, efeitos de aura ou ganhos que deliberadamente acompanham a carta entre zonas (ex.: Dona Marta) em marcadores. Marcadores do jogador/Líder não são marcadores da carta no Santuário.
+
 ## 3. Varie autoria, espécies e tom
 
 - Não parta sempre de humanos nem de humor. Varie espécies, formatos de nomes e tom entre cartas novas. Se o nome é cômico, a arte precisa acompanhar a piada; se é sério, não faça a arte parecer meme.

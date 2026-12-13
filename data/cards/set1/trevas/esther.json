@@ -25,16 +25,17 @@
           "amount": 2
         },
         {
-          "action": "buff",
+          "action": "put_counters",
           "target": "self",
-          "atk": 1,
-          "hp": 1,
           "per": "sacrificed_atk",
-          "keywords": ["rompante"]
+          "keywords": [
+            "rompante"
+          ],
+          "amount": 1
         }
       ]
     }
   ],
-  "text": "Ao Entrar: você pode sacrificar outra criatura aliada; se o fizer, seu Líder sofre 2 de dano e esta criatura ganha Rompante e +X/+X permanente, onde X é o Ataque da criatura sacrificada.",
+  "text": "Ao Entrar: você pode sacrificar outra criatura aliada; se o fizer, seu Líder sofre 2 de dano e esta criatura ganha Rompante e recebe X marcadores +1/+1, onde X é o Ataque da criatura sacrificada.",
   "flavor": ""
 }

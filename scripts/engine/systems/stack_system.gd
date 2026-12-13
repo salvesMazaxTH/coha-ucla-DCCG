@@ -293,6 +293,7 @@ func resolve_stack() -> void:
 				resolve_context.forced_target = item.get("forced_target", false)
 				resolve_context.second_target = int(item.get("target2", 0))
 				resolve_context.paid_armor = int(item.get("armor_paid", 0))
+				resolve_context.thorson_first_copy = bool(item.get("thorson_first_copy", false))
 				resolve_context.self_uid =int(item["uid"]) if item["kind"] in ["unit_ability", "artifact_equip"] else 0
 				game._spell_resolving = item["kind"] == "card" and CardDB.card(item["card_id"]).get("type", "") == "spell"
 				game._run_effects(resolve_context, effects)
@@ -327,7 +328,9 @@ func resume_choice_resolution() -> void:
 func _complete_resolved_item(item: Dictionary, gone: bool) -> void:
 	var p: int = item["player"]
 	if item.get("virtual", false):
-		pass # cast by a unit: there is no card to send anywhere
+		if item.get("thorson_repeat", false) and not gone:
+			game._announce_spell_resolved(p, take_stack_card(item), CardDB.card(item["card_id"]))
+		# Virtual casts have no card to send anywhere.
 	elif item["kind"] == "card":
 		var played := take_stack_card(item)
 		if CardDB.is_relic(CardDB.card(item["card_id"])) and not gone:

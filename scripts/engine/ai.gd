@@ -222,7 +222,7 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 						score += benefit * balance
 				elif effect.get("action", "") == "draw":
 					score += benefit * 1.5 * float(effect.get("amount", 1))
-				elif effect.get("action", "") in ["buff", "heal_unit", "heal_leader", "add_dot"]:
+				elif effect.get("action", "") in ["buff", "put_counters", "heal_unit", "heal_leader", "add_dot"]:
 					score += benefit
 			if unit != null:
 				var sign := 1.0 if unit.owner != p else -1.0
@@ -1570,7 +1570,7 @@ static func _effects_that_use_the_pick(source) -> Array:
 ## A harmless Ao Sobreviver a Dano (nothing good for the unit) does not count: damaging it is just as fine.
 static func _punishes_surviving_damage(unit: Card) -> bool:
 	for effect in unit.data().get("effects", []):
-		if effect.get("trigger", "") == "on_survive_damage" and effect.get("action", "") == "buff":
+		if effect.get("trigger", "") == "on_survive_damage" and effect.get("action", "") in ["buff", "put_counters"]:
 			return true
 	return false
 
@@ -1657,7 +1657,7 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 	var friendly := spec in ["ally_unit", "other_ally_unit", "ally_or_own_leader", "ally_fragment_bearer"]
 	if not friendly:
 		for effect in effects:
-			if effect.get("action") == "buff":
+			if effect.get("action") in ["buff", "put_counters"]:
 				friendly = true
 	var marker_effects := _marker_only_effects(effects) # non-empty when the pick only receives markers
 	var best_uid := 0
@@ -1683,7 +1683,7 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 			if friendly:
 				var buff_effect: Dictionary = { }
 				for effect in effects:
-					if effect.get("action") == "buff":
+					if effect.get("action") in ["buff", "put_counters"]:
 						buff_effect = effect
 						break
 				if not buff_effect.is_empty() and not _buff_target_is_worth_it(g, unit, buff_effect):
@@ -2407,8 +2407,9 @@ static func _buff_target_is_worth_it(g: GameState, unit: Card, effect: Dictionar
 	if (effect.get("temp", false) or int(effect.get("critico_temp", 0)) > 0) \
 			and not _temporary_buff_allows_sick_unit_trade(g, unit, effect):
 		return false
-	var atk_gain := int(effect.get("atk", 0)) + int(effect.get("atk_temp", 0))
-	var hp_gain := int(effect.get("hp", 0)) + int(effect.get("hp_temp", 0))
+	var counters := int(effect.get("amount", 1)) if effect.get("action") == "put_counters" else 0
+	var atk_gain := counters + int(effect.get("atk", 0)) + int(effect.get("atk_temp", 0))
+	var hp_gain := counters + int(effect.get("hp", 0)) + int(effect.get("hp_temp", 0))
 	var enemy: int = g.opponent(unit.owner)
 	var leader_hp: int = int(g.players[unit.owner]["leader_hp"])
 	var enemy_strike := _board_strike_total(g, enemy)
@@ -2744,10 +2745,10 @@ static func _face_damage_of_hand_card(g: GameState, p: int, card_data: Dictionar
 ## them), or {} when the ability has none.
 static func _attack_buff_effect(effects: Array) -> Dictionary:
 	for effect in effects:
-		if (effect.get("action", "") != "buff" or not effect.get("target", "") in ["self", "ally_unit", "all_ally_units"]):
+		if (effect.get("action", "") not in ["buff", "put_counters"] or not effect.get("target", "") in ["self", "ally_unit", "all_ally_units"]):
 			continue
 		var tribe_bonus: Dictionary = effect.get("tribe_temp_bonus", { })
-		if int(effect.get("atk", 0)) > 0 or int(tribe_bonus.get("atk", 0)) > 0:
+		if int(effect.get("atk", 0)) > 0 or int(tribe_bonus.get("atk", 0)) > 0 or effect.get("action") == "put_counters":
 			return effect
 	return { }
 
@@ -2761,7 +2762,8 @@ static func _attack_gain_of_buff(g: GameState, p: int, buff: Dictionary, unit: C
 		multiplier = g.artifact_count(p)
 	elif per != "":
 		multiplier = 0
-	var gain := int(buff.get("atk", 0)) * multiplier
+	var atk := int(buff.get("amount", 1)) if buff.get("action") == "put_counters" else int(buff.get("atk", 0))
+	var gain := atk * multiplier
 	var tribe_bonus: Dictionary = buff.get("tribe_temp_bonus", { })
 	var unit_tribes: Array = CardDB.card(unit.card_id).get("tribe", [])
 	for tribe in tribe_bonus.get("tribe", []):

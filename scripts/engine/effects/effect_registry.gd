@@ -23,6 +23,7 @@ const ReflectCombatDamageEffectScript = preload("res://scripts/engine/effects/re
 const ConfiscateArmorEffectScript = preload("res://scripts/engine/effects/confiscate_armor_effect.gd")
 
 static var ACTIONS: Dictionary = {
+	"thorson_spell": preload("res://scripts/engine/effects/thorson_spell_effect.gd"),
 	"damage": DamageEffect,
 	"sequence": preload("res://scripts/engine/effects/sequence_effect.gd"),
 	"minimum_individual_blocker_atk": StaticEffect,

@@ -140,6 +140,8 @@ static func _is_sustain_effect(effect: Dictionary) -> bool:
 	var action := String(effect.get("action", ""))
 	if action in ["heal_unit", "heal_leader", "heal_full", "leader_max_up"]:
 		return true
+	if action == "put_counters":
+		return int(effect.get("amount", 1)) > 0
 	if action != "buff":
 		return false
 	var keywords: Array = effect.get("keywords", [])
@@ -395,6 +397,8 @@ static func _quality(card: Dictionary) -> float:
 				value = minf(0.22, float(effect.get("amount", 1)) * 0.06)
 			"snowball_level":
 				value = 0.18
+			"put_counters":
+				value = minf(0.18, 0.08 * float(effect.get("amount", 1)))
 			"buff":
 				var stat_delta := absi(int(effect.get("atk", 0))) + absi(int(effect.get("hp", 0))) + absi(int(effect.get("armor", 0)))
 				value = minf(0.18, float(stat_delta) * 0.04)

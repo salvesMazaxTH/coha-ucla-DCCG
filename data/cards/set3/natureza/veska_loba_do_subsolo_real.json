@@ -39,10 +39,9 @@
       "target": "none",
       "then": [
         {
-          "action": "buff",
+          "action": "put_counters",
           "target": "all_ally_units",
-          "atk": 1,
-          "hp": 1
+          "amount": 1
         },
         {
           "action": "draw",
@@ -65,5 +64,5 @@
       ]
     }
   ],
-  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo ou Nobre, suas criaturas ganham +1/+1 permanente. Depois, se você controla 3 ou mais criaturas Lobo e/ou Nobre, compra uma carta."
+  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo ou Nobre, suas criaturas recebem 1 marcador +1/+1 cada. Depois, se você controla 3 ou mais criaturas Lobo e/ou Nobre, compra uma carta."
 }

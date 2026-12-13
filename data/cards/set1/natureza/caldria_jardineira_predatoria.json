@@ -20,10 +20,9 @@
     },
     {
       "trigger": "on_enter",
-      "action": "buff",
+      "action": "put_counters",
       "target": "other_ally_unit",
-      "atk": 1,
-      "hp": 1
+      "amount": 1
     },
     {
       "trigger": "on_death",
@@ -32,6 +31,6 @@
       "card": "mudinha_do_dossel"
     }
   ],
-  "text": "Ao Entrar: invoca uma Flor Voraz (ficha 0/1); você pode conceder +1/+1 permanente a outra criatura aliada à sua escolha.\nAo Morrer: invoca uma Mudinha do Dossel (ficha 0/1).",
+  "text": "Ao Entrar: invoca uma Flor Voraz (ficha 0/1); você pode colocar 1 marcador +1/+1 em outra criatura aliada à sua escolha.\nAo Morrer: invoca uma Mudinha do Dossel (ficha 0/1).",
   "flavor": "Cada poda é uma negociação. Cada fome, uma assinatura."
 }

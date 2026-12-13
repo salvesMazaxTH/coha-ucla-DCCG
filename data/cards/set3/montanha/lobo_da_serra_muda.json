@@ -17,13 +17,12 @@
         }
       },
       "once_per_turn": true,
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1
+      "amount": 1
     }
   ],
-  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo, esta criatura ganha +1/+1 permanente.",
+  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo, esta criatura recebe 1 marcador +1/+1.",
   "name": "Lobo da Serra Muda",
   "essence": "montanha",
   "rarity": "epic",

@@ -16,13 +16,12 @@
   "effects": [
     {
       "trigger": "on_turn_start",
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1,
-      "if": "source_unhurt"
+      "if": "source_unhurt",
+      "amount": 1
     }
   ],
-  "text": "No Início da Sua Manutenção: se estiver ileso, ganha +1/+1 permanente.",
+  "text": "No Início da Sua Manutenção: se estiver ileso, recebe 1 marcador +1/+1.",
   "flavor": "«Não pisa aí. Eu acabei de encerar.»"
 }

@@ -8,6 +8,7 @@ extends Effect
 var card_id := "self"
 var overrides: Dictionary = {}
 var summon_count := 1
+var starting_counters := 0
 var count_from := ""
 var attacker_tribe := ""
 var summons_for_enemy := false
@@ -18,6 +19,7 @@ func _read_parameters(data: Dictionary) -> void:
 	card_id = String(data.get("card", "self"))
 	overrides = data.get("overrides", {})
 	summon_count = maxi(1, int(data.get("count", 1)))
+	starting_counters = maxi(0, int(data.get("starting_counters", 0)))
 	count_from = String(data.get("count_from", ""))
 	attacker_tribe = String(data.get("attacker_tribe", ""))
 	summons_for_enemy = String(data.get("side", "own")) == "enemy"
@@ -39,4 +41,7 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 	for _copy in count:
 		if not game.can_summon_card(receiving_player, summoned_id, overrides):
 			return
-		game._summon(receiving_player, Card.new(game._uid(), summoned_id, receiving_player), false, 0, overrides)
+		var entrance_data := {}
+		if starting_counters > 0:
+			entrance_data = {"starting_counters": starting_counters, "counter_source": context.source_id()}
+		game._summon(receiving_player, Card.new(game._uid(), summoned_id, receiving_player), false, 0, overrides, false, -1, false, false, entrance_data)

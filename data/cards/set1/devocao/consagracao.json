@@ -11,13 +11,20 @@
   "effects": [
     {
       "trigger": "on_play",
-      "action": "buff",
+      "action": "put_counters",
       "target": "ally_unit",
-      "atk": 1,
-      "hp": 1,
-      "bonus_if_tribe": {"tribe": ["divindade", "celestial", "anjo"], "atk": 1, "hp": 1}
+      "bonus_if_tribe": {
+        "tribe": [
+          "divindade",
+          "celestial",
+          "anjo"
+        ],
+        "atk": 1,
+        "hp": 1
+      },
+      "amount": 1
     }
   ],
-  "text": "Concede +1/+1 permanente a uma criatura aliada à sua escolha. Se for Divindade, Celestial ou Anjo, concede +1/+1 a mais.",
+  "text": "Coloca 1 marcador +1/+1 em uma criatura aliada à sua escolha. Se for Divindade, Celestial ou Anjo, coloca 2 em vez de 1.",
   "flavor": "O céu reconhece os seus e, aos outros, só dá um empurrãozinho."
 }

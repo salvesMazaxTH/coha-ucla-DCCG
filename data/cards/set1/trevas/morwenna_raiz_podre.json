@@ -14,11 +14,10 @@
   "effects": [
     {
       "trigger": "on_ally_death",
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1,
-      "cap_atk": 4
+      "amount": 1,
+      "max_per_zone": 4
     },
     {
       "trigger": "on_death",
@@ -27,6 +26,6 @@
       "card": "broto_zumbi"
     }
   ],
-  "text": "Ao Morrer um Aliado: esta criatura ganha +1/+1 (até 4 vezes).\nAo Morrer: invoca uma ficha Broto Zumbi 1/1.",
+  "text": "Ao Morrer um Aliado: ganha 1 marcador +1/+1 (até 4 vezes por passagem em campo).\nAo Morrer: invoca uma ficha Broto Zumbi 1/1.",
   "flavor": "Uma druida enterrada viva, de volta da cova com as raízes por dentro do corpo."
 }

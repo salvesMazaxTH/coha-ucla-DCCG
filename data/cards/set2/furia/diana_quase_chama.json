@@ -21,15 +21,14 @@
   "effects": [
     {
       "trigger": "on_enter",
-      "action": "buff",
+      "action": "put_counters",
       "target": "other_ally_units",
       "only_tribe": [
         "dragonoide"
       ],
-      "atk": 1,
-      "hp": 1
+      "amount": 1
     }
   ],
-  "text": "Ao Entrar: concede +1/+1 permanente aos seus outros Dragonoides.",
+  "text": "Ao Entrar: coloca 1 marcador +1/+1 em cada um dos seus outros Dragonoides.",
   "flavor": "Sete meses no Horizonte e ainda acende vela só de encarar o pavio."
 }

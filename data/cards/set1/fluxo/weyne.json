@@ -31,11 +31,10 @@
       "when": {
         "element_gelo": true
       },
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1,
-      "once_per_turn": true
+      "once_per_turn": true,
+      "amount": 1
     },
     {
       "listen": "spell_cast",
@@ -51,6 +50,6 @@
       "once_per_turn": true
     }
   ],
-  "text": "Ao Entrar: você compra 1 carta.\nCondicional: uma vez por turno, ao lançar um feitiço de Gelo, esta criatura ganha +1/+1 permanente e congela uma criatura inimiga aleatória.",
+  "text": "Ao Entrar: você compra 1 carta.\nCondicional: uma vez por turno, ao lançar um feitiço de Gelo, esta criatura recebe 1 marcador +1/+1 e congela uma criatura inimiga aleatória.",
   "flavor": "Cada feitiço é um motivo pra bater mais forte."
 }

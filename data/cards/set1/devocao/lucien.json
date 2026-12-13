@@ -46,12 +46,11 @@
     },
     {
       "trigger": "on_opp_upkeep",
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1
+      "amount": 1
     }
   ],
-  "text": "Repulsão 2.\nAo Entrar: você pode causar 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início da Manutenção do Oponente: esta criatura ganha +1 de Ataque e +1 de Vida permanentemente.",
+  "text": "Repulsão 2.\nAo Entrar: você pode causar 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início da Manutenção do Oponente: esta criatura recebe 1 marcador +1/+1.",
   "flavor": "Carrega a Luz Sagrada sem pressa. Ela, por conta própria, chega em todo mundo."
 }

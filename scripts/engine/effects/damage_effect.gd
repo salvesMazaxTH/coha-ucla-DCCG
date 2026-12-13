@@ -158,9 +158,9 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	# the neighbours are found before any damage, so they stay the same if the target dies
 	var neighbour_uids := _neighbours_of(game, victim) if adjacent_amount > 0 else []
 	var jump_uid := _jump_after_stunned(game, victim, context.controller) if jump_if_stunned > 0 else 0
-	var damage_dealt := game.deal_damage(target_uid, damage_amount, null)
+	var damage_dealt := game.deal_damage(target_uid, damage_amount, null, 0, context)
 	if jump_uid != 0:
-		game.deal_damage(jump_uid, jump_if_stunned, null, target_uid)
+		game.deal_damage(jump_uid, jump_if_stunned, null, target_uid, context)
 	var heal_block_turns := int(raw.get("block_healing_turns_on_hit", 0))
 	if heal_block_turns > 0 and damage_dealt > 0 and victim != null and game.hp_left(victim) > 0:
 		game.block_healing_on_unit(victim, heal_block_turns)
@@ -168,7 +168,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	if source_gain_per_kill > 0 and victim != null and damage_dealt > 0 and victim.hp_left() <= 0:
 		_grant_kill_bonus(context)
 	for neighbour_uid in neighbour_uids:
-		damage_dealt += game.deal_damage(neighbour_uid, adjacent_amount + amplifier_bonus, null)
+		damage_dealt += game.deal_damage(neighbour_uid, adjacent_amount + amplifier_bonus, null, 0, context)
 	if heals_by_damage_dealt:
 		game._heal_leader(context.controller, damage_dealt, context.heal_origin(), game.find_unit(context.self_uid), true)
 		if heals_source_too:

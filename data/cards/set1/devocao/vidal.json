@@ -26,20 +26,18 @@
     },
     {
       "trigger": "on_enter",
-      "action": "buff",
+      "action": "put_counters",
       "target": "other_ally_unit",
-      "atk": 3,
-      "hp": 3
+      "amount": 3
     },
     {
       "trigger": "on_enter",
-      "action": "buff",
+      "action": "put_counters",
       "target": "other_ally_unit",
       "pick2": true,
-      "atk": 3,
-      "hp": 3
+      "amount": 3
     }
   ],
-  "text": "Ao Entrar: todas as suas criaturas recuperam toda a Vida e são purificadas, e o seu Líder é purificado. Concede +3/+3 permanentes a duas outras criaturas suas, à sua escolha.",
+  "text": "Ao Entrar: todas as suas criaturas recuperam toda a Vida e são purificadas, e o seu Líder é purificado. Coloca 3 marcadores +1/+1 em cada uma de duas outras criaturas aliadas à sua escolha.",
   "flavor": "Ele nunca levantou a mão. Todo mundo ao redor dele, sim."
 }

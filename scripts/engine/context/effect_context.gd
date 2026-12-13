@@ -11,6 +11,8 @@ var banish_visual_group := 0 ## equal only for targets of the same simultaneous 
 var self_uid := 0 ## the unit whose effects these are (0 for spells and leader abilities)
 var other_uid := 0 ## the opposing unit in combat triggers (blocker, attacker, damage source)
 var source_card_id := "" ## the card being resolved from the stack (spells...), "" when a unit's own effect runs
+var thorson_stun_hits: Dictionary = {}
+var thorson_first_copy := false
 var source_speed := "" ## exact speed of a resolved stack item (including activated abilities)
 var dodged_uids: Array[int] = [] ## aimed targets that dodged the current source
 var is_leader_ability := false ## these effects are a Leader's ability
@@ -97,6 +99,8 @@ func for_then_effects() -> EffectContext:
 	child.is_leader_ability = is_leader_ability
 	child.source_speed = source_speed
 	child.dodged_uids = dodged_uids
+	child.thorson_first_copy = thorson_first_copy
+	child.thorson_stun_hits = thorson_stun_hits
 	child.chosen_target = second_target
 	child.second_target = second_target
 	child.dying_card = dying_card
@@ -110,6 +114,8 @@ func for_choice_effects(picked_target: int) -> EffectContext:
 	child.is_leader_ability = is_leader_ability
 	child.source_speed = source_speed
 	child.dodged_uids = dodged_uids
+	child.thorson_first_copy = thorson_first_copy
+	child.thorson_stun_hits = thorson_stun_hits
 	child.chosen_target = picked_target
 	child.second_target = second_target
 	child.forced_target = forced_target

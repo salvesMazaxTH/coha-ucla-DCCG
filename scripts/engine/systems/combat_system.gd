@@ -93,7 +93,11 @@ func _clear_combat_state() -> void:
 	players_to_spend_mana.clear()
 
 
+var thorson_block_damage: Dictionary = {}
+
+
 func _clear_attack_state() -> void:
+	thorson_block_damage.clear()
 	selected_attackers.clear()
 	declared_attackers.clear()
 	life_charged.clear()
@@ -442,6 +446,16 @@ func confirm_blockers(player: int) -> bool:
 			if blocker == null:
 				continue
 			_emit_block_triggers(int(blocker_uid), int(attacker_uid), player)
+	# Block assignments are final; resolve these hits before ordinary combat damage.
+	for uid in declared_attackers:
+		if not thorson_block_damage.has(uid):
+			continue
+		thorson_block_damage.erase(uid)
+		var source := game.find_unit(int(uid))
+		if source == null:
+			continue
+		for blocker_uid in blocker_orders.get(int(uid), []):
+			game.deal_damage(int(blocker_uid), 2, source)
 	game.check_state()
 	return true
 

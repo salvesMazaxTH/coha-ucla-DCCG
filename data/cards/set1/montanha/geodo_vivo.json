@@ -14,13 +14,12 @@
   "effects": [
     {
       "trigger": "on_survive_damage",
-      "action": "buff",
+      "action": "put_counters",
       "target": "self",
-      "atk": 1,
-      "hp": 1,
-      "cap_atk": 2
+      "amount": 1,
+      "max_per_zone": 2
     }
   ],
-  "text": "Ao Sobreviver a Dano: ganha +1/+1 (o Ataque ganho por este efeito vai até +2 no total).",
+  "text": "Ao Sobreviver a Dano: ganha 1 marcador +1/+1 (até 2 vezes por passagem em campo).",
   "flavor": ""
 }
