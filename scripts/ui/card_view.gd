@@ -365,7 +365,7 @@ func _sync_battlefield_stats(cd: Dictionary) -> void:
 	if not is_instance_valid(_battlefield_stats):
 		_battlefield_stats = BattlefieldStatsBadge.new()
 		_battlefield_stats.name = &"BattlefieldStatsBadge"
-		_battlefield_stats.z_index = 16
+		# Draw after our card face by child order, at the same canvas depth as the card.
 		add_child(_battlefield_stats)
 		set_notify_transform(true)
 	var stats := _unit_face_stats(cd)
@@ -2857,7 +2857,7 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	var armor_value := armor_of_view(cd, inst)
 	var shows_use_badge: bool = inst.has("damage") and cd.get("activated", {}).get("exhaust", false)
 	var constants_nullified: bool = inst.get("over", {}).get("constants_nullified", false)
-	var counter_total := int(inst.get("counters", 0))
+	var counter_total := int(inst.get("counters", 0)) if inst.has("damage") else 0
 	var prepared := inst.has("prepared_turn")
 	var total := shown_keywords.size() + (1 if armor_value > 0 else 0) + (1 if shows_use_badge else 0) + (1 if constants_nullified else 0) + (1 if counter_total != 0 else 0) + (1 if prepared else 0)
 	var shrink := SIDE_BADGE_SHRINK if total >= 3 else 1.0
@@ -2917,8 +2917,7 @@ func _counters_badge(c: Vector2, r: float, s: float, amount: int) -> void:
 	draw_arc(c, r * 1.07, 0, TAU, 24, Color(green.lightened(0.4), 0.8), 0.8 * s, true)
 	var label := counter_badge_label(amount)
 	var size := r * (1.0 if absi(amount) < 10 else 0.78)
-	if not battlefield_stats_only:
-		_text(UITheme.font("heavy"), label, c + Vector2(0, size * 0.32), size, Color("#d8ffd8"))
+	_text(UITheme.font("heavy"), label, c + Vector2(0, size * 0.32), size, Color("#d8ffd8"))
 
 ## A full-art card keeps its domain seal in the top-left corner, so its column starts lower. The spacing
 ## closes up when the column would run past the bottom of the art.

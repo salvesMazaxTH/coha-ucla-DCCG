@@ -15,7 +15,6 @@ const AGREEMENT := [
 	["seu Líder e todas as suas criaturas recuperam 3 de Vida", "você ganha 3 de Vida e todas as suas criaturas recuperam 3 de Vida"],
 	["seu Líder e cada criatura aliada recuperam 2 de Vida", "você ganha 2 de Vida e cada criatura aliada recupera 2 de Vida"],
 	["1 de dano ao Líder inimigo para cada Vida que seu Líder e suas criaturas recuperaram", "1 de dano ao jogador adversário para cada ponto de Vida que você ganhou ou que suas criaturas recuperaram"],
-	["Uma criatura aliada ou o seu Líder, à sua escolha, recupera 3 de Vida e é purificado (perde os marcadores de Veneno e Sangramento e, se for uma criatura, perde Queimadura). Se a cura passar do que faltava, concede +1 de Vida máxima permanente ao alvo.", "Você ganha 3 de Vida ou uma criatura aliada à sua escolha recupera 3 de Vida. O alvo perde Veneno e Sangramento. Se for uma criatura, também perde Queimadura e, se a cura exceder a Vida que faltava, recebe +1 de Vida máxima permanente."],
 	["você pode escolher uma criatura aliada ou o seu Líder; o alvo recupera 6 de Vida", "você pode ganhar 6 de Vida ou fazer uma criatura aliada à sua escolha recuperar 6 de Vida"],
 	["seu Líder ou uma criatura aliada recuperar Vida", "você ganhar Vida ou uma criatura aliada recuperar Vida"],
 	["Uma criatura inimiga ou o Líder inimigo não pode recuperar Vida pelos próximos 2 turnos de quem o controla.", "Escolhe o jogador adversário ou uma criatura inimiga. O jogador escolhido não pode ganhar Vida; a criatura escolhida não pode recuperar Vida. Dura 2 turnos de quem controla o alvo."],

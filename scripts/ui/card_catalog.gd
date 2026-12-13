@@ -32,7 +32,7 @@ const ACTION_CATEGORIES := {
 	"Exaure": ["exhaust"],
 	"Silencia": ["silence"],
 	"Remove palavras-chave ou defesas": ["suppress_keyword", "strip_defenses", "strip_armor", "strip_magic_shield"],
-	"Fortalecimento": ["buff", "cap_stats", "tribe_aura", "keyword_aura", "opponent_aura"],
+	"Fortalecimento": ["buff", "put_counters", "cap_stats", "tribe_aura", "keyword_aura", "opponent_aura"],
 	"Recursos": ["gain_momentum", "gain_battery", "raise_max_momentum", "momentum_surge", "momentum_cap", "battery_cap", "spend_all_momentum"],
 	"Redução de custo": ["modify_cost", "modify_cost_cards", "discount_hand", "grant_play_discount", "cost_reduction"],
 	"Devolução à mão": ["return_to_hand"],

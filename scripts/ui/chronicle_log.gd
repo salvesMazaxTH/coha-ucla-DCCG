@@ -253,6 +253,8 @@ func log_event(e: Dictionary) -> void:
 				add_line("%s entrou exaurida (Provocação)" % ("Uma criatura" if tapped_unit == null else _cname(tapped_unit.card_id)))
 		"entry_interdiction_armed":
 			add_line("%s armou um Veto do Limiar" % _pname(e["player"]))
+		"entry_interdiction_expired":
+			add_line("O Veto do Limiar de %s expirou" % _pname(e["player"]))
 		"entry_interdiction_spent":
 			var action := "a invocação" if e["kind"] == "summon" else "o Ao Entrar"
 			add_line("Veto do Limiar anulou %s de %s" % [action, _cname(e["card_id"])])

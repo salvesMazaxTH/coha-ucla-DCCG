@@ -1473,6 +1473,9 @@ func _render_command(p: int, pos: Vector2) -> void:
 		empty.position = pos + Vector2(-1, 115)
 		return
 	var sanctuary_instance := { "permanent_buffs": l.get("permanent_buffs", { }), "incarnation_casts": int(l["casts"]) }
+	if int(l.get("lasting_growth_atk", 0)) != 0 or int(l.get("lasting_growth_hp", 0)) != 0:
+		sanctuary_instance["lasting_growth_atk"] = int(l.get("lasting_growth_atk", 0))
+		sanctuary_instance["lasting_growth_hp"] = int(l.get("lasting_growth_hp", 0))
 	var cost_now := g.incarnation_cost(p)
 	var cost_without_provision := g.incarnation_cost(p, false)
 	var provision_state := g.incarnation_provision_discount_state(p)
@@ -3421,6 +3424,69 @@ func _hand_limit_card_landed() -> void:
 const HAND_EXILE_GAP := 0.9 ## prepared cards sit apart from the playable hand fan.
 
 
+func _hand_fan_geometry(main_n: int, exile_n: int, cw: float) -> Dictionary:
+	var step: float = minf(cw * 0.85, (TableView.ENEMY_LANE.size.x - 20.0 - cw) / maxf(1.0, main_n - 1))
+	var ang: float = minf(5.0, 36.0 / maxf(1.0, main_n))
+	var fan_w: float = (main_n - 1) * step + cw if main_n > 0 else 0.0
+	var exile_gap: float = cw * HAND_EXILE_GAP if main_n > 0 and exile_n > 0 else 0.0
+	var exile_step: float = cw * 0.85
+	var exile_w: float = (exile_n - 1) * exile_step + cw if exile_n > 0 else 0.0
+	var block_left: float = lane_cx - (fan_w + exile_gap + exile_w) / 2.0
+	var overflow: float = block_left + fan_w + exile_gap + exile_w - (col_x - 16.0)
+	if overflow > 0.0 and exile_n > 0:
+		block_left = maxf(8.0, block_left - overflow)
+	return {
+		"step": step, "angle": ang, "center": block_left + fan_w / 2.0,
+		"exile_x": block_left + fan_w + exile_gap, "exile_step": exile_step,
+	}
+
+
+func _hand_fan_slot(fan: Dictionary, main_n: int, index: int, width: float, rest_y: float) -> Dictionary:
+	if index >= main_n:
+		return {"pos": Vector2(fan["exile_x"] + (index - main_n) * fan["exile_step"], rest_y), "rot": 0.0}
+	var k := index - (main_n - 1) / 2.0
+	return {
+		"pos": Vector2(fan["center"] + k * fan["step"] - width / 2.0, rest_y + k * k * 1.4),
+		"rot": deg_to_rad(k * fan["angle"]),
+	}
+
+
+## The model already owns drawn cards, but the fan only makes room for cards that have landed.
+## Use the same fan math as the resting view and keep the final card size during the animation.
+func hand_arrival_poses(in_flight: Dictionary) -> Dictionary:
+	var hand_count: int = g.players[viewer]["hand"].size()
+	var exile_count := _hand_views_in_order.size() - hand_count
+	var landing_hand := hand_count
+	var landing_exile := exile_count
+	for i in _hand_views_in_order.size():
+		var view: CardView = _hand_views_in_order[i]
+		if in_flight.has(view.uid):
+			if i < hand_count:
+				landing_hand -= 1
+			else:
+				landing_exile -= 1
+	var sc := _hand_scale(hand_count)
+	var cw := CardView.BASE.x * sc
+	var rest_y := _screen_bottom() - CardView.BASE.y * sc * HAND_VISIBLE
+	var final_fan := _hand_fan_geometry(hand_count, exile_count, cw)
+	var compact_fan := _hand_fan_geometry(landing_hand, landing_exile, cw)
+	var poses := {}
+	var landed_idx := 0
+	for i in _hand_views_in_order.size():
+		var view: CardView = _hand_views_in_order[i]
+		if in_flight.has(view.uid):
+			continue
+		var final_slot := _hand_fan_slot(final_fan, hand_count, i, view.size.x, rest_y)
+		var slot := _hand_fan_slot(compact_fan, landing_hand, landed_idx, view.size.x, rest_y)
+		var saved: Dictionary = view.get_meta("rest", {})
+		var pos: Vector2 = slot["pos"] + (saved.get("pos", final_slot["pos"]) - final_slot["pos"])
+		var rot: float = slot["rot"]
+		var pivot := view.pivot_offset
+		poses[view.uid] = {"c": pos + pivot + (view.size / 2.0 - pivot).rotated(rot), "rot": rot, "w": view.size.x}
+		landed_idx += 1
+	return poses
+
+
 func _render_hand(p: int) -> void:
 	var hand: Array = g.players[p]["hand"]
 	var main_n := hand.size()
@@ -3431,17 +3497,7 @@ func _render_hand(p: int) -> void:
 	_hand_views_in_order.clear()
 	var sc := _hand_scale(main_n)
 	var cw: float = CardView.BASE.x * sc
-	var step: float = min(cw * 0.85, (TableView.ENEMY_LANE.size.x - 20.0 - cw) / max(1, main_n - 1))
-	var ang: float = min(5.0, 36.0 / max(1, main_n))
-	var fan_w: float = (main_n - 1) * step + cw if main_n > 0 else 0.0
-	var exile_gap: float = cw * HAND_EXILE_GAP if main_n > 0 and not exiled.is_empty() else 0.0
-	var exile_step: float = cw * 0.85
-	var exile_w: float = (exiled.size() - 1) * exile_step + cw if not exiled.is_empty() else 0.0
-	var block_left: float = lane_cx - (fan_w + exile_gap + exile_w) / 2.0
-	var overflow: float = block_left + fan_w + exile_gap + exile_w - (col_x - 16.0)
-	if overflow > 0.0 and not exiled.is_empty():
-		block_left = maxf(8.0, block_left - overflow)
-	var fan_cx := block_left + fan_w / 2.0
+	var fan := _hand_fan_geometry(main_n, exiled.size(), cw)
 	# MTG Arena style: the hand hangs off the bottom edge of the screen, so only HAND_VISIBLE of each
 	# card shows. Hovered, dragged or selected cards rise by the hidden part and show whole.
 	var hidden_height := CardView.BASE.y * sc * (1.0 - HAND_VISIBLE)
@@ -3487,15 +3543,13 @@ func _render_hand(p: int) -> void:
 			v.drag_ended.connect(_hand_drag_end)
 			v.mouse_entered.connect(_hand_hover.bind(v, true))
 			v.mouse_exited.connect(_hand_hover.bind(v, false))
-		var k := i - (main_n - 1) / 2.0
 		var hand_pivot := Vector2(v.size.x / 2.0, v.size.y)
 		if v.pivot_offset != hand_pivot:
 			v.pivot_offset = hand_pivot
-		var pos := Vector2(fan_cx + k * step - v.size.x / 2.0, rest_y + k * k * 1.4)
-		var rot := deg_to_rad(k * ang)
+		var slot_pose := _hand_fan_slot(fan, main_n, i, v.size.x, rest_y)
+		var pos: Vector2 = slot_pose["pos"]
+		var rot: float = slot_pose["rot"]
 		if in_exile:
-			pos = Vector2(block_left + fan_w + exile_gap + (i - main_n) * exile_step, rest_y)
-			rot = 0.0
 			_mark_prepared_card(v, ready_prepared)
 		if card_data.get("type") == "provision" and not in_exile and g.provision_options(p, hand_card.uid).has(GameState.PROVISION_TRADE):
 			_tag(v, "TROCA DISPONÍVEL", Color("#639f91"))
@@ -3571,6 +3625,9 @@ func _mark_prepared_card(v: CardView, ready: bool) -> void:
 	if v.inst.has("exile_discount_turn"):
 		var exiled_card := g.castable_card(viewer, v.uid)
 		caption = "EXÍLIO · %d" % g.cost_of(viewer, CardDB.card(v.card_id), exiled_card)
+		v.modulate = Color.WHITE
+	if (v.inst.get("over", {}) as Dictionary).get("thorson_exiled_spell", false):
+		caption = "EXÍLIO · 0"
 		v.modulate = Color.WHITE
 	if v.inst.has("plunder_until"):
 		caption = "PILHADA" if int(v.inst["plunder_until"]) > g.turn else "PILHADA · ÚLTIMO TURNO"
@@ -4180,22 +4237,46 @@ func _deck_top_pose(player: int) -> Dictionary:
 
 ## The stack as a pile of full cards at the right edge of the table, oldest on top and the
 ## next one to resolve in front (Arena style). Tap/right-click/hold a card to read it; the
-## front card draws an arrow to what it targets.
+## front card shows its targets by default; hover or pin any visible item to inspect it.
 const STACK_SCALE := 1.3
 const STACK_STEP := 80.0 ## vertical peek per card; shrinks when the pile would not fit
 const STACK_MAX_H := 590.0
 const STACK_MAX := 6
 var _stack_seen := { } ## sid -> true for items already drawn once (only new ones animate in)
+var _stack_preview_layer: Control
+var _stack_preview_items := {}
+var _stack_preview_anchors := {}
+var _stack_preview_buttons := {}
+var _stack_preview_centers := {}
+var _stack_preview_hidden := Vector2.ZERO
+var _stack_preview_top := 0
+var _stack_hover_sid := 0
+var _stack_pinned_sid := 0
+var _stack_page := 0
 
 
 func _render_stack() -> void:
+	_stack_preview_items.clear()
+	_stack_preview_anchors.clear()
+	_stack_preview_buttons.clear()
+	_stack_preview_centers.clear()
+	_stack_preview_hidden = Vector2.ZERO
+	_stack_preview_layer = null
+	_stack_preview_top = 0
+	_stack_hover_sid = 0
 	if g.stack.is_empty():
 		_stack_seen.clear()
+		_stack_pinned_sid = 0
+		_stack_page = 0
 		return
 	var cw := CardView.BASE.x * STACK_SCALE
 	var ch := CardView.BASE.y * STACK_SCALE
-	var items: Array = g.stack.slice(maxi(0, g.stack.size() - STACK_MAX))
-	var hidden: int = g.stack.size() - items.size()
+	var total: int = g.stack.size()
+	var last_page := ceili(float(total) / STACK_MAX) - 1
+	_stack_page = clampi(_stack_page, 0, last_page)
+	var slice_end := total - _stack_page * STACK_MAX
+	var hidden := maxi(0, slice_end - STACK_MAX)
+	var items: Array = g.stack.slice(hidden, slice_end)
 	var pw := cw + 32.0
 	var step := STACK_STEP
 	if items.size() > 1:
@@ -4216,21 +4297,29 @@ func _render_stack() -> void:
 	head.size = Vector2(pw, 22)
 	layer.add_child(head)
 	if hidden > 0:
-		var more := make_label("+%d antigas" % hidden, 12, Color(UITheme.TEXT, 0.55), HORIZONTAL_ALIGNMENT_CENTER, "body")
-		more.position = Vector2(px, py + 30)
-		more.size = Vector2(pw, 14)
-		layer.add_child(more)
+		var older := _stack_page_button("+%d antigas" % hidden, 1)
+		older.position = Vector2(px + pw - older.size.x - 9.0, py + 24)
+		layer.add_child(older)
+		_stack_preview_hidden = older.position + older.size * 0.5
+	if _stack_page > 0:
+		var newer := _stack_page_button("Mais recentes", -1)
+		newer.position = Vector2(px + 9.0, py + 24)
+		layer.add_child(newer)
+		if _stack_preview_hidden == Vector2.ZERO:
+			_stack_preview_hidden = newer.position + newer.size * 0.5
 	var cx := px + 16.0
 	var y0 := py + 44.0
-	var centers := { } ## sid -> center of that card, for arrows that point at a stack item
 	var seen := { }
 	for i in items.size():
 		var it: Dictionary = items[i]
 		var sid: int = it["sid"]
 		seen[sid] = true
 		var pos := Vector2(cx, y0 + step * i)
-		centers[sid] = pos + Vector2(cw, ch) / 2.0
 		var is_front := i == items.size() - 1
+		var strip_h := minf(step, ch)
+		_stack_preview_items[sid] = it
+		_stack_preview_centers[sid] = pos + Vector2(cw / 2.0, strip_h / 2.0)
+		_stack_preview_anchors[sid] = Vector2(px - 4.0, pos.y + strip_h / 2.0)
 		var node: Control
 		if it["kind"] == "ability":
 			node = _stack_ability_card(it, Vector2(cw, ch))
@@ -4263,6 +4352,14 @@ func _render_stack() -> void:
 			node = v
 		node.position = pos
 		layer.add_child(node)
+		node.mouse_entered.connect(_hover_stack_item.bind(sid, true))
+		node.mouse_exited.connect(_hover_stack_item.bind(sid, false))
+		var picks := _stack_item_picks(it)
+		if not picks.is_empty():
+			var preview := _stack_preview_button(sid, picks.values())
+			preview.position = Vector2(cw - 56.0, strip_h - 27.0)
+			node.add_child(preview)
+			_stack_preview_buttons[sid] = preview
 		# owner tab on the left edge: whose spell is whose, at a glance
 		var tab := Panel.new()
 		tab.position = Vector2(cx - 9.0, pos.y + 4.0)
@@ -4293,9 +4390,11 @@ func _render_stack() -> void:
 			var tw := node.create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 			tw.tween_property(node, "modulate:a", 1.0, 0.22)
 			tw.tween_property(node, "position", pos, 0.26)
+	for item: Dictionary in g.stack:
+		seen[int(item["sid"])] = true
 	_stack_seen = seen
 	# caption under the pile: who owns the next thing to resolve, and its speed
-	var top: Dictionary = items[-1]
+	var top: Dictionary = g.stack[-1]
 	var sp: String = { "lento": "Lento", "rapido": "Rápido", "instantaneo": "Instantâneo" }.get(top["speed"], "")
 	var cap := make_label(
 		"%s · %s\nresolve primeiro" % [player_name(top["player"]), sp],
@@ -4304,49 +4403,131 @@ func _render_stack() -> void:
 		HORIZONTAL_ALIGNMENT_CENTER,
 		"body",
 	)
+	if _stack_page > 0:
+		cap.text = "Itens anteriores\nresolvem depois"
 	cap.position = Vector2(px, py + ph - 38.0)
 	cap.size = Vector2(pw, 34)
 	layer.add_child(cap)
-	_stack_arrow(top, centers, Vector2(px - 4.0, y0 + step * (items.size() - 1) + ch / 2.0))
-	_stack_target_badges(top)
+	_stack_preview_top = int(top["sid"]) if _stack_page == 0 else 0
+	if not _stack_preview_items.has(_stack_pinned_sid):
+		_stack_pinned_sid = 0
+	_stack_preview_layer = Control.new()
+	_stack_preview_layer.name = &"StackTargetPreview"
+	_stack_preview_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	layer.add_child(_stack_preview_layer)
+	_refresh_stack_target_preview()
 
 
-## What the front item aims at (a unit, a Leader or another stack item).
-func _stack_arrow(it: Dictionary, centers: Dictionary, from: Vector2) -> void:
-	var t: int = int(it.get("target", 0))
-	if it["kind"] == "block":
-		t = int(it["uid"]) # a Bloqueio points at the unit stepping in
-	if t == 0:
-		return
-	var to := Vector2.ZERO
-	if centers.has(t):
-		to = centers[t]
-	elif views.get(t) is Control and is_instance_valid(views[t]):
-		to = fx_library.pose_of(views[t])["c"]
-	elif g.find_unit(t) != null and g.find_unit(t).is_token():
-		to = _token_shelf_center_local(g.find_unit(t).owner, t)
-	else:
-		return
-	var arrow := AimArrow.new()
-	arrow.from = from
-	arrow.to = to
-	arrow.locked = true
-	layer.add_child(arrow)
+func _stack_page_button(label: String, direction: int) -> Button:
+	var button := Button.new()
+	button.text = label
+	button.custom_minimum_size = Vector2(82, 20)
+	button.size = button.custom_minimum_size
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_size_override("font_size", 11)
+	button.pressed.connect(func():
+		_stack_page += direction
+		_stack_pinned_sid = 0
+		render_table())
+	return button
 
 
-## Number the targets of the spell/ability currently in front of the stack.
-## This keeps the confirmation visible after the second click, including when both
-## picks point at the same unit.
-func _stack_target_badges(it: Dictionary) -> void:
-	var first := int(it.get("target", 0))
+func _stack_item_picks(it: Dictionary) -> Dictionary:
+	var result := {}
+	var first := int(it.get("uid", 0)) if it.get("kind") == "block" else int(it.get("target", 0))
+	if first != 0:
+		result[first] = [1]
 	var second := int(it.get("target2", 0))
-	if first != 0 and views.has(first) and is_instance_valid(views[first]):
-		var numbers: Array = [1]
-		if second == first:
-			numbers.append(2)
-		_add_target_badges(views[first], numbers)
-	if second != 0 and second != first and views.has(second) and is_instance_valid(views[second]):
-		_add_target_badges(views[second], [2])
+	if second != 0:
+		if result.has(second):
+			result[second].append(2)
+		else:
+			result[second] = [2]
+	return result
+
+
+func _stack_preview_button(sid: int, numbers: Array) -> Button:
+	var button := Button.new()
+	button.name = &"PreviewTargets"
+	button.size = Vector2(50, 24)
+	button.text = "ALVOS" if numbers.size() > 1 or numbers[0].size() > 1 else "ALVO"
+	button.tooltip_text = "Mostrar os alvos deste item da Pilha"
+	button.focus_mode = Control.FOCUS_NONE
+	button.toggle_mode = true
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_font_override("font", UITheme.font("heavy"))
+	button.add_theme_font_size_override("font_size", 12)
+	button.add_theme_stylebox_override("normal", UITheme.box(Color("#191424"), 6, Color("#8b74b8"), 1))
+	button.add_theme_stylebox_override("hover", UITheme.box(Color("#302044"), 6, Color("#d5bbff"), 1))
+	button.add_theme_stylebox_override("pressed", UITheme.box(Color("#442b56"), 6, Color("#e4cfff"), 1))
+	button.mouse_entered.connect(_hover_stack_item.bind(sid, true))
+	button.mouse_exited.connect(_hover_stack_item.bind(sid, false))
+	button.pressed.connect(_pin_stack_item.bind(sid))
+	return button
+
+
+func _hover_stack_item(sid: int, entered: bool) -> void:
+	if CardView.touch_ui() or not _stack_preview_items.has(sid):
+		return
+	if entered:
+		_stack_hover_sid = sid
+	elif _stack_hover_sid == sid:
+		_stack_hover_sid = 0
+	_refresh_stack_target_preview()
+
+
+func _pin_stack_item(sid: int) -> void:
+	if not _stack_preview_items.has(sid):
+		return
+	_stack_pinned_sid = 0 if _stack_pinned_sid == sid else sid
+	_refresh_stack_target_preview()
+
+
+func _stack_preview_target(target_id: int) -> Variant:
+	if _stack_preview_centers.has(target_id):
+		return _stack_preview_centers[target_id]
+	if views.get(target_id) is Control and is_instance_valid(views[target_id]):
+		return fx_library.pose_of(views[target_id])["c"]
+	var target := g.find_unit(target_id)
+	if target != null and target.is_token():
+		return _token_shelf_center_local(target.owner, target_id)
+	if _stack_preview_hidden != Vector2.ZERO and g.stack.any(func(it: Dictionary) -> bool: return int(it["sid"]) == target_id):
+		return _stack_preview_hidden
+	return null
+
+
+func _refresh_stack_target_preview() -> void:
+	if not is_instance_valid(_stack_preview_layer):
+		return
+	for child in _stack_preview_layer.get_children():
+		_stack_preview_layer.remove_child(child)
+		child.queue_free()
+	var sid := _stack_hover_sid if _stack_hover_sid != 0 else _stack_pinned_sid
+	if sid == 0:
+		sid = _stack_preview_top
+	for button_sid in _stack_preview_buttons:
+		_stack_preview_buttons[button_sid].set_pressed_no_signal(button_sid == sid)
+	if not _stack_preview_items.has(sid):
+		return
+	var picks := _stack_item_picks(_stack_preview_items[sid])
+	for target_id in picks:
+		var to = _stack_preview_target(target_id)
+		if to == null:
+			continue # no public target position (e.g. the target has already left play)
+		var arrow := AimArrow.new() # the same animated dashed curve as UCLA 3
+		arrow.from = _stack_preview_anchors[sid]
+		arrow.to = to
+		arrow.locked = true
+		arrow.z_index = 32 # above cards, below inspection/menu overlays
+		_stack_preview_layer.add_child(arrow)
+		if picks.size() > 1 or picks[target_id].size() > 1:
+			var tags := PackedStringArray()
+			for n in picks[target_id]:
+				tags.append(str(n))
+			var badge := _stack_pill("ALVO " + " / ".join(tags), SEL)
+			badge.position = to + Vector2(15, -28)
+			badge.z_index = 33
+			_stack_preview_layer.add_child(badge)
 
 
 func _stack_pill(t: String, col: Color) -> PanelContainer:
@@ -4381,7 +4562,7 @@ func _stack_ability_card(it: Dictionary, sz: Vector2) -> Control:
 					_fire_target(sid),
 		)
 	else:
-		pnl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pnl.mouse_filter = Control.MOUSE_FILTER_STOP # hover still inspects a Leader ability
 	pnl.add_theme_stylebox_override("panel", sb)
 	var nm := make_label(String(lead["ability"]["name"]), 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 3)
 	nm.position = Vector2(8, 8)
@@ -4548,6 +4729,8 @@ func _hint() -> String:
 		if g.pending_search.get("scry", false):
 			var scry_place := "o cemitério" if g.pending_search.get("send_to", "bottom") == "graveyard" else "o fundo do deck"
 			return "Toque nas cartas que vão para %s; as outras voltam ao topo, na ordem escolhida." % scry_place
+		if g.pending_search.get("thorson_imprint", false):
+			return "Escolha um feitiço de Tormenta no seu cemitério para banir e copiar."
 		if g.pending_search.get("grave_copy_to_hand", false) and g.pending_search.get("grave_owner", g.pending_search["player"]) != g.pending_search["player"]:
 			return "Escolha um feitiço do cemitério do oponente para copiar."
 		if g.pending_search.get("grave", false) and not g.pending_search.get("grave_optional", false):
@@ -5301,7 +5484,8 @@ func _on_hand_click(v: CardView) -> void:
 		"mulligan":
 			table_overlays.show_overlay(v)
 		"discard":
-			if not v.inst.has("prepared_turn") and not v.inst.has("plunder_until") and not v.inst.has("exile_discount_turn"):
+			if not v.inst.has("prepared_turn") and not v.inst.has("plunder_until") and not v.inst.has("exile_discount_turn") \
+					and not (v.inst.get("over", {}) as Dictionary).get("thorson_exiled_spell", false):
 				_toggle_pick(v.uid, g.players[viewer]["hand"].size() - GameState.HAND_LIMIT)
 		"main", "combat":
 			table_overlays.show_overlay(v) # a click/tap only inspects; playing is drag & drop (no misclicks)

@@ -1523,6 +1523,8 @@ func render_search_reveal() -> void:
 		hint = "Escolha uma carta de qualquer cemitério para banir."
 	elif enemy_grave_banish > 0:
 		hint = CommanderWordingScript.render("Depois do banimento, o Líder inimigo recupera %d de Vida." % int(host.g.pending_search["leader_heal"]), host.commander_rules_enabled())
+	elif host.g.pending_search.get("thorson_imprint", false):
+		hint = "Escolha um feitiço de Tormenta: o original é banido e a cópia fica jogável de graça no Exílio."
 	elif host.g.pending_search.get("grave_copy_to_hand", false) and host.g.pending_search.get("grave_owner", host.g.pending_search["player"]) != host.g.pending_search["player"]:
 		hint = "Escolha um feitiço do cemitério do oponente para copiar. A carta original fica no cemitério."
 	elif host.g.pending_search.get("grave", false) and not grave_optional:

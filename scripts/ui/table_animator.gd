@@ -1175,6 +1175,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 						plunder_draw_sources[int(uid)] = int(e["from"])
 					cursor += 0.18
 				Sfx.play_in("card_draw", cursor)
+			"entry_interdiction_expired":
+				var p := int(e["player"])
+				var portrait: LeaderView = views.get(GameState.LEADER_UID[p])
+				if is_instance_valid(portrait):
+					_ward_at(portrait, cursor, host.set_entry_interdiction_badge.bind(p, 0))
 			"entry_interdiction_armed", "entry_interdiction_spent":
 				var p := int(e["player"])
 				var portrait: LeaderView = views.get(GameState.LEADER_UID[p])
@@ -1606,12 +1611,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		gh.dissolve(settle + i * 0.06, col.lightened(0.2), 0.75)
 		fx_library.spawn_embers(fx_library.center_of(gh), settle + i * 0.06 + 0.1, col)
 		Sfx.play_in("death", settle + i * 0.06)
-	var deck_n := 0
-	var hand_warning_arrivals := 0
-	var actual_hand := {}
-	if is_instance_valid(host._hand_limit_warning):
-		for card: Card in g.players[viewer]["hand"]:
-			actual_hand[card.uid] = true
+	var hand_end := _animate_hand_arrivals(old, handled, appear, plunder_draw_sources)
 	var board_end := board_t + 0.3 ## when the last card has finished moving into place
 	# A lane that gains a unit in this batch (and loses none) slides its cards apart right away, so the
 	# newcomer never lands on top of a card still standing in its slot. A lane that lost a unit waits
@@ -1627,7 +1627,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 			lanes_with_ghost[int(gh.inst["owner"])] = true
 	for k in views:
 		var v = views[k]
-		if handled.has(k) or not (v is CardView):
+		if handled.has(k) or not (v is CardView) or (hand_end > 0.0 and hand_uids.has(k)):
 			continue
 		var to := fx_library.pose_of(v)
 		if old.has(k):
@@ -1641,23 +1641,69 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				var lane_owner := int(v.inst.get("owner", -1))
 				var makes_room := lanes_with_newcomer.has(lane_owner) and not lanes_with_ghost.has(lane_owner)
 				fx_library.fly_card(v, from, to, 0.0 if hand_uids.has(k) or makes_room else board_t, 0.28)
-		elif hand_uids.has(k):
-			var on_arrival := Callable()
-			if actual_hand.has(k):
-				hand_warning_arrivals += 1
-				on_arrival = host._hand_limit_card_landed
-			fx_library.draw_from_deck(v, to, appear.get(k, 0.0) + 0.18 * deck_n, on_arrival, plunder_draw_sources.get(k, viewer))
-			deck_n += 1
 		elif not combat_token_uids.has(k) or appear.has(k):
 			var resting_scale: Vector2 = v.scale # a tapped unit rests smaller (see _render_board)
 			v.scale = Vector2.ZERO
 			var tw: Tween = v.create_tween()
 			tw.tween_interval(appear.get(k, settle))
 			tw.tween_property(v, "scale", resting_scale, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	host._stage_hand_limit_arrivals(hand_warning_arrivals)
-	var finished_at := maxf(maxf(settle + 0.8, board_end), enemy_draw_end)
+	var finished_at := maxf(maxf(settle + 0.8, board_end), maxf(enemy_draw_end, hand_end))
 	for anchor: Control in pile_anchors.values():
 		var cleanup := anchor.create_tween()
 		cleanup.tween_interval(finished_at)
 		cleanup.tween_callback(anchor.queue_free)
 	return finished_at
+
+
+## Cards that have not touched down don't claim a slot in the visual hand.
+func _animate_hand_arrivals(old: Dictionary, handled: Dictionary, appear: Dictionary, sources: Dictionary) -> float:
+	var incoming: Array[Dictionary] = []
+	var in_flight := {}
+	for uid in views:
+		if hand_uids.has(uid) and not old.has(uid) and not handled.has(uid) and views[uid] is CardView:
+			incoming.append({"uid": uid, "launch": float(appear.get(uid, 0.0)) + 0.18 * incoming.size()})
+			in_flight[uid] = true
+	if incoming.is_empty():
+		return 0.0
+	incoming.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["launch"] < b["launch"])
+	for uid in in_flight:
+		views[uid].hide()
+	_apply_hand_arrival_poses(host.hand_arrival_poses(in_flight), handled, 0, 0.0)
+
+	var actual_hand := {}
+	for card: Card in g.players[viewer]["hand"]:
+		actual_hand[card.uid] = true
+	var hand_warning_arrivals := 0
+	for arrival: Dictionary in incoming:
+		var uid: int = arrival["uid"]
+		var card_view: CardView = views[uid]
+		var in_hand := actual_hand.has(uid)
+		hand_warning_arrivals += int(in_hand)
+		in_flight.erase(uid)
+		var next_poses: Dictionary = host.hand_arrival_poses(in_flight)
+		var on_arrival := func():
+			if not is_instance_valid(card_view) or views.get(uid) != card_view:
+				return
+			_apply_hand_arrival_poses(next_poses, handled, uid, 0.12)
+			if in_hand:
+				host._hand_limit_card_landed()
+		fx_library.draw_from_deck(card_view, next_poses[uid], arrival["launch"], on_arrival, sources.get(uid, viewer))
+	host._stage_hand_limit_arrivals(hand_warning_arrivals)
+	return float(incoming.back()["launch"]) + FxLibraryScript.DRAW_FLIGHT_TIME + 0.12
+
+
+func _apply_hand_arrival_poses(poses: Dictionary, handled: Dictionary, landing_uid: int, slide: float) -> void:
+	for uid in poses:
+		if uid == landing_uid or handled.has(uid):
+			continue
+		var view: CardView = views.get(uid)
+		if not is_instance_valid(view) or view.is_queued_for_deletion():
+			continue
+		if view.hovered:
+			host._stop_hand_tween(view)
+			view.zoom = 1.0
+			view.hit_pad = 0.0
+		if slide > 0.0:
+			fx_library.fly_card(view, fx_library.pose_of(view), poses[uid], 0.0, slide)
+		else:
+			fx_library.apply_pose(view, poses[uid])
