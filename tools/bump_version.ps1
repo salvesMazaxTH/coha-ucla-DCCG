@@ -8,7 +8,7 @@ $project = 'project.godot'
 $presetsText = [IO.File]::ReadAllText($presets)
 $newCode = [int]([regex]::Match($presetsText, 'version/code=(\d+)').Groups[1].Value)
 if (-not $KeepNumber) { $newCode++ }
-$newVersion = "0.$newCode"
+$newVersion = "{0}.{1}" -f [int][Math]::Floor($newCode / 100), ($newCode % 100)
 
 $presetsText = [regex]::Replace($presetsText, 'version/code=\d+', "version/code=$newCode")
 $presetsText = [regex]::Replace($presetsText, 'version/name="[^"]*"', "version/name=""$newVersion""")

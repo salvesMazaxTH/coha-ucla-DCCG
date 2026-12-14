@@ -27,7 +27,17 @@ var _last_byte_ms := 0
 
 static func _running_code() -> int:
 	var version := String(ProjectSettings.get_setting("application/config/version", ""))
-	return int(version.get_slice(".", 1)) if version.begins_with("0.") else 0
+	return _version_code(version)
+
+static func _version_code(version: String) -> int:
+	var pieces := version.split(".")
+	if pieces.size() != 2 or not pieces[0].is_valid_int() or not pieces[1].is_valid_int():
+		return 0
+	var major := int(pieces[0])
+	var minor := int(pieces[1])
+	if major < 0 or major > 1000 or minor < 0 or minor > 99 or version != "%d.%d" % [major, minor]:
+		return 0
+	return major * 100 + minor
 
 static func _read_record() -> Dictionary:
 	if not FileAccess.file_exists(RECORD):
@@ -61,7 +71,7 @@ static func validated_manifest(raw: Variant) -> Dictionary:
 	if not raw.get("version") is String or not raw.get("sha256") is String:
 		return {}
 	var version: String = raw.version
-	if version != "0.%d" % int(code):
+	if _version_code(version) != int(code):
 		return {}
 	var digest := String(raw.sha256).to_lower()
 	if digest.length() != 64:

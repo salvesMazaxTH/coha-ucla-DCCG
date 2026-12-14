@@ -10,6 +10,7 @@ const dir = path.resolve(process.env.UCLA_APK_DIR || path.join(__dirname, "..", 
 const apkPath = path.join(dir, "csa.apk");
 const manifestPath = path.join(dir, "csa.update.json");
 const packageName = "com.csa.cardgame";
+const versionName = (code) => Math.floor(code / 100) + "." + (code % 100);
 
 async function writeManifest(code) {
 	if (!Number.isSafeInteger(code) || code < 1 || code > 100000) throw new Error("Invalid Android version code.");
@@ -23,7 +24,7 @@ async function writeManifest(code) {
 			throw new Error("The APK changed while generating update metadata.");
 		}
 		const record = {
-			package: packageName, version_code: code, version: "0." + code,
+			package: packageName, version_code: code, version: versionName(code),
 			bytes: before.size, sha256: hash.digest("hex"), mtime_ms: before.mtimeMs,
 		};
 		const temporary = manifestPath + "." + process.pid + ".tmp";
@@ -40,7 +41,7 @@ async function readManifest(stat) {
 		const m = JSON.parse(await fs.promises.readFile(manifestPath, "utf8"));
 		if (m.package !== packageName || m.bytes !== stat.size || m.mtime_ms !== stat.mtimeMs ||
 			!Number.isSafeInteger(m.version_code) || m.version_code < 1 || m.version_code > 100000 ||
-			m.version !== "0." + m.version_code || !/^[a-f0-9]{64}$/.test(m.sha256)) return null;
+			m.version !== versionName(m.version_code) || !/^[a-f0-9]{64}$/.test(m.sha256)) return null;
 		return { package: m.package, version_code: m.version_code, version: m.version, bytes: m.bytes, sha256: m.sha256 };
 	} catch {
 		return null;

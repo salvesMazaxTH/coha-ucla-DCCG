@@ -32,6 +32,7 @@ if ($UseCurrentVersion) {
 $preset = Get-Content -LiteralPath 'export_presets.cfg' -Raw
 $code = [int]([regex]::Match($preset, '(?m)^version/code=(\d+)').Groups[1].Value)
 if ($code -lt 1) { throw 'Version code invalido.' }
+$versionName = "{0}.{1}" -f [int][Math]::Floor($code / 100), ($code % 100)
 $stage = Join-Path $build ('ucla-next-' + [Guid]::NewGuid().ToString('N') + '.apk')
 function Invoke-GodotBuild([string]$Phase, [string[]]$Arguments) {
 	$stdout = Join-Path $env:TEMP "ucla-android-$Phase-$code.out.log"
@@ -61,7 +62,7 @@ function Signing-Fingerprint($apk) {
 	if (-not $digests) { throw 'O APK nao tem certificado verificavel.' }
 	$digests -join ','
 }
-$expected = "name='$([regex]::Escape($package))' versionCode='$code' versionName='0\.$code'"
+$expected = "name='$([regex]::Escape($package))' versionCode='$code' versionName='$([regex]::Escape($versionName))'"
 if ((Read-Metadata $stage) -notmatch $expected) { throw 'Pacote ou versao nao corresponde ao projeto.' }
 $manifestTree = & $aapt dump xmltree $stage --file AndroidManifest.xml
 if (-not ($manifestTree -match 'android.permission.REQUEST_INSTALL_PACKAGES')) { throw 'O APK nao declara a permissao da atualizacao interna.' }
@@ -74,7 +75,7 @@ if (Test-Path -LiteralPath $live) {
 		throw 'O APK a publicar precisa ser uma versao mais nova do mesmo pacote.'
 	}
 	if ((Signing-Fingerprint $live) -ne $signature) { throw 'A assinatura mudou; o Android nao atualizaria por cima.' }
-	$backup = Join-Path $build ('csa-before-0.' + $code + '-' + [Guid]::NewGuid().ToString('N') + '.apk')
+	$backup = Join-Path $build ('csa-before-' + $versionName + '-' + [Guid]::NewGuid().ToString('N') + '.apk')
 	[IO.File]::Replace($stage, $live, $backup)
 	if ((Test-Path -LiteralPath ($stage + '.idsig')) -and (Test-Path -LiteralPath ($live + '.idsig'))) {
 		[IO.File]::Replace($stage + '.idsig', $live + '.idsig', $backup + '.idsig')
@@ -99,4 +100,4 @@ if ($StartServer) {
 		Start-Process -FilePath $node -ArgumentList @('tools/serve_apk.js','8070') -WorkingDirectory (Get-Location).Path -WindowStyle Hidden
 	}
 }
-Write-Host "APK 0.$code publicado. No celular use Atualizar jogo; primeira instalacao: http://<IP do PC>:8070/"
+Write-Host "APK $versionName publicado. No celular use Atualizar jogo; primeira instalacao: http://<IP do PC>:8070/"
