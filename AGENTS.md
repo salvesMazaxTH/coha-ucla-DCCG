@@ -27,6 +27,7 @@ Antes de propor ou escrever uma carta, leia por inteiro, se estiverem disponíve
 ## 2. Mantenha a gramática das cartas
 
 - Não flexione o nome de uma carta, nem o de uma ficha. Ao invocar ficha, indique entre parênteses que é uma ficha, seu X/X e as palavras-chave que tiver, seguindo os precedentes do UCLA 1.
+- Fichas têm custo base (0), salvo fichas-cópia, que conservam o custo base da carta copiada. Isso não muda o custo das habilidades ativadas.
 - Para custo, escreva “custa 1 de Momentum a mais”. Reserve “orbe de Momentum” para falar de orbes como recurso: ganho, contagem e gasto, por exemplo.
 - O texto mostrado, o JSON e o comportamento do motor devem dizer a mesma coisa. Confira opções, custos, alvos, duração e restrições no fluxo real.
 
