@@ -1,0 +1,40 @@
+{
+  "name": "Hospitaleira do Alvorecer",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "humano"
+  ],
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 1,
+  "atk": 1,
+  "hp": 1,
+  "keywords": [],
+  "art": "devocao/hospitaleira_do_alvorecer.webp",
+  "effects": [
+    {
+      "listen": "unit_entered",
+      "scope": "other_ally",
+      "zones": [
+        "board"
+      ],
+      "action": "heal_leader",
+      "target": "own_leader",
+      "amount": 1
+    },
+    {
+      "listen": "unit_entered",
+      "scope": "enemy",
+      "zones": [
+        "board"
+      ],
+      "action": "heal_leader",
+      "target": "own_leader",
+      "amount": 1
+    }
+  ],
+  "text": "Condicional: sempre que outra criatura entra em campo, seu Líder recupera 1 de Vida.",
+  "flavor": "Aqui ninguém precisa dizer de que lado lutou."
+}
