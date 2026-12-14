@@ -1,5 +1,7 @@
 extends SceneTree
 
+const ReplayStatus := preload("res://scripts/ui/replay_card_status.gd")
+
 class BadgeProbe extends CardView:
 	var labels: Array[String] = []
 	var badge_center := Vector2.ZERO
@@ -52,6 +54,15 @@ func _run() -> void:
 	_check(outside.drew and outside.labels.is_empty() and outside.badge_center == Vector2.ZERO,
 		"non-field data does not draw a counter medallion")
 	_check(inspected.drew and inspected.labels.has("+3"), "full face keeps live battlefield counters")
+	var replay := ReplayStatus.new()
+	replay.at({"type": "silence"}, board, 0.0)
+	for i in 4:
+		await process_frame
+	_check(not board.labels.has("+3") and not board.inst.has("counters"), "silence removes the marker badge at the replay moment")
+	replay.at({"type": "buff", "counters": 1}, board, 0.0)
+	for i in 4:
+		await process_frame
+	_check(board.labels.has("+1"), "a later grant shows its own new marker count")
 	for view in [board, stacked, empty, outside, inspected]:
 		view.queue_free()
 	quit(failed)

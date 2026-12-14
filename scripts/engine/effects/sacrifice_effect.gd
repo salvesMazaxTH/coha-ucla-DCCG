@@ -25,7 +25,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	var then_context := context.for_then_effects()
 	then_context.sacrificed_attack = victim.atk_total() # last known attack, buffs included
 	then_context.sacrificed_health = victim.hp_left()
-	then_context.sacrificed_cost = int(CardDB.card(victim.card_id).get("cost", 0))
+	then_context.sacrificed_cost = int(victim.data().get("cost", 0))
 	if not game.kill_as_sacrifice(victim, victim.hp_total()):
 		return
 	context.sacrificed_count += 1
@@ -46,7 +46,7 @@ func _sacrifice_relic(context: EffectContext, target_uid: int) -> void:
 	if victim.zone == "equipped" and cancelled_by_any_shield(context, victim, true):
 		return
 	var then_context := context.for_then_effects()
-	then_context.sacrificed_cost = int(CardDB.card(victim.card_id).get("cost", 0))
+	then_context.sacrificed_cost = int(victim.data().get("cost", 0))
 	game.break_artifact(victim)
 	if victim.zone in ["relics", "equipped"]:
 		return

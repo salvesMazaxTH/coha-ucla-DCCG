@@ -117,20 +117,20 @@
       "text": "O efeito acontece cada vez que a criatura causa dano de combate a uma criatura ou a um Líder (o golpe de um ataque ou de uma luta). Dano de efeitos não conta."
     },
     "on_turn_start": {
-      "name": "No Início da Sua Manutenção",
-      "text": "Dispara na sua Manutenção, antes da Compra."
+      "name": "Na Sua Manutenção",
+      "text": "Dispara quando começa a sua Manutenção, antes da Compra."
     },
     "on_opp_forecast": {
-      "name": "No Início da Manutenção do Oponente",
-      "text": "Antes dos efeitos de Manutenção do oponente."
+      "name": "Na Manutenção do Oponente",
+      "text": "Dispara quando começa a Manutenção do oponente, antes dos demais efeitos de Manutenção."
     },
     "on_opp_upkeep": {
-      "name": "No Início da Manutenção do Oponente",
-      "text": "Dispara no começo da Manutenção do oponente, antes da Compra."
+      "name": "Na Manutenção do Oponente",
+      "text": "Dispara quando começa a Manutenção do oponente, antes da Compra."
     },
     "on_upkeep": {
-      "name": "No Início da Sua Manutenção",
-      "text": "Dispara no começo da sua Manutenção, antes da Compra."
+      "name": "Na Sua Manutenção",
+      "text": "Dispara quando começa a sua Manutenção, antes da Compra."
     },
     "on_turn_end": {
       "name": "No Fim do Seu Turno",
@@ -268,6 +268,13 @@
       "name": "Dragar",
       "text": "Olhe 2 cartas aleatórias entre as 5 cartas do fundo do seu deck. Escolha 1 para colocar na mão e revele-a ao oponente; as demais permanecem no deck.",
       "category": "action"
+    },
+    "drenar": {
+      "name": "Drenar",
+      "aliases": ["Drena", "Drene"],
+      "has_value": true,
+      "category": "action",
+      "text": "O Líder inimigo perde a quantidade indicada de Vida. Seu Líder recupera a Vida que ele realmente perdeu. Não é dano."
     },
     "moer": {
       "name": "Moer",

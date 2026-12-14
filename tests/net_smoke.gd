@@ -20,7 +20,9 @@ func _commander_deck_payload() -> Dictionary:
 	var commander_id := "alexa_neruvya"
 	var cards: Dictionary = {}
 	for id in CardDB.data()["cards"]:
-		if id != commander_id and DeckDB.commander_card_fits(id, commander_id):
+		if DeckDB.commander_card_fits(id, commander_id) \
+				and DeckDB.commander_copy_limit(id, commander_id) >= 3 \
+				and not DeckDB.counts_as_commander_champion(id):
 			cards[id] = 3
 			if cards.size() == 13:
 				break
@@ -99,6 +101,7 @@ func _process(_d: float) -> bool:
 				var sb: Dictionary = starts[1]
 				var snap_a: Dictionary = sa["snap"]
 				var snap_b: Dictionary = sb["snap"]
+				fi = int(snap_a["first"]) # opening hands may be confirmed in either order
 				check(sa["seat"] == 0 and sb["seat"] == 1, "seats")
 				check(snap_a["players"][0]["hand"][0]["card_id"] != "", "own hand visible")
 				check(snap_a["players"][1]["hand"][0]["card_id"] == "", "opponent hand hidden (a)")
@@ -113,11 +116,9 @@ func _process(_d: float) -> bool:
 				step = 4
 		4:
 			if _take(0, "reject"):
-				fi = 1
 				_send(b, {"t": "act", "a": "mulligan", "uids": []})
 				step = 41
 			elif not _take_pair("events").is_empty():
-				fi = 0
 				_send(b, {"t": "act", "a": "mulligan", "uids": []})
 				step = 5
 		41:

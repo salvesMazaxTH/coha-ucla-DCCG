@@ -35,6 +35,6 @@
       "target": "none"
     }
   ],
-  "text": "Ao Entrar: congela 5 espaços aleatórios do campo inimigo, ignorando imunidade. Os espaços vazios ficam bloqueados até o fim do próximo turno inimigo.\nNo Início da Sua Manutenção: repete em 1 espaço inimigo aleatório.",
+  "text": "Ao Entrar: congela 5 espaços aleatórios do campo inimigo, ignorando imunidade. Os espaços vazios ficam bloqueados até o fim do próximo turno inimigo.\nNa Sua Manutenção: repete em 1 espaço inimigo aleatório.",
   "flavor": "Reina sobre tudo que já parou de se mexer."
 }

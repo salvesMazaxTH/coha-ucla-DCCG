@@ -19,15 +19,20 @@ extends RefCounted
 ##   any_of                  a list of whole filters; the card must pass at least ONE of them (an "or" between
 ##                            different kinds of requirement, e.g. element Luz OR tribe Anjo)
 
-static func matches(card_id: String, filter: Dictionary) -> bool:
+static func matches_instance(card: Card, filter: Dictionary) -> bool:
+	return matches(card.card_id, filter, int(card.data()["cost"]) if card.is_token() else -1)
+
+
+static func matches(card_id: String, filter: Dictionary, token_base_cost := -1) -> bool:
 	var card_data := CardDB.card(card_id)
+	var base_cost := token_base_cost if token_base_cost >= 0 else int(card_data.get("cost", 0))
 	if filter.get("essence", "") != "" and not CardDB.has_essence(card_data, filter["essence"]):
 		return false
 	if filter.get("element", "") != "" and not CardDB.has_element(card_data, filter["element"]):
 		return false
-	if filter.has("max_cost") and int(card_data.get("cost", 999)) > int(filter["max_cost"]):
+	if filter.has("max_cost") and base_cost > int(filter["max_cost"]):
 		return false
-	if filter.has("min_cost") and int(card_data.get("cost", 0)) < int(filter["min_cost"]):
+	if filter.has("min_cost") and base_cost < int(filter["min_cost"]):
 		return false
 	if filter.has("exact_type") and card_data.get("type", "") != filter["exact_type"]:
 		return false
@@ -70,7 +75,7 @@ static func matches(card_id: String, filter: Dictionary) -> bool:
 	if filter.has("any_of"):
 		var passes_one_alternative := false
 		for alternative: Dictionary in filter["any_of"]:
-			if matches(card_id, alternative):
+			if matches(card_id, alternative, token_base_cost):
 				passes_one_alternative = true
 				break
 		if not passes_one_alternative:

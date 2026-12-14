@@ -19,6 +19,7 @@ const TableAnimatorScript = preload("res://scripts/ui/table_animator.gd")
 const TableOverlaysScript = preload("res://scripts/ui/table_overlays.gd")
 const IllustratedChoicePrompt = preload("res://scripts/ui/illustrated_choice_prompt.gd")
 const OptionalEffectPrompt = preload("res://scripts/ui/optional_effect_prompt.gd")
+const MatchSeries = preload("res://scripts/engine/match_series.gd")
 const MenuScreensScript = preload("res://scripts/ui/menu_screens.gd")
 const DevToolsPanelScript = preload("res://scripts/ui/dev_tools_panel.gd")
 
@@ -47,6 +48,7 @@ var deck_piles := { } ## player -> LeaderView.DeckPile: each deck, drawn by the 
 var graveyard_piles := { } ## player -> GraveyardPile: each graveyard, a face-up pile right beside its deck
 var motes: CPUParticles2D
 
+const OnceTurnTracker = preload("res://scripts/ui/once_turn_tracker.gd")
 const ArtifactRailScript = preload("res://scripts/ui/artifact_rail.gd")
 const ArtifactGridScript = preload("res://scripts/ui/artifact_grid.gd")
 var artifact_grid: ArtifactGridScript
@@ -423,7 +425,26 @@ func _leader_color(p: int) -> Color:
 # ---------------------------------------------------------------- match start and online link
 
 
-func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0) -> void:
+var _offline_series: MatchSeries
+var _series_decks: Array[String] = []
+var _remote_series: Dictionary = {}
+
+
+func clear_match_series() -> void:
+	_offline_series = null
+	_series_decks.clear()
+	_remote_series.clear()
+
+
+func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0, best_of_three := false) -> void:
+	clear_match_series()
+	if ai and best_of_three:
+		_offline_series = MatchSeries.new(first_player)
+		_series_decks.assign([deck_a, deck_b])
+	_start_offline_round(ai, deck_a, deck_b, first_player)
+
+
+func _start_offline_round(ai: bool, deck_a: String, deck_b: String, first_player: int) -> void:
 	if online:
 		net.disconnect_server()
 		online = false
@@ -495,6 +516,8 @@ func _on_link(up: bool) -> void:
 		show_toast("Reconectado.")
 	else:
 		show_toast("Conexão perdida… reconectando.")
+	if g.phase == "over" and not _remote_series.is_empty():
+		render_table()
 
 
 ## An online match can use the players' own decks. The server sends their contents (already validated
@@ -526,6 +549,13 @@ func _on_net(m: Dictionary) -> void:
 		return
 	match m.get("t", ""):
 		"room":
+			if net.requested_series and not bool(m.get("best_of_three", false)):
+				net.requested_series = false
+				net.disconnect_server()
+				online = false
+				menu_screens.show_online("O servidor ainda não oferece Melhor de 3.")
+				return
+			net.requested_series = false
 			net.code = m["code"]
 			net.match_format = String(m.get("format", "standard"))
 			net.token = m["token"]
@@ -533,16 +563,31 @@ func _on_net(m: Dictionary) -> void:
 			net.want_resume = true
 			net.remember()
 			if m["seat"] == 0:
-				menu_screens.show_wait("Aguardando o oponente entrar…", m["code"])
+				var note := "Melhor de 3 · Aguardando oponente…" if m.get("best_of_three", false) else "Aguardando o oponente entrar…"
+				menu_screens.show_wait(note, m["code"])
+		"series_invite":
+			menu_screens.show_series_invite(str(m["code"]), str(m["invite_id"]))
+		"series_state":
+			_remote_series = m.get("series", {})
+			if g != null and g.phase == "over":
+				render_table()
 		"start":
+			_offline_series = null
+			_series_decks.clear()
+			var previous_game := int(_remote_series.get("game", 0))
+			_remote_series = m.get("series", {})
+			var game_no := int(_remote_series.get("game", 0))
 			var d: Array = m["decks"]
 			_register_room_decks(m.get("deck_data", { })) # the players' own decks, before anything looks them up
 			var rs := RemoteState.new(d[0], d[1])
 			_queue_deck_arts(d, int(m["seat"]))
 			rs.seat = m["seat"]
-			rs.send = net.send
+			rs.send = func(action: Dictionary) -> void:
+				if game_no > 0:
+					action["series_game"] = game_no
+				net.send(action)
 			rs.apply_snapshot(m["snap"])
-			if not (g is RemoteState): # a reconnect keeps the lines already seen
+			if not (g is RemoteState) or previous_game != game_no: # a reconnect keeps the lines already seen
 				CardDB.reroll_flavor()
 			g = rs
 			# always resend: a toggle made while disconnected never reached the server
@@ -570,6 +615,7 @@ func _on_net(m: Dictionary) -> void:
 		"events":
 			if not (g is RemoteState):
 				return
+			_remote_series = m.get("series", _remote_series)
 			(g as RemoteState).apply_snapshot(m["snap"])
 			if _pass_all_waiting_for_server and bool(g.skip_rest_of_turn[viewer]) == _pass_all_expected_state:
 				_pass_all_waiting_for_server = false # the server confirmed the PASSAR TUDO switch
@@ -1983,6 +2029,9 @@ func _render_board(p: int, y: float) -> void:
 		# Condicional uses already spent THIS turn (Seymour's "(0/2)"): the stored count belongs to the turn it was spent in
 		if int(unit.data().get("conditional_uses_per_turn", 0)) > 0:
 			unit_view_data["conditional_uses_now"] = unit.conditional_uses if unit.conditional_uses_turn == g.turn else 0
+		var once_readings := OnceTurnTracker.read(unit, g.turn)
+		if not once_readings.is_empty():
+			unit_view_data["once_turn_readings"] = once_readings
 		# live "N/2" counters of effects that fire every N events (Mali), so the player can track each count
 		var event_counters := unit.event_counters()
 		if not event_counters.is_empty():
@@ -2069,6 +2118,8 @@ func _render_board(p: int, y: float) -> void:
 				readings.append("%d/%d" % [int(unit_view_data.get("conditional_uses_now", 0)), limit])
 			if not readings.is_empty():
 				_place_progress_badge(v, " | ".join(readings))
+		v.tooltip_text = OnceTurnTracker.tooltip(once_readings)
+		_place_once_turn_badge(v, once_readings)
 		if not grid or face_scale >= 0.62:
 			_combat_tags(v, unit)
 		if unit.is_token() and _token_combat_ids.has(unit.uid) and targeting.is_empty():
@@ -2115,6 +2166,44 @@ func _place_progress_badge(v: CardView, text: String) -> void:
 	badge.rotation = -v.rotation
 	badge.scale = Vector2.ONE / v.scale
 	badge.position = pose.affine_inverse() * (center - badge.size * 0.5).round()
+
+
+func _place_once_turn_badge(v: CardView, readings: Array[Dictionary]) -> void:
+	if readings.is_empty():
+		return
+	var statuses := PackedStringArray()
+	var spent_count := 0
+	for entry: Dictionary in readings:
+		statuses.append("1/1" if entry.spent else "0/1")
+		if entry.spent:
+			spent_count += 1
+	var ink := Color("#d8f7ef") if spent_count == 0 else Color("#e8dbf7") if spent_count < readings.size() else Color("#c4c6ce")
+	var edge := Color("#628f87") if spent_count == 0 else Color("#7d6c96") if spent_count < readings.size() else Color("#666978")
+	var badge := make_label(" | ".join(statuses), 12, ink, HORIZONTAL_ALIGNMENT_CENTER, "heavy", 2)
+	badge.name = &"BoardTurnUses"
+	badge.set_meta(TABLE_DECORATION, true)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# A child of the face, not a global overlay: cannot cover the stack or modals.
+	var plate := UITheme.box(Color("#161d29"), 6, edge, 1)
+	plate.content_margin_left = 5
+	plate.content_margin_right = 5
+	plate.content_margin_top = 1
+	plate.content_margin_bottom = 1
+	badge.add_theme_stylebox_override("normal", plate)
+	v.add_child(badge)
+	badge.reset_size()
+	var pose := v.get_transform()
+	var center := pose * (v.size * 0.5)
+	const GROWTH := 1.7
+	const TOP_INSET := 2.0
+	# Use the visible top edge, even when the card is turned sideways.
+	var half_height := (absf(pose.x.y) * v.size.x + absf(pose.y.y) * v.size.y) * 0.5
+	badge.rotation = -v.rotation
+	badge.scale = Vector2.ONE * GROWTH / v.scale
+	badge.position = pose.affine_inverse() * Vector2(
+		center.x - badge.size.x * GROWTH * 0.5,
+		center.y - half_height + TOP_INSET,
+	)
 
 
 func _render_equipment_preview(unit: Card, owner: int, unit_view: CardView, board_y: float) -> void:
@@ -2477,6 +2566,10 @@ func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) 
 		v.highlight = outline
 		if is_new_view:
 			table_keeper.keep(layer, relic_piece, v, relic_signature)
+		var once_readings := OnceTurnTracker.read(relic, g.turn)
+		var once_tooltip := OnceTurnTracker.tooltip(once_readings)
+		v.tooltip_text = card_name(relic.card_id) + ("\n" + once_tooltip if not once_tooltip.is_empty() else "")
+		_place_once_turn_badge(v, once_readings)
 		views[relic.uid] = v
 
 
@@ -5088,6 +5181,100 @@ func _action_buttons() -> Array:
 	return out
 
 
+func _series_result() -> Dictionary:
+	if online:
+		return _remote_series
+	if _offline_series == null:
+		return {}
+	_offline_series.finish(g.winner, func() -> int: return randi_range(0, 1))
+	return _offline_series.snapshot()
+
+
+func _series_action(action: String, game_no: int) -> void:
+	if g == null or g.phase != "over":
+		return
+	if online:
+		if net.up:
+			net.send({"t": action, "game": game_no})
+		return
+	if _offline_series == null:
+		return
+	if action == "series_retire":
+		if _offline_series.retire(viewer, game_no):
+			render_table()
+		return
+	if _offline_series.confirm(viewer, game_no):
+		_offline_series.confirm(1 - viewer, game_no)
+		if _offline_series.advance():
+			_start_offline_round(true, _series_decks[0], _series_decks[1], _offline_series.first_seat)
+
+
+func _series_seat_name(seat: int) -> String:
+	if seat == viewer:
+		return "Você"
+	return "IA" if vs_ai else "Oponente"
+
+
+func _render_series_score(box: VBoxContainer, series: Dictionary) -> void:
+	var score: Array = series["score"]
+	var winner := int(series["winner"])
+	var last_winner := int(series["last_winner"])
+	var retired := int(series["retired"])
+	var game_no := int(series["game"])
+	var header := "MELHOR DE 3 · PLACAR FINAL" if winner >= 0 else "MELHOR DE 3 · PLACAR DA SÉRIE"
+	box.add_child(make_label(header, 19, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	box.add_child(row)
+	for seat in [viewer, 1 - viewer]:
+		var card := PanelContainer.new()
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var edge := Color("#a98652") if seat == viewer else Color("#5e8195")
+		var frame := UITheme.box(Color("#192431"), 10, edge, 1)
+		frame.set_content_margin_all(7)
+		card.add_theme_stylebox_override("panel", frame)
+		row.add_child(card)
+		var column := VBoxContainer.new()
+		column.add_theme_constant_override("separation", 0)
+		card.add_child(column)
+		column.add_child(make_label(_series_seat_name(seat), 20, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+		column.add_child(make_label(str(score[seat]), 48, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	if winner >= 0:
+		var headline := "VOCÊ VENCEU A SÉRIE" if winner == viewer else "VOCÊ PERDEU A SÉRIE"
+		box.add_child(make_label(headline, 26, UITheme.GOLD_LIGHT if winner == viewer else Color("#e0a8a0"), HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+		if retired >= 0:
+			box.add_child(make_label("%s desistiu da série." % _series_seat_name(retired), 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+		var leave := make_button("VOLTAR AO MENU", func():
+			if online:
+				net.forget()
+			menu_screens.show_menu(), true)
+		leave.custom_minimum_size.y = 52
+		box.add_child(leave)
+		return
+	var opener := int(series["next_first"])
+	var matchup := "%s começa a próxima" % _series_seat_name(opener)
+	if opener == viewer:
+		matchup = "Você começa a próxima"
+	var note := "Empate sem ponto. A rodada será repetida." if last_winner == 2 else "Rodada %d de até 3" % int(series["round"])
+	box.add_child(make_label("%s  ·  %s" % [note, matchup], 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	var ready: Array = series["ready"]
+	var btn_text := "PRÓXIMA PARTIDA"
+	if ready[viewer]:
+		btn_text = "AGUARDANDO O OUTRO JOGADOR…"
+	elif online and not net.up:
+		btn_text = "RECONECTANDO…"
+	elif online and ready[1 - viewer]:
+		btn_text = "PRÓXIMA PARTIDA · OPONENTE PRONTO"
+	var button := make_button(btn_text, _series_action.bind("series_ready", game_no), true)
+	button.disabled = ready[viewer] or (online and not net.up)
+	button.custom_minimum_size.y = 54
+	box.add_child(button)
+	var retire := make_button("Desistir da série", _series_action.bind("series_retire", game_no))
+	retire.custom_minimum_size.y = 46
+	retire.disabled = online and not net.up
+	box.add_child(retire)
+
+
 func _render_game_over() -> void:
 	var pc := make_veil()
 	var box := VBoxContainer.new()
@@ -5127,9 +5314,13 @@ func _render_game_over() -> void:
 		if g.commander_damage_defeat(0) or g.commander_damage_defeat(1):
 			draw_reason = "Os dois jogadores perderam no mesmo combate"
 		box.add_child(make_label(draw_reason, 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
-	var b := make_button("VOLTAR AO MENU", menu_screens.show_menu, true)
-	b.custom_minimum_size = Vector2(520, 54)
-	box.add_child(b)
+	var series := _series_result()
+	if not series.is_empty():
+		_render_series_score(box, series)
+	else:
+		var b := make_button("VOLTAR AO MENU", menu_screens.show_menu, true)
+		b.custom_minimum_size = Vector2(520, 54)
+		box.add_child(b)
 	center_in_screen.call_deferred(pc)
 
 # ---------------------------------------------------------------- input
@@ -6303,7 +6494,9 @@ func _render_attack_order_badges() -> void:
 		if not _alive(v):
 			continue
 		var face: Rect2 = v.get_transform() * Rect2(Vector2.ZERO, v.size)
-		var front := face.position.y + 5.0 if g.active == viewer else face.end.y - 5.0
+		# In both seats the face has a screen-bottom stats badge and may have a top-edge use counter.
+		# Keep attack order above both, including tapped enemy cards in a packed row.
+		var badge_bottom := face.position.y - 4.0
 		var number := int(_attack_badge_numbers[uid])
 		var caption := ("ATACA %d" if declared else "ATACANTE %d") % number
 		var badge := _make_table_tag(caption, SEL, 14)
@@ -6311,7 +6504,7 @@ func _render_attack_order_badges() -> void:
 		badge.z_index = 6
 		v.add_child(badge)
 		badge.reset_size()
-		var y := front if g.active == viewer else front - badge.size.y
+		var y := badge_bottom - badge.size.y
 		var rect := Rect2(Vector2(face.get_center().x - badge.size.x * 0.5, y), badge.size)
 		placements.append({"view": v, "badge": badge, "rect": rect, "number": number})
 	for entry: Dictionary in placements:

@@ -115,7 +115,30 @@ func _run() -> void:
 		g.pass_priority(g.priority)
 	ck(dying.zone == "graveyard" and dying.dot_markers.is_empty() and dying.counters == 0 and int(receiver.dot_markers.get("veneno", 0)) == 3, "death clears the corpse but Hermes's explicit inheritance still works")
 	_run_zone_caps()
+	_run_silence()
 	quit(failures)
+
+func _run_silence() -> void:
+	var g := GameState.new("fogo", "agua", 81)
+	var unit := put(g, "lobo_da_serra_muda")
+	var base_atk := unit.atk
+	var base_hp := unit.hp
+	unit.add_counters(2, "consagracao")
+	unit.damage = 1
+	unit.dot_markers = {"veneno": 2, "sangramento": 1}
+	unit.frozen = 1
+	EffectRegistry.parse({"action": "silence", "target": "any_unit"}).apply(EffectContext.new(g, 1), unit.uid)
+	ck(unit.is_silenced() and unit.counters == 0 and unit.atk == base_atk and unit.hp == base_hp and not unit.to_dict().has("counters"), "Silence removes +1/+1 markers, stats, and the serialized badge count")
+	ck(unit.dot_markers == {"veneno": 2, "sangramento": 1} and unit.frozen == 1 and unit.damage == 1, "Silence does not erase poison, bleeding, freezing, or damage")
+	g.banish_unit(unit)
+	ck(unit.zone == "banished" and unit.atk == base_atk and unit.hp == base_hp, "later zone change does not subtract already-removed markers")
+
+	var fresh := put(g, "lobo_da_serra_muda")
+	fresh.add_counters(3)
+	EffectRegistry.parse({"action": "silence", "target": "any_unit"}).apply(EffectContext.new(g, 1), fresh.uid)
+	EffectRegistry.parse({"action": "put_counters", "target": "ally_unit", "amount": 1}).apply(EffectContext.new(g, 0), fresh.uid)
+	ck(fresh.is_silenced() and fresh.counters == 1 and fresh.atk == base_atk + 1 and fresh.hp == base_hp + 1, "later effects can still place new markers on an already Silenced card")
+
 
 func _settle_stack(g: GameState) -> void:
 	g.check_state()

@@ -277,6 +277,9 @@ func log_event(e: Dictionary) -> void:
 					add_line("%s regenerou %d" % [_cname(regenerated.card_id), e["amount"]])
 			else:
 				add_line("%s recuperou %d de Vida" % [_chronicle_name_for_uid(int(e["uid"])), int(e["amount"])])
+		"leader_life_set":
+			if e.get("reason", "") == "drain":
+				add_line("%s perdeu %d de Vida por Drenar" % [_chronicle_name_for_uid(int(e["uid"])), int(e["hp_before"]) - int(e["hp_after"])])
 		"damage":
 			if e.get("paid", false):
 				add_line("%s pagou %d de Vida" % [_chronicle_name_for_uid(int(e["uid"])), int(e["amount"])]) # a cost (Peso dos Séculos), not a hit

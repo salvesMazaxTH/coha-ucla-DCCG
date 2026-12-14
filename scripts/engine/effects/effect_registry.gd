@@ -35,6 +35,7 @@ static var ACTIONS: Dictionary = {
 	"sofi_forecast": Effect, # offered in the turn's opening checkpoint before upkeep actions
 
 	"heal_leader": HealEffect,
+	"drain": HealEffect,
 	"leader_max_up": HealEffect,
 	"set_leader_max_hp": HealEffect,
 	"heal_full": HealEffect,
@@ -125,6 +126,9 @@ static var ACTIONS: Dictionary = {
 	"gather_resolve_dot": ResolveDotEffect,
 	"veneno_lethal": VenenoLethalEffect,
 	"sacrifice": SacrificeEffect,
+	"sacrifice_pledge": preload("res://scripts/engine/effects/sacrifice_pledge_effect.gd"),
+	"sacrifice_pledge_pay": preload("res://scripts/engine/effects/sacrifice_pledge_effect.gd"),
+	"sacrifice_pledge_match": preload("res://scripts/engine/effects/sacrifice_pledge_effect.gd"),
 	"fuse": FuseEffect,
 	"gain_momentum": GainMomentumEffect,
 	"gain_empty_mana_orbs": ManaOrbEffectScript,
@@ -212,6 +216,9 @@ const STATIC_ACTIONS := [
 ]
 
 
+const DEFAULT_TARGETS := {"drain": "enemy_leader"}
+
+
 static func is_known(action: String) -> bool:
 	return ACTIONS.has(action)
 
@@ -220,7 +227,13 @@ static func is_known(action: String) -> bool:
 static func parse(data: Dictionary) -> Effect:
 	var effect_class: Variant = ACTIONS.get(String(data.get("action", "")), Effect)
 	var effect: Effect = effect_class.new()
-	effect.setup(data)
+	var default_target := String(DEFAULT_TARGETS.get(data.get("action", ""), ""))
+	if not default_target.is_empty() and not data.has("target"):
+		var entry := data.duplicate()
+		entry["target"] = default_target
+		effect.setup(entry)
+	else:
+		effect.setup(data)
 	return effect
 
 

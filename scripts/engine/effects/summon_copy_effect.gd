@@ -25,6 +25,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		return
 	var overrides: Dictionary = original.over.duplicate(true)
 	overrides["token"] = true
+	overrides["copied_base_cost"] = int(original.data()["cost"])
 	var copy := Card.new(game._uid(), original.card_id, context.controller)
 	if clean_copy:
 		copy.permanent_buffs = original.permanent_buffs.duplicate(true)

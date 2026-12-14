@@ -29,12 +29,14 @@ func _patch(e: Dictionary) -> Dictionary:
 		"doom", "doom_resisted": return {"condemned_turn": null}
 		"tide_mark": return {"tide_mark": true}
 		"tide_draw": return {"tide_mark": null}
-		"silence": return {"silenced": true, "shield": false, "magic_shield": false, "supreme_shield": false}
+		"silence": return {"silenced": true, "shield": false, "magic_shield": false, "supreme_shield": false, "counters": null}
 		"shield_break": return {"shield": false}
 		"magic_shield_break": return {"magic_shield": false}
 		"supreme_shield_break": return {"supreme_shield": false}
 		"buff":
 			var marks := {}
+			if e.has("counters"):
+				marks["counters"] = int(e["counters"])
 			for keyword in e.get("keywords", []):
 				match String(keyword):
 					"escudo": marks["shield"] = true

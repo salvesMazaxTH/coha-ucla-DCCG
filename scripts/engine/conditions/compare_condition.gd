@@ -85,7 +85,7 @@ func _read_stat(game: GameState, player_index: int) -> int:
 				return player["board"].size()
 			var count := 0
 			for unit: Card in player["board"]:
-				if unit != null and CardFilter.matches(unit.card_id, unit_filter):
+				if unit != null and CardFilter.matches_instance(unit, unit_filter):
 					count += 1
 			return count
 		"armor_total": return _sum_armor(game, player["board"])

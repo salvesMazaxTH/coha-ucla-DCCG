@@ -22,8 +22,16 @@ func _run() -> void:
 	_check(qualifiers.contains(color + "Ao Ativar (1)" + END) and qualifiers.contains("speed_lento.png") and qualifiers.contains(color + " (1x por turno):" + END), "cost, speed icon and limit remain formatted")
 	var repeated := CardView.colorize_rules("Ao Entrar e Ao Atacar: primeira.\nAo Entrar e Ao Atacar: segunda.")
 	_check(repeated.count(color) == 4 and repeated.count(END) == 4, "repeated headers not double styled")
-	var long_name := "No Início da Manutenção do Oponente"
+	var long_name := "Na Manutenção do Oponente"
 	_check(CardView.colorize_rules(long_name + " e Ao Morrer: algo.").begins_with(color + long_name + END + " e "), "long names match as a unit")
+	var own_upkeep := CardOverlay.describe("serene", {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+	_check(own_upkeep.contains(color + "Na Sua Manutenção:" + END), "Serene styles the new own upkeep header")
+	for id in ["sofi_awikgnos", "lucien"]:
+		var enemy_upkeep := CardOverlay.describe(id, {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+		_check(enemy_upkeep.contains(color + "Na Manutenção do Oponente:" + END), "%s styles the new opponent upkeep header" % id)
+	var upkeep_triggers: Dictionary = CardDB.data()["triggers"]
+	for id in ["on_turn_start", "on_upkeep", "on_opp_forecast", "on_opp_upkeep"]:
+		_check("Dispara quando começa" in String(upkeep_triggers[id]["text"]), "%s still explains that it fires at the start" % id)
 	_check(CardView.colorize_rules("Se um efeito Ao Entrar acontecer, compre.").count(color) == 0, "mentions in plain rules text are not headers")
 	var action_color := CardView.ACTION_KEYWORD_COL.to_html(false)
 	var equipment := CardOverlay.describe("engrenagem_solta", {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)

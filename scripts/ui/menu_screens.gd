@@ -79,7 +79,12 @@ func _init(host_node) -> void:
 	host = host_node
 
 
+var best_of_three := false
+
+
 func show_menu() -> void:
+	best_of_three = false
+	host.clear_match_series()
 	hub_format = "standard"
 	# Auth and settings redraw an already-open title; visits from another screen roll a new pair.
 	if not host.menu_screen_showing or _menu_cover.is_empty():
@@ -940,7 +945,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 					var first_player := 0
 					if not hub_hotseat:
 						first_player = _vs_ai_first_player()
-					_start_match_after_loading(not hub_hotseat, sel_deck, opponent_deck, first_player),
+					_start_match_after_loading(not hub_hotseat, sel_deck, opponent_deck, first_player, not hub_hotseat and best_of_three),
 				true,
 			]
 		)
@@ -960,7 +965,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 				"CRIAR SALA",
 				func() -> void:
 					host.online = true
-					host.net.create(sel_deck, hub_format)
+					host.net.create(sel_deck, hub_format, best_of_three)
 					show_wait("Criando sala…"),
 				true,
 			]
@@ -976,13 +981,19 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 		)
 		if OS.has_feature("android"):
 			actions.append(["SERVIDOR", _show_server_address, false])
+	if not playable_ids.is_empty() and ((ai and choosing_ai_deck and not hub_hotseat) or not ai):
+		var length_option := ["", Callable(), false, 408.0, null, "series_length"]
+		var target_index := actions.size() - 1 if ai else maxi(0, actions.size() - (3 if OS.has_feature("android") else 2))
+		actions.insert(target_index, length_option)
 	# one row: Voltar on the left, then the actions
 	var bw := 400.0
 	var back_w := 240.0
 	var row_w := back_w
 	for action in actions:
 		row_w += (float(action[3]) if action.size() > 3 else bw) + 24.0
-	var bx: float = (host.stage_w - row_w) / 2.0
+	var width_factor := minf(1.0, (host.stage_w - 32.0) / row_w)
+	var gap := 24.0 * width_factor
+	var bx: float = (host.stage_w - row_w * width_factor) / 2.0
 	# from the AI-deck step, Voltar goes back to picking your own deck
 	var back_action: Callable = show_menu
 	if choosing_ai_deck:
@@ -991,11 +1002,15 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 			show_hub.call_deferred(true)
 	var bk: Button = host.make_button("Voltar", back_action)
 	bk.position = Vector2(bx, y)
-	bk.size = Vector2(back_w, 72)
+	bk.size = Vector2(back_w * width_factor, 72)
 	host.layer.add_child(bk)
-	var action_x := bx + back_w + 24.0
+	var action_x := bx + back_w * width_factor + gap
 	for action in actions:
-		var action_w: float = float(action[3]) if action.size() > 3 else bw
+		var action_w := (float(action[3]) if action.size() > 3 else bw) * width_factor
+		if action.size() > 5 and action[5] == "series_length":
+			_add_series_length_selector(Vector2(action_x, y), action_w)
+			action_x += action_w + gap
+			continue
 		var b: Button = host.make_button(action[0], action[1], action[2])
 		b.position = Vector2(action_x, y)
 		b.size = Vector2(action_w, 72)
@@ -1003,7 +1018,27 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 		if action.size() > 4:
 			b.tooltip_text = "Escolha quem joga primeiro: Aleatório, Você ou a IA."
 			action[4][0] = b # the button that rewrites its own label (see "who starts")
-		action_x += action_w + 24.0
+		action_x += action_w + gap
+
+
+func _add_series_length_selector(pos: Vector2, width: float) -> void:
+	var strip := HBoxContainer.new()
+	strip.position = pos
+	strip.size = Vector2(width, 72)
+	strip.add_theme_constant_override("separation", 4)
+	var group := ButtonGroup.new()
+	for i in 2:
+		var is_series := i == 1
+		var button: Button = host.make_button("Melhor de 3" if is_series else "Partida única",
+			func(): best_of_three = is_series)
+		button.add_theme_font_size_override("font_size", 17)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.toggle_mode = true
+		button.button_group = group
+		button.set_pressed_no_signal(is_series == best_of_three)
+		button.tooltip_text = "Quem vencer duas partidas leva a série." if is_series else "Uma partida decide o confronto."
+		strip.add_child(button)
+	host.layer.add_child(strip)
 
 
 ## Height of the deck tiles below a section title, or of its empty-state hint.
@@ -1952,7 +1987,7 @@ func _vs_ai_first_player() -> int:
 
 ## Opens every art the two decks can show behind a "Preparando a partida" screen, then starts the match,
 ## so the mulligan and the first hand never stall to open an art.
-func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String, first_player := 0) -> void:
+func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String, first_player := 0, series := false) -> void:
 	host.reset_animation_state()
 	host.clear_table()
 	host.table.visible = false
@@ -1980,7 +2015,32 @@ func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String, first_
 			if not is_instance_valid(bar) or not bar.is_inside_tree():
 				return # another screen took over while loading
 			start_ms = Time.get_ticks_msec()
-	host.start_match(ai, deck_a, deck_b, first_player)
+	host.start_match(ai, deck_a, deck_b, first_player, series)
+
+
+func show_series_invite(code: String, invite_id: String) -> void:
+	host.reset_animation_state()
+	host.clear_table()
+	host.table.visible = false
+	var popup: PanelContainer = host.make_veil(0.56)
+	var column := VBoxContainer.new()
+	column.custom_minimum_size.x = 470
+	column.add_theme_constant_override("separation", 16)
+	popup.add_child(column)
+	column.add_child(host.make_label("SALA %s" % code, 19, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold"))
+	column.add_child(host.make_label("MELHOR DE 3", 42, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	column.add_child(host.make_label("Duas vitórias decidem o confronto.", 21, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	var enter: Button = host.make_button("ENTRAR NA SÉRIE", func():
+		host.net.join(code, sel_deck, hub_format, invite_id)
+		show_wait("Entrando na série…"), true)
+	var back: Button = host.make_button("Voltar", func():
+		host.net.disconnect_server()
+		host.online = false
+		_show_join())
+	for button: Button in [enter, back]:
+		button.custom_minimum_size.y = 54
+		column.add_child(button)
+	host.center_in_screen.call_deferred(popup)
 
 
 func show_wait(text: String, show_code := "") -> void:

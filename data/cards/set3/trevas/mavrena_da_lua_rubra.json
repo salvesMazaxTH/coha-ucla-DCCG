@@ -1,0 +1,48 @@
+{
+  "name": "Mavrena da Lua Rubra",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "trevas",
+  "element": "sangue",
+  "tribe": [
+    "demonio"
+  ],
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "toque_letal"
+  ],
+  "art": "trevas/mavrena_da_lua_rubra.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "drain",
+      "amount": 1
+    },
+    {
+      "listen": "card_draw_batch",
+      "scope": "any",
+      "zones": [
+        "board"
+      ],
+      "action": "drain",
+      "amount": 1
+    },
+    {
+      "listen": "leader_healed",
+      "scope": "enemy",
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "via_drain": false
+      },
+      "action": "drain",
+      "amount": 2
+    }
+  ],
+  "text": "Toque Letal.\nAo Entrar: Drena 1.\nCondicional: sempre que um jogador compra uma ou mais cartas, Drena 1.\nCondicional: sempre que o Líder inimigo recupera Vida por um efeito que não seja Drenar, Drena 2.",
+  "flavor": "Sob a lua rubra, até o alívio tem um preço."
+}

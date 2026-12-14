@@ -107,7 +107,7 @@ func _passes_effect_filters(game: GameState, effect: Effect, unit: Card) -> bool
 	if raw.has("max_hp_left") and game.hp_left(unit) > int(raw["max_hp_left"]):
 		return false
 	var unit_filter: Dictionary = raw.get("unit_filter", {})
-	if not unit_filter.is_empty() and not CardFilter.matches(unit.card_id, unit_filter):
+	if not unit_filter.is_empty() and not CardFilter.matches_instance(unit, unit_filter):
 		return false
 	var wanted_tribes: Array = raw.get("only_tribe", [])
 	if wanted_tribes.is_empty():

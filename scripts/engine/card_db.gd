@@ -108,6 +108,9 @@ static func _load() -> void:
 				if cd.has("rarity"):
 					cd["rarity"] = canonical_rarity(String(cd["rarity"]))
 				_apply_valued_keywords(cd)
+				# Catalog tokens never inherit a cost; only instance copies can have one.
+				if bool(cd.get("token", false)):
+					cd["cost"] = 0
 				_data["cards"][id] = cd
 				_set_number_of[id] = set_number
 				_defs[id] = CardDef.new(id, cd)
@@ -423,10 +426,17 @@ static func _validate_effects(err: Callable, effects: Array, inside_effect_choic
 		):
 			err.call("choose_effect ainda não pode ser combinado com outra tela de escolha")
 		if action not in EffectRegistry.STATIC_ACTIONS:
-			if not e.has("target"):
+			var target_name := String(e.get("target", EffectRegistry.DEFAULT_TARGETS.get(action, "")))
+			if target_name.is_empty() and not e.has("target"):
 				err.call("efeito \"%s\" sem target" % action)
-			elif not TargetRegistry.is_known(String(e["target"])):
-				err.call("target desconhecido \"%s\"" % e["target"])
+			elif not TargetRegistry.is_known(target_name):
+				err.call("target desconhecido \"%s\"" % target_name)
+			elif action == "drain" and target_name != "enemy_leader":
+				err.call("drain só aceita enemy_leader")
+		if action == "drain":
+			var amount = e.get("amount", 0)
+			if not (amount is int or amount is float) or not is_finite(float(amount)) or amount <= 0 or floorf(amount) != amount:
+				err.call("drain exige amount inteiro positivo")
 		_check_trigger_if(err, e)
 		for kw in e.get("keywords", []):
 			if not _data["keywords"].has(kw):
@@ -599,6 +609,8 @@ static func card_for(id: String, inst: Dictionary = { }) -> Dictionary:
 	for field in over:
 		if over[field] == null:
 			m.erase(field) # a null override removes the field (a silenced unit loses its abilities)
+	if bool(m.get("token", false)):
+		m["cost"] = int(over.get("copied_base_cost", 0))
 	return m
 
 

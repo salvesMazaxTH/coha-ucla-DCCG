@@ -466,6 +466,7 @@ func is_silenced() -> bool:
 func silence() -> void:
 	permanent_buffs.erase("artifact_attack_grants")
 	var cd := data()
+	clear_counters() # remove the markers AND their contribution before resetting the stat fields
 	# back to the printed stats: permanent buffs, temporary buffs, scaling bonuses and what the equipment gave
 	atk = int(cd["atk"])
 	hp = int(cd["hp"])

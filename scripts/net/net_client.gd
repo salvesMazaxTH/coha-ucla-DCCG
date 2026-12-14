@@ -19,6 +19,7 @@ var code := ""
 var token := ""
 var seat := -1
 var match_format := "standard"
+var requested_series := false
 var want_resume := false ## re-send "resume" whenever the link comes back
 var _retry_at := 0.0
 var _outbox: Array = []
@@ -86,16 +87,18 @@ static func deck_payload(deck_id: String) -> Variant:
 static func game_version() -> String:
 	return String(ProjectSettings.get_setting("application/config/version", ""))
 
-func create(deck: String, format := "standard") -> void:
+func create(deck: String, format := "standard", best_of_three := false) -> void:
+	requested_series = best_of_three
 	match_format = format
 	var credentials := _account_credentials() if format == "standard" else {"account": false, "token": ""}
-	send({"t": "create", "format": format, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
+	send({"t": "create", "format": format, "best_of_three": best_of_three, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
 		"account": credentials.account, "access_token": credentials.token})
 
-func join(room_code: String, deck: String, format := "standard") -> void:
+func join(room_code: String, deck: String, format := "standard", series_accept := "") -> void:
+	requested_series = false
 	match_format = format
 	var credentials := _account_credentials() if format == "standard" else {"account": false, "token": ""}
-	send({"t": "join", "format": format, "code": room_code, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
+	send({"t": "join", "format": format, "series_client": true, "series_accept": series_accept, "code": room_code, "deck": deck_payload(deck), "deck_key": deck, "version": game_version(),
 		"account": credentials.account, "access_token": credentials.token})
 
 func _account_credentials() -> Dictionary:
@@ -105,6 +108,7 @@ func _account_credentials() -> Dictionary:
 	return {"account": true, "token": auth.match_access_token()}
 
 func resume() -> void:
+	requested_series = false
 	want_resume = true
 	send({"t": "resume", "code": code, "token": token, "version": game_version()})
 

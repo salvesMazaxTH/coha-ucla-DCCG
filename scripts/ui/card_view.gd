@@ -3035,16 +3035,8 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 			draw_line(gate + Vector2(0, 0.63) * g, gate + Vector2(0.35, 0.63) * g, lit, 1.25 * s, true)
 			var arrow := _unit_pts(c, g, [[-0.52, -0.12], [0.33, -0.12], [0.33, -0.40], [0.93, 0], [0.33, 0.40], [0.33, 0.12], [-0.52, 0.12]])
 			draw_colored_polygon(arrow, Color("#fff4dd"))
-		"rapidez": # a gauge hugs the numeral; no bolt (already reserved for Ativar)
-			var dial := c + Vector2(0, 0.08) * r
-			var rim := lit if amount > 0 else Color("#8599a1")
-			draw_arc(dial, r * 0.79, PI * 1.02, PI * 1.98, 18, rim, 1.0 * s, true)
-			for segment in 3:
-				var angle := PI * (1.17 + 0.33 * segment)
-				var dir := Vector2.from_angle(angle)
-				var tick := rim if segment < amount else Color(rim, 0.34)
-				draw_line(dial + dir * r * 0.63, dial + dir * r * 0.88, tick, 1.45 * s, true)
-			_text(UITheme.font("heavy"), str(amount), c + Vector2(0, 0.51) * r, r * 1.44, Color("#e9fffb") if amount > 0 else Color("#a0abb4"))
+		"rapidez":
+			_draw_rapidez_runner(c, r, s, lit, amount)
 		"pacifista":
 			draw_line(c + Vector2(-0.42, -0.78) * g, c + Vector2(-0.42, 0.82) * g, Color("#e8e9df"), 1.8 * s, true)
 			var flag := _unit_pts(c, g, [[-0.38, -0.72], [-0.06, -0.80], [0.28, -0.65], [0.68, -0.72], [0.68, -0.04], [0.28, 0.04], [-0.06, -0.10], [-0.38, -0.02]])
@@ -3169,6 +3161,36 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 			draw_arc(c, g * 0.86, 0, TAU, 28, col, 1.2 * s, true)
 			draw_colored_polygon(_unit_pts(c, g, [[-0.14, -0.58], [0.14, -0.58], [0.14, -0.14], [0.58, -0.14], [0.58, 0.14],
 				[0.14, 0.14], [0.14, 0.58], [-0.14, 0.58], [-0.14, 0.14], [-0.58, 0.14], [-0.58, -0.14], [-0.14, -0.14]]), lit)
+
+## Rapidez: a forward-leaning runner, with a separate numeric plaque below.
+func _draw_rapidez_runner(c: Vector2, r: float, s: float, tint: Color, amount: int) -> void:
+	var ink := Color("#e5fff4")
+	var trails := Color(tint.lightened(0.12), 0.9)
+	for streak: Array in [[-0.74, -0.50, -0.42], [-0.82, -0.32, -0.57], [-0.70, -0.14, -0.48]]:
+		draw_line(c + Vector2(streak[0], streak[1]) * r, c + Vector2(streak[2], streak[1]) * r, trails, 1.10 * s, true)
+	var body := Vector2(-0.10, -0.12)
+	var shoulder := Vector2(0.20, -0.48)
+	draw_circle(c + Vector2(0.40, -0.65) * r, 0.13 * r, ink, true)
+	for limb: Array in [
+		[shoulder, body, Vector2(-0.30, 0.10), Vector2(-0.58, 0.08)],
+		[body, Vector2(0.23, -0.17), Vector2(0.46, 0.10)],
+		[shoulder, Vector2(0.42, -0.34), Vector2(0.61, -0.51)],
+		[shoulder, Vector2(-0.08, -0.44), Vector2(-0.24, -0.26)],
+	]:
+		var stroke := PackedVector2Array()
+		for joint: Vector2 in limb:
+			stroke.append(c + joint * r)
+		draw_polyline(stroke, ink, 1.55 * s, true)
+	var plate := Rect2(c + Vector2(-0.34, 0.21) * r, Vector2(0.68, 0.66) * r)
+	draw_rect(plate, Color("#081a20"))
+	draw_rect(plate, Color("#60958c"), maxf(0.65, 0.60 * s))
+	var font := UITheme.font("heavy")
+	var numeral := str(amount)
+	var font_px := maxi(7, int(roundf(r * 1.08)))
+	var w := font.get_string_size(numeral, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px).x
+	var baseline := plate.get_center().y + (font.get_ascent(font_px) - font.get_descent(font_px)) * 0.5
+	draw_string(font, _snap(Vector2(c.x - w * 0.5, baseline)), numeral, HORIZONTAL_ALIGNMENT_LEFT, -1, font_px, ink)
+
 
 static func _unit_pts(c: Vector2, r: float, pts: Array) -> PackedVector2Array:
 	var out := PackedVector2Array()

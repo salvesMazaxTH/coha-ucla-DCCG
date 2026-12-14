@@ -35,6 +35,6 @@
       "requires_hp_left": 1
     }
   ],
-  "text": "No Início da Sua Manutenção: se estiver ilesa, esta criatura ganha Escudo. Suas criaturas com exatamente 1 de Vida recuperam toda a Vida.\nAo Ativar (2) {rapido} (exaure esta criatura): Até o fim do próximo turno, a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso.",
+  "text": "Na Sua Manutenção: se estiver ilesa, esta criatura ganha Escudo. Suas criaturas com exatamente 1 de Vida recuperam toda a Vida.\nAo Ativar (2) {rapido} (exaure esta criatura): Até o fim do próximo turno, a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso.",
   "element": "luz"
 }

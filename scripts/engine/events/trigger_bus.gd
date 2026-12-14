@@ -334,7 +334,7 @@ func _when_matches(when: Dictionary, event: GameEvent) -> bool:
 	for key in when:
 		if key == "source_filter":
 			var filter: Variant = when[key]
-			if not filter is Dictionary or event.source == null or not CardFilter.matches(event.source.card_id, filter):
+			if not filter is Dictionary or event.source == null or not CardFilter.matches_instance(event.source, filter):
 				return false
 			continue
 		if event.data.get(key) != when[key]:

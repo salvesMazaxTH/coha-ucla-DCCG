@@ -90,6 +90,9 @@ func _current_attack_of_source(context: EffectContext) -> int:
 func apply(context: EffectContext, target_uid: int) -> void:
 	var healer: Card = context.dying_card if context.dying_card != null else context.game.find_unit(context.self_uid)
 	match action:
+		"drain":
+			if target_uid == GameState.LEADER_UID[context.opponent()]:
+				context.game.drain_enemy_leader(context.controller, amount, context.heal_origin(), healer)
 		"heal_leader":
 			var heal_amount := _leader_heal_amount(context)
 			if per.is_empty() and amount_from.is_empty():

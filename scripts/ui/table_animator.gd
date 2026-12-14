@@ -651,7 +651,9 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 	for uid in unit_damage:
 		views[uid].inst["damage"] = unit_damage[uid]
 		views[uid].queue_redraw()
-	for e: Dictionary in _group_horde_hits(events, horde_uids):
+	var timeline := _group_horde_hits(events, horde_uids)
+	for event_index in timeline.size():
+		var e: Dictionary = timeline[event_index]
 		var et: String = e["type"]
 		var protected_exchange := false
 		if in_combat and et in ["dodge", "supreme_shield_break"]:
@@ -1459,8 +1461,23 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					var life_change := lv.create_tween()
 					life_change.tween_interval(cursor)
 					life_change.tween_callback(func(): lv.hp += delta; lv.queue_redraw())
-					fx_library.hit_impact(lv, "Vida: %d" % int(e["hp_after"]), Color("#e8c691"), cursor, false)
-					cursor += 0.24
+					var drained := String(e.get("reason", "")) == "drain"
+					var arrival := cursor
+					if drained:
+						fx_library.life_drain_fx(lv, cursor)
+						# The associated heal, if any, is emitted immediately after the loss.
+						var next: Dictionary = timeline[event_index + 1] if event_index + 1 < timeline.size() else {}
+						var opposite_uid: int = GameState.LEADER_UID[1 - GameState.LEADER_UID.find(uid)]
+						var receiver := views.get(opposite_uid) as LeaderView
+						if receiver != null and next.get("type") == "heal" and int(next.get("uid", 0)) == opposite_uid:
+							arrival = fx_library.life_drain_transfer(lv, receiver, cursor)
+					var label := "%d Vida" % delta if drained else "Vida: %d" % int(e["hp_after"])
+					fx_library.hit_impact(lv, label, Color("#cf86cc") if drained else Color("#e8c691"), cursor, false)
+					if drained and leader_hp[uid] <= 0 and dying_leaders.has(uid):
+						dying_leaders.erase(uid)
+						host.leader_ko_time = maxf(host.leader_ko_time, cursor)
+						cursor = maxf(cursor, play_leader_death(lv, cursor + LEADER_DEATH_LAG))
+					cursor = maxf(cursor + 0.24, arrival)
 			"healing_goal_won":
 				var doomed_uid := int(e["uid"])
 				var target: LeaderView = views.get(doomed_uid)

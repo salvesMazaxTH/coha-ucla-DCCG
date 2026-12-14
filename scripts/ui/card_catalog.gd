@@ -1,10 +1,11 @@
 class_name CardCatalog
 extends RefCounted
 ## The search / filter / sort model behind every browsable card list (tools/card_gallery.gd and the deck
-## builder), plus the sidebar controls that edit it, so both screens filter exactly the same way.
+## builder), plus the sidebar controls that edit it.
 ##
-## Filters combine with AND; selecting several values in one facet is an OR. Search looks through the
-## displayed name, id, rules text, tribe, element and keywords.
+## Filters combine with AND. In the builder, costs and rarities accept any selected value;
+## other facets require every selected value. Search looks through the displayed name, id,
+## rules text, tribe, element and keywords.
 
 const FACETS := [
 	{"id": "set", "title": "Set", "values": "set"},
@@ -22,7 +23,7 @@ const FACETS := [
 ## Friendly groups for common, player-visible actions. More specific engine actions stay discoverable by text search.
 const ACTION_CATEGORIES := {
 	"Dano": ["damage", "add_dot", "burn", "fatigue_burn", "fight", "auto_attack", "kill_leader", "veneno_lethal"],
-	"Cura": ["heal_leader", "leader_max_up", "heal_full", "heal_unit"],
+	"Cura": ["drain", "heal_leader", "leader_max_up", "heal_full", "heal_unit"],
 	"Compra de cartas": ["draw", "draw_discounted"],
 	"Busca ou recupera cartas": ["search_deck", "look_top", "scry", "look_bottom", "grave_retrieve", "grave_to_hand"],
 	"Invocação": ["summon", "summon_from", "summon_hand_pick", "revive", "revive_self", "revive_pick"],
@@ -57,7 +58,10 @@ var _cost_buttons: Array[CostOrb] = []
 var _facet_buttons: Dictionary = {} ## facet id (or "sort") -> {header, chips, title}
 var _on_change := Callable()
 
-func _init(include_provisions := true) -> void:
+var _require_all_facet_choices := false
+
+func _init(include_provisions := true, require_all_facet_choices := false) -> void:
+	_require_all_facet_choices = require_all_facet_choices
 	_build_facets(include_provisions)
 
 func _build_facets(include_provisions: bool) -> void:
@@ -93,13 +97,18 @@ func matches(card_id: String) -> bool:
 		return false
 	for facet_id in selected:
 		var choices: Dictionary = selected[facet_id]
+		var require_all: bool = _require_all_facet_choices and facet_id != "rarity"
 		var card_values := values_for(cd, facet_id, card_id)
 		var found := false
 		for choice in choices:
-			if card_values.has(CardDB.canonical_rarity(String(choice)) if facet_id == "rarity" else choice):
+			var has_choice := card_values.has(CardDB.canonical_rarity(String(choice)) if facet_id == "rarity" else choice)
+			if require_all and not has_choice:
+				return false
+			if has_choice:
 				found = true
-				break
-		if not found:
+				if not require_all:
+					break
+		if not require_all and not found:
 			return false
 	return true
 

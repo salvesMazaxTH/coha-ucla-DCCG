@@ -1,0 +1,27 @@
+{
+  "name": "Lídia do Penhor",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "trevas",
+  "element": "sombra",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 4,
+  "atk": 3,
+  "hp": 3,
+  "keywords": [],
+  "art": "trevas/lidia_do_penhor.webp",
+  "effects": [
+    {
+      "trigger": "on_turn_end",
+      "action": "sacrifice_pledge",
+      "target": "none",
+      "amount": 2,
+      "types": ["unit", "artifact", "enchantment"]
+    }
+  ],
+  "text": "No Fim do Seu Turno: você pode sacrificar uma carta ou ficha sua em jogo. Se fizer isso, o oponente pode sacrificar uma das suas que compartilhe um tipo de carta com a sua. Se ele não sacrificar, Drena 2. Nesse caso, você também compra 1 carta, mas apenas se não sacrificou uma ficha.",
+  "flavor": "Aceito metal, carne ou o tempo que ainda lhe resta."
+}

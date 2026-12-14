@@ -94,9 +94,6 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			if not g.stack.is_empty() or p != g.active or g.step not in ["main1", "main2"]:
 				var response := _try_play(g, p, held_card_ids)
 				return response if not response.is_empty() else g.pass_priority(p)
-			var discount_events := _play_with_discount_power(g, p, held_card_ids)
-			if not discount_events.is_empty():
-				return discount_events
 			var events := _try_play(g, p, held_card_ids)
 			if not events.is_empty():
 				return events
@@ -111,7 +108,7 @@ static func step(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 ## 1. an offer is active: the dearest matching unit of the hand is played with it;
 ## 2. otherwise the power is used when it unlocks a unit that is not playable at full price and that costs more
 ##    than anything the hand can play right now.
-static func _play_with_discount_power(g: GameState, p: int, held_card_ids: Array) -> Array:
+static func _play_with_discount_power(g: GameState, p: int, held_card_ids: Array, reserve := 0) -> Array:
 	var ability: Dictionary = CardDB.leader(g.players[p]["leader_id"])["ability"]
 	var discount := _discount_effect(ability)
 	if discount == null:
@@ -120,13 +117,13 @@ static func _play_with_discount_power(g: GameState, p: int, held_card_ids: Array
 	if not offer.is_empty() and int(offer["until_turn"]) == g.turn:
 		for card: Card in _hand_most_expensive_first(g, p):
 			if g.play_discount_applies(p, card) and not held_card_ids.has(card.card_id):
-				var card_events := _try_play_card(g, p, card)
+				var card_events := _try_play_card(g, p, card, reserve)
 				if not card_events.is_empty():
 					return card_events
 		return []
 	if not g.can_use_ability(p) or int(g.players[p]["leader_hp"]) - g.ability_life_cost(p, ability) < MIN_LIFE_AFTER_PAYING:
 		return []
-	if _discount_unlocks_dearer_unit(g, p, discount, held_card_ids):
+	if _keeps_counter(g, p, reserve, int(ability.get("cost", 0))) and _discount_unlocks_dearer_unit(g, p, discount, held_card_ids):
 		return g.use_ability(p, 0)
 	return []
 
@@ -220,6 +217,17 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 							var value := 1.0 + float(held.data().get("cost", 0)) * 0.65
 							balance += value if held.owner == seal_source.owner else -value
 						score += benefit * balance
+				elif effect.get("action", "") == "drain":
+					score += benefit * float(effect.get("amount", 0)) * 1.5
+				elif effect.get("action", "") in ["sacrifice_pledge_pay", "sacrifice_pledge_match"]:
+					var payer: Card = unit if unit != null else g.find_equip_artifact(actual_uid)
+					if payer == null:
+						payer = g.find_enchantment(actual_uid)
+					if payer != null:
+						var price := float(payer.data().get("cost", 0)) * 0.8 + (0.5 if payer.is_token() else 1.5)
+						score += -price
+						if effect.get("action", "") == "sacrifice_pledge_pay":
+							score += 2.0 if payer.is_token() else 3.5
 				elif effect.get("action", "") == "draw":
 					score += benefit * 1.5 * float(effect.get("amount", 1))
 				elif effect.get("action", "") in ["buff", "put_counters", "heal_unit", "heal_leader", "add_dot"]:
@@ -247,7 +255,7 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 
 ## Printed cost of a card (ignores discounts).
 static func _base_cost(card: Card) -> int:
-	return int(CardDB.card(card.card_id)["cost"])
+	return int(card.data()["cost"])
 
 
 ## The AI uses the same one-shot keep/redraw decision as a human.
@@ -369,7 +377,7 @@ static func _choose_search(g: GameState) -> int:
 
 ## Plans Ladeira -> Bola as one turn-only line instead of treating the level increase as lasting value.
 ## A momentum spell may be the first step when it makes the whole line affordable.
-static func _play_snowball_combo(g: GameState, p: int, held_card_ids: Array) -> Array:
+static func _play_snowball_combo(g: GameState, p: int, held_card_ids: Array, reserve := 0) -> Array:
 	if g.phase != "main" or g.active != p or not g.stack.is_empty():
 		return []
 	if g.players[g.opponent(p)]["board"].size() < SNOWBALL_COMBO_MIN_ENEMY_UNITS:
@@ -383,14 +391,14 @@ static func _play_snowball_combo(g: GameState, p: int, held_card_ids: Array) -> 
 	if int(g.players[p]["snowball"]) > int(g.players[p]["snowball_base"]):
 		for finisher: Card in g.players[p]["hand"]:
 			if finisher.card_id in SNOWBALL_CARD_IDS and not held_card_ids.has(finisher.card_id):
-				var finisher_events := _try_play_card(g, p, finisher)
+				var finisher_events := _try_play_card(g, p, finisher, reserve)
 				if not finisher_events.is_empty():
 					return finisher_events
 
 	if ladeira_is_held:
 		return []
 	for ladeira: Card in g.players[p]["hand"]:
-		if ladeira.card_id == LADEIRA_CARD_ID and _ladeira_has_playable_finisher(g, p, ladeira):
+		if ladeira.card_id == LADEIRA_CARD_ID and _ladeira_has_playable_finisher(g, p, ladeira, reserve):
 			var ladeira_events := g.play_card(p, ladeira.uid)
 			if not ladeira_events.is_empty():
 				return ladeira_events
@@ -409,13 +417,13 @@ static func _play_snowball_combo(g: GameState, p: int, held_card_ids: Array) -> 
 		if preview.phase != "main" or preview.active != p or not preview.stack.is_empty():
 			continue
 		for ladeira: Card in preview.players[p]["hand"]:
-			if (ladeira.card_id == LADEIRA_CARD_ID and _ladeira_has_playable_finisher(preview, p, ladeira)):
-				return _try_play_card(g, p, accelerator)
+			if (ladeira.card_id == LADEIRA_CARD_ID and _ladeira_has_playable_finisher(preview, p, ladeira, reserve)):
+				return g.play_card(p, accelerator.uid, plan["target"], plan["second_target"])
 	return []
 
 
 ## True when casting this Ladeira now leaves a playable Bola de Neve in hand against a multi-unit board.
-static func _ladeira_has_playable_finisher(g: GameState, p: int, ladeira: Card) -> bool:
+static func _ladeira_has_playable_finisher(g: GameState, p: int, ladeira: Card, reserve := 0) -> bool:
 	if g.phase != "main" or g.active != p or not g.stack.is_empty():
 		return false
 	if g.players[g.opponent(p)]["board"].size() < SNOWBALL_COMBO_MIN_ENEMY_UNITS:
@@ -434,7 +442,11 @@ static func _ladeira_has_playable_finisher(g: GameState, p: int, ladeira: Card) 
 		return false
 	for finisher: Card in preview.players[p]["hand"]:
 		if (finisher.card_id in SNOWBALL_CARD_IDS and not _try_play_card(preview, p, finisher).is_empty()):
-			return true
+			if reserve <= 0:
+				return true
+			_resolve_preview_stack(preview)
+			_answer_preview_prompts(preview)
+			return _counter_hold_worth_spending(g, p, reserve, preview)
 	return false
 
 
@@ -475,6 +487,163 @@ static func _crystal_unlocks_follow_up(g: GameState, p: int, crystal: Card, held
 	return not _try_play(preview, p, held_with_crystal).is_empty()
 
 
+## Find one real response we can keep open. Never inspect the opponent's private hand;
+## a tax counter is only reliable if the opponent's public resources won't pay the tax.
+static func _held_counter_cost(g: GameState, p: int, held_card_ids: Array) -> int:
+	var foe := g.opponent(p)
+	if g.players[foe]["hand"].is_empty():
+		return 0
+	var available := _durable_reaction_budget(g, p)
+	var foe_mana := g.next_turn_mana_orb_count(foe) if g.active == p else g.budget(foe, false)
+	var cheapest := available + 1
+	for card: Card in g.players[p]["hand"]:
+		if held_card_ids.has(card.card_id):
+			continue
+		var cd := card.data()
+		if cd.get("type", "") != "spell" or not g.battery_pays(cd) or g.is_play_restricted(p, cd) or not g.play_condition_met(p, cd):
+			continue
+		var counter := _counter_effect(cd)
+		if counter.is_empty() or (counter["action"] == "counter_unless_pay" and foe_mana >= int(counter.get("pay", 0))):
+			continue
+		if cd.has("extra_cost"):
+			var extra: Dictionary = cd["extra_cost"]
+			if extra.get("kind") == "sacrifice" and g.survival_ward_active(p):
+				continue
+			var payers := g.valid_targets(p, String(extra["target"]))
+			if not payers.any(func(uid): return g.find_unit(int(uid)) != null and (extra.get("kind") != "sacrifice" or not _is_too_strong_to_sacrifice(g, g.find_unit(int(uid))))):
+				continue
+		var cost := g.cost_of(p, cd, card) + maxi(0, card.turn_discount)
+		var kicker := int(counter.get("kicker_cost", 0))
+		# Don't tie up the whole turn just to overpay a flexible answer. Keep its
+		# broader mode when large plays are possible and there is still room to develop.
+		if kicker > 0 and foe_mana > int(counter.get("max_cost", 99)) and available >= cost + kicker + 2:
+			cost += kicker
+		if cost <= available:
+			cheapest = mini(cheapest, cost)
+	return cheapest if cheapest <= available else 0
+
+
+static func _counter_effect(cd: Dictionary) -> Dictionary:
+	for effect: Dictionary in cd.get("effects", []):
+		if effect.get("action", "") in ["counter", "counter_unless_pay"] and effect.get("target", "") == "enemy_stack":
+			return effect
+	return { }
+
+
+static func _durable_reaction_budget(g: GameState, p: int) -> int:
+	# Temporary orbs disappear even when the turn changes to the enemy. Bateria and
+	# unspent permanent orbs can be used in the next response window.
+	return g.budget(p, true) - int(g.players[p]["temporary_mana"])
+
+
+static func _keeps_counter(g: GameState, p: int, reserve: int, cost: int, nature := 0, tax := 0) -> bool:
+	if reserve <= 0 or cost <= 0:
+		return true
+	# The game spends nature-only first on eligible cards, then Battery when allowed,
+	# then full permanent orbs and only lastly temporary orbs. The first two generic
+	# pools are interchangeable for a fast counter, so only their combined balance matters.
+	var effective := cost - mini(maxi(0, cost - tax), nature)
+	return _durable_reaction_budget(g, p) - effective >= reserve
+
+
+static func _card_keeps_counter(g: GameState, p: int, card: Card, plan: Dictionary, reserve: int) -> bool:
+	if reserve <= 0:
+		return true
+	var cd := card.data()
+	if cd.get("type", "") == "provision" or not _counter_effect(cd).is_empty():
+		return true
+	var aimed: Array = []
+	if cd.get("type", "") != "unit" and g.card_spec(cd) != "":
+		aimed.append(plan["target"])
+	if g.second_spec(cd) != "" and not cd.has("extra_cost"):
+		aimed.append(plan["second_target"])
+	var tax := g.repulsao_tax(p, aimed)
+	var cost := g.subito_cost(p, cd, card) if g.is_subito_play(p, cd) else g.cost_of(p, cd, card)
+	return _keeps_counter(g, p, reserve, cost + tax, g._nature_play_budget(p, cd), tax)
+
+
+static func _counter_hold_return_damage(g: GameState, p: int) -> int:
+	var foe := g.opponent(p)
+	var attackers := _next_combat_attackers(g, foe)
+	if g.active == foe and g.phase == "combat" and not g.combat_system().declared_attackers.is_empty():
+		var declared: Array = g.combat_system().declared_attackers
+		attackers = attackers.filter(func(unit: Card) -> bool: return declared.has(unit.uid))
+	return _projected_counterattack(g, p, attackers, [])
+
+
+static func _counter_hold_attack_damage(g: GameState, p: int) -> int:
+	return _guaranteed_face_damage(g, p, _next_combat_attackers(g, p))
+
+
+static func _counter_hold_can_preview(g: GameState, p: int, effects: Array) -> bool:
+	# Cheap gate: don't copy the game for each speculative play while ahead and
+	# nobody is close to losing. Strong resource and removal effects are the exception.
+	var foe := g.opponent(p)
+	return not g.stack.is_empty() or _under_pressure(g, p) or _leader_in_reach_of_enemy_board(g, p) \
+		or int(g.players[foe]["leader_hp"]) <= NEAR_END_HP or _board_strike_total(g, p) >= int(g.players[foe]["leader_hp"]) \
+		or effects.any(func(e): return e.get("action", "") in ["gain_momentum", "gain_battery", "refill_momentum", "destroy", "banish"])
+
+
+static func _counter_hold_worth_spending(g: GameState, p: int, reserve: int, preview: GameState) -> bool:
+	if preview == null:
+		return false
+	var foe := g.opponent(p)
+	var life := int(g.players[p]["leader_hp"])
+	var after_life := int(preview.players[p]["leader_hp"])
+	var enemy_life := int(g.players[foe]["leader_hp"])
+	var after_enemy_life := int(preview.players[foe]["leader_hp"])
+	if after_life <= 0:
+		return false
+	if after_enemy_life <= 0 or _durable_reaction_budget(preview, p) >= reserve:
+		return true
+	var evaluated := g
+	if not g.stack.is_empty():
+		var without_play := g.preview_copy()
+		if without_play != null:
+			_resolve_preview_stack(without_play)
+			_answer_preview_prompts(without_play)
+			evaluated = without_play
+			life = int(evaluated.players[p]["leader_hp"])
+			enemy_life = int(evaluated.players[foe]["leader_hp"])
+	var before_safety := life - _counter_hold_return_damage(evaluated, p)
+	var after_safety := after_life - _counter_hold_return_damage(preview, p)
+	if before_safety <= 0 and after_safety > before_safety:
+		return true # escape lethal, or improve a position that otherwise dies before another action
+	var before_reach := _counter_hold_attack_damage(evaluated, p)
+	var after_reach := _counter_hold_attack_damage(preview, p)
+	if after_safety > 0 and after_reach >= after_enemy_life and before_reach < enemy_life:
+		return true # a credible closing attack, including a body that can swing next turn
+	return after_safety > 0 and (int(evaluated.players[foe]["board"].size()) - int(preview.players[foe]["board"].size()) >= 2)
+
+
+static func _try_reserved_ability(g: GameState, p: int, reserve: int, cost: int, tax: int, effects: Array, action: Callable) -> Array:
+	if not _keeps_counter(g, p, reserve, cost + tax, 0, tax):
+		if not _counter_hold_can_preview(g, p, effects):
+			return []
+		var preview := g.preview_copy()
+		if preview == null or action.call(preview).is_empty():
+			return []
+		_resolve_preview_stack(preview)
+		_answer_preview_prompts(preview)
+		if not _counter_hold_worth_spending(g, p, reserve, preview):
+			return []
+	return action.call(g)
+
+
+static func _try_reserve_incarnation(g: GameState, p: int, reserve: int) -> Array:
+	var cd := CardDB.card(String(g.players[p]["incarnation"].get("card_id", "")))
+	var cost := maxi(0, g.incarnation_cost(p) - g._nature_play_budget(p, cd))
+	return _try_reserved_ability(g, p, reserve, cost, 0, cd.get("effects", []), func(state: GameState): return state.cast_incarnation(p))
+
+
+static func _try_reserved_activate(g: GameState, p: int, reserve: int, uid: int, target := 0, payer := 0) -> Array:
+	var holder := g._activatable_card(uid)
+	var ability: Dictionary = holder.data().get("activated", {}) if holder != null else {}
+	var effects: Array = ability.get("effects", [])
+	var tax := g.repulsao_tax(p, [target]) if g.target_spec(effects) != "" else 0
+	return _try_reserved_ability(g, p, reserve, int(ability.get("cost", 0)), tax, effects, func(state: GameState): return state.activate(p, uid, target, payer))
+
+
 static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 	if not g.stack.is_empty():
 		for holder: Card in g.players[p]["board"]:
@@ -491,15 +660,26 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				var events := g.activate(p, holder.uid, best)
 				if not events.is_empty():
 					return events
+		# Use a legal answer actually in hand before spending its resources on a different instant.
+		for answer_card: Card in _hand_most_expensive_first(g, p):
+			if not held_card_ids.has(answer_card.card_id) and not _counter_effect(answer_card.data()).is_empty():
+				var counter_events := _try_play_card(g, p, answer_card)
+				if not counter_events.is_empty():
+					return counter_events
+	var reserve := _held_counter_cost(g, p, held_card_ids)
 	# the road to lethal comes first, before the Momentum is spent on anything else: burn, Ao Entrar damage,
 	# Rompante and this-turn buffs that, added to the board's hits, finish the enemy Leader
 	if g.active == p and g.stack.is_empty():
 		var lethal_events := _play_toward_lethal(g, p, held_card_ids)
 		if not lethal_events.is_empty():
 			return lethal_events
-		var snowball_events := _play_snowball_combo(g, p, held_card_ids)
+		var snowball_events := _play_snowball_combo(g, p, held_card_ids, reserve)
 		if not snowball_events.is_empty():
 			return snowball_events
+		if g.step in ["main1", "main2"]:
+			var discount_events := _play_with_discount_power(g, p, held_card_ids, reserve)
+			if not discount_events.is_empty():
+				return discount_events
 		for card: Card in g.players[p]["hand"]:
 			if not held_card_ids.has(card.card_id) and card.data().get("provision_effect", "") == "nature_creature_momentum" and not g.provision_mode_used(p, card.card_id) and g.provision_options(p, card.uid).has(GameState.PROVISION_DOMAIN) and _provision_unlocks_nature_unit(g, p):
 				var ramp_events := g.play_card(p, card.uid, GameState.PROVISION_DOMAIN)
@@ -507,7 +687,7 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 					return ramp_events
 	# the untaxed Encarnação goes before the hand: the earlier the champion is out, the more it snowballs
 	if _untaxed_incarnation_should_come_first(g, p):
-		var first_incarnation_events := g.cast_incarnation(p)
+		var first_incarnation_events := _try_reserve_incarnation(g, p, reserve)
 		if not first_incarnation_events.is_empty():
 			return first_incarnation_events
 	var incarnation_rank := _incarnation_rank_against_hand(g, p)
@@ -522,7 +702,7 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			if ally != null and ally.has_equipment_room() and (best == null or g.atk_of(ally) > g.atk_of(best)):
 				best = ally
 		if best != null:
-			var equipped := g.equip_from_field(p, artifact.uid, best.uid)
+			var equipped := _try_reserved_ability(g, p, reserve, int(artifact.data()["equip_from_field"]["cost"]), g.repulsao_tax(p, [best.uid]), artifact.data()["equip_from_field"].get("effects", []), func(state: GameState): return state.equip_from_field(p, artifact.uid, best.uid))
 			if not equipped.is_empty():
 				return equipped
 	# hand first; Réquiem spells in the graveyard are the fallback (they cost 1 more)
@@ -530,20 +710,20 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 	for card: Card in candidates:
 		if not incarnation_was_tried and incarnation_rank >= _base_cost(card):
 			incarnation_was_tried = true
-			var ranked_incarnation_events := g.cast_incarnation(p)
+			var ranked_incarnation_events := _try_reserve_incarnation(g, p, reserve)
 			if not ranked_incarnation_events.is_empty():
 				return ranked_incarnation_events
 		if held_card_ids.has(card.card_id):
 			continue
 		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID and not _crystal_unlocks_follow_up(g, p, card, held_card_ids):
 			continue
-		var card_events := _try_play_card(g, p, card)
+		var card_events := _try_play_card(g, p, card, reserve)
 		if not card_events.is_empty():
 			return card_events
 	# Last resort: the Encarnação was ranked below everything the hand could play (or the hand had nothing
 	# worth playing), so it still gets cast rather than leaving the Momentum unspent.
 	if not incarnation_was_tried and g.can_cast_incarnation(p) and g.has_free_slot(p): # never banishes its own permanent to make room
-		var incarnation_events := g.cast_incarnation(p)
+		var incarnation_events := _try_reserve_incarnation(g, p, reserve)
 		if not incarnation_events.is_empty():
 			return incarnation_events
 	for unit: Card in g.players[p]["board"]:
@@ -553,14 +733,18 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		if ability.has("destroy_cost_over_payer") and g.can_activate(p, unit.uid):
 			var trade := _pick_sacrifice_destroy(g, p, unit.uid)
 			if not trade.is_empty():
-				return g.activate(p, unit.uid, trade["target"], trade["payer"])
+				var used := _try_reserved_activate(g, p, reserve, unit.uid, trade["target"], trade["payer"])
+				if not used.is_empty():
+					return used
 		if ability.has("sacrifice_artifacts") and g.target_spec(activated_effects) == "enemy_unit" and g.can_activate(p, unit.uid):
 			var shot := _pick_target(g, p, "enemy_unit", ability, unit.uid, true)
 			var victim := g.find_unit(shot)
 			if victim != null and not (victim.shield or victim.magic_shield or victim.supreme_shield or victim.has_kw("indestrutivel")):
 				for effect: Dictionary in activated_effects:
 					if effect.get("action") == "damage" and g.damage_after_armor(victim, int(effect.get("amount", 0))) >= g.hp_left(victim):
-						return g.activate(p, unit.uid, shot)
+						var used := _try_reserved_activate(g, p, reserve, unit.uid, shot)
+						if not used.is_empty():
+							return used
 		if unit.card_id == "coveira_do_expediente" and g.can_activate(p, unit.uid) and not g.survival_ward_active(p) and not g.players[p]["deck"].is_empty():
 			var fodder: Array = []
 			for uid in g.valid_targets(p, "other_ally_unit", unit.uid, false, activated_effects):
@@ -572,17 +756,23 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 					fodder.append(uid)
 			var sacrifice := _pick_weakest_sacrifice(g, fodder)
 			if sacrifice != 0:
-				return g.activate(p, unit.uid, sacrifice)
+				var used := _try_reserved_activate(g, p, reserve, unit.uid, sacrifice)
+				if not used.is_empty():
+					return used
 		if g.target_spec(activated_effects) == "ally_artifact" and g._has_action(activated_effects, "sacrifice") and g.can_activate(p, unit.uid):
 			# Zulmira can seed the cemetery herself. Don't trade a valuable permanent or worn gear.
 			for uid in g.valid_targets(p, "ally_artifact", unit.uid, false, activated_effects):
 				var spare := g.find_relic(uid)
 				if spare != null and not spare.supreme_shield and int(spare.data().get("cost", 0)) <= 1 and not spare.is_token():
-					return g.activate(p, unit.uid, uid)
+					var used := _try_reserved_activate(g, p, reserve, unit.uid, uid)
+					if not used.is_empty():
+						return used
 		if g._has_action(activated_effects, "rebuild_artifact") and g.can_activate(p, unit.uid):
 			var payer := _rebuild_artifact_pick(g, p, unit, activated_effects)
 			if payer != 0:
-				return g.activate(p, unit.uid, payer)
+				var used := _try_reserved_activate(g, p, reserve, unit.uid, payer)
+				if not used.is_empty():
+					return used
 		if (
 			g.can_activate(p, unit.uid) and g.target_spec(activated_effects) == "" and g.can_attack(unit)
 			and _revive_is_worth_it(g, p, activated_effects) and _filtered_banish_is_worth_it(g, p, unit, activated_effects)
@@ -592,9 +782,13 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				# Discard-or-sacrifice cost (Drex): only worth it with a cheap payer
 				var payer_uid := _pick_activation_payer(g, p, unit)
 				if payer_uid != 0:
-					return g.activate(p, unit.uid, payer_uid)
+					var used := _try_reserved_activate(g, p, reserve, unit.uid, payer_uid)
+					if not used.is_empty():
+						return used
 				continue
-			return g.activate(p, unit.uid)
+			var used := _try_reserved_activate(g, p, reserve, unit.uid)
+			if not used.is_empty():
+				return used
 	for artifact: Card in g.players[p]["relics"]:
 		# free-standing artifacts' untargeted Ao Ativar (e.g. Ossuário Sem Fundo's revive)
 		var artifact_ability: Dictionary = CardDB.card(artifact.card_id).get("activated", { })
@@ -602,7 +796,9 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		if artifact_ability.get("sacrifice_self", false) and g._has_action(artifact_effects, "draw") and g.players[p]["deck"].is_empty():
 			continue
 		if g._has_action(artifact_effects, "any_grave_banish") and not g.players[g.opponent(p)]["graveyard"].is_empty() and g.can_activate(p, artifact.uid):
-			return g.activate(p, artifact.uid)
+			var used := _try_reserved_activate(g, p, reserve, artifact.uid)
+			if not used.is_empty():
+				return used
 		# The Bateria refills even when empty; stored Momentum is released whenever there is room.
 		if artifact.data().has("momentum_store"):
 			var player: Dictionary = g.players[p]
@@ -615,7 +811,9 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			if not can_gain_battery and not can_release_stored:
 				continue
 		if (g.can_activate(p, artifact.uid) and g.target_spec(artifact_effects) == "" and _revive_is_worth_it(g, p, artifact_effects)):
-			return g.activate(p, artifact.uid)
+			var used := _try_reserved_activate(g, p, reserve, artifact.uid)
+			if not used.is_empty():
+				return used
 	for artifact: Card in g.players[p]["relics"]:
 		# Ampola / Garrafão Curativos: aimed heal, only when enough Vida is missing
 		var heal_ability: Dictionary = CardDB.card(artifact.card_id).get("activated", { })
@@ -626,10 +824,15 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		):
 			var heal_target := _pick_target(g, p, g.target_spec(heal_effects), heal_ability, artifact.uid, true)
 			if heal_target != 0:
-				return g.activate(p, artifact.uid, heal_target)
+				var used := _try_reserved_activate(g, p, reserve, artifact.uid, heal_target)
+				if not used.is_empty():
+					return used
 	for unit: Card in g.players[p]["board"]:
 		if g.can_transform(p, unit.uid):
-			return g.transform(p, unit.uid)
+			var tf: Dictionary = unit.data().get("transform", {})
+			var transformed := _try_reserved_ability(g, p, reserve, int(tf.get("cost", 0)), 0, CardDB.card(String(tf.get("into", ""))).get("effects", []), func(state: GameState): return state.transform(p, unit.uid))
+			if not transformed.is_empty():
+				return transformed
 	if (g.can_use_ability(p) and not _ability_borrows_momentum(CardDB.leader(g.players[p]["leader_id"])["ability"]["effects"])) \
 			and not _dot_only_effects_are_wasted(g, p, CardDB.leader(g.players[p]["leader_id"])["ability"]["effects"]) \
 			and _ability_is_worth_its_life_cost(g, p, CardDB.leader(g.players[p]["leader_id"])["ability"]) \
@@ -651,7 +854,7 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			var grave_count := g.ability_graveyard_cost_amount(ability)
 			for card: Card in g.graveyard_cost_cards(p, ability).slice(0, grave_count):
 				grave_payers.append(card.uid)
-			return g.use_ability(p, target, payer, grave_payers)
+			return _try_reserved_ability(g, p, reserve, int(ability.get("cost", 0)), g.repulsao_tax(p, [target]), ability["effects"], func(state: GameState): return state.use_ability(p, target, payer, grave_payers))
 	return []
 
 
@@ -670,7 +873,7 @@ static func _rebuild_artifact_pick(g: GameState, p: int, unit: Card, effects: Ar
 		var artifact := g.find_equip_artifact(uid)
 		if artifact == null or artifact.supreme_shield or artifact.has_kw("indestrutivel"):
 			continue
-		var cost := int(CardDB.card(artifact.card_id)["cost"])
+		var cost := int(artifact.data()["cost"])
 		if not costs_in_deck.has(cost + 1):
 			continue
 		var loss := cost * 8 + maxi(0, artifact.durability_left()) + (12 if artifact.zone == "equipped" else 0)
@@ -734,10 +937,13 @@ static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
 	return {}
 
 
-static func _try_play_card(g: GameState, p: int, card: Card) -> Array:
+static func _try_play_card(g: GameState, p: int, card: Card, reserve := 0) -> Array:
 	var plan := _plan_card_play(g, p, card)
 	if plan.is_empty():
 		return []
+	if not _card_keeps_counter(g, p, card, plan, reserve):
+		if not _counter_hold_can_preview(g, p, card.data().get("effects", [])) or not _counter_hold_worth_spending(g, p, reserve, _play_plan_on_copy(g, p, card, plan)):
+			return []
 	return g.play_card(p, card.uid, plan["target"], plan["second_target"])
 
 
@@ -770,6 +976,14 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	)
 	if card_data.get("cost_sacrifice", false) and target == 0:
 		return { } # every ally is too strong to give up
+	if spec == "enemy_stack":
+		# Include this copy's real discounts and kicker, not only the printed cost.
+		var best := -1
+		for sid: int in g.card_targets(p, card_data, card):
+			var value := g.stack_cost(g.stack_system().stack_item(sid))
+			if value > best:
+				best = value
+				target = sid
 	var spec2 := g.second_spec(card_data)
 	var second_target := 0
 	if _has_sacrifice_effect(card_data):
@@ -1033,7 +1247,7 @@ static func _temporary_buff_effect(card_data: Dictionary) -> Dictionary:
 ## Whether this buff actually applies to `unit`, including its printed target filters.
 static func _temporary_buff_applies_to_unit(effect: Dictionary, unit: Card) -> bool:
 	var unit_filter: Dictionary = effect.get("unit_filter", { })
-	if not unit_filter.is_empty() and not CardFilter.matches(unit.card_id, unit_filter):
+	if not unit_filter.is_empty() and not CardFilter.matches_instance(unit, unit_filter):
 		return false
 	if effect.get("requires_exhausted", false) and not unit.exhausted:
 		return false
@@ -2806,7 +3020,7 @@ static func _face_gain_of_ability(g: GameState, p: int, ability: Dictionary, act
 				best_aim = 0
 		"all_ally_units":
 			for unit: Card in face_attackers:
-				if (buff.has("unit_filter") and not CardFilter.matches(unit.card_id, buff["unit_filter"])):
+				if (buff.has("unit_filter") and not CardFilter.matches_instance(unit, buff["unit_filter"])):
 					continue
 				best_gain += _attack_gain_of_buff(g, p, buff, unit)
 		"ally_unit":

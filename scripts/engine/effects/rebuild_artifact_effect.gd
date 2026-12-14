@@ -15,7 +15,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		return
 	if victim.has_kw("indestrutivel"):
 		return
-	var required_cost := int(CardDB.card(victim.card_id)["cost"]) + 1
+	var required_cost := int(victim.data()["cost"]) + 1
 	game.break_artifact(victim)
 	if victim.zone in ["relics", "equipped"]:
 		return

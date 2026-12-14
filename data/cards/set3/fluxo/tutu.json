@@ -4,7 +4,7 @@
   "type": "unit",
   "rarity": "uncommon",
   "essence": "fluxo",
-  "cost": 1,
+  "cost": 0,
   "atk": 1,
   "hp": 3,
   "token": true,

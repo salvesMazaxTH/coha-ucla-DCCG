@@ -22,6 +22,7 @@ extends SceneTree
 ## server -> client: room, start{seat,decks,deck_data,snap}, events{events,snap}, reject{a},
 ## opponent{connected}, error{msg}. deck_data holds the contents of the "room:" decks.
 
+const MatchSeries = preload("res://scripts/engine/match_series.gd")
 const ROOM_TTL := 1800.0 ## seconds an empty room is kept
 const MatchStatsServer = preload("res://scripts/net/match_stats_server.gd")
 
@@ -58,7 +59,7 @@ func _process(_delta: float) -> bool:
 			pending.erase(p)
 			continue
 		_drain_lobby(ws)
-		if pending.has(p) and Time.get_ticks_msec() - p["t"] > 15000:
+		if pending.has(p) and Time.get_ticks_msec() - p["t"] > int(p.get("ttl_ms", 15000)):
 			ws.close()
 			pending.erase(p)
 	for code in rooms.keys():
@@ -79,9 +80,10 @@ func _process(_delta: float) -> bool:
 				var msg = JSON.parse_string(ws.get_packet().get_string_from_utf8())
 				if typeof(msg) == TYPE_DICTIONARY:
 					_handle_room(r, seat, msg)
+		_tick_previous_stats(r)
 		_tick_stack_hold(r)
 		if (
-			not bool(r.get("stats_retry", false)) and r["peers"][0] == null and r["peers"][1] == null
+			not bool(r.get("stats_retry", false)) and r.get("previous_stats", []).is_empty() and r["peers"][0] == null and r["peers"][1] == null
 			and Time.get_ticks_msec() - r["idle"] > ROOM_TTL * 1000.0
 		):
 			rooms.erase(code)
@@ -112,7 +114,7 @@ func _tick_stack_hold(r: Dictionary) -> void:
 	_count_plays(r, events)
 	_record_if_over(r)
 	for s in 2:
-		_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(events, s), "snap": StateView.snapshot(g, s)})
+		_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(events, s), "snap": StateView.snapshot(g, s), "series": _series_snapshot(r)})
 
 
 func _drain_lobby(ws: WebSocketPeer) -> void:
@@ -165,6 +167,23 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				_send(ws, {"t": "error", "msg": "Esta sala é do formato %s. Selecione esse formato para entrar." % required})
 				peer["identifying"] = false
 				return
+	if m.get("t") == "join":
+		var room: Dictionary = rooms.get(str(m.get("code", "")).to_upper(), {})
+		if not room.is_empty() and bool(room.get("best_of_three", false)):
+			if not bool(m.get("series_client", false)):
+				_send(ws, {"t": "error", "msg": "Esta sala é Melhor de 3 e requer um cliente compatível."})
+				peer["identifying"] = false
+				return
+			if room["tokens"][1] != "":
+				_send(ws, {"t": "error", "msg": "Sala cheia."})
+				peer["identifying"] = false
+				return
+			if str(m.get("series_accept", "")) != room["invite_id"]:
+				_send(ws, {"t": "series_invite", "code": str(m.get("code", "")).to_upper(), "invite_id": room["invite_id"]})
+				peer["t"] = Time.get_ticks_msec()
+				peer["ttl_ms"] = 120000 # give the invite overlay time to be read
+				peer["identifying"] = false
+				return
 	var identity := {"user_id": "", "deck_key": "", "error": ""}
 	# Commander decks are local and do not enter the account's standard deck statistics.
 	if format == "standard" and m.get("t", "") in ["create", "join"] and bool(m.get("account", false)):
@@ -190,11 +209,11 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				return
 			var deck: String = accepted["id"]
 			var token := _token()
-			rooms[code] = {"g": null, "format": format, "decks": [deck, ""], "peers": [ws, null],
+			rooms[code] = {"g": null, "best_of_three": bool(m.get("best_of_three", false)), "invite_id": _token(), "format": format, "decks": [deck, ""], "peers": [ws, null],
 				"match_id": Crypto.new().generate_random_bytes(16).hex_encode(), "identities": [identity, {}],
 				"tokens": [token, ""], "idle": Time.get_ticks_msec()}
 			_unpend(ws)
-			_send(ws, {"t": "room", "code": code, "seat": 0, "token": token, "deck": deck, "format": format})
+			_send(ws, {"t": "room", "code": code, "seat": 0, "token": token, "deck": deck, "format": format, "best_of_three": rooms[code].get("best_of_three", false)})
 		"join":
 			var code := String(m.get("code", "")).to_upper()
 			var r = rooms.get(code)
@@ -204,6 +223,10 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				return
 			if r["tokens"][1] != "":
 				_send(ws, {"t": "error", "msg": "Sala cheia."})
+				peer["identifying"] = false
+				return
+			if bool(r.get("best_of_three", false)) and str(m.get("series_accept", "")) != r["invite_id"]:
+				_send(ws, {"t": "error", "msg": "O convite da série expirou. Digite o código novamente."})
 				peer["identifying"] = false
 				return
 			var accepted := _accept_deck(code, 1, m.get("deck"), String(format))
@@ -218,11 +241,11 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 			r["tokens"][1] = token
 			r["peers"][1] = ws
 			_unpend(ws)
-			_send(ws, {"t": "room", "code": code, "seat": 1, "token": token, "deck": r["decks"][1], "format": format})
-			r["g"] = GameState.new(r["decks"][0], r["decks"][1], 0, randi() % 2) # coin flip, not always the room creator
-			r["g"].stack_system().show_auto_passed_triggers = true
-			for s in 2:
-				_send_start(r, s)
+			_send(ws, {"t": "room", "code": code, "seat": 1, "token": token, "deck": r["decks"][1], "format": format, "best_of_three": rooms[code].get("best_of_three", false)})
+			var opener := randi_range(0, 1)
+			if bool(r.get("best_of_three", false)):
+				r["series"] = MatchSeries.new(opener)
+			_start_room_game(r, opener)
 		"resume":
 			var code := String(m.get("code", "")).to_upper()
 			var r = rooms.get(code)
@@ -239,10 +262,11 @@ func _handle_lobby(ws: WebSocketPeer, m: Dictionary) -> void:
 				old.close()
 			r["peers"][seat] = ws
 			_unpend(ws)
-			_send(ws, {"t": "room", "code": code, "seat": seat, "token": token, "deck": r["decks"][seat], "format": r.get("format", "standard")})
+			_send(ws, {"t": "room", "code": code, "seat": seat, "token": token, "deck": r["decks"][seat], "format": r.get("format", "standard"), "best_of_three": r.get("best_of_three", false)})
 			if r["g"] != null:
 				_send_start(r, seat)
 				_send(r["peers"][1 - seat], {"t": "opponent", "connected": true})
+				_maybe_advance_series(r)
 	peer["identifying"] = false
 
 ## Empty when the client runs the same game version as this server, otherwise the warning to show the player.
@@ -308,24 +332,80 @@ func _token() -> String:
 
 # ---------------------------------------------------------------- match
 
+func _series_snapshot(r: Dictionary) -> Dictionary:
+	var series: MatchSeries = r.get("series")
+	return series.snapshot() if series != null else {}
+
+func _start_room_game(r: Dictionary, opener: int) -> void:
+	if bool(r.get("stats_retry", false)):
+		if not r.has("previous_stats"):
+			r["previous_stats"] = []
+		r["previous_stats"].append([r["match_id"], r["identities"].duplicate(true), r["g"].winner, _profile_data(r), r["stats_retry_at"]])
+	if r.has("series"):
+		if not r.has("series_match_ids"):
+			r["series_match_ids"] = []
+		r["series_match_ids"].append(r["match_id"])
+	r["match_id"] = Crypto.new().generate_random_bytes(16).hex_encode()
+	for key in ["stats_queued", "stats_retry", "stats_retry_at", "plays", "stack_hold_sid", "stack_hold_until"]:
+		r.erase(key)
+	r["g"] = GameState.new(r["decks"][0], r["decks"][1], 0, opener)
+	r["g"].stack_system().show_auto_passed_triggers = true
+	for seat in 2:
+		_send_start(r, seat)
+
+func _tick_previous_stats(r: Dictionary) -> void:
+	var remaining: Array = r.get("previous_stats", [])
+	for record: Array in remaining.duplicate():
+		if Time.get_ticks_msec() < int(record[4]):
+			continue
+		if stats.enqueue(record[0], record[1], record[2], record[3]):
+			remaining.erase(record)
+		else:
+			record[4] = Time.get_ticks_msec() + 10000
+
+func _maybe_advance_series(r: Dictionary) -> bool:
+	var series: MatchSeries = r.get("series")
+	if series == null:
+		return false
+	for ws: WebSocketPeer in r["peers"]:
+		if ws == null or ws.get_ready_state() != WebSocketPeer.STATE_OPEN:
+			return false
+	if not series.advance():
+		return false
+	_start_room_game(r, series.first_seat)
+	return true
+
 func _send_start(r: Dictionary, seat: int) -> void:
 	_send(r["peers"][seat], {
 		"t": "start", "seat": seat, "decks": r["decks"], "format": r.get("format", "standard"),
-		"deck_data": _custom_deck_contents(r), "snap": StateView.snapshot(r["g"], seat),
+		"deck_data": _custom_deck_contents(r), "snap": StateView.snapshot(r["g"], seat), "series": _series_snapshot(r),
 	})
 
 func _handle_room(r: Dictionary, seat: int, m: Dictionary) -> void:
 	r["idle"] = Time.get_ticks_msec()
-	if m.get("t", "") != "act" or r["g"] == null:
+	var series: MatchSeries = r.get("series")
+	var kind := str(m.get("t", ""))
+	if kind in ["series_ready", "series_retire"]:
+		if series == null or r["g"] == null or r["g"].phase != "over":
+			return
+		var game_no := int(m.get("game", -1))
+		var changed := series.confirm(seat, game_no) if kind == "series_ready" else series.retire(seat, game_no)
+		if changed and not _maybe_advance_series(r):
+			for s in 2:
+				_send(r["peers"][s], {"t": "series_state", "series": _series_snapshot(r)})
+		return
+	if kind != "act" or r["g"] == null:
 		return
 	var g: GameState = r["g"]
+	if series != null and int(m.get("series_game", -1)) != series.game_no:
+		return # action sent for an old round
 	if m.get("a", "") in ["auto", "stop"]: # a setting, not a move: allowed off-turn, never rejected
 		var ev := g.set_auto_pass(seat, bool(m.get("on", true))) if m.get("a", "") == "auto" \
 				else g.set_stop(seat, bool(m.get("own", true)), str(m.get("step", "")), bool(m.get("on", true)))
 		_count_plays(r, ev)
 		_record_if_over(r)
 		for s in 2:
-			_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(ev, s), "snap": StateView.snapshot(g, s)})
+			_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(ev, s), "snap": StateView.snapshot(g, s), "series": _series_snapshot(r)})
 		return
 	# PASSAR TUDO is a setting and can be switched during the opponent's turn.
 	if m.get("a", "") == "pass_all":
@@ -333,7 +413,7 @@ func _handle_room(r: Dictionary, seat: int, m: Dictionary) -> void:
 		_count_plays(r, pass_all_events)
 		_record_if_over(r)
 		for s in 2:
-			_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(pass_all_events, s), "snap": StateView.snapshot(g, s)})
+			_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(pass_all_events, s), "snap": StateView.snapshot(g, s), "series": _series_snapshot(r)})
 		return
 	var events := g.concede(seat) if m.get("a", "") == "concede" else _apply(g, seat, m) # conceding is allowed off-turn
 	if events.is_empty():
@@ -342,7 +422,7 @@ func _handle_room(r: Dictionary, seat: int, m: Dictionary) -> void:
 	_count_plays(r, events)
 	_record_if_over(r)
 	for s in 2:
-		_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(events, s), "snap": StateView.snapshot(g, s)})
+		_send(r["peers"][s], {"t": "events", "events": StateView.filter_events(events, s), "snap": StateView.snapshot(g, s), "series": _series_snapshot(r)})
 
 ## Counts every card each seat played, for the profile's "most played" numbers.
 func _count_plays(r: Dictionary, events: Array) -> void:
@@ -375,7 +455,12 @@ func _profile_data(r: Dictionary) -> Array:
 
 func _record_if_over(r: Dictionary) -> void:
 	var g: GameState = r["g"]
-	if g == null or g.phase != "over" or bool(r.get("stats_queued", false)):
+	if g == null or g.phase != "over":
+		return
+	var series: MatchSeries = r.get("series")
+	if series != null:
+		series.finish(g.winner, func() -> int: return randi_range(0, 1))
+	if bool(r.get("stats_queued", false)):
 		return
 	if DeckDB.is_commander_format(r.get("format", "standard")) or DeckDB.development_mode_enabled():
 		r["stats_queued"] = true
@@ -392,13 +477,13 @@ func _record_if_over(r: Dictionary) -> void:
 
 func _on_stats_recorded(match_id: String) -> void:
 	for r in rooms.values():
-		if r.get("match_id", "") == match_id:
+		if r.get("match_id", "") == match_id or match_id in r.get("series_match_ids", []):
 			for seat in 2:
 				_send(r["peers"][seat], {"t": "stats_saved"})
 
 func _on_stats_recording_failed(match_id: String) -> void:
 	for r in rooms.values():
-		if r.get("match_id", "") == match_id:
+		if r.get("match_id", "") == match_id or match_id in r.get("series_match_ids", []):
 			for seat in 2:
 				_send(r["peers"][seat], {"t": "stats_error", "msg": "Estatísticas pendentes: o servidor tentará novamente."})
 

@@ -58,7 +58,7 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 				uids.append(enemy_board[count / 2].uid)
 	var unit_filter: Dictionary = effect.raw.get("unit_filter", {})
 	if not unit_filter.is_empty():
-		uids = uids.filter(func(uid: int) -> bool: return CardFilter.matches(context.game.find_unit(uid).card_id, unit_filter))
+		uids = uids.filter(func(uid: int) -> bool: return CardFilter.matches_instance(context.game.find_unit(uid), unit_filter))
 	var required_state: String = effect.raw.get("unit_state", "")
 	if required_state != "":
 		uids = uids.filter(func(uid: int) -> bool: return unit_has_state(context.game, context.game.find_unit(uid), required_state, context.self_uid))

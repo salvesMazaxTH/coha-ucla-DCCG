@@ -9,7 +9,7 @@
   "art": "trevas/inquilino_da_noite.webp",
   "rarity": "uncommon",
   "essence": "trevas",
-  "cost": 1,
+  "cost": 0,
   "atk": 1,
   "hp": 1,
   "token": true,

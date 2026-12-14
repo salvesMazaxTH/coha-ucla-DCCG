@@ -1,7 +1,7 @@
 class_name SilenceEffect
 extends Effect
 ## "silence": Silêncio. The target unit loses every keyword and every ability (Constante, Ao Atacar, Ao Morrer,
-## Condicional, Ativar...) for as long as it stays on the board, and goes back to its printed Ataque and Vida (buffs and
+## Condicional, Ativar...) for as long as it stays on the board, and goes back to its printed Ataque and Vida (buffs, +1/+1 counters, and
 ## equipment stats are lost). It keeps its damage and status effects. See Card.silence(). Leaders can't be silenced (units only).
 ## Only the unit's OWN effects are silenced: a Constante of an ally that buffs it (tribe_aura, adjacent_armor) keeps
 ## working, and to turn that bonus off you silence the ally that carries the Constante.

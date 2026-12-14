@@ -1098,7 +1098,7 @@ func keyword_aura_of(c: Card) -> Array:
 				continue
 			if c.armor_total() < int(e.get("min_armor", 0)):
 				continue
-			if e.has("unit_filter") and not CardFilter.matches(c.card_id, e["unit_filter"]):
+			if e.has("unit_filter") and not CardFilter.matches_instance(c, e["unit_filter"]):
 				continue
 			for kw in e.get("keywords", []):
 				if not granted.has(kw):
@@ -2221,6 +2221,11 @@ func _battery_pays_card(cd: Dictionary) -> bool:
 ## effects: the effect dictionaries about to be aimed at the pick. A target that cannot satisfy one of their
 ## "requires_markers" (Ponto Final Sem Vírgula needs 3+ Veneno) is not offered: the effect would do nothing.
 func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable := false, effects: Array = []) -> Array:
+	# An opponent choosing their own sacrifice is not being targeted by the source.
+	if spec == "enemy_enchantment" and _has_action(effects, "sacrifice_pledge_match"):
+		return valid_targets(opponent(p), "any_enchantment", 0, false, [{"action": "sacrifice_pledge_pay"}])
+	if spec in ["enemy_unit", "enemy_artifact"] and _has_action(effects, "sacrifice_pledge_match"):
+		return valid_targets(opponent(p), spec.replace("enemy_", "ally_"), 0, false, [{"action": "sacrifice"}])
 	var out: Array = []
 	var mine: Array = players[p]["board"]
 	# Salvaguarda: enemy units with it can't be picked as a target by this player
@@ -2298,7 +2303,7 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 		"ally_artifact":
 			for c: Card in players[p]["relics"]:
 				out.append(c.uid)
-			var sacrifices_artifact := _has_action(effects, "sacrifice")
+			var sacrifices_artifact := _has_action(effects, "sacrifice") or _has_action(effects, "sacrifice_pledge_pay")
 			if sacrifices_artifact:
 				for c: Card in _unit_artifacts_on_board(p):
 					out.append(c.uid)
@@ -2325,6 +2330,8 @@ func valid_targets(p: int, spec: String, self_uid: int = 0, include_unreachable 
 							out.append(worn.uid)
 		"enemy_enchantment", "any_enchantment":
 			var seats := [opponent(p), p] if spec == "any_enchantment" else [opponent(p)]
+			if _has_action(effects, "sacrifice_pledge_pay"):
+				seats = [p]
 			for seat in seats:
 				for enchantment: Card in players[seat]["enchantments"]:
 					var eligible := true
@@ -2518,7 +2525,7 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 		if unit != null and CardDB.rarity_in(String(CardDB.card(unit.card_id).get("rarity", "")), effect.get("not_rarity", [])):
 			return false
 		var unit_filter: Dictionary = effect.get("unit_filter", { })
-		if unit != null and not unit_filter.is_empty() and not CardFilter.matches(unit.card_id, unit_filter):
+		if unit != null and not unit_filter.is_empty() and not CardFilter.matches_instance(unit, unit_filter):
 			return false
 	return true
 
@@ -3936,8 +3943,9 @@ func transform_into(c: Card, into_id: String, fire_enter := true, lunar := false
 		):
 			carried_keywords.append(keyword)
 	var was_token := c.is_token()
+	var copy_cost := int(c.over.get("copied_base_cost", 0))
 	c.card_id = into_id
-	c.over = {"token": true} if was_token else {}
+	c.over = {"token": true, "copied_base_cost": copy_cost} if was_token else {}
 	c.used_turn = { }
 	# the "every N events" counts are keyed by effect index, which means something else on the new card
 	c.trigger_counts = { }
@@ -4815,9 +4823,11 @@ func _summon(
 		players[p]["graveyard"].append(c)
 		_move(c, "graveyard", {"summon_interdicted": true})
 		return # never occupied the board: no unit_entered, Ao Entrar, or Ao Morrer
-	if c.is_token() and not bool(over.get("token", false)) and not CardDB.card(card_id).get("token", false):
+	if c.is_token() and not bool(over.get("token", false)):
 		over = over.duplicate()
 		over["token"] = true
+		if c.over.has("copied_base_cost"):
+			over["copied_base_cost"] = c.over["copied_base_cost"]
 	c.enter_board(incarnation or c.incarnation, over) # an Encarnação played back from the hand is still the Encarnação
 	var cd := c.data()
 	if summon_data.get("requiem", false) and cd.get("requiem_end_sacrifice", false):
@@ -6727,7 +6737,7 @@ const FRAGMENT_BEARER_FILTER := { "any_of": [{ "tribe_any": ["dragoes_negros"] }
 
 
 func can_bear_fragments(unit: Card) -> bool:
-	return unit != null and CardFilter.matches(unit.card_id, FRAGMENT_BEARER_FILTER)
+	return unit != null and CardFilter.matches_instance(unit, FRAGMENT_BEARER_FILTER)
 
 
 ## No unit carries more than this many Fragmentos at once.
@@ -7036,6 +7046,24 @@ func fixed_leader_heal_amount(p: int, amount: int) -> int:
 	return DeckDB.fixed_leader_heal_amount(amount, DeckDB.is_commander_format(players[p].get("deck_format", "")))
 
 
+## Drenar changes Vida directly; it never emits a hit or gains commander combat damage.
+func drain_enemy_leader(p: int, amount: int, healed_by := "", healer: Card = null) -> void:
+	var victim := opponent(p)
+	var hp_before := int(players[victim]["leader_hp"])
+	if amount <= 0 or hp_before <= 0:
+		return
+	var hp_after := maxi(0, hp_before - amount)
+	if hp_after == 0 and not leader_is_undying(victim) and _consume_survival_ward(victim, LEADER_UID[victim], "life_loss"):
+		hp_after = 1
+	var lost := hp_before - hp_after
+	if lost <= 0:
+		return
+	players[victim]["leader_hp"] = hp_after
+	emit_event({"type": "leader_life_set", "uid": LEADER_UID[victim], "hp_before": hp_before, "hp_after": hp_after, "reason": "drain"})
+	# The heal is proportional to actual loss, not to the printed number.
+	_heal_leader(p, lost, healed_by, healer, false, true)
+
+
 func potential_leader_heal(p: int, amount: int) -> int:
 	if leader_life_uncapped(p):
 		return maxi(0, amount)
@@ -7044,7 +7072,7 @@ func potential_leader_heal(p: int, amount: int) -> int:
 
 ## `healed_by` says who is healing (see EffectContext.heal_origin); "" for heals with no effect behind them
 ## (the lifesteal keyword counts as a unit healing: "unit"). `healer` is the unit whose lifesteal heals, if any.
-func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null, via_lifesteal := false) -> void:
+func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null, via_lifesteal := false, via_drain := false) -> void:
 	if leader_heal_prevented(p, amount):
 		return
 	var pl: Dictionary = players[p]
@@ -7054,7 +7082,7 @@ func _heal_leader(p: int, amount: int, healed_by := "", healer: Card = null, via
 		pl["leader_hp"] += healed
 		pl["healing_this_round"] = int(pl["healing_this_round"]) + healed
 		emit_event({ "type": "heal", "uid": LEADER_UID[p], "amount": healed, "hp_after": pl["leader_hp"] })
-		_emit_leader_healed(p, healed, hp_before, healed_by, healer, via_lifesteal)
+		_emit_leader_healed(p, healed, hp_before, healed_by, healer, via_lifesteal, via_drain)
 
 
 ## A Leader heal with a hard budget per turn ("per_turn_cap" on a heal_leader effect, e.g. Tox Vipranna and Drex 10).
@@ -7143,7 +7171,7 @@ func _emit_unit_life_restored(unit: Card, amount: int) -> void:
 	bus().emit(restored)
 
 
-func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", healer: Card = null, via_lifesteal := false) -> void:
+func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", healer: Card = null, via_lifesteal := false, via_drain := false) -> void:
 	# When known, keep the healing creature as the source of a Leader heal.
 	var healed := GameEvent.new("leader_healed", p, healer)
 	healed.amount = amount
@@ -7152,6 +7180,7 @@ func _emit_leader_healed(p: int, amount: int, hp_before: int, healed_by := "", h
 	healed.data = { "healed_by": healed_by, "healer_uid": healer.uid if healer != null else 0,
 		"healer_owner": healer.owner if healer != null else -1 }
 	healed.data["via_lifesteal"] = via_lifesteal
+	healed.data["via_drain"] = via_drain
 	_record_healing_goal(p, amount)
 	bus().emit(healed)
 
@@ -7239,11 +7268,12 @@ func suffer_fatigue(p: int) -> void:
 ## (it only lists draws caused by effects).
 func _draw(p: int, n: int, routine: bool = false, permanent_discount := 0) -> void:
 	var pl: Dictionary = players[p]
+	var drawn := 0
 	for i in n:
 		if pl["deck"].is_empty():
 			suffer_fatigue(p)
 			if phase == "over":
-				return
+				break
 			continue
 		var c: Card = pl["deck"].pop_back()
 		pl["hand"].append(c)
@@ -7251,6 +7281,17 @@ func _draw(p: int, n: int, routine: bool = false, permanent_discount := 0) -> vo
 		_move(c, "hand")
 		emit_event({ "type": "draw", "player": p, "uid": c.uid, "routine": routine })
 		bus().emit(GameEvent.new("card_drawn", p, c))
+		drawn += 1
+	_emit_card_draw_batch(p, drawn)
+
+
+## Once per actual draw instruction, not per card or failed draw.
+func _emit_card_draw_batch(p: int, drawn: int) -> void:
+	if drawn <= 0:
+		return
+	var event := GameEvent.new("card_draw_batch", p)
+	event.amount = drawn
+	bus().emit(event)
 
 
 ## Local development tools. These actions intentionally bypass normal costs and are never sent online.
@@ -7274,6 +7315,7 @@ func debug_draw_specific_card(p: int, card_id: String) -> Array:
 		_move(c, "hand")
 		emit_event({ "type": "draw", "player": p, "uid": c.uid })
 		bus().emit(GameEvent.new("card_drawn", p, c))
+		_emit_card_draw_batch(p, 1)
 		return _debug_finish()
 	return []
 
@@ -7351,6 +7393,7 @@ func _draw_discounted(p: int, min_base_cost: int, discount: int) -> Card:
 			c.discount += discount
 			emit_event({ "type": "draw", "player": p, "uid": c.uid })
 			bus().emit(GameEvent.new("card_drawn", p, c))
+			_emit_card_draw_batch(p, 1)
 			return c
 	return null
 

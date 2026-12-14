@@ -302,6 +302,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			unit.keywords_until_owner_turn_end.append(keyword)
 			granted_keywords.append(keyword)
 	var buff_event := {"type": "buff", "uid": target_uid, "atk": attack_gain, "hp": health_gain, "keywords": granted_keywords}
+	if counters_to_put > 0:
+		buff_event["counters"] = unit.counters # explicit count for replay; ordinary buffs don't touch the badge
 	if minimum_rapidez > unit.rapidez:
 		_add_changes(permanent_changes, {"rapidez": minimum_rapidez - unit.rapidez})
 		unit.rapidez = minimum_rapidez

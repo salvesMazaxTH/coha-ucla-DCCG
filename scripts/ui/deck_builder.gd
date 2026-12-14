@@ -1434,7 +1434,7 @@ func _show_editor() -> void:
 	_view = "edit"
 	_close_inspect()
 	_clear_content()
-	catalog = CardCatalog.new(_grand_commander_mode())
+	catalog = CardCatalog.new(_grand_commander_mode(), true)
 	catalog.sort_option = 1
 	_page = 0
 	var margin := _margin(10, 8) if _is_compact() else _margin(22, 18)
