@@ -16,7 +16,53 @@ Fichas de design prontas para revisão e playtest. O Notion guarda as referênci
 - Base atual em Míticas/Campeões: Devoção 1/1; Fluxo 6/2; Fúria 8/1; Montanha 4/1; Natureza 4/2; Neutra 3/2; Tormenta 2/3; Trevas 6/4. Sem fichas, formas alternativas e Líderes.
 - Referência se só adicionarmos cartas, sem reclassificar as prontas: a faixa mínima que preserva os máximos atuais é 7–8 Míticas e 3–4 Campeões por domínio. Para Devoção, isso significa ao menos 6 Míticas e 2 Campeões dentre as 11 novas; as 3 vagas restantes são flexíveis. É uma referência de planejamento, não aprovação para mudar raridades existentes.
 
+## Identidade de Natureza: Crescimento e Veneno
+
+Natureza tem **dois eixos de design**, não uma coleção de arquétipos independentes:
+
+1. **Crescimento — construa uma mesa que toma conta do jogo.** Fichas, enxames, Feras, Plantas e sinergias de tribo são maneiras de desenvolver a mesa, não eixos separados. Isso pode resultar em muitas criaturas pequenas ou numa ameaça enorme. Trovoraz exemplifica a recompensa por já ter construído presença, em vez de pular a construção.
+2. **Veneno — controle a mesa por desgaste.** Aplique marcadores, mude o valor dos ataques e bloqueios e colha o resultado depois. Tox e Guardião da Seiva Amarga exemplificam esse jogo. Veneno no Líder é uma rota de finalização mais concentrada em cartas como Viprax, não um efeito padrão de todo aplicador barato.
+
+**Ramp é ferramenta, não um terceiro eixo.** Nas cartas novas, acelere criaturas de Natureza (como Safra Adiantada) ou recompense presença já estabelecida. Evite ramp genérico para qualquer plano. **Defesa é consequência, não um pacote separado.** Natureza resiste com corpos, bloqueios e Regeneração; Escudo, cura e proteção são o lado de Devoção numa parceria entre os domínios.
+
+**Crivo para cartas novas:** ela ajuda a construir a mesa ou faz o oponente pagar por disputá-la? Se nenhuma das opções serve, a estética de planta ou fera não justifica colocá-la em Natureza pura. Esta direção não autoriza nerfs nem reclassificações retroativas.
+
 ## Fichas de design
+
+### Cônega da Passagem
+
+**Status:** primeira da fila de ideias; não implementada.
+**Referência mecânica:** Archangel of Tithes (Magic), adaptada para taxar a formação, não cada criatura.
+**Papel:** Épica de Devoção pura que segura ataques em grupo ou pressiona bloqueios em grupo. Sem Voo nem Vigilância: atacar com ela abre mão da proteção defensiva enquanto ficar exaurida.
+
+**Ficha proposta (dados e texto final para o JSON):**
+
+```json
+{
+  "name": "Cônega da Passagem",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "devocao",
+  "element": "luz",
+  "cost": 4,
+  "atk": 3,
+  "hp": 5,
+  "tribe": [
+    "humano"
+  ],
+  "keywords": [
+    "escudo"
+  ],
+  "art": "devocao/conega_da_passagem.webp",
+  "text": "Constante: Se não estiver exaurida, o oponente paga (1) para declarar dois ou mais atacantes contra seu Líder. Quando ela ataca, ele paga (1) para declarar duas ou mais bloqueadoras contra ela.",
+  "flavor": "Um peregrino passa. Um exército presta contas."
+}
+```
+
+**Contrato de implementação:** A taxa é de um orbe de Momentum cheio, sem Bateria. É paga uma vez ao confirmar a respectiva declaração, não por criatura. No ataque, contam apenas os atacantes declarados contra o Líder protegido, não os que desafiam criaturas. No bloqueio, contam apenas bloqueadoras escolhidas manualmente contra a Cônega; interceptação automática por Provocação e efeitos que redirecionam dano não contam. Alvos já declarados não são removidos se uma Cônega entrar depois. Sem orbe para pagar, o jogador ainda pode confirmar com até uma criatura nessa parte da declaração. Múltiplas Cônegas defensoras não acumulam imposto; cada Cônega atacante conta apenas os próprios bloqueios. A regra vale para jogador e IA.
+
+**Arte:** uma sacerdotisa humana de pé sozinha numa ponte de basalto, no limite de um claustro de peregrinos. Duas linhas de luz no piso fazem o portão parecer estreito quando uma formação tenta atravessar. Bastão de ofício curto, vestes claras sobre um manto de viagem, sem asas. A imagem é sobre uma guardiã que regula a passagem, não um anjo cobrador de tributo.
 
 ### Náufraga do Avesso
 

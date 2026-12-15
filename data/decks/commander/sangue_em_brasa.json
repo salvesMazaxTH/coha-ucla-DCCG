@@ -1,6 +1,6 @@
 {
   "name": "Sangue em Brasa",
-  "description": "Midrange agressivo de Fúria e Trevas. Vael e Sebastian pressionam cedo, enquanto Drex e Rália ajudam a sustentar as trocas. Ryeskarone transforma Roubo de Vida em pressão, e Banquete Carmesim converte a cura do turno em dano direto.",
+  "description": "4º entre 17 decks no torneio geral de Comandante (IA vs. IA): 1.218 vitórias em 1.600 partidas (76,1%). Vael e Sebastian pressionam cedo; Drex e Rália sustentam as trocas. Com Ryeskarone, o Roubo de Vida alimenta o Banquete Carmesim, que transforma a cura do turno em dano direto.",
   "order": 40,
   "commander": "ryeskarone",
   "cards": {

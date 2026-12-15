@@ -17,6 +17,12 @@ Antes de propor ou escrever uma carta, leia por inteiro, se estiverem disponíve
 - **Monstros misteriosos:** crie mais monstros, principalmente em raridades altas. Quimeras, criptídeos e criaturas de tribo desconhecida podem lembrar animais sem serem uma Fera (animal puro) ou um Demihumano (humanoide-animal racional). Quando fizer sentido uma tribo nova ou nenhuma tribo, proponha e pergunte antes de fixar. Confira o registro `tribe` em `data/cards.json` para não confundir tribos já existentes.
 - **Nomes:** para cartas que não são Campeãs, uma abordagem possível é nome próprio com alcunha que vira sobrenome, como Aurelia Cabo-Solto, ou um neologismo que parece palavra real. Varie formatos no lote: nome de origens diferentes, sobrenome colado sem hífen, nome-adjetivo como Leva-Frascos. Evite repetir a mesma fórmula quando houver alternativas. Trevas e Devoção favorecem nomes sérios, fúnebres ou épicos quando combinam com a carta. Prefira nomes curtos, em torno de 20 caracteres quando isso não sacrificar a identidade.
 
+## Identidade mecânica: Natureza
+
+- Para cartas novas de Natureza, mantenha **dois eixos**: **Crescimento** (construir presença de mesa; fichas, Feras, Plantas e tribos são maneiras de fazê-lo) e **Veneno** (desgastar e punir a disputa pela mesa). Veneno no Líder é rota de finalizadores específicos, não padrão dos aplicadores baratos.
+- **Não crie um eixo de ramp genérico.** Aceleração nova deve servir para jogar criaturas de Natureza ou recompensar uma mesa já estabelecida. A defesa de Natureza vem de corpos, bloqueios e Regeneração; proteção e Escudo ficam do lado de Devoção.
+- Ao propor uma carta de Natureza pura, diga qual eixo ela atende: ajuda a construir a mesa ou cobra do oponente por disputá-la? Tema visual sozinho não basta. Não altere cartas existentes só para aplicar esta diretriz. Veja [o racional completo](docs/IDEIAS_FUTURAS.md#identidade-de-natureza-crescimento-e-veneno).
+
 ## 1. Procure o precedente antes de criar
 
 - Reuse gatilhos catalogados, chaves/IDs, wording, elementos de UI e efeitos quando tiverem o mesmo significado. Por exemplo, o mesmo gatilho deve ter o mesmo identificador interno e o mesmo rótulo na interface. Evite criar uma palavra-chave para um efeito que não se pretende reaproveitar em breve.

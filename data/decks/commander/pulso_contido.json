@@ -1,0 +1,24 @@
+{
+  "name": "Pulso Contido",
+  "description": "Vice do torneio geral de Comandante IA vs. IA: 1.321 vitórias em 1.600 partidas (82,6%), com 54–46 no confronto direto contra o campeão. Drex, Lana e Mavrena seguram a mesa; quando o Sangramento começa, o adversário já está no ritmo de Drex.",
+  "order": 50,
+  "commander": "drex",
+  "cards": {
+    "avalanche": 2,
+    "camundongo_solicito": 3,
+    "coagulhao": 2,
+    "cobrador_do_ultimo_suspiro": 3,
+    "elias_oraculo": 3,
+    "formiga_orbital": 3,
+    "lana": 3,
+    "lanca_das_mares": 3,
+    "mavrena_da_lua_rubra": 3,
+    "naelthos": 2,
+    "naelys": 3,
+    "rusco": 1,
+    "tsunami": 2,
+    "vael": 3,
+    "yuki": 3
+  },
+  "ai_profile": "midrange"
+}
