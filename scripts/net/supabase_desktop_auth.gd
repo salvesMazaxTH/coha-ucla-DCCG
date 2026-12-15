@@ -19,6 +19,13 @@ const SESSION_FILE := "user://supabase_session.dat"
 const LOGIN_WAIT_LIMIT := 300.0
 ## Refresh the access token this many seconds before it expires.
 const REFRESH_MARGIN := 60
+const REFRESH_RETRY_SECONDS := 15
+# A loopback-only socket is released by the OS even if the game crashes.
+const REFRESH_LOCK_PORT := 54322
+const INVALID_REFRESH_CODES := [
+	"refresh_token_not_found", "refresh_token_already_used", "session_not_found",
+	"session_expired", "user_not_found", "user_banned",
+]
 const MATCH_HISTORY_BASE_COLUMNS := "deck_key,result,created_at"
 const MATCH_HISTORY_COLUMNS := MATCH_HISTORY_BASE_COLUMNS + ",leader_id,deck_cards,deck_domains,card_plays"
 
@@ -37,6 +44,8 @@ var _callback_request_text := ""
 var _code_verifier := ""
 var _seconds_waiting_for_browser := 0.0
 var _refreshing := false
+var _refresh_retry_at := 0.0
+var _session_generation := 0
 var _stats_refreshing := false
 
 func setup(url: String, key: String) -> void:
@@ -48,9 +57,12 @@ func restore_saved_session() -> void:
 	var saved := _load_session_file()
 	if not saved.is_empty():
 		_session = saved
-		var refreshed := await _refresh_session()
-		if refreshed:
-			await refresh_account_data()
+		if _access_token_is_fresh(saved):
+			_store_session(saved, false)
+			# Data loading should not hold up the startup menu.
+			refresh_account_data()
+		elif await _refresh_session():
+			refresh_account_data()
 	state.session_checked = true
 	_publish()
 
@@ -100,10 +112,17 @@ func sign_in_with_google() -> void:
 
 func sign_out() -> void:
 	_stop_callback_server()
+	_session_generation += 1
+	# Start the request while its token is still available, but clear local state
+	# synchronously so a refresh already in flight cannot restore the login.
 	if _session.has("access_token"):
-		await _send(HTTPClient.METHOD_POST, "/auth/v1/logout")
-	_session = {}
+		_send(HTTPClient.METHOD_POST, "/auth/v1/logout")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
+	_clear_session_state("")
+
+func _clear_session_state(error: String, preserve_session := false) -> void:
+	if not preserve_session:
+		_session = {}
 	state.signed_in = false
 	state.commander_decks = []
 	state.grand_commander_decks = []
@@ -115,7 +134,7 @@ func sign_out() -> void:
 	state.stats_status = "guest"
 	state.match_history = []
 	state.history_status = "idle"
-	state.error = ""
+	state.error = error
 	_publish()
 
 ## Reads one request from the browser. Only /auth/callback matters; anything else (like the
@@ -140,8 +159,12 @@ func _handle_browser_request() -> void:
 	_exchange_code_for_session(String(query["code"]))
 
 func _exchange_code_for_session(auth_code: String) -> void:
+	_session_generation += 1
+	var generation := _session_generation
 	var response := await _send(HTTPClient.METHOD_POST, "/auth/v1/token?grant_type=pkce",
 		{"auth_code": auth_code, "code_verifier": _code_verifier})
+	if generation != _session_generation:
+		return
 	_code_verifier = ""
 	if not response.ok:
 		state.error = "Login Google falhou: %s" % response.error
@@ -175,41 +198,116 @@ func _stop_callback_server() -> void:
 
 # ---------------------------------------------------------------- session
 
-func _keep_session_fresh() -> void:
-	if _refreshing or not state.signed_in or not _session.has("expires_at"):
-		return
-	if Time.get_unix_time_from_system() >= float(_session.expires_at) - REFRESH_MARGIN:
-		_refresh_session()
+func _access_token_is_fresh(session: Dictionary, margin := REFRESH_MARGIN) -> bool:
+	return not String(session.get("access_token", "")).is_empty() \
+		and Time.get_unix_time_from_system() < float(session.get("expires_at", 0)) - margin
 
-## Trades the long-lived refresh token for a new access token. Returns true when signed in.
+func _refresh_rejected(response: Dictionary) -> bool:
+	if int(response.get("status", 0)) not in [400, 401, 403, 404]:
+		return false
+	var data: Variant = response.get("data")
+	if not data is Dictionary:
+		return false
+	var code := String(data.get("error_code", data.get("code", "")))
+	return code in INVALID_REFRESH_CODES
+
+func _keep_session_fresh() -> void:
+	if _refreshing or _session.is_empty():
+		return
+	if Time.get_unix_time_from_system() < _refresh_retry_at or _access_token_is_fresh(_session):
+		return
+	_refresh_and_reload_if_needed()
+
+func _refresh_and_reload_if_needed() -> void:
+	var was_signed_in := bool(state.signed_in)
+	if await _refresh_session() and not was_signed_in:
+		await refresh_account_data()
+
+## Serialize refresh across local processes, then pick up any newer saved token.
 func _refresh_session() -> bool:
+	if _refreshing or _session.is_empty():
+		return false
 	_refreshing = true
+	var lock := TCPServer.new()
+	if lock.listen(REFRESH_LOCK_PORT, "127.0.0.1") != OK:
+		_refreshing = false
+		_refresh_retry_at = Time.get_unix_time_from_system() + 2.0
+		return false
+	var saved := _load_session_file()
+	if saved.is_empty() and not FileAccess.file_exists(SESSION_FILE):
+		lock.stop()
+		_refreshing = false
+		_clear_session_state("")
+		return false
+	if not saved.is_empty():
+		var current_user: Dictionary = _session.get("user", {})
+		var saved_user: Dictionary = saved.get("user", {})
+		if saved_user.get("id") != current_user.get("id"):
+			lock.stop()
+			_refreshing = false
+			_clear_session_state("")
+			return false
+		_session = saved
+		if _access_token_is_fresh(saved):
+			lock.stop()
+			_refreshing = false
+			_store_session(saved, false)
+			return true
+
+	var generation := _session_generation
+	var refresh_token := String(_session.get("refresh_token", ""))
+	var token_before := String(saved.get("refresh_token", ""))
+	var access_before := String(saved.get("access_token", ""))
 	var response := await _send(HTTPClient.METHOD_POST, "/auth/v1/token?grant_type=refresh_token",
-		{"refresh_token": String(_session.get("refresh_token", ""))})
+		{"refresh_token": refresh_token})
 	_refreshing = false
-	if response.ok:
-		_store_session(response.data)
-		return true
-	if response.status == 0:
-		# no internet: keep the saved file so the next start can try again
-		state.error = "Sem conexão com o servidor de contas; jogando como convidado."
-	else:
+	if generation != _session_generation:
+		lock.stop()
+		return false
+	var latest := _load_session_file()
+	var latest_user: Dictionary = latest.get("user", {})
+	var active_user: Dictionary = _session.get("user", {})
+	if latest.is_empty() and not FileAccess.file_exists(SESSION_FILE):
+		lock.stop()
+		_clear_session_state("")
+		return false
+	if not latest.is_empty() and latest_user.get("id") != active_user.get("id"):
+		lock.stop()
+		_clear_session_state("")
+		return false
+	if not latest.is_empty() and (String(latest.get("refresh_token", "")) != token_before \
+		or String(latest.get("access_token", "")) != access_before):
+		lock.stop()
+		_session = latest
+		if _access_token_is_fresh(latest, 0):
+			_store_session(latest, false)
+			return true
+		_refresh_retry_at = Time.get_unix_time_from_system() + 2.0
+		return false
+	if response.ok and response.data is Dictionary:
+		var renewed: Dictionary = response.data
+		var renewed_user: Variant = renewed.get("user")
+		if renewed_user is Dictionary and renewed_user.get("id") == active_user.get("id") \
+			and not String(renewed.get("access_token", "")).is_empty() \
+			and not String(renewed.get("refresh_token", "")).is_empty():
+			_store_session(renewed)
+			lock.stop()
+			return true
+	if _refresh_rejected(response) and not latest.is_empty() and String(latest.get("refresh_token", "")) == refresh_token:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
-	_session = {}
-	state.signed_in = false
-	state.commander_decks = []
-	state.grand_commander_decks = []
-	state.small_grand_commander_decks = []
-	state.user = {}
-	state.deck_stats = []
-	state.stats_status = "guest"
-	state.match_history = []
-	state.history_status = "idle"
-	_publish()
+		lock.stop()
+		_clear_session_state("Sua sessão expirou. Entre com Google novamente.")
+		return false
+	lock.stop()
+	_refresh_retry_at = Time.get_unix_time_from_system() + REFRESH_RETRY_SECONDS
+	if _access_token_is_fresh(_session, 0):
+		_store_session(_session, false)
+		return true
+	_clear_session_state("Não foi possível renovar a sessão agora. Tentando novamente em instantes.", true)
 	return false
 
 ## Keeps a token response (from login or refresh) in memory and on disk, and marks us signed in.
-func _store_session(token_response: Dictionary) -> void:
+func _store_session(token_response: Dictionary, persist := true) -> void:
 	var user_data: Dictionary = token_response.get("user", {})
 	if String(state.user.get("id", "")) != String(user_data.get("id", "")):
 		state.decks = []
@@ -234,7 +332,9 @@ func _store_session(token_response: Dictionary) -> void:
 		"metadata": user_data.get("user_metadata", {}),
 	}
 	state.error = ""
-	_save_session_file()
+	if persist:
+		_refresh_retry_at = 0.0
+		_save_session_file()
 	_publish()
 
 ## The file is encrypted with this PC's id, so copying it to another computer does not log in there.
@@ -243,9 +343,16 @@ func _session_file_password() -> String:
 	return machine_id if not machine_id.is_empty() else "csa-duelo-de-cartas"
 
 func _save_session_file() -> void:
-	var file := FileAccess.open_encrypted_with_pass(SESSION_FILE, FileAccess.WRITE, _session_file_password())
+	var temporary := "%s.%d.tmp" % [SESSION_FILE, OS.get_process_id()]
+	var file := FileAccess.open_encrypted_with_pass(temporary, FileAccess.WRITE, _session_file_password())
 	if file:
 		file.store_string(JSON.stringify(_session))
+		var write_error := file.get_error()
+		file.close()
+		if write_error == OK and DirAccess.rename_absolute(temporary, SESSION_FILE) == OK:
+			return
+		DirAccess.remove_absolute(temporary)
+	push_warning("Não foi possível salvar a sessão do UCLA neste dispositivo.")
 
 func _load_session_file() -> Dictionary:
 	if not FileAccess.file_exists(SESSION_FILE):
@@ -423,6 +530,8 @@ func _finish_action(kind: String, data, error_message: String, format := "standa
 ## One HTTP call to Supabase. Returns {ok, status, data, error}; status 0 means no connection.
 func _send(method: HTTPClient.Method, path: String, body = null, extra_headers: Array = []) -> Dictionary:
 	var request := HTTPRequest.new()
+	if path.begins_with("/auth/v1/token?grant_type=refresh_token"):
+		request.timeout = 12.0
 	add_child(request)
 	var headers := PackedStringArray(["apikey: " + publishable_key, "Content-Type: application/json"])
 	if _session.has("access_token") and not path.begins_with("/auth/v1/token"):
