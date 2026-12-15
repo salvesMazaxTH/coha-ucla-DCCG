@@ -22,6 +22,6 @@
       "types": ["unit", "artifact", "enchantment"]
     }
   ],
-  "text": "No Fim do Seu Turno: você pode sacrificar uma carta ou ficha sua em jogo. Se fizer isso, o oponente pode sacrificar uma das suas que compartilhe um tipo de carta com a sua. Se ele não sacrificar, Drena 2. Nesse caso, você também compra 1 carta, mas apenas se não sacrificou uma ficha.",
+  "text": "No Fim do Seu Turno: você pode sacrificar outra carta ou ficha sua em jogo. Se fizer isso, o oponente pode sacrificar uma das suas que compartilhe um tipo de carta com a sua. Se ele não sacrificar, Drena 2. Nesse caso, você também compra 1 carta, mas apenas se não sacrificou uma ficha.",
   "flavor": "Aceito metal, carne ou o tempo que ainda lhe resta."
 }

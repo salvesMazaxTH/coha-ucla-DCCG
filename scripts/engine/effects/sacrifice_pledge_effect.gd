@@ -19,7 +19,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			var allowed: Array = raw.get("types", ["unit", "artifact"])
 			var offers: Array = []
 			if "unit" in allowed:
-				offers.append(_option("Sacrificar criatura", "ally_unit", "sacrifice_pledge_pay", amount))
+				offers.append(_option("Sacrificar criatura", "other_ally_unit", "sacrifice_pledge_pay", amount))
 			if "artifact" in allowed:
 				offers.append(_option("Sacrificar artefato", "ally_artifact", "sacrifice_pledge_pay", amount))
 			if "enchantment" in allowed:
@@ -28,15 +28,13 @@ func apply(context: EffectContext, target_uid: int) -> void:
 			game.begin_effect_choice(context, {"skip_if_only_pass": true, "options": offers})
 		"sacrifice_pledge_pay":
 			var payer := _payer(game, target_uid, context.controller)
-			if payer == null:
+			if payer == null or payer.uid == context.self_uid:
 				return
 			var is_creature := payer.zone == "board"
 			var is_artifact := CardDB.has_type(payer.data(), "artifact")
 			var is_enchantment := CardDB.is_enchantment(payer.data())
 			var amount := int(raw.get("amount", 0))
 			var draw := not payer.is_token()
-			if payer.uid == context.self_uid:
-				context.dying_card = payer # the source may be its own payment
 			if not _sacrifice(context, payer, context.controller):
 				return
 			var counteroffers: Array = []

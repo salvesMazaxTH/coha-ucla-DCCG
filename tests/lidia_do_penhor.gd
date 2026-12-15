@@ -37,7 +37,7 @@ func scenario() -> GameState:
 	g.flush_events()
 	return g
 
-func offer(g: GameState) -> void:
+func offer(g: GameState) -> Card:
 	var lidia := put(g, 0, ID)
 	g.fire_trigger(lidia, "on_turn_end")
 	g.check_state()
@@ -45,12 +45,19 @@ func offer(g: GameState) -> void:
 		if g.stack.is_empty() or g.phase == "effect_choice":
 			break
 		g.pass_priority(g.priority)
+	return lidia
 
 func _run() -> void:
 	var cd := CardDB.card(ID)
 	check(cd.rarity == "epic" and int(cd.cost) == 4 and int(cd.atk) == 3 and int(cd.hp) == 3 and not str(CardDB.errors()).contains(ID), "4-cost 3/3 Epic with valid catalog entry")
 	var g := scenario()
-	offer(g)
+	var only_lidia := offer(g)
+	check(g.phase != "effect_choice" and only_lidia.zone == "board", "Lidia alone cannot pay her own pledge")
+	g = scenario()
+	var ally := put(g, 0, "lobo_de_tapete")
+	var lidia := offer(g)
+	check(g.effect_choice_targets(0) == [ally.uid], "only another creature can pay")
+	check(g.choose_effect_option(0, 0, lidia.uid).is_empty() and lidia.zone == "board", "forged self-sacrifice is rejected")
 	check(g.phase == "effect_choice" and g.decider() == 0, "optional end-step offer opens for owner")
 	var own_board_size: int = g.players[0]["board"].size()
 	g.choose_effect_option(0, 3)
