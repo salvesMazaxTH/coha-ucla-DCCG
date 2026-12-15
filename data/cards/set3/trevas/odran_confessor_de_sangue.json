@@ -1,0 +1,46 @@
+{
+  "name": "Odran, Confessor de Sangue",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "trevas",
+    "devocao"
+  ],
+  "tribe": [
+    "vampiro"
+  ],
+  "element": "sangue",
+  "cost": 4,
+  "atk": 2,
+  "hp": 3,
+  "keywords": [],
+  "art": "trevas/odran_confessor_de_sangue.webp",
+  "effects": [
+    {
+      "listen": "card_drawn",
+      "scope": "ally",
+      "zones": [
+        "board"
+      ],
+      "action": "drain",
+      "amount": 1
+    },
+    {
+      "listen": "leader_healed",
+      "scope": "ally",
+      "zones": [
+        "board"
+      ],
+      "min_amount": 1,
+      "when": {
+        "via_drain": false
+      },
+      "once_per_turn": true,
+      "action": "offer_event_drain",
+      "target": "none"
+    }
+  ],
+  "text": "Condicional: sempre que você compra uma carta, Drena 1.\nCondicional (1x por turno): quando seu Líder ganha ou recupera Vida por um efeito que não seja Drenar, você pode drenar a mesma quantidade.",
+  "flavor": "Quem busca abrigo não me deve nada. Quem vem atrás deles me deve sangue."
+}

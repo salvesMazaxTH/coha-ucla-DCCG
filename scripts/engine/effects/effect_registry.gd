@@ -37,6 +37,8 @@ static var ACTIONS: Dictionary = {
 
 	"heal_leader": HealEffect,
 	"drain": HealEffect,
+	"offer_event_drain": preload("res://scripts/engine/effects/optional_event_drain_effect.gd"),
+	"accept_event_drain": preload("res://scripts/engine/effects/optional_event_drain_effect.gd"),
 	"leader_max_up": HealEffect,
 	"set_leader_max_hp": HealEffect,
 	"heal_full": HealEffect,

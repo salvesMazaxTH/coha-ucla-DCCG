@@ -234,7 +234,9 @@ func _offer(card: Card, effect: Effect, event: GameEvent) -> void:
 		var index := CardDB.def(card.card_id).effects().find(effect)
 		if card.used_turn.get(index, -1) == game.turn:
 			return
-		card.used_turn[index] = game.turn
+		# Optional drains spend their use only if the player accepts the offer.
+		if effect.action != "offer_event_drain":
+			card.used_turn[index] = game.turn
 	if effect.once_per_zone:
 		var zone_index := CardDB.def(card.card_id).effects().find(effect)
 		if card.zone_used_effects.has(zone_index):

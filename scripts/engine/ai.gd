@@ -217,7 +217,7 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 							var value := 1.0 + float(held.data().get("cost", 0)) * 0.65
 							balance += value if held.owner == seal_source.owner else -value
 						score += benefit * balance
-				elif effect.get("action", "") == "drain":
+				elif effect.get("action", "") in ["drain", "accept_event_drain"]:
 					score += benefit * float(effect.get("amount", 0)) * 1.5
 				elif effect.get("action", "") in ["sacrifice_pledge_pay", "sacrifice_pledge_match"]:
 					var payer: Card = unit if unit != null else g.find_equip_artifact(actual_uid)
@@ -2181,7 +2181,86 @@ static func _try_attack(g: GameState, p: int) -> Array:
 		if not seen.has(uid):
 			combat.selected_attackers.append(uid)
 			seen[uid] = true
+	combat.selected_attackers.assign(_order_into_provocation(g, p, combat.selected_attackers))
 	return g.declare_attackers(p)
+
+
+## Keep the chosen attackers and the original order on ties. Probe only when a ready defender
+## can intercept, and only a fixed number of permutations regardless of board size.
+const PROVOCATION_ORDER_BUDGET := 8
+
+static func _order_into_provocation(g: GameState, p: int, order: Array[int]) -> Array[int]:
+	var combat := g.combat_system()
+	if order.size() < 2 or not g.can_preview_copy():
+		return order
+	var relevant := false
+	for uid in order:
+		var attacker := g.find_unit(uid)
+		if attacker != null and combat.oldest_ready_provocation(g.opponent(p), combat.individual_blocker_minimum(attacker)) != null:
+			relevant = true
+			break
+	if not relevant:
+		return order
+	var options: Array = [order]
+	var reversed := order.duplicate()
+	reversed.reverse()
+	options.append(reversed)
+	# Try both a different lead and a different follower on small boards. On larger boards
+	# spend the fixed budget on alternates at the front, where interception can change.
+	for i in range(1, mini(order.size(), PROVOCATION_ORDER_BUDGET - 1)):
+		var alternate := order.duplicate()
+		alternate.push_front(alternate.pop_at(i))
+		if not options.has(alternate):
+			options.append(alternate)
+		if order.size() <= 3:
+			alternate = alternate.duplicate()
+			alternate.reverse()
+			if not options.has(alternate):
+				options.append(alternate)
+	var best := order
+	var baseline := _preview_order_into_provocation(g, p, order)
+	if baseline < 0:
+		return order
+	var best_damage := baseline
+	for i in range(1, mini(options.size(), PROVOCATION_ORDER_BUDGET)):
+		var candidate: Array[int] = options[i]
+		var damage := _preview_order_into_provocation(g, p, candidate)
+		if damage > best_damage:
+			best_damage = damage
+			best = candidate
+	return best
+
+
+## Use the same interception, strike waves, barriers and overflow as live combat. Unseen cards
+## and live RNG are not used for the decision. No hand reactions are assumed in these previews.
+static func _preview_order_into_provocation(g: GameState, p: int, order: Array[int]) -> int:
+	var preview := _neural_public_preview(g, p)
+	if preview == null:
+		return -1
+	var combat := preview.combat_system()
+	combat.selected_attackers.assign(order)
+	var result := -1
+	var enemy := g.opponent(p)
+	if combat.declare_attackers(p):
+		var before_damage: int = preview.players[enemy]["leader_hp"]
+		for i in 24:
+			if combat.damage_dealt:
+				result = before_damage - int(preview.players[enemy]["leader_hp"])
+				if int(preview.players[p]["leader_hp"]) <= 0 and int(preview.players[enemy]["leader_hp"]) > 0:
+					result = -1
+				break
+			if preview.phase != "combat":
+				break # unresolved player choice; do not guess a result
+			var acting := preview.decider()
+			if combat.in_blockers_window(acting):
+				_try_block(preview, acting)
+			elif combat.in_damage_assignment_window(acting):
+				if not combat.confirm_damage_assignments(acting):
+					break
+			else:
+				preview.pass_priority(acting)
+	_release_frenzy_preview(preview)
+	return result
 
 
 static func _attack_plan(g: GameState, p: int) -> Array[int]:
