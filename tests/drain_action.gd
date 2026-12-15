@@ -9,8 +9,8 @@ func check(ok: bool, label: String) -> void:
 	print(("PASS " if ok else "FAIL ") + label)
 	failures += 0 if ok else 1
 
-func run_drain(g: GameState, amount: int) -> void:
-	g._run_effect_dicts(0, [{"action": "drain", "amount": amount}], "", 0, 0)
+func run_drain(g: GameState, amount: int, player := 0) -> void:
+	g._run_effect_dicts(player, [{"action": "drain", "amount": amount}], "", 0, 0)
 
 func _run() -> void:
 	var schema_errors: Array[String] = []
@@ -55,21 +55,35 @@ func _run() -> void:
 	game.flush_events()
 	main.render_table()
 	await process_frame
+	# Two replays in one batch, in opposite directions, with enough overlap to reveal
+	# crossed anchors, overwritten HP changes and lingering drawing nodes.
+	GraphicsQuality.use_phone_settings()
 	run_drain(game, 3)
+	run_drain(game, 2, 1)
 	main._play_events(game.flush_events())
-	await process_frame
-	var halo := main.fx.get_node_or_null("DrainHalo") as Line2D
-	var motes := main.fx.get_node_or_null("DrainMotes") as CPUParticles2D
-	check(halo != null and motes != null and motes.direction == Vector2.UP, "real table plays imported Sheoldred halo and rising motes")
-	check(main.fx.get_node_or_null("DrainTransfer") != null, "actual heal schedules the violet transfer")
-	await create_timer(1.8).timeout
-	check(main.fx.get_node_or_null("DrainHalo") == null and main.fx.get_node_or_null("DrainMotes") == null, "both drain nodes clean up")
-	check(main.fx.get_node_or_null("DrainTransfer") == null, "transfer cleans up")
+	main.ai_timer.stop()
+	var transfers: Array = main.fx.get_children().filter(func(node): return node.get_script() == preload("res://scripts/ui/life_transfer_fx.gd"))
+	var me := GameState.LEADER_UID[0]
+	var them := GameState.LEADER_UID[1]
+	check(transfers.size() == 2, "two drains schedule independent transfers")
+	if transfers.size() == 2:
+		check(transfers[0]._source == main.views[them] and transfers[0]._receiver == main.views[me], "first drain flows toward player 0")
+		check(transfers[1]._source == main.views[me] and transfers[1]._receiver == main.views[them], "second drain flows toward player 1")
+		check(transfers[0]._samples == 14 and transfers[0]._motes == 4, "phone quality uses a bounded geometry and mote count")
+		var overlapped := false
+		for i in 24:
+			await create_timer(0.07).timeout
+			if is_instance_valid(transfers[0]) and is_instance_valid(transfers[1]):
+				overlapped = overlapped or (transfers[0].visible and transfers[1].visible)
+		check(overlapped, "opposite transfers can briefly overlap")
+		check(not is_instance_valid(transfers[0]) and not is_instance_valid(transfers[1]), "both transfers clean up")
+	check(main.views[me].hp == 13 and main.views[them].hp == 13, "displayed Leader totals settle at the engine values")
 	game.players[0]["leader_heal_blocked_until"] = game.turn + 1
 	run_drain(game, 1)
 	main._play_events(game.flush_events())
 	await process_frame
-	check(main.fx.get_node_or_null("DrainHalo") != null and main.fx.get_node_or_null("DrainTransfer") == null, "blocked healing uses only the loss halo")
+	var extraction = main.fx.get_node_or_null("DrainExtraction")
+	check(extraction != null and extraction._receiver == null and main.fx.get_node_or_null("DrainTransfer") == null, "blocked healing plays only the extraction")
 	main.queue_free()
 	await process_frame
 	quit(1 if failures else 0)

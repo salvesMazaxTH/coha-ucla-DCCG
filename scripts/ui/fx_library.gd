@@ -742,105 +742,19 @@ func _apply_screen_trauma(progress: float, rest_position: Vector2, strength: flo
 	var intensity := trauma * trauma * strength
 	host.position = rest_position + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * intensity
 
-## Shake + red flash on the target and a floating number over it.
-const LIFE_LOSS_COL := Color("#b46cff")
+const LifeTransferFx := preload("res://scripts/ui/life_transfer_fx.gd")
 
-## Life slipping away (Sheoldred, Thoughtseize, a Leader's cost): violet motes drift UP out of the
-## target and fade, with a soft violet halo. No shake and no red flash, which belong to a hit.
-func life_drain_fx(target: Control, t: float) -> void:
-	var c := center_of(target)
-	var rad := minf(target.size.x, target.size.y) * 0.35
-	var halo := Line2D.new()
-	halo.name = "DrainHalo"
-	var pts := PackedVector2Array()
-	for i in 33:
-		pts.append(Vector2.from_angle(TAU * i / 32.0) * rad)
-	halo.points = pts
-	halo.width = 4.0
-	halo.default_color = Color(LIFE_LOSS_COL, 0.7)
-	halo.position = c
-	halo.z_index = 23
-	halo.visible = false
-	fx.add_child(halo)
-	var ht := halo.create_tween()
-	ht.tween_interval(t)
-	ht.tween_callback(func(): halo.visible = true)
-	ht.tween_property(halo, "scale", Vector2(1.35, 1.35), 0.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	ht.parallel().tween_property(halo, "modulate:a", 0.0, 0.7)
-	ht.tween_callback(halo.queue_free)
-	var p := CPUParticles2D.new()
-	p.name = "DrainMotes"
-	p.emitting = false
-	p.one_shot = true
-	p.amount = maxi(6, int(22 * fx_scale))
-	p.lifetime = 0.9
-	p.explosiveness = 0.5
-	p.position = c
-	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
-	p.emission_sphere_radius = rad
-	p.direction = Vector2.UP
-	p.spread = 25.0
-	p.gravity = Vector2(0, -60)
-	p.initial_velocity_min = 20.0
-	p.initial_velocity_max = 70.0
-	p.scale_amount_min = 2.0
-	p.scale_amount_max = 4.5
-	var ramp := Gradient.new()
-	ramp.set_color(0, Color(LIFE_LOSS_COL.lightened(0.4), 1.0))
-	ramp.set_color(ramp.get_point_count() - 1, Color(LIFE_LOSS_COL, 0.0))
-	p.color_ramp = ramp
-	p.z_index = 23
-	fx.add_child(p)
-	var tw := fx.create_tween()
-	tw.tween_interval(t)
-	tw.tween_callback(func():
-		if is_instance_valid(p):
-			p.emitting = true)
-	tw.tween_interval(1.2)
-	tw.tween_callback(func():
-		if is_instance_valid(p):
-			p.queue_free())
-
-## A violet stream carries actual recovered Vida; loss without a gain only uses life_drain_fx.
-func life_drain_transfer(from: Control, to: Control, at: float) -> float:
-	var origin := center_of(from)
-	var goal := center_of(to)
-	var side := (goal - origin).normalized().orthogonal()
-	var stream := Node2D.new()
-	stream.name = "DrainTransfer"
-	stream.z_index = 23
-	stream.visible = false
-	fx.add_child(stream)
-	var strands: Array[Line2D] = []
-	for i in (3 if fx_scale >= 0.65 else 2):
-		var strand := Line2D.new()
-		strand.antialiased = true
-		strand.width = [9.0, 3.4, 2.2][i]
-		var gradient := Gradient.new()
-		gradient.set_color(0, Color(LIFE_LOSS_COL, 0.0))
-		gradient.set_color(1, Color(LIFE_LOSS_COL.lightened(0.48 if i > 0 else 0.0), 0.92 if i > 0 else 0.34))
-		strand.gradient = gradient
-		stream.add_child(strand)
-		strands.append(strand)
-	var lead := 0.08
-	var travel := 0.43
-	var tw := stream.create_tween()
-	tw.tween_interval(at + lead)
-	tw.tween_callback(func(): stream.visible = true)
-	tw.tween_method(func(progress: float):
-		for i in strands.size():
-			var points := PackedVector2Array()
-			for j in 12:
-				var u := clampf(progress - (1.0 - j / 11.0) * 0.40 - maxf(0.0, i - 1.0) * 0.07, 0.0, 1.0)
-				var curve := sin(PI * u) * (24.0 + (10.0 * sin(TAU * u * 1.5) if i == 2 else 0.0))
-				points.append(origin.lerp(goal, u) + side * curve)
-			strands[i].points = points
-	, 0.0, 1.48, travel)
-	tw.tween_callback(stream.queue_free)
-	return at + lead + travel * (1.0 / 1.48)
+## A missing receiver means that the victim lost life without anyone recovering it.
+func life_drain_fx(victim: LeaderView, receiver: LeaderView, at: float) -> float:
+	var transfer := LifeTransferFx.new()
+	transfer.name = &"DrainTransfer" if receiver != null else &"DrainExtraction"
+	fx.add_child(transfer)
+	var duration := LifeTransferFx.LEADER_TOTAL if receiver != null else 0.36
+	transfer.play(victim, receiver, at, fx_scale, false, LifeTransferFx.LEADER_ARRIVAL, duration)
+	return at + LifeTransferFx.LEADER_ARRIVAL if receiver != null else at
 
 
-func hit_impact(target: Control, text: String, col: Color, t: float, hurt: bool) -> void:
+func hit_impact(target: Control, text: String, col: Color, t: float, hurt: bool, above_transfer := false) -> void:
 	note_at(t, "texto " + text)
 	var tw := target.create_tween()
 	tw.tween_interval(t)
@@ -855,10 +769,16 @@ func hit_impact(target: Control, text: String, col: Color, t: float, hurt: bool)
 		tw.tween_method(func(k: float): target.position = base + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 9.0 * (1.0 - k), 0.0, 1.0, 0.32)
 		tw.tween_callback(func(): target.position = base)
 	var l: Label = host.make_label(text, 46, col, HORIZONTAL_ALIGNMENT_CENTER, "heavy", 10)
+	if above_transfer:
+		l.z_index = 24
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
 	l.size = Vector2(160, 58)
 	l.pivot_offset = l.size / 2.0
-	l.position = center_of(target) - l.size / 2.0 + Vector2(0, -16)
+	var center := center_of(target)
+	var near_top := above_transfer and target is LeaderView and center.y < 100.0
+	# The upper Leader sits at the viewport edge. Its transfer label drifts down
+	# beside the portrait, clear of the life gem and of the transfer's origin.
+	l.position = center - l.size / 2.0 + (Vector2(-86, 4) if near_top else Vector2(0, -16))
 	l.scale = Vector2(0.4, 0.4)
 	l.modulate.a = 0.0
 	fx.add_child(l)
@@ -866,7 +786,7 @@ func hit_impact(target: Control, text: String, col: Color, t: float, hurt: bool)
 	lt.tween_interval(t)
 	lt.tween_property(l, "modulate:a", 1.0, 0.06)
 	lt.parallel().tween_property(l, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	lt.parallel().tween_property(l, "position:y", l.position.y - 46, 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	lt.parallel().tween_property(l, "position:y", l.position.y + (38.0 if near_top else -46.0), 0.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	lt.tween_property(l, "modulate:a", 0.0, 0.25)
 	lt.tween_callback(l.queue_free)
 

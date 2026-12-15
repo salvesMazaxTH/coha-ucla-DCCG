@@ -304,6 +304,9 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	var buff_event := {"type": "buff", "uid": target_uid, "atk": attack_gain, "hp": health_gain, "keywords": granted_keywords}
 	if counters_to_put > 0:
 		buff_event["counters"] = unit.counters # explicit count for replay; ordinary buffs don't touch the badge
+	if raw.has("visual"):
+		buff_event["visual"] = String(raw["visual"])
+		buff_event["visual_source_uid"] = context.self_uid
 	if minimum_rapidez > unit.rapidez:
 		_add_changes(permanent_changes, {"rapidez": minimum_rapidez - unit.rapidez})
 		unit.rapidez = minimum_rapidez

@@ -262,6 +262,7 @@ var _lock_tween: Tween
 var _rattled_this_press := false ## one rattle per press, however long the finger keeps pulling
 var shadow := true
 var battlefield_stats_only := false ## experimental face: art, icons and current Attack/Life only
+var show_rapidez_badge_in_overlay := false ## the enlarged card view also shows Rapidez
 var static_stack_edge := false ## background copy: just the still frame and art
 ## Voo on the board: the card is lifted off the table and drifts in a slow, endless loop (up, down and
 ## sideways), while its shadow stays on the table below it. Main sets it every render; gaining or losing Voo rises or lands smoothly.
@@ -2850,7 +2851,7 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	var in_field := battlefield_stats_only and inst.has("damage")
 	var shown_keywords: Array = BADGES.keys().filter(func(kw: String) -> bool:
 		if kw == "rapidez":
-			return in_field and rapidez_level > 0
+			return (in_field or show_rapidez_badge_in_overlay) and rapidez_level > 0
 		if kw == "rompante" and not in_field:
 			return false
 		return kws.has(kw))

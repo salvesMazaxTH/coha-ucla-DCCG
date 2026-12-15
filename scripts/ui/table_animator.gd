@@ -5,6 +5,7 @@ extends RefCounted
 
 const FxLibraryScript = preload("res://scripts/ui/fx_library.gd")
 const ICE := FxLibraryScript.ICE
+const VardemLifeSiphon := preload("res://scripts/ui/vardem_life_siphon.gd")
 const SofiForecastReveal = preload("res://scripts/ui/sofi_forecast_reveal.gd")
 
 var host
@@ -593,6 +594,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 	var trig_card_id := ""
 	var trig_src := 0 ## unit whose trigger caused the events that follow (0 = none)
 	var trig_style := "" ## how that unit's shots fly: its card's "hit_fx", or the chosen option's own "hit_fx"
+	var siphon_returns := {} ## Vardem uid -> scheduled absorption, for paired stat changes
 	var trig_shots := 0 ## bolts that trigger already fired (only the first one charges up slowly)
 	var volley_land_t := 0.0 ## when the trigger's last shot lands (the next one follows VOLLEY_GAP later)
 	var trig_color := Color.TRANSPARENT ## color of the shots of a spell (its element); transparent = each effect's own color
@@ -652,9 +654,12 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		views[uid].inst["damage"] = unit_damage[uid]
 		views[uid].queue_redraw()
 	var timeline := _group_horde_hits(events, horde_uids)
+	var drain_heal_index := -1
+	var drain_heal_at := 0.0
 	for event_index in timeline.size():
 		var e: Dictionary = timeline[event_index]
 		var et: String = e["type"]
+		var drain_heal := event_index == drain_heal_index
 		var protected_exchange := false
 		if in_combat and et in ["dodge", "supreme_shield_break"]:
 			var source: CardView = actors.get(e.get("src", 0)) as CardView
@@ -699,9 +704,26 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		var shot_target: Control = actors.get(hit_uid, pile_target)
 		if et == "summon" and pile_arrivals.has(e["uid"]):
 			shot_target = pile_arrivals[e["uid"]]["view"]
+		var visual := String(e.get("visual", "")) if et == "buff" else ""
+		var siphon_out := visual == "vardem_siphon_out"
+		var siphon_in := visual == "vardem_siphon_in"
+		if siphon_out:
+			var vardem_uid := int(e.get("visual_source_uid", 0))
+			var vardem: Control = actors.get(vardem_uid)
+			if is_instance_valid(shot_target) and is_instance_valid(vardem):
+				var drain := VardemLifeSiphon.new()
+				drain.name = &"VardemLifeSiphon"
+				fx.add_child(drain)
+				drain.setup(shot_target, vardem, cursor, fx_library.fx_scale)
+				siphon_returns[vardem_uid] = cursor + VardemLifeSiphon.ABSORB
+				cursor += VardemLifeSiphon.EXTRACT
+		elif siphon_in and siphon_returns.has(hit_uid):
+			cursor = maxf(cursor, float(siphon_returns[hit_uid]))
+			siphon_returns.erase(hit_uid)
+			Sfx.play_in("heal", cursor)
 		if (
 			(
-				trig_src != 0 and not area_cast_active and not is_fatigue_hit
+				trig_src != 0 and not area_cast_active and not is_fatigue_hit and not siphon_out and not siphon_in and not drain_heal
 				and (
 					is_spell_bounce
 					or et
@@ -754,7 +776,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		# with the dissolve at the end, and a played card makes its sound when it lands.
 		# The card fan accompanies an actual redraw, not a decision to keep.
 		if not et in ["play", "damage", "shield_break", "heal", "death", "banish", "leader_hit_negated"] \
-				and not protected_exchange \
+				and not protected_exchange and not siphon_out and not siphon_in \
 				and not (et == "summon" and placed_uids.has(e["uid"])) \
 				and not (et == "enter_from_deck" and views.get(e["uid"]) is CardView) \
 				and not (et == "mulligan" and int(e.get("count", 0)) == 0):
@@ -823,7 +845,8 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					for kw in e.get("keywords", []):
 						parts.append(String(CardDB.data()["keywords"].get(kw, { }).get("name", kw)))
 					if not parts.is_empty():
-						fx_library.hit_impact(actors[e["uid"]], " ".join(parts), Color("#a8ffa0"), cursor, false)
+						var tint := Color("#dbaeeb") if siphon_out else Color("#a8ffa0")
+						fx_library.hit_impact(actors[e["uid"]], " ".join(parts), tint, cursor, false, siphon_out or siphon_in)
 				cursor += 0.15
 			"play":
 				var uid: int = e["uid"]
@@ -1464,15 +1487,18 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					var drained := String(e.get("reason", "")) == "drain"
 					var arrival := cursor
 					if drained:
-						fx_library.life_drain_fx(lv, cursor)
-						# The associated heal, if any, is emitted immediately after the loss.
+						# The engine emits the gain immediately after the loss when healing succeeds.
 						var next: Dictionary = timeline[event_index + 1] if event_index + 1 < timeline.size() else {}
 						var opposite_uid: int = GameState.LEADER_UID[1 - GameState.LEADER_UID.find(uid)]
-						var receiver := views.get(opposite_uid) as LeaderView
-						if receiver != null and next.get("type") == "heal" and int(next.get("uid", 0)) == opposite_uid:
-							arrival = fx_library.life_drain_transfer(lv, receiver, cursor)
+						var receiver: LeaderView
+						if next.get("type") == "heal" and int(next.get("uid", 0)) == opposite_uid:
+							receiver = views.get(opposite_uid) as LeaderView
+						arrival = fx_library.life_drain_fx(lv, receiver, cursor)
+						if receiver != null:
+							drain_heal_index = event_index + 1
+							drain_heal_at = arrival
 					var label := "%d Vida" % delta if drained else "Vida: %d" % int(e["hp_after"])
-					fx_library.hit_impact(lv, label, Color("#cf86cc") if drained else Color("#e8c691"), cursor, false)
+					fx_library.hit_impact(lv, label, Color("#cf86cc") if drained else Color("#e8c691"), cursor, false, drained)
 					if drained and leader_hp[uid] <= 0 and dying_leaders.has(uid):
 						dying_leaders.erase(uid)
 						host.leader_ko_time = maxf(host.leader_ko_time, cursor)
@@ -1513,7 +1539,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 						cursor = maxf(cursor, play_leader_death(doomed_leader, execution_end - 0.5))
 			"damage", "shield_break", "heal":
 				var dst: int = e["uid"]
-				var t := cursor
+				var t := drain_heal_at if drain_heal else cursor
 				var horde_src := int(horde_uids.get(int(e.get("src", 0)), -1))
 				var horde_dst := int(horde_uids.get(dst, -1))
 				var horde_combat_hit := in_combat and (et == "shield_break" or bool(e.get("combat_hit", false)))
@@ -1600,7 +1626,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 								fx_library.crushing_blow_fx(impact_target, int(e["amount"]), t)
 								cursor = maxf(cursor, t + 0.35) # let the blow land before the next event
 						"heal":
-							fx_library.hit_impact(impact_target, "+%d" % e["amount"], Color("#5dff8a"), t, false)
+							fx_library.hit_impact(impact_target, "+%d" % e["amount"], Color("#5dff8a"), t, false, drain_heal)
 						"shield_break":
 							fx_library.hit_impact(impact_target, "Escudo!", Color("#9fe3ff"), t, false)
 	# A terminal combat has no damage-resolved marker; its burst follows the last replayed blow.

@@ -28,12 +28,14 @@
         {
           "action": "buff",
           "target": "event_source",
-          "hp": -1
+          "hp": -1,
+          "visual": "vardem_siphon_out"
         },
         {
           "action": "buff",
           "target": "self",
-          "hp": 1
+          "hp": 1,
+          "visual": "vardem_siphon_in"
         }
       ]
     }

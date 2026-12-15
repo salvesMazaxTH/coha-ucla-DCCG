@@ -31,6 +31,7 @@ static func build(parent: Control, stage_width: float, card_id: String, instance
 		instance = instance.duplicate()
 		instance.erase("board_healing_badge")
 	var big := CardView.new().setup(card_id, instance, card_scale)
+	big.show_rapidez_badge_in_overlay = true
 	big.cost_override = cost_override
 	big.text_suffix = text_suffix
 	big.snowball_level = snowball_level
