@@ -643,7 +643,7 @@ func _commander_deck_ids() -> Array[String]:
 	var store: DeckStore = commander_deck_stores[hub_format]
 	for deck: Dictionary in store.list():
 		var deck_id := str(deck.get("id", ""))
-		if not deck_id.begins_with(DeckDB.commander_prefix(hub_format) + "prebuilt:") and DeckDB.register_commander_deck(deck_id, deck):
+		if not deck_id.begins_with(DeckDB.commander_prefix(hub_format) + "prebuilt:") and DeckDB.register_commander_deck(deck_id, deck, true):
 			ids.append(deck_id)
 		else:
 			incomplete_player_decks += 1
@@ -1156,7 +1156,7 @@ func _on_hub_tile_input(ev: InputEvent, tile: Control, id: String, choosing_ai_d
 		return
 	if id != "" and DeckDB.is_deck_banned(id):
 		Sfx.play("ui_click")
-		host.show_toast("Este Líder está BANIDO: só pode ser usado no modo de desenvolvimento.")
+		host.show_toast("Este deck contém uma escolha BANIDA e não pode ser jogado.")
 		return
 	var previous_id := ai_deck if choosing_ai_deck else sel_deck
 	if previous_id == id:
@@ -1988,6 +1988,9 @@ func _vs_ai_first_player() -> int:
 ## Opens every art the two decks can show behind a "Preparando a partida" screen, then starts the match,
 ## so the mulligan and the first hand never stall to open an art.
 func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String, first_player := 0, series := false) -> void:
+	if DeckDB.is_deck_banned(deck_a) or DeckDB.is_deck_banned(deck_b):
+		host.show_toast("Este deck contém uma escolha BANIDA e não pode ser jogado.")
+		return
 	host.reset_animation_state()
 	host.clear_table()
 	host.table.visible = false

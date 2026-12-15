@@ -1236,7 +1236,9 @@ func _deck_tile(deck: Dictionary) -> Control:
 	buttons.add_child(_btn("DUPLICAR", func(): _duplicate(deck), false, 14))
 	buttons.add_child(_btn("EXCLUIR", func(): _ask_delete(deck), false, 14))
 	tile.add_child(buttons)
-	if (not commander_mode and leader != "" and DeckDB.is_leader_banned(leader)) or DeckDB.has_banned_card(deck.get("cards", {})):
+	if (not commander_mode and leader != "" and DeckDB.is_leader_banned(leader)) \
+			or (commander_mode and DeckDB.is_card_banned(leader)) \
+			or (not commander_mode and DeckDB.is_card_banned(DeckDB.resolved_incarnation_id(leader, String(deck.get("incarnation_id", ""))))) or DeckDB.has_banned_card(deck.get("cards", {})):
 		BannedRibbonScript.attach(tile)
 	tile.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

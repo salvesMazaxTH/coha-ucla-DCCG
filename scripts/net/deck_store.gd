@@ -159,7 +159,7 @@ func _normalize(row: Dictionary, cloud: bool) -> Dictionary:
 		if copies > 0:
 			clean_cards[id] = mini(int(clean_cards.get(id, 0)) + copies, MAX_CARD_COPIES)
 	var commander := CardDB.canonical_card_id(String(content.get("commander", "")))
-	if not DeckDB.commander_eligible(commander):
+	if not DeckDB.commander_eligible(commander, true):
 		if not commander.is_empty():
 			problems.append("O Comandante salvo não está mais disponível.")
 		commander = ""
