@@ -2571,7 +2571,7 @@ static func dot_badge_color(dot_id: String) -> Color:
 ## (`radius_by_count[n - 1]` is the radius for n medallions). With more statuses than that, the first
 ## ones keep fixed slots and the LAST slot takes turns showing the leftover ones: it pops each time it
 ## changes, and a segmented ring around it shows how many are taking turns and which one is up.
-static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_edge: float, top: float, bottom: float, radius_by_count: Array, scale: float, time: float, pulse := 0.5, text_scale := 1.0, show_fragment_caption := true) -> void:
+static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_edge: float, top: float, bottom: float, radius_by_count: Array, scale: float, time: float, pulse := 0.5, text_scale := 1.0, show_fragment_caption := true, large_numerals := false) -> void:
 	var active_ids: Array = []
 	for dot_id in STATUS_ORDER:
 		if int(amounts.get(dot_id, 0)) > 0:
@@ -2596,7 +2596,7 @@ static func draw_status_column(target: CanvasItem, amounts: Dictionary, right_ed
 			# the new status pops in: starts a bit small and settles to full size (ease-out)
 			var settle := clampf(fposmod(time, STATUS_TURN_SECONDS) / 0.22, 0.0, 1.0)
 			slot_radius = radius * (1.0 - 0.45 * pow(1.0 - settle, 3.0))
-		draw_dot_badge(target, center, slot_radius, scale, shown_id, int(amounts[shown_id]), pulse, text_scale, show_fragment_caption)
+		draw_dot_badge(target, center, slot_radius, scale, shown_id, int(amounts[shown_id]), pulse, text_scale, show_fragment_caption, large_numerals)
 		if in_sharing_slot:
 			var current_index := turn_number % taking_turns.size()
 			_draw_turn_ring(target, center, radius * 1.3, scale, taking_turns, current_index)
@@ -2636,7 +2636,7 @@ static func _draw_turn_ring(target: CanvasItem, center: Vector2, ring_radius: fl
 
 ## Shared live-marker badge used by unit cards and LeaderView. The icon and count deliberately sit in
 ## the same medallion, so a marker never becomes invisible just because the target is a unit or Leader.
-static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, scale: float, dot_id: String, amount: int, pulse := 0.5, text_scale := 1.0, show_fragment_caption := true) -> void:
+static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, scale: float, dot_id: String, amount: int, pulse := 0.5, text_scale := 1.0, show_fragment_caption := true, large_numerals := false) -> void:
 	if target == null or amount <= 0:
 		return
 	var col := dot_badge_color(dot_id)
@@ -2701,6 +2701,9 @@ static func draw_dot_badge(target: CanvasItem, center: Vector2, radius: float, s
 		target.draw_polyline(icon + PackedVector2Array([icon[0]]), Color(1, 1, 1, 0.35), 0.65 * scale, true)
 	var font := UITheme.font("heavy")
 	var label := str(amount)
+	if large_numerals:
+		_draw_badge_number(target, center, radius, label, Color("#fff7ec"))
+		return
 	var font_size := maxi(1, int(radius * (1.12 if amount < 10 else 0.88) * text_scale))
 	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var pos := center + Vector2(-width / 2.0, radius * 0.46)
@@ -2832,9 +2835,11 @@ func _draw_dot_badges(art: Rect2, s: float, pulse: float) -> void:
 	var column_top := art.position.y + 22 * s # just below the essence/doom corner (it ends ~22 px into the art)
 	var column_bottom := art.end.y # the name plate starts right under the art
 	var radius_by_count := [10 * s * DOT_BADGE_ENLARGEMENT, 10 * s * 1.35, 10 * s]
+	if battlefield_stats_only:
+		radius_by_count = [22.0 * s, 18.0 * s, 14.0 * s]
 	var amounts := _status_amounts()
 	_status_overflow = amounts.size() > MAX_STATUS_MEDALLIONS
-	draw_status_column(self, amounts, _face_size.x, column_top, column_bottom, radius_by_count, s, _t, pulse, 1.0, not battlefield_stats_only)
+	draw_status_column(self, amounts, _face_size.x, column_top, column_bottom, radius_by_count, s, _t, pulse, 1.0, not battlefield_stats_only, battlefield_stats_only)
 
 const SIDE_BADGE_SHRINK := 0.9 ## keyword medallion size when a card shows 3 or more
 const SIDE_BADGE_SPACING := 23.0 ## distance between medallions of the column, at full size
@@ -2862,7 +2867,7 @@ func _kw_badges(art: Rect2, cd: Dictionary, s: float, full_art: bool) -> void:
 	var prepared := inst.has("prepared_turn")
 	var total := shown_keywords.size() + (1 if armor_value > 0 else 0) + (1 if shows_use_badge else 0) + (1 if constants_nullified else 0) + (1 if counter_total != 0 else 0) + (1 if prepared else 0)
 	var shrink := SIDE_BADGE_SHRINK if total >= 3 else 1.0
-	var radius := 10 * s * shrink
+	var radius := _side_badge_radius(art, total, s, shrink, full_art)
 	var badge_index := 0
 	var c := Vector2.ZERO
 	for kw in shown_keywords:
@@ -2917,6 +2922,9 @@ func _counters_badge(c: Vector2, r: float, s: float, amount: int) -> void:
 	draw_circle(c - Vector2(0, r * 0.35), r * 0.62, Color(green, 0.16))
 	draw_arc(c, r * 1.07, 0, TAU, 24, Color(green.lightened(0.4), 0.8), 0.8 * s, true)
 	var label := counter_badge_label(amount)
+	if battlefield_stats_only:
+		_draw_badge_number(self, c, r, label, Color("#fff4f4") if amount < 0 else Color("#e5ffe8"))
+		return
 	var size := r * (1.0 if absi(amount) < 10 else 0.78)
 	_text(UITheme.font("heavy"), label, c + Vector2(0, size * 0.32), size, Color("#d8ffd8"))
 
@@ -2924,11 +2932,33 @@ func _counters_badge(c: Vector2, r: float, s: float, amount: int) -> void:
 ## closes up when the column would run past the bottom of the art.
 func _side_badge_position(art: Rect2, index: int, total: int, s: float, shrink: float, full_art: bool) -> Vector2:
 	var first_y := (SIDE_BADGE_FIRST_Y_FULL_ART if full_art else SIDE_BADGE_FIRST_Y) * s
+	var radius := _side_badge_radius(art, total, s, shrink, full_art)
 	var spacing := SIDE_BADGE_SPACING * shrink * s
+	if battlefield_stats_only:
+		spacing = radius * 2.38
 	if total > 1:
-		spacing = minf(spacing, (art.size.y - first_y - 10 * s * shrink) / (total - 1))
-	var radius := 10 * s * shrink
-	return Vector2(radius * SIDE_BADGE_OVERHANG, art.position.y + first_y + spacing * index)
+		spacing = minf(spacing, (art.size.y - first_y - radius * (1.22 if battlefield_stats_only else 1.0)) / (total - 1))
+	var inset := 0.74 if battlefield_stats_only else SIDE_BADGE_OVERHANG
+	return Vector2(radius * inset, art.position.y + first_y + spacing * index)
+
+func _side_badge_radius(art: Rect2, total: int, s: float, shrink: float, full_art: bool) -> float:
+	if not battlefield_stats_only:
+		return 10.0 * s * shrink
+	var first_y := (SIDE_BADGE_FIRST_Y_FULL_ART if full_art else SIDE_BADGE_FIRST_Y) * s
+	var radius_that_fits := (art.size.y - first_y) / (1.22 + 2.38 * maxi(0, total - 1))
+	return minf((15.0 if total < 3 else 14.2) * s, radius_that_fits)
+
+## Shared high-contrast numerals for badges on the compact battlefield face, not the inspect overlay.
+static func _draw_badge_number(target: CanvasItem, center: Vector2, radius: float, label: String, ink: Color) -> void:
+	var font := UITheme.font("heavy")
+	var px := maxi(1, roundi(radius * 1.50))
+	var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	if w > radius * 1.72:
+		px = maxi(1, floori(px * radius * 1.72 / w))
+		w = font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var pos := (center + Vector2(-w * 0.5, (font.get_ascent(px) - font.get_descent(px)) * 0.5)).round()
+	target.draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(2, roundi(radius * 0.24)), Color("#100a15"))
+	target.draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
 
 ## Armadura medallion: a steel shield with the amount written on it.
 func _armor_badge(c: Vector2, r: float, s: float, amount: int) -> void:
@@ -2940,7 +2970,10 @@ func _armor_badge(c: Vector2, r: float, s: float, amount: int) -> void:
 	draw_arc(c, r * 1.07, 0, TAU, 24, Color(UITheme.GOLD_LIGHT, 0.7), 0.8 * s, true)
 	draw_colored_polygon(_shape("shield", c, r * 0.82), steel.darkened(0.15))
 	draw_colored_polygon(_shape("shield", c, r * 0.64), steel.darkened(0.55))
-	_text(UITheme.font("heavy"), str(amount), c + Vector2(0, r * 0.32), r * 1.05, Color.WHITE)
+	if battlefield_stats_only:
+		_draw_badge_number(self, c, r, str(amount), Color.WHITE)
+	else:
+		_text(UITheme.font("heavy"), str(amount), c + Vector2(0, r * 0.32), r * 1.05, Color.WHITE)
 
 ## Durabilidade icon: a worn brass shield, no medallion around it, with a crack across it and the points left
 ## written on it, like the stat gem of a unit (artifacts have no stats, so it takes their corner).
@@ -3124,7 +3157,9 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 				var tip := aim + dir * ag * 0.92
 				var base := aim + dir * ag * 0.6
 				draw_colored_polygon(PackedVector2Array([tip, base + side * ag * 0.2, base - side * ag * 0.2]), lit)
-			if amount > 0 and not battlefield_stats_only:
+			if amount > 0 and battlefield_stats_only:
+				_draw_badge_number(self, c, r, str(amount), Color("#e8f6ff"))
+			elif amount > 0:
 				var num_fs := r * (0.9 if amount < 10 else 0.72) * 1.42
 				_text(UITheme.font("heavy"), str(amount), c + Vector2(0, 0.32 * num_fs), num_fs, Color("#e8f6ff"))
 		"inerte": # a crossed-out spark: this unit cannot act or turn
@@ -3182,9 +3217,15 @@ func _draw_rapidez_runner(c: Vector2, r: float, s: float, tint: Color, amount: i
 		for joint: Vector2 in limb:
 			stroke.append(c + joint * r)
 		draw_polyline(stroke, ink, 1.55 * s, true)
+	if battlefield_stats_only:
+		var board_plate := Rect2(c + Vector2(-0.48, 0.10) * r, Vector2(0.96, 0.78) * r)
+		draw_rect(board_plate, Color("#081a20"))
+		draw_rect(board_plate, Color("#60958c"), false, maxf(0.65, 0.60 * s))
+		_draw_badge_number(self, board_plate.get_center(), r * 0.78, str(amount), ink)
+		return
 	var plate := Rect2(c + Vector2(-0.34, 0.21) * r, Vector2(0.68, 0.66) * r)
 	draw_rect(plate, Color("#081a20"))
-	draw_rect(plate, Color("#60958c"), maxf(0.65, 0.60 * s))
+	draw_rect(plate, Color("#60958c"), false, maxf(0.65, 0.60 * s))
 	var font := UITheme.font("heavy")
 	var numeral := str(amount)
 	var font_px := maxi(7, int(roundf(r * 1.08)))

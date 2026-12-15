@@ -1664,17 +1664,10 @@ func render_search_reveal() -> void:
 		cancel_activation_button.custom_minimum_size = Vector2(360, 52)
 		cancel_activation_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(cancel_activation_button)
-	var minimize_button: Button = host.make_button(
-		"VER A MESA",
-		func():
-			search_minimized_signature = search_signature
-			search_opened_signature = -1
-			host.render_table(),
-	)
-	minimize_button.custom_minimum_size = Vector2(360, 52)
-	HubGlyphIconScript.attach_to_button(minimize_button, HubGlyphIconScript.Kind.ARROW_DOWN, 20.0, UITheme.TEXT, "left", 18.0)
-	minimize_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(minimize_button)
+	box.add_child(make_view_table_button(func():
+		search_minimized_signature = search_signature
+		search_opened_signature = -1
+		host.render_table()))
 	host.center_in_screen.call_deferred(host.search_overlay)
 
 
@@ -1755,7 +1748,26 @@ func _scry_card_cell(card_view: CardView, card_uid: int, ordered_options: Array,
 
 ## The search folded into a small bar at the top of the screen, so the table can be seen (and cards on
 ## it inspected). The bar brings the full choice back.
+func make_view_table_button(callback: Callable) -> Button:
+	var button: Button = host.make_button("VER A MESA", callback)
+	button.name = "ViewTable"
+	button.custom_minimum_size = Vector2(360, 52)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	HubGlyphIconScript.attach_to_button(button, HubGlyphIconScript.Kind.ARROW_DOWN, 20.0, UITheme.TEXT, "left", 18.0)
+	return button
+
+
 func _render_search_minimized(title: String, opponents_choice := false) -> void:
+	var button_text := "      VER A ESCOLHA DO OPONENTE %s %s" if opponents_choice else "      VOLTAR %s ESCOLHA %s %s"
+	var sep := char(183)
+	button_text = button_text % [sep, title] if opponents_choice else button_text % [char(192), sep, title]
+	host.search_overlay = render_choice_minimized(button_text, func():
+		search_minimized_signature = -1
+		search_opened_signature = host.g.pending_search.hash()
+		host.render_table())
+
+
+func render_choice_minimized(button_text: String, restore: Callable) -> PanelContainer:
 	var bar := PanelContainer.new()
 	var style := UITheme.panel(14)
 	style.set_content_margin_all(10)
@@ -1763,21 +1775,13 @@ func _render_search_minimized(title: String, opponents_choice := false) -> void:
 	style.shadow_size = 24
 	bar.add_theme_stylebox_override("panel", style)
 	host.layer.add_child(bar)
-	# the leading spaces leave room for the arrow icon drawn at the left edge of the button
-	var restore_text := "      VER A ESCOLHA DO OPONENTE · %s" if opponents_choice else "      VOLTAR À ESCOLHA · %s"
-	var restore_button: Button = host.make_button(
-		restore_text % title,
-		func():
-			search_minimized_signature = -1
-			search_opened_signature = host.g.pending_search.hash()
-			host.render_table(),
-		true,
-	)
+	var restore_button: Button = host.make_button(button_text, restore, true)
+	restore_button.name = "RestoreChoice"
 	restore_button.custom_minimum_size = Vector2(520, 60)
 	HubGlyphIconScript.attach_to_button(restore_button, HubGlyphIconScript.Kind.ARROW_UP, 22.0, UITheme.TEXT, "left", 18.0)
 	bar.add_child(restore_button)
-	host.search_overlay = bar
 	_place_at_top_center.call_deferred(bar)
+	return bar
 
 
 func _place_at_top_center(control: Control) -> void:

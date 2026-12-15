@@ -28,7 +28,6 @@ const DECK_BASE_TOP_LEFT := Vector2(206, 17) ## bottom card of the pile (the "ta
 const DECK_THICKNESS_CHECKPOINTS := [[26, 14], [18, 11], [10, 8], [4, 5], [1, 2]]
 const HP_C := Vector2(180, 118) ## HP gem center
 const COMMANDER_DAMAGE_RECT := Rect2(0, 29, 50, 42)
-const COMMANDER_DAMAGE_COLOR := Color("#f5b299")
 const RAD := 10.0
 const ART := Rect2(58, 7, 128, 84)
 ## UCLA 2's seat-colored oval avatar, scaled to fit this HUD's art window.
@@ -51,9 +50,7 @@ var hp := 0
 var hp_max := 0
 var commander_damage := 0
 var commander_damage_limit := 0
-var _commander_damage_hitbox: Control
-var _commander_damage_flash := 0.0
-var _commander_damage_tween: Tween
+var _commander_damage_badge: CommanderDamageBadge
 var deck := 0
 var fatigue := 0 ## damage of the next draw with the deck empty, shown in place of the 0
 var grave := 0
@@ -155,28 +152,16 @@ func play_ward_forge(delay: float, hits: int) -> void:
 func set_commander_damage(points: int, limit: int, flash := false) -> void:
 	commander_damage = points
 	commander_damage_limit = limit
-	if limit <= 0:
-		if is_instance_valid(_commander_damage_hitbox):
-			_commander_damage_hitbox.hide()
+	if limit <= 0 and not is_instance_valid(_commander_damage_badge):
 		return
-	if not is_instance_valid(_commander_damage_hitbox):
-		_commander_damage_hitbox = Control.new()
-		_commander_damage_hitbox.position = COMMANDER_DAMAGE_RECT.position
-		_commander_damage_hitbox.size = COMMANDER_DAMAGE_RECT.size
-		_commander_damage_hitbox.mouse_filter = Control.MOUSE_FILTER_PASS
-		add_child(_commander_damage_hitbox)
-	_commander_damage_hitbox.show()
-	_commander_damage_hitbox.tooltip_text = "Dano de combate de Comandante: %d/%d. Ao atingir %d, você perde a partida, mesmo com Vida restante." % [points, limit, limit]
-	if flash and is_inside_tree():
-		if _commander_damage_tween != null and _commander_damage_tween.is_valid():
-			_commander_damage_tween.kill()
-		_commander_damage_flash = 1.0
-		_commander_damage_tween = create_tween()
-		_commander_damage_tween.tween_method(func(weight: float):
-			_commander_damage_flash = weight
-			queue_redraw()
-		, 1.0, 0.0, 0.36).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	queue_redraw()
+	if not is_instance_valid(_commander_damage_badge):
+		_commander_damage_badge = CommanderDamageBadge.new()
+		_commander_damage_badge.name = "CommanderDamageBadge"
+		_commander_damage_badge.position = COMMANDER_DAMAGE_RECT.position
+		_commander_damage_badge.size = COMMANDER_DAMAGE_RECT.size
+		_commander_damage_badge.mouse_filter = Control.MOUSE_FILTER_PASS
+		add_child(_commander_damage_badge)
+	_commander_damage_badge.sync(points, limit, flash)
 
 
 func setup(id: String, player_seat := 0) -> LeaderView:
@@ -503,19 +488,6 @@ func _draw() -> void:
 		if ability_uses >= 0:
 			gem_label += " (%d/%d)" % [ability_uses, int(CardDB.leader(leader_id)["ability"]["max_per_turn"])]
 		_text(UITheme.font("bold"), gem_label, AC + Vector2(0, AR + 16), 12, Color(UITheme.TEXT, 0.7))
-
-	if commander_damage_limit > 0:
-		var r := COMMANDER_DAMAGE_RECT
-		var danger := commander_damage >= commander_damage_limit - 3
-		var ink := Color("#ffd4b7") if danger else COMMANDER_DAMAGE_COLOR
-		_rrect_fill(r, 6.0, Color("#341d24") if danger else Color("#19212d"))
-		var rim_alpha := lerpf(0.8 if danger else 0.42, 1.0, _commander_damage_flash)
-		_rrect_line(r.grow(-0.5), 6.0, Color(ink, rim_alpha), 1.2)
-		_text(f_num, "DANO", r.get_center() + Vector2(0, -7), 9, Color("#d4cbd0"))
-		_text(f_num, "%d/%d" % [commander_damage, commander_damage_limit], r.get_center() + Vector2(0, 11), 18,
-			ink.lerp(Color.WHITE, _commander_damage_flash * 0.65))
-		var filled := clampf(float(commander_damage) / commander_damage_limit, 0.0, 1.0)
-		draw_line(r.position + Vector2(7, 37), r.position + Vector2(7 + (r.size.x - 14) * filled, 37), ink, 1.4, true)
 
 	# deck pile (its own child node, rebuilt here) and graveyard counter
 	_deck_pile.visible = shows_deck_pile
@@ -1176,3 +1148,96 @@ class DeckPile extends Control:
 			var at := center + Vector2(-width / 2.0, font_size * 0.36)
 			draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 3, Color(0, 0, 0, 0.9))
 			draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+
+
+## Self-contained HUD animation: only this small canvas item redraws or moves.
+class CommanderDamageBadge extends Control:
+	const NORMAL_INK := Color("#f5b299")
+	const HOT_INK := Color("#ffd9b9")
+	const WARNING_START := 13
+	const CYCLE := 1.2
+	var points := 0
+	var limit := 0
+	var warning := false
+	var _time := 0.0
+	var _acc := 0.0
+	var _flash_left := 0.0
+	var _beat := 0.0
+	var _home := Vector2.ZERO
+	var _face := StyleBoxFlat.new()
+	var _halo := StyleBoxFlat.new()
+
+	func _ready() -> void:
+		_home = position
+		pivot_offset = size * 0.5
+		_face.set_corner_radius_all(6)
+		_face.set_border_width_all(1)
+		_halo.set_corner_radius_all(9)
+		_halo.draw_center = false
+		_halo.set_border_width_all(2)
+		set_process(false)
+
+	func sync(new_points: int, new_limit: int, hit: bool) -> void:
+		points = new_points
+		limit = new_limit
+		visible = limit > 0
+		var was_warning := warning
+		warning = limit == 18 and points >= WARNING_START
+		if warning and not was_warning:
+			_time = 0.0
+			_acc = 0.0
+		elif not warning:
+			position = _home
+			scale = Vector2.ONE
+			_beat = 0.0
+		if not visible:
+			_flash_left = 0.0
+		elif hit:
+			_flash_left = 0.36
+		tooltip_text = "Dano de combate de Comandante: %d/%d. Ao atingir %d, perde a partida mesmo com Vida restante." % [points, limit, limit]
+		set_process(visible and (warning or _flash_left > 0.0))
+		queue_redraw()
+
+	func _process(delta: float) -> void:
+		_time = fmod(_time + delta, CYCLE)
+		_flash_left = maxf(0.0, _flash_left - delta)
+		_acc += delta
+		if _acc < maxf(1.0 / 30.0, GraphicsQuality.leader_redraw_interval) and (warning or _flash_left > 0.0):
+			return
+		_acc = 0.0
+		if warning:
+			var t := _time / CYCLE
+			# A strong but slow double beat; the numbers never vanish or strobe.
+			_beat = maxf(pow(maxf(0.0, 1.0 - absf(t - 0.22) / 0.22), 2.0),
+				0.58 * pow(maxf(0.0, 1.0 - absf(t - 0.52) / 0.16), 2.0))
+			var intensity := lerpf(0.78, 1.0, clampf(float(points - WARNING_START) / 5.0, 0.0, 1.0))
+			scale = Vector2.ONE * (1.0 + intensity * (0.06 + 0.20 * _beat))
+			position = _home + Vector2(sin(_time * 34.0), cos(_time * 28.0) * 0.48) * (_beat * 4.2 * intensity)
+		elif _flash_left <= 0.0:
+			set_process(false)
+		queue_redraw()
+
+	func _draw() -> void:
+		if limit <= 0:
+			return
+		var r := Rect2(Vector2.ZERO, size)
+		var flash := maxf(_beat, _flash_left / 0.36)
+		var ink := HOT_INK if warning else NORMAL_INK
+		if warning:
+			var heat := Color("#ff7047")
+			_halo.border_color = Color(heat, 0.14 + flash * 0.28)
+			draw_style_box(_halo, r.grow(7.0 + flash * 3.0))
+			_halo.border_color = Color(heat, 0.3 + flash * 0.62)
+			draw_style_box(_halo, r.grow(3.0 + flash * 1.5))
+		_face.bg_color = Color("#39171e").lerp(Color("#972c21"), flash * 0.64) if warning else Color("#19212d")
+		_face.border_color = Color(ink.lerp(Color.WHITE, flash * 0.55), lerpf(0.86 if warning else 0.42, 1.0, flash))
+		draw_style_box(_face, r)
+		var font := UITheme.font("heavy")
+		_draw_value(font, "DANO", r.get_center() + Vector2(0, -7), 9, Color("#f5d5c8") if warning else Color("#d4cbd0"))
+		_draw_value(font, "%d/%d" % [points, limit], r.get_center() + Vector2(0, 11), 18, ink.lerp(Color.WHITE, flash * 0.68))
+		var filled := clampf(float(points) / limit, 0.0, 1.0)
+		draw_line(Vector2(7, 37), Vector2(7 + (r.size.x - 14) * filled, 37), ink, 2.0 if warning else 1.4, true)
+
+	func _draw_value(font: Font, label: String, center: Vector2, px: int, ink: Color) -> void:
+		var start := center - Vector2(font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5, 0)
+		draw_string(font, start, label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)

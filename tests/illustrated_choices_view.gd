@@ -82,6 +82,24 @@ func _run() -> void:
 	_check(panel != null and panel.find_child("ActivateEffect", true, false) is Button and panel.find_child("SkipEffect", true, false) is Button, "Eletroad uses the Voltexz permission panel")
 	await _capture("eletroad.png")
 	if panel != null:
+		var peek := panel.find_child("ViewTable", true, false) as Button
+		_check(peek != null, "optional panel has the same View Table control as search")
+		if peek != null:
+			var saved := g.pending_effect_choice.duplicate(true)
+			peek.pressed.emit()
+			await process_frame
+			await process_frame
+			_check(g.phase == "effect_choice" and g.pending_effect_choice == saved, "viewing the table leaves the effect pending")
+			_check(main.layer.find_child("OptionalEffectPrompt", true, false) == null and main.views.has(eel.uid), "the board is visible without the optional panel")
+			var restore := main.layer.find_child("RestoreChoice", true, false) as Button
+			_check(restore != null, "a restore control stays above the visible table")
+			if restore != null:
+				restore.pressed.emit()
+				await process_frame
+				await process_frame
+				panel = main.layer.find_child("OptionalEffectPrompt", true, false)
+				_check(panel != null and g.pending_effect_choice == saved, "restoring shows the same unresolved choice")
+	if panel != null:
 		(panel.find_child("SkipEffect", true, false) as Button).pressed.emit()
 		_check(g.phase != "effect_choice" and int(g.players[0].temporary_mana) == 0, "skipping Eletroad does not grant orbs")
 

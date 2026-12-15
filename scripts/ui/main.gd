@@ -1156,6 +1156,11 @@ func _render_option_prompt() -> void:
 					option[field] = CommanderWordingScript.render_fixed_healing(raw, commander_rules) if option_prompt.get("effect_choice", false) else CommanderWordingScript.render(raw)
 	var source := String(option_prompt.get("card_id", ""))
 	var binary: Dictionary = option_prompt.get("optional_effect", {})
+	if not source.is_empty() and not binary.is_empty() and option_prompt.get("viewing_table", false):
+		table_overlays.render_choice_minimized("      VOLTAR %s ESCOLHA" % char(192), func():
+			option_prompt["viewing_table"] = false
+			render_table())
+		return
 	var pc := make_veil(0.84)
 	if not source.is_empty() and not binary.is_empty():
 		var yes := int(binary["yes"])
@@ -1165,9 +1170,12 @@ func _render_option_prompt() -> void:
 		if detail.is_empty():
 			detail = String(active.get("title", ""))
 		var view := OptionalEffectPrompt.new()
+		var view_table := table_overlays.make_view_table_button(func():
+			option_prompt["viewing_table"] = true
+			render_table())
 		pc.add_child(view.setup(source, detail,
 			func(accepted: bool): _commit_prompt_option(yes if accepted else skip),
-			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules))
+			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules, view_table))
 		center_in_screen.call_deferred(pc)
 		return
 	if not source.is_empty() and options.size() in [2, 3, 4]:
