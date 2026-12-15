@@ -707,6 +707,8 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				return equipped
 	# hand first; Réquiem spells in the graveyard are the fallback (they cost 1 more)
 	var candidates: Array = g.playable_prepared_cards(p) + _hand_most_expensive_first(g, p) + g.requiem_cards(p)
+	if bool(g.players[p].get("neural_experimental", false)) and NeuralPosition.available():
+		candidates = _neural_order_simple_units(g, p, candidates, held_card_ids, reserve)
 	for card: Card in candidates:
 		if not incarnation_was_tried and incarnation_rank >= _base_cost(card):
 			incarnation_was_tried = true
@@ -937,6 +939,66 @@ static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
 	return {}
 
 
+## Experimental: reorder only plain creatures in the same candidate slots. All special lines and
+## the normal legality/reserve checks still run; at most four previews keep mobile cost bounded.
+static func _neural_order_simple_units(g: GameState, p: int, candidates: Array, held: Array, reserve: int) -> Array:
+	if g.phase != "main" or g.active != p or not g.stack.is_empty() or not g.can_preview_copy():
+		return candidates
+	var slots: Array[int] = []
+	var scores: Array = []
+	for index in candidates.size():
+		var card: Card = candidates[index]
+		var cd := card.data()
+		if card.zone != "hand" or held.has(card.card_id) or cd.get("type", "") != "unit" or not cd.get("effects", []).is_empty():
+			continue
+		if cd.has("extra_cost") or cd.get("cost_sacrifice", false) or not g.can_play(p, card.uid):
+			continue
+		var preview := _neural_public_preview(g, p)
+		if preview == null:
+			break
+		var candidate := _card_in_hand(preview, p, card.uid)
+		var plan := _plan_card_play(preview, p, candidate) if candidate != null else {}
+		if not plan.is_empty() and _card_keeps_counter(preview, p, candidate, plan, reserve):
+			if not preview.play_card(p, candidate.uid, plan["target"], plan["second_target"]).is_empty():
+				_resolve_preview_stack(preview)
+				if preview.phase in ["main", "combat", "over"] and preview.stack.is_empty():
+					slots.append(index)
+					scores.append({"card": card, "score": NeuralPosition.evaluate(preview, p), "order": index})
+		_release_frenzy_preview(preview)
+		if slots.size() >= 4:
+			break
+	if scores.size() < 2:
+		return candidates
+	scores.sort_custom(func(a: Dictionary, b: Dictionary):
+		return int(a["order"]) < int(b["order"]) if is_equal_approx(float(a["score"]), float(b["score"])) else float(a["score"]) > float(b["score"]))
+	var ordered := candidates.duplicate()
+	for i in slots.size():
+		ordered[slots[i]] = scores[i]["card"]
+	return ordered
+
+
+## Fixed placeholders and RNG make hidden card identity, order and RNG state unavailable to previews.
+static func _neural_public_preview(g: GameState, p: int) -> GameState:
+	var preview := g.preview_copy()
+	if preview == null:
+		return null
+	var replacement_uid := 1000000000
+	for side in 2:
+		var zones := ["deck", "reservoir", "banished", "exile"]
+		if side != p:
+			zones.append("hand")
+		for zone: String in zones:
+			var hidden: Array = preview.players[side][zone]
+			for i in hidden.size():
+				hidden[i] = Card.new(replacement_uid, "gaivota_da_tempestade", side, zone)
+				replacement_uid += 1
+		if side != p:
+			for ledger in ["lasting_growth", "critico_growth", "shared_x"]:
+				preview.players[side][ledger] = {}
+	preview.rng.seed = 54121
+	return preview
+
+
 static func _try_play_card(g: GameState, p: int, card: Card, reserve := 0) -> Array:
 	var plan := _plan_card_play(g, p, card)
 	if plan.is_empty():
@@ -1021,7 +1083,16 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 		second_target = (foe_leader
 			if g.valid_targets(p, spec2).has(foe_leader)
 			else _pick_target(g, p, spec2, card_data, 0, true))
-		if second_target == 0:
+		if card_data.get("optional_second_target", false):
+			if second_target == target:
+				second_target = 0
+				for candidate: int in g.valid_targets(p, spec2):
+					if candidate != target and g.cost_of(p, card_data, card) + g.repulsao_tax(p, [target, candidate]) <= g.budget(p, g._battery_pays_card(card_data), card_data):
+						second_target = candidate
+						break
+			elif second_target != 0 and g.cost_of(p, card_data, card) + g.repulsao_tax(p, [target, second_target]) > g.budget(p, g._battery_pays_card(card_data), card_data):
+				second_target = 0
+		elif second_target == 0:
 			return { }
 	var kept_cast := { }
 	if (card_data["type"] == "spell" and not _spell_changes_the_game(g, p, card.uid, target, second_target, kept_cast)):

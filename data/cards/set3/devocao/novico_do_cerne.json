@@ -1,0 +1,22 @@
+{
+  "name": "Noviço do Cerne",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": [
+    "devocao",
+    "natureza"
+  ],
+  "tribe": [
+    "planta"
+  ],
+  "element": "vegetal",
+  "cost": 0,
+  "atk": 1,
+  "hp": 2,
+  "token": true,
+  "keywords": [],
+  "art": "devocao/novico_do_cerne.webp",
+  "effects": [],
+  "text": "Ficha: não vai para o cemitério ao morrer."
+}

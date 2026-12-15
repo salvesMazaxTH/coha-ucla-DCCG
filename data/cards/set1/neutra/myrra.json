@@ -6,10 +6,10 @@
   "rarity": "champion",
   "essence": "neutra",
   "cost": 3,
-  "atk": 4,
+  "atk": 2,
   "hp": 2,
   "keywords": [
-    "critico:1"
+    "rapidez:1", "critico:1"
   ],
   "art": "neutra/myrra.webp",
   "effects": [

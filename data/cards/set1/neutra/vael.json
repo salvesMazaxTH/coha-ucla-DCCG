@@ -5,7 +5,7 @@
   "tribe": ["humano"],
   "rarity": "champion",
   "essence": "neutra",
-  "cost": 2,
+  "cost": 3,
   "atk": 3,
   "hp": 2,
   "critico_growth": true,

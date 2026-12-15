@@ -58,7 +58,27 @@ func _run() -> void:
 		proportional.setup({"action":"heal_leader","per":"event_damage"})
 		g.players[0]["leader_hp"] = 10
 		proportional.apply(ctx, 0)
-		_check(g.players[0]["leader_hp"] == 17, "%s: Coagulhão keeps the whole damage value" % format)
+		_check(g.players[0]["leader_hp"] == 17, "%s: Proportional healing keeps the whole damage value" % format)
+		var bleed_game := GameState.new("fogo", "agua", 42)
+		for p in [0, 1]:
+			bleed_game.players[p]["deck_format"] = format
+			bleed_game.players[p]["leader_max"] = 35
+			bleed_game.players[p]["leader_hp"] = 10
+		var blob := Card.new(bleed_game._uid(), "coagulhao", 0, "board")
+		blob.enter_board(false)
+		bleed_game.players[0]["board"].append(blob)
+		var victim := Card.new(bleed_game._uid(), "draco_asa_curta", 1, "board")
+		victim.enter_board(false)
+		bleed_game.players[1]["board"].append(victim)
+		bleed_game.players[0]["leader_hp"] = 10
+		bleed_game.add_dot_markers(victim, "sangramento", 4)
+		bleed_game.resolve_dot(victim, "sangramento")
+		bleed_game.check_state()
+		_check(bleed_game.players[0]["leader_hp"] == 11, "%s: Coagulhao heals 1 for a unit tick with 4 markers" % format)
+		bleed_game.add_leader_dot_markers(1, "sangramento", 3)
+		bleed_game._resolve_leader_dot(1, "sangramento")
+		bleed_game.check_state()
+		_check(bleed_game.players[0]["leader_hp"] == 12, "%s: Coagulhao heals another 1 for the enemy Leader tick" % format)
 		proportional.setup({"action":"heal_leader","per":"half_event_damage","amount":2,"per_turn_cap":10})
 		g.players[0]["leader_hp"] = 10
 		proportional.apply(ctx, 0)
@@ -79,7 +99,7 @@ func _run() -> void:
 		_check_text("drex", commander, ["No 2º disparo, você ganha 3 de Vida"] if commander else ["recupera 5 de Vida"])
 		_check_text("rito_do_ultimo_repouso", commander, ["jogador adversário ganha 2 de Vida"] if commander else ["recupera 3 de Vida"])
 		_check_text("tox_vipranna", commander, ["metade do dano", "mínimo 2", "até 10 de Vida"])
-		_check_text("coagulhao", commander, ["Vida igual ao dano"])
+		_check_text("coagulhao", commander, ["1 de Vida"])
 		_check_text("o_arquivista", commander, ["mói 2 cartas" if commander else "mói 1 carta", "6 cartas"])
 	_check(CommanderWording.render_fixed_healing("Seu Líder e cada criatura aliada recuperam 7 de Vida.", true) == "Você ganha 4 de Vida e cada criatura aliada recupera 7 de Vida.", "7 is split only for the player in shared effects")
 	_check(CommanderWording.render_fixed_healing("Quando você ganha 5 de Vida, compra 1 carta. Você ganha 3 de Vida para cada criatura.", true) == "Quando você ganha 5 de Vida, compra 1 carta. Você ganha 3 de Vida para cada criatura.", "conditions and proportional wording are not scaled")

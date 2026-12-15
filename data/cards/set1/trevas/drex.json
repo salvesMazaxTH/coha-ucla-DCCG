@@ -12,9 +12,8 @@
   ],
   "cost": 4,
   "atk": 2,
-  "hp": 4,
+  "hp": 5,
   "keywords": [
-    "escudo",
     "roubo_de_vida"
   ],
   "element": "sangue",

@@ -270,8 +270,8 @@ func resolve_stack() -> void:
 			gone = not game.equip_targets_from_field(p, int(item["uid"])).has(int(item["target"]))
 		if item.get("forced_target", false):
 			gone = int(item["target"]) > 0 and game.find_unit(int(item["target"])) == null # only a unit that left the board is lost
-		if gone and item["kind"] == "card" and CardDB.card(item["card_id"]).get("same_target_ok", false) and game.valid_targets(p, spec).has(int(item.get("target2", 0))):
-			gone = false # twin bolts: the other target is still there, only this bolt is lost
+		if gone and item["kind"] == "card" and (CardDB.card(item["card_id"]).get("same_target_ok", false) or CardDB.card(item["card_id"]).get("optional_second_target", false)) and game.valid_targets(p, spec).has(int(item.get("target2", 0))):
+			gone = false # the other target is still there; each effect rechecks its own target
 		if gone:
 			game.emit_event({"type": "fizzle", "sid": item["sid"], "player": p, "card_id": item["card_id"], "kind": item["kind"], "target": item.get("target", 0), "target2": item.get("target2", 0)})
 		else:

@@ -1,0 +1,55 @@
+{
+  "name": "Prior do Cerne",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "devocao",
+    "natureza"
+  ],
+  "tribe": [
+    "planta"
+  ],
+  "element": "vegetal",
+  "cost": 5,
+  "atk": 4,
+  "hp": 5,
+  "keywords": [
+    "escudo"
+  ],
+  "art": "devocao/prior_do_cerne.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "novico_do_cerne",
+      "count": 1
+    },
+    {
+      "listen": "turn_ended",
+      "scope": "enemy",
+      "zones": [
+        "board"
+      ],
+      "if": "prior_other_ally_survived_block",
+      "action": "buff",
+      "target": "self",
+      "keywords": [
+        "escudo"
+      ]
+    }
+  ],
+  "activated": {
+    "cost": 1,
+    "speed": "instantaneo",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "prior_transfer_shield",
+        "target": "other_ally_unit"
+      }
+    ]
+  },
+  "text": "Ao Entrar: Invoca Noviço do Cerne (ficha 1/2).\nAo Ativar (1) {instantaneo} (1x por turno): Transfere seu Escudo a outra bloqueadora aliada. Se ela sobreviver ao combate, coloca um marcador +1/+1 nela.\nNo Fim do Turno Inimigo: Se outra aliada bloqueou e sobreviveu ao combate neste turno, ganha Escudo."
+}

@@ -16,11 +16,11 @@
     { "trigger": "on_enter", "action": "add_dot", "dot": "sangramento", "target": "enemy_leader", "amount": 1 },
     { "trigger": "on_enter", "action": "resolve_dot", "dot": "sangramento", "consume": false, "target": "all_enemy_units" },
     { "trigger": "on_enter", "action": "resolve_dot", "dot": "sangramento", "consume": false, "target": "enemy_leader" },
-    { "listen": "unit_damaged", "scope": "enemy", "zones": ["board"], "when": {"dot":"sangramento"}, "action": "heal_leader", "target": "none", "per": "event_damage" },
-    { "listen": "leader_damaged", "scope": "enemy", "zones": ["board"], "when": {"dot":"sangramento"}, "action": "heal_leader", "target": "none", "per": "event_damage" },
+    { "listen": "unit_damaged", "scope": "enemy", "zones": ["board"], "when": {"dot":"sangramento"}, "action": "heal_leader", "target": "none", "amount": 1 },
+    { "listen": "leader_damaged", "scope": "enemy", "zones": ["board"], "when": {"dot":"sangramento"}, "action": "heal_leader", "target": "none", "amount": 1 },
     { "trigger": "on_death", "action": "resolve_dot", "dot": "sangramento", "consume": false, "target": "all_enemy_units" },
     { "trigger": "on_death", "action": "resolve_dot", "dot": "sangramento", "consume": false, "target": "enemy_leader" }
   ],
-  "text": "Ao Entrar: Aplica 1 marcador de Sangramento às criaturas e ao Líder inimigos.\nAo Entrar e Ao Morrer: Os marcadores de Sangramento inimigos causam dano agora, mas sem se consumir.\nCondicional: Seu Líder recupera Vida igual ao dano de Sangramento causado a inimigos.",
+  "text": "Ao Entrar: Aplica 1 marcador de Sangramento às criaturas e ao Líder inimigos.\nAo Entrar e Ao Morrer: Os marcadores de Sangramento inimigos causam dano agora, mas sem se consumir.\nCondicional: Sempre que Sangramento causa dano a um inimigo, seu Líder recupera 1 de Vida.",
   "flavor": "Os mapas o chamam de mancha. Os pescadores, de maré. Ninguém que o chamou de bicho voltou para corrigir."
 }

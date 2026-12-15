@@ -2,7 +2,7 @@ class_name FlagCondition
 extends Condition
 ## The simple string conditions: "if": "momentum_left" | "unspent_momentum" | "unspent_momentum_threshold" (UNSPENT_MOMENTUM_THRESHOLD or more unspent until this turn's untap) | "battery_full" | "played_two" | "oldest_of_its_name" | "no_snowball_in_hand_or_deck" | "gained_momentum_this_turn" | "lethal_attack" | "no_stunned_enemy" | "armor_spent_last_turn" (this unit spent its own Armadura since its owner's previous turn began; Farkoveth) | "struck_enemy_leader_this_turn" (this unit struck the enemy Leader in combat this turn, even for 0 damage; Rai, Imortal Imperfeito).
 
-const NAMES := ["momentum_left", "has_empty_mana_orbs", "unspent_momentum", "unspent_momentum_threshold", "battery_full", "played_two", "oldest_of_its_name", "no_snowball_in_hand_or_deck", "gained_momentum_this_turn", "lethal_attack", "no_stunned_enemy", "armor_spent_last_turn", "struck_enemy_leader_this_turn", "source_unhurt", "source_has_seal", "cast_spell_this_turn", "played_card_this_turn"]
+const NAMES := ["momentum_left", "has_empty_mana_orbs", "unspent_momentum", "unspent_momentum_threshold", "battery_full", "played_two", "oldest_of_its_name", "no_snowball_in_hand_or_deck", "gained_momentum_this_turn", "lethal_attack", "no_stunned_enemy", "armor_spent_last_turn", "struck_enemy_leader_this_turn", "source_unhurt", "source_has_seal", "cast_spell_this_turn", "played_card_this_turn", "prior_other_ally_survived_block"]
 
 var name := ""
 
@@ -26,6 +26,9 @@ func check(context: EffectContext) -> bool:
 		"lethal_attack": return _attack_is_lethal(context)
 		"no_stunned_enemy": return not _enemy_has_stunned_unit(context)
 		"source_has_seal": return context.game.has_creature_seal(context.self_uid)
+		"prior_other_ally_survived_block":
+			var prior := context.game.find_unit(context.self_uid)
+			return prior != null and (not prior.shield or prior.shield_until_end_turn) and context.game.combat_system().other_ally_survived_block(prior)
 		"source_unhurt":
 			var unharmed := context.game.find_unit(context.self_uid)
 			return unharmed != null and unharmed.damage == 0

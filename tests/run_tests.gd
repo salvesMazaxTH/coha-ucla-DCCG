@@ -8820,7 +8820,7 @@ func _test_drex_deck() -> void:
 	_resolve_whole_stack(g)
 	check(vampire.atk == 4 and g.players[g.active]["leader_hp"] == 15, "Drex: Condicional só dispara duas vezes no turno")
 
-	# Coagulhão: Ao Entrar makes the Sangramento tick at once on every enemy without consuming it, its Leader heals by the full damage, Ao Morrer ticks again (also without consuming)
+	# Coagulhão: Ao Entrar makes the Sangramento tick at once on every enemy without consuming it, its Leader heals 1 per target damaged, Ao Morrer ticks again (also without consuming)
 	_tcard("t_target_dummy", 1, 12, [])
 	g = _new_game()
 	_quiet(g)
@@ -8838,7 +8838,7 @@ func _test_drex_deck() -> void:
 		"Coagulhão: ao entrar (1 marcador = 2 de dano), o marcador de Sangramento de cada unidade inimiga faz efeito na hora",
 	)
 	check(g.players[enemy]["leader_hp"] == 48, "Coagulhão: ao entrar, o Líder inimigo também sangra na hora")
-	check(g.players[g.active]["leader_hp"] == 46, "Coagulhão: o Líder dele recupera o dano inteiro de cada tick (2 + 2 + 2)")
+	check(g.players[g.active]["leader_hp"] == 43, "Coagulhao: cura 1 por alvo ferido (1 + 1 + 1)")
 	check(
 		int(first_victim.dot_markers.get("sangramento", 0)) == 1 and g.leader_dot_markers(enemy, "sangramento") == 1,
 		"Coagulhão: ao entrar, os marcadores ferem mas ficam (nenhum se consome)",
@@ -8946,8 +8946,8 @@ func _test_drex_deck() -> void:
 		"Drex: IA escolhe pagador válido entre cartas da mão",
 	)
 	check(
-		vampire_two.has_kw("escudo") and vampire_two.atk == 2 and vampire_two.hp == 4 and vampire_two.armor == 0,
-		"Drex: 2/4 com Escudo e sem Armadura",
+		not vampire_two.has_kw("escudo") and vampire_two.has_kw("roubo_de_vida") and vampire_two.atk == 2 and vampire_two.hp == 5 and vampire_two.armor == 0,
+		"Drex: 2/5 com Roubo de Vida, sem Escudo e sem Armadura",
 	)
 	g.activate(g.active, vampire_two.uid, fodder.uid)
 	g.flush_events()

@@ -9,7 +9,7 @@
   ],
   "essence": "neutra",
   "cost": 3,
-  "atk": 4,
+  "atk": 3,
   "hp": 2,
   "critico_maximo": {
     "bonus": 1,

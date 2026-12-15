@@ -5025,6 +5025,9 @@ func _stop_waiting_for_pass_all() -> void:
 
 func _action_buttons() -> Array:
 	var out: Array = []
+	if targeting.get("kind", "") == "hand" and targeting.has("first") and CardDB.card(targeting["card_id"]).get("optional_second_target", false):
+		out.append(_action_button("JOGAR COM 1 ALVO", func(): _fire_target(0), true))
+		return out
 	match g.phase:
 		"mulligan":
 			var exchange := _action_button("MULLIGAR", func(): _choose_opening_hand(true))

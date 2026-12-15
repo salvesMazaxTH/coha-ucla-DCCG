@@ -94,10 +94,16 @@ func _clear_combat_state() -> void:
 
 
 var thorson_block_damage: Dictionary = {}
+var prior_shield_recipients: Dictionary = {}
+var prior_departed_blockers: Dictionary = {}
+var surviving_blockers: Dictionary = {}
+var surviving_blockers_turn := -1
 
 
 func _clear_attack_state() -> void:
 	thorson_block_damage.clear()
+	prior_shield_recipients.clear()
+	prior_departed_blockers.clear()
 	selected_attackers.clear()
 	declared_attackers.clear()
 	life_charged.clear()
@@ -975,6 +981,7 @@ func end_combat() -> void:
 
 ## Both players passed in the end-of-combat window: Main Phase 2 begins.
 func finish_combat() -> void:
+	_reward_surviving_blockers()
 	game.emit_event({ "type": "combat_end", "player": game.active })
 	spend_postponed_mana()
 	_clear_combat_state()
@@ -987,6 +994,38 @@ func finish_combat() -> void:
 	var main_began := GameEvent.new("step_began", game.active)
 	main_began.data["step"] = "main"
 	game.bus().emit(main_began)
+
+
+func can_transfer_prior_shield(source: Card, target: Card) -> bool:
+	return source != null and target != null and source.uid != target.uid \
+		and source.owner == target.owner and source.shield and not target.shield \
+		and not damage_dealt and not prior_departed_blockers.has(target.uid) \
+		and blocker_assignments.has(target.uid)
+
+
+func other_ally_survived_block(source: Card) -> bool:
+	if source == null or surviving_blockers_turn != game.turn:
+		return false
+	for uid in surviving_blockers:
+		if uid != source.uid and surviving_blockers[uid] == source.owner:
+			return true
+	return false
+
+
+func _reward_surviving_blockers() -> void:
+	if surviving_blockers_turn != game.turn:
+		surviving_blockers_turn = game.turn
+		surviving_blockers.clear()
+	for uid in blocker_assignments:
+		var survivor := game.find_unit(uid)
+		if survivor == null or prior_departed_blockers.has(uid) or game.hp_left(survivor) <= 0:
+			continue
+		surviving_blockers[uid] = survivor.owner
+		if prior_shield_recipients.has(uid):
+			var context := EffectContext.new(game, survivor.owner)
+			context.self_uid = uid
+			context.source_card_id = "prior_do_cerne"
+			EffectRegistry.parse({"action": "put_counters", "target": "self", "amount": int(prior_shield_recipients[uid])}).apply(context, uid)
 
 
 ## Esquiva condition (once per turn): by default the other unit has less Rapidez than the dodger.

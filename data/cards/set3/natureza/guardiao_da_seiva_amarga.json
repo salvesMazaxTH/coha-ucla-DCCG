@@ -1,0 +1,29 @@
+{
+  "name": "Guardião da Seiva Amarga",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "tribe": [
+    "planta"
+  ],
+  "essence": [
+    "devocao",
+    "natureza"
+  ],
+  "element": "vegetal",
+  "cost": 2,
+  "atk": 1,
+  "hp": 3,
+  "keywords": [],
+  "art": "natureza/guardiao_da_seiva_amarga.webp",
+  "effects": [
+    {
+      "trigger": "on_challenged",
+      "action": "add_dot",
+      "dot": "veneno",
+      "target": "opposed_unit",
+      "amount": 1
+    }
+  ],
+  "text": "Ao Bloquear: coloca 1 marcador de Veneno na criatura atacante."
+}

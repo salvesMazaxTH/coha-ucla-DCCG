@@ -799,6 +799,9 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 		c.over.erase("thorson_remembered_spell")
 		if _combat_system != null:
 			_combat_system.thorson_block_damage.erase(c.uid)
+			_combat_system.prior_shield_recipients.erase(c.uid)
+			if _combat_system.blocker_assignments.has(c.uid):
+				_combat_system.prior_departed_blockers[c.uid] = true
 		c.requiem_sacrifice_turn = -1
 		c.last_combat_damage_turn = -1
 		c.last_combat_damage_owner = -1
@@ -2504,6 +2507,8 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 	for effect in effects:
 		if effect.get("target", "") != spec:
 			continue
+		if effect.get("action", "") == "prior_transfer_shield" and not combat_system().can_transfer_prior_shield(find_unit(self_uid), unit):
+			return false
 		if effect.get("requires_wounded", false) and (unit == null or unit.damage <= 0 or hp_left(unit) <= 0):
 			return false
 		if effect.get("requires_attacking", false) and (unit == null or not combat_system().declared_attackers.has(target_uid)):
@@ -3542,8 +3547,9 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 	elif cd["type"] != "unit" and spec != "" and not card_targets(p, cd, inst).has(target):
 		return []
 	var spec2 := second_spec(cd)
-	if spec2 != "" and ((target2 == target and not cd.get("same_target_ok", false)) or not valid_targets(p, spec2).has(target2)):
-		return []
+	if spec2 != "" and not (target2 == 0 and cd.get("optional_second_target", false)):
+		if (target2 == target and not cd.get("same_target_ok", false)) or not valid_targets(p, spec2).has(target2):
+			return []
 	var pl: Dictionary = players[p]
 	var discount_amulets := [] if from_thorson else _applicable_discount_equipment(p, cd) # read before paying: the discount is for the first spell only
 	var paid_cost := cost_of(p, cd, inst) + (counter_extra(cd, target) if spec == "enemy_stack" else 0)

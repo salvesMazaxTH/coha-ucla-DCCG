@@ -140,6 +140,10 @@
       "name": "No Início de Qualquer Turno",
       "text": "O efeito acontece no início de cada turno, seja do dono da criatura ou do oponente."
     },
+    "on_opp_turn_end": {
+      "name": "No Fim do Turno Inimigo",
+      "text": "Dispara no fim do turno do oponente."
+    },
     "on_any_turn_end": {
       "name": "No Fim de Qualquer Turno",
       "text": "O efeito acontece no fim de cada turno, seja do dono da criatura ou do oponente."

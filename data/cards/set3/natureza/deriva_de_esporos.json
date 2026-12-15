@@ -1,0 +1,30 @@
+{
+  "name": "Deriva de Esporos",
+  "set": 3,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "natureza",
+  "element": "veneno",
+  "cost": 2,
+  "speed": "rapido",
+  "art": "natureza/deriva_de_esporos.webp",
+  "optional_second_target": true,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "add_dot",
+      "dot": "veneno",
+      "target": "enemy_unit",
+      "amount": 1
+    },
+    {
+      "trigger": "on_play",
+      "action": "add_dot",
+      "dot": "veneno",
+      "target": "enemy_unit",
+      "pick2": true,
+      "amount": 1
+    }
+  ],
+  "text": "Coloca 1 marcador de Veneno em até duas criaturas inimigas diferentes à sua escolha."
+}
