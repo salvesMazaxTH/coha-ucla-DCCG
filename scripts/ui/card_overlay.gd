@@ -268,6 +268,9 @@ static func describe(card_id: String, instance: Dictionary, cost_override: int, 
 		txt += "[color=#a8ffa0]Lugar Guardado: custa %d no próximo turno de quem controla. Custo atual: %d.[/color]\n\n" % [shown_cost, int(instance["sanctuary_cost_now"])]
 	elif instance.get("sanctuary_provision_state", "") == "active":
 		txt += "[color=#a8ffa0]Lugar Guardado: desconto ativo neste turno.[/color]\n\n"
+	for entry: Dictionary in instance.get("once_turn_readings", []):
+		if bool(entry.get("activated", false)):
+			txt += "[color=#a8d8d0][b]Ao Ativar: %d/1 usos gastos neste turno[/b][/color]\n\n" % int(bool(entry.get("spent", false)))
 	var granted_text := CardView.granted_constant_text(instance)
 	if cd.get("text", "") != "" or cd.get("type", "") == "provision" or not granted_text.is_empty():
 		var printed := (CommanderWordingScript.render_card(String(cd.get("text", "")), card_id, commander_rules) + granted_text).strip_edges()

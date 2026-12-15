@@ -2118,7 +2118,7 @@ func _render_board(p: int, y: float) -> void:
 				readings.append("%d/%d" % [int(unit_view_data.get("conditional_uses_now", 0)), limit])
 			if not readings.is_empty():
 				_place_progress_badge(v, " | ".join(readings))
-		v.tooltip_text = OnceTurnTracker.tooltip(once_readings)
+		v.tooltip_text = OnceTurnTracker.tooltip(OnceTurnTracker.battlefield_readings(once_readings))
 		_place_once_turn_badge(v, once_readings)
 		if not grid or face_scale >= 0.62:
 			_combat_tags(v, unit)
@@ -2169,6 +2169,7 @@ func _place_progress_badge(v: CardView, text: String) -> void:
 
 
 func _place_once_turn_badge(v: CardView, readings: Array[Dictionary]) -> void:
+	readings = OnceTurnTracker.battlefield_readings(readings)
 	if readings.is_empty():
 		return
 	var statuses := PackedStringArray()
@@ -2518,6 +2519,9 @@ func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) 
 		var group: Array = visible_groups[j]
 		var relic: Card = group.back()
 		var relic_view_data := _artifact_view_data(relic)
+		var once_readings := OnceTurnTracker.read(relic, g.turn)
+		if not once_readings.is_empty():
+			relic_view_data["once_turn_readings"] = once_readings
 		var healing_goal := int(relic_view_data.get("healing_goal", 0))
 		if healing_goal > 0:
 			relic_view_data["board_healing_badge"] = true
@@ -2566,8 +2570,7 @@ func _render_side_rail(p: int, enchantments: bool, groups: Array, scale: float) 
 		v.highlight = outline
 		if is_new_view:
 			table_keeper.keep(layer, relic_piece, v, relic_signature)
-		var once_readings := OnceTurnTracker.read(relic, g.turn)
-		var once_tooltip := OnceTurnTracker.tooltip(once_readings)
+		var once_tooltip := OnceTurnTracker.tooltip(OnceTurnTracker.battlefield_readings(once_readings))
 		v.tooltip_text = card_name(relic.card_id) + ("\n" + once_tooltip if not once_tooltip.is_empty() else "")
 		_place_once_turn_badge(v, once_readings)
 		views[relic.uid] = v

@@ -94,13 +94,21 @@ func _run() -> void:
 	var relic := Card.new(g._uid(), "bateria_de_segunda_mao", 0, "relics")
 	g.players[0].relics.append(relic)
 	main._render_now()
-	badge = _badge(main, relic)
-	_check(badge != null and badge.text == "0/1" and badge.get_parent().get_node_or_null("StoredMomentumCount") != null, "artifact rail shows use alongside stored orb count")
-	_check(_fits_top(badge), "artifact badge is centered in the same position")
+	var relic_view: CardView = main.views[relic.uid]
+	_check(_badge(main, relic) == null and relic_view.get_node_or_null("StoredMomentumCount") != null, "artifact has only stored orb count on its face")
+	_check(CardOverlay.describe(relic.card_id, relic_view.inst, -1, "", 0).contains("Ao Ativar: 0/1 usos gastos"), "artifact overlay shows unused activation")
 	relic.activated_turn = g.turn
+	var ryeskarone := _summon(g, "ryeskarone", 0)
 	main._render_now()
-	badge = _badge(main, relic)
-	_check(badge != null and badge.text == "1/1", "artifact rail reacts to use on a reused card")
+	relic_view = main.views[relic.uid]
+	_check(_badge(main, relic) == null and CardOverlay.describe(relic.card_id, relic_view.inst, -1, "", 0).contains("Ao Ativar: 1/1 usos gastos"), "artifact overlay tracks spent activation without a board chip")
+	badge = _badge(main, ryeskarone)
+	_check(badge != null and badge.text == "0/1", "Ryeskarone shows only the conditional chip on the battlefield")
+	ryeskarone.activated_turn = g.turn
+	main._render_now()
+	var ryes_view: CardView = main.views[ryeskarone.uid]
+	badge = _badge(main, ryeskarone)
+	_check(badge != null and badge.text == "0/1" and CardOverlay.describe(ryeskarone.card_id, ryes_view.inst, -1, "", 0).contains("Ao Ativar: 1/1 usos gastos"), "spending activation does not spend the conditional chip")
 
 	quit(failures)
 

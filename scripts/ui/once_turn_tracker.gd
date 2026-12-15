@@ -45,6 +45,10 @@ static func _read_index(values: Dictionary, index: int, fallback: Variant) -> Va
 	return values.get(index, values.get(str(index), fallback))
 
 
+static func battlefield_readings(readings: Array[Dictionary]) -> Array[Dictionary]:
+	return readings.filter(func(entry: Dictionary) -> bool: return not bool(entry.get("activated", false)))
+
+
 static func tooltip(readings: Array[Dictionary]) -> String:
 	var descriptions := PackedStringArray()
 	for entry: Dictionary in readings:
