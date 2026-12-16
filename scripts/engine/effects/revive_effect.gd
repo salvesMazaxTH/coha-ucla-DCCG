@@ -6,8 +6,8 @@ extends Effect
 ## "revive_self" (Ao Morrer): the dying unit comes back as a new instance (so it no longer takes
 ##   part in the combat it died in), with base atk/hp changed by `atk`/`hp` (usually negative)
 ##   relative to what it had when it died. It does not return if atk or hp would reach 0.
-## "revive_pick": the controller chooses a unit card (cost <= max_cost) in their graveyard and a
-##   copy of it enters the board; the original stays in the graveyard (Ossuário Sem Fundo).
+## "revive_pick": the controller chooses a unit card (cost <= max_cost) to move from their
+##   graveyard to the board (Ossuário Sem Fundo).
 
 var max_cost := 99
 var revive_count := 1

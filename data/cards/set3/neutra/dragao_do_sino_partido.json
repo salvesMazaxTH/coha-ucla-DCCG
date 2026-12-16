@@ -8,8 +8,8 @@
     "dragao"
   ],
   "cost": 6,
-  "atk": 4,
-  "hp": 5,
+  "atk": 3,
+  "hp": 4,
   "art": "neutra/dragao_do_sino_partido.webp",
   "keywords": [
     "voo"

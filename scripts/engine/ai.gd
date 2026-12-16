@@ -217,6 +217,12 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 							var value := 1.0 + float(held.data().get("cost", 0)) * 0.65
 							balance += value if held.owner == seal_source.owner else -value
 						score += benefit * balance
+				elif effect.get("action", "") == "pay_shield_counter" and unit != null:
+					var spell := g.stack_system().stack_item(int(effect.get("spell_sid", 0)))
+					var shield_value := 0.5 + minf(2.5, 0.2 * float(g.atk_of(unit) + g.hp_left(unit)))
+					if unit.shield_until_end_turn:
+						shield_value *= 0.6
+					score += benefit * (2.0 + float(g.stack_cost(spell)) * 0.6 - shield_value) if not spell.is_empty() else -INF
 				elif effect.get("action", "") in ["drain", "accept_event_drain"]:
 					score += benefit * float(effect.get("amount", 0)) * 1.5
 				elif effect.get("action", "") in ["sacrifice_pledge_pay", "sacrifice_pledge_match"]:
@@ -1734,9 +1740,13 @@ static func _pick_fight(g: GameState, p: int) -> Array:
 			var damage_to_enemy := g.damage_after_armor(enemy, ally.atk_total())
 			var damage_to_ally := g.damage_after_armor(ally, enemy.atk_total())
 			var kills_enemy := (
-				damage_to_enemy >= enemy.hp_left() and not enemy.shield and not enemy.magic_shield and not enemy.supreme_shield
+				(damage_to_enemy >= enemy.hp_left() or (damage_to_enemy > 0 and g.lethal_touch_on_unit(ally, enemy)))
+				and not enemy.shield and not enemy.magic_shield and not enemy.supreme_shield
+				and not g.has_kw(enemy, "indestrutivel") and not g.has_kw(enemy, "inabalavel")
 			)
-			var ally_survives := (damage_to_ally < ally.hp_left() or ally.shield or ally.supreme_shield)
+			var enemy_lethal := damage_to_ally > 0 and g.lethal_touch_on_unit(enemy, ally)
+			var ally_survives := (damage_to_ally < ally.hp_left() and not enemy_lethal) or ally.shield \
+				or ally.supreme_shield or g.has_kw(ally, "indestrutivel") or g.has_kw(ally, "inabalavel")
 			if kills_enemy and ally_survives:
 				var score := enemy.atk_total() + enemy.hp_left()
 				if score > best_score:
@@ -1887,6 +1897,31 @@ static func _pick_bounce_ally(g: GameState, options: Array) -> int:
 ## or one that gets stronger from it; on any other unit it stays marked, so it is never skipped.
 ## `strict` (spells and abilities): that chip damage is only worth its amount (the face is usually better).
 ## `source` is the card data (or leader ability) whose effects need a target.
+## Cancelamento: deny healing to the player by default. A damaged regenerating body can
+## be worth denying instead, because its next heal is visible and automatic.
+static func _pick_health_plan_target(g: GameState, p: int, card: Card, cd: Dictionary) -> int:
+	var enemy := g.opponent(p)
+	var options := g.card_targets(p, cd, card)
+	var best_uid := 0
+	var best_score := 0
+	for uid: int in options:
+		if uid < 0:
+			continue
+		var unit := g.find_unit(uid)
+		if unit == null or unit.owner != enemy or unit.hp_total() < 4 or unit.hp_left() <= 0 \
+				or unit.damage <= 0 or not g.has_kw(unit, "regeneracao") or g.unit_heal_blocked(unit) \
+				or unit.magic_shield or unit.supreme_shield:
+			continue
+		var score := unit.damage * 4 + _unit_value(g, unit)
+		if score > best_score:
+			best_score = score
+			best_uid = uid
+	if best_uid != 0:
+		return best_uid
+	var leader_uid: int = GameState.LEADER_UID[enemy]
+	return leader_uid if options.has(leader_uid) and not g.leader_heal_blocked(enemy) else 0
+
+
 static func _pick_target(g: GameState, p: int, spec: String, source, self_uid := 0, strict := false) -> int:
 	if spec == "":
 		return 0

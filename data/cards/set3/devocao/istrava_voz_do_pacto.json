@@ -1,0 +1,48 @@
+{
+  "name": "Istrava, Voz do Pacto",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "devocao",
+  "tribe": ["demihumano"],
+  "element": "luz",
+  "cost": 5,
+  "atk": 4,
+  "hp": 6,
+  "keywords": ["escudo"],
+  "art": "devocao/istrava_voz_do_pacto.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "buff",
+      "target": "other_ally_unit",
+      "keywords": ["escudo"]
+    },
+    {
+      "trigger": "on_attack",
+      "action": "choose_effect",
+      "target": "none",
+      "options": [
+        {
+          "title": "Conceder Escudo",
+          "effects": [
+            {
+              "action": "buff",
+              "target": "other_ally_unit",
+              "keywords": ["escudo"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "listen": "spell_cast",
+      "scope": "enemy",
+      "zones": ["board"],
+      "once_per_turn": true,
+      "action": "offer_shield_counter",
+      "target": "none"
+    }
+  ],
+  "text": "Ao Entrar e Ao Atacar: Concede Escudo a outra criatura aliada à sua escolha.\nCondicional (1x por turno): Quando o oponente lança um feitiço que mira outra aliada, você pode remover o Escudo de uma criatura aliada para anular esse feitiço."
+}

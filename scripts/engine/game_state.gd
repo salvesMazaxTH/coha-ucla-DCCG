@@ -138,6 +138,7 @@ var _spell_resolving := false
 var _suffering_fatigue := false # true while a Fadiga hits a Leader (it is nobody's damage dealt)
 ## Armed damage redirects (redirect_next_damage): { protected: uid, to: uid }. The next hit on `protected` lands on `to`.
 var damage_redirects: Array = []
+var damage_links: Dictionary = {} # protector uid -> protected uid, battlefield stay only
 ## Players whose Parede Falsa is up: until the end of the turn, the combat damage of their opponent's units hits that opponent's own Leader.
 var combat_reflect_owners: Array = []
 ## Cards sent to the graveyard by the latest mill (offered by mill_pick).
@@ -797,9 +798,14 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	if from_zone == "board" and to_zone != "board":
 		c.destroyed_by_effect_player = -1
 		c.over.erase("thorson_remembered_spell")
+		damage_links.erase(c.uid)
+		for protector_uid in damage_links.keys():
+			if int(damage_links[protector_uid]) == c.uid:
+				damage_links.erase(protector_uid)
 		if _combat_system != null:
 			_combat_system.thorson_block_damage.erase(c.uid)
 			_combat_system.prior_shield_recipients.erase(c.uid)
+			_combat_system.surviving_striker_candidates.erase(c.uid)
 			if _combat_system.blocker_assignments.has(c.uid):
 				_combat_system.prior_departed_blockers[c.uid] = true
 		c.requiem_sacrifice_turn = -1
@@ -1699,14 +1705,15 @@ func incarnation_cost_mod(p: int) -> int:
 ## Applies a modify_cost `change` to `card`, or to p's Encarnação when the card is it (or when there is no
 ## card: the Santuário). `min_cost` (0 = none) stops a reduction at that cost: it only takes what fits.
 func add_cost_mod(p: int, card: Card, change: int, min_cost := 0) -> void:
-	var l: Dictionary = players[p]["incarnation"]
+	var sanctuary_owner := card.rightful_owner() if card != null and card.incarnation else p
+	var l: Dictionary = players[sanctuary_owner]["incarnation"]
 	var on_incarnation := card == null or card.incarnation
 	if change < 0 and min_cost > 0:
 		var current := cost_of(p, CardDB.card(l["card_id"] if on_incarnation else card.card_id), card) \
 				+ (incarnation_cost_mod(p) if card == null else 0)
 		change = mini(0, maxi(change, min_cost - current))
 	if on_incarnation:
-		l["cost_mod"] = incarnation_cost_mod(p) + change
+		l["cost_mod"] = incarnation_cost_mod(sanctuary_owner) + change
 	else:
 		card.cost_mod += change
 
@@ -1871,7 +1878,7 @@ func cost_of(p: int, cd: Dictionary, card: Card = null) -> int:
 	if card != null:
 		c += card.cost_mod # permanent per-copy change (modify_cost), kept in every zone
 		if card.incarnation:
-			c += incarnation_cost_mod(p)
+			c += incarnation_cost_mod(card.rightful_owner())
 	if card != null and card.zone == "exile" and card.exile_discount_turn >= 0 and card.exile_discount_turn == turn:
 		c -= int(cd["cost"]) / 2
 	var floor_cost := 0
@@ -2508,6 +2515,8 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 		if effect.get("target", "") != spec:
 			continue
 		if effect.get("action", "") == "prior_transfer_shield" and not combat_system().can_transfer_prior_shield(find_unit(self_uid), unit):
+			return false
+		if effect.get("requires_shield", false) and (unit == null or not unit.shield or hp_left(unit) <= 0):
 			return false
 		if effect.get("requires_wounded", false) and (unit == null or unit.damage <= 0 or hp_left(unit) <= 0):
 			return false
@@ -3615,7 +3624,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		_stack_cards[hand_uid] = inst
 		_move(inst, "stack")
 		if cd["type"] == "spell":
-			_announce_spell_cast(p, inst, cd)
+			_announce_spell_cast(p, inst, cd, target, 0 if cd.has("extra_cost") else target2)
 		var echo_fields := { }
 		if from_thorson:
 			echo_fields["thorson_first_copy"] = true
@@ -4122,12 +4131,13 @@ func return_to_hand(c: Card, cost_increase := 0) -> bool:
 func return_incarnation_to_sanctuary(c: Card) -> bool:
 	if c == null or not c.incarnation:
 		return false
-	var owner_player: int = c.owner
+	var owner_player := c.rightful_owner()
 	var sanctuary: Dictionary = players[owner_player]["incarnation"]
 	if sanctuary["in_zone"] or sanctuary.get("retired", false):
 		return false
 	if c.zone == "board":
-		players[owner_player]["board"].erase(c)
+		players[c.owner]["board"].erase(c)
+		_end_borrowed_control(c)
 		stack_system().detach_equipment(c)
 		c.capture_permanent_buffs()
 	elif c.zone == "hand":
@@ -4358,12 +4368,19 @@ func choose_search(p: int, card_uid: int) -> Array:
 			and not pending_search.get("deck_search_optional", false) and not options.is_empty():
 		return []
 	if pending_search.get("revive", false):
-		# a new copy of the chosen card enters the board; the card itself stays in the graveyard
+		# Move the selected graveyard Card, giving it a new board uid like random revival.
+		var revived: Card = null
+		for grave_card: Card in players[p]["graveyard"]:
+			if grave_card.uid == card_uid:
+				revived = grave_card
+				break
 		pending_search.clear()
 		phase = search_return
-		emit_event({ "type": "revive", "player": p, "card_id": chosen["card_id"] })
-		if can_summon_card(p, String(chosen["card_id"])):
-			_summon(p, Card.new(_uid(), chosen["card_id"], p), false, 0)
+		if revived != null and can_summon_card(p, revived.card_id, revived.over):
+			players[p]["graveyard"].erase(revived)
+			emit_event({ "type": "revive", "player": p, "card_id": revived.card_id })
+			revived.uid = _uid()
+			_summon(p, revived, false, 0)
 		check_state()
 		stack_system().after_search()
 		stack_system().settle()
@@ -5011,14 +5028,14 @@ func _has_enter_effects(effects: Array) -> bool:
 
 ## Tells the listening cards (Mestra do Gelo Frígido) that p cast a spell. The event's data says
 ## which essences and elements the spell has, one "essence_<id>" / "element_<id>": true fact each, for the "when" filter.
-func _announce_spell_cast(p: int, spell: Card, cd: Dictionary) -> void:
+func _announce_spell_cast(p: int, spell: Card, cd: Dictionary, target := 0, target2 := 0) -> void:
 	var player: Dictionary = players[p]
 	if int(player["last_spell_cast_turn"]) != turn:
 		player["spell_names_cast_this_turn"] = {}
 	player["last_spell_cast_turn"] = turn
 	var names: Dictionary = player["spell_names_cast_this_turn"]
 	names[spell.card_id] = true
-	_emit_spell_event("spell_cast", p, spell, cd)
+	_emit_spell_event("spell_cast", p, spell, cd, target, target2)
 
 
 ## Each current-turn card ID counts once; an echo of a spell does not add a name.
@@ -5049,8 +5066,11 @@ func _apply_maestria(p: int) -> void:
 		emit_event({"type": "buff", "uid": unit.uid, "atk": STAT_GAIN, "hp": STAT_GAIN, "keywords": [], "keyword": "maestria"})
 
 
-func _emit_spell_event(event_type: String, p: int, spell: Card, cd: Dictionary) -> void:
+func _emit_spell_event(event_type: String, p: int, spell: Card, cd: Dictionary, target := 0, target2 := 0) -> void:
 	var event := GameEvent.new(event_type, p, spell)
+	if event_type == "spell_cast":
+		event.data["cast_target"] = target
+		event.data["cast_target2"] = target2
 	# Cast listeners need the caster-relative turn and the actual card speed.
 	event.data["quick_spell"] = speed_of(cd) in ["rapido", "instantaneo"]
 	event.data["off_turn"] = active != p
@@ -5815,7 +5835,7 @@ func cast_thorson_spell(context: EffectContext, effect: Dictionary) -> void:
 	combat_system().thorson_block_damage[source.uid] = true
 	_note_card_played(p, cd)
 	emit_event({"type": "play", "player": p, "uid": uid, "card_id": spell_id, "source_uid": source.uid, "target": target, "target2": target2, "cost": paid})
-	_announce_spell_cast(p, Card.new(uid, spell_id, p, "stack"), cd)
+	_announce_spell_cast(p, Card.new(uid, spell_id, p, "stack"), cd, target, 0 if cd.has("extra_cost") else target2)
 	stack_system().push(p, "card", uid, spell_id, target, speed_of(cd), target2, false, {"virtual": true, "source_uid": source.uid, "thorson_repeat": true})
 
 
@@ -6281,7 +6301,7 @@ func revive_options(p: int, max_cost := 99) -> Array:
 	return options
 
 
-## Offers the unit cards of p's graveyard; a copy of the chosen one enters the board
+## Offers the unit cards of p's graveyard; the chosen card leaves it and enters the board
 ## (Ossuário Sem Fundo). Uses the same choice screen as the searches.
 func _begin_revive_pick(p: int, max_cost: int, source_uid: int) -> void:
 	if phase == "search":
@@ -6478,6 +6498,11 @@ func deal_combat_damage(target_uid: int, amount: int, source: Card) -> int:
 	return _deal_damage_internal(target_uid, amount, source, false, "", true)
 
 
+## Fight damage keeps its creature source but is never a combat hit.
+func deal_fight_damage(target_uid: int, amount: int, source: Card) -> int:
+	return _deal_damage_internal(target_uid, amount, source, false, "", false, 0, null, true)
+
+
 ## Periodic damage is already an applied status, so its damage bypasses Armadura, Escudo and
 ## Escudo Mágico. Indestrutível remains the stronger protection and still prevents it.
 func _deal_dot_damage(t: int, amount: int, dot_id: String) -> int:
@@ -6518,6 +6543,30 @@ func _take_damage_redirect(t: int, damage_kind: String) -> int:
 	return t
 
 
+func link_noncombat_damage(protector: Card, protected: Card) -> void:
+	if protector == null or protected == null or protected == protector or protected.owner != protector.owner:
+		return
+	damage_links[protector.uid] = protected.uid
+	emit_event({ "type": "damage_redirect_armed", "uid": protected.uid, "to": protector.uid })
+
+
+## Redirect at most once. Normal protections apply to the new recipient.
+func _take_noncombat_damage_link(t: int) -> int:
+	if damage_links.is_empty() or t <= 0 or _suffering_fatigue:
+		return t
+	var protected := find_unit(t)
+	if protected == null:
+		return t
+	for key: Variant in damage_links:
+		if int(damage_links[key]) != t:
+			continue
+		var protector := find_unit(int(key))
+		if protector != null and protector.owner == protected.owner and hp_left(protector) > 0:
+			emit_event({ "type": "damage_redirected", "uid": t, "to": protector.uid })
+			return protector.uid
+	return t
+
+
 ## Parede Falsa: combat damage dealt by a unit of the opponent of a player whose reflect is up lands on its own Leader instead.
 func _reflect_combat_damage(t: int, source: Card) -> int:
 	if not combat_damage or source == null or combat_reflect_owners.is_empty():
@@ -6530,11 +6579,16 @@ func _reflect_combat_damage(t: int, source: Card) -> int:
 	return own_leader
 
 
-func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0, context: EffectContext = null) -> int:
+func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0, context: EffectContext = null, is_fight_hit := false) -> int:
 	if amount <= 0:
 		return 0
-	t = _reflect_combat_damage(t, source)
+	var counts_as_combat := combat_damage and not is_fight_hit
+	if not is_fight_hit:
+		t = _reflect_combat_damage(t, source)
+	var before_redirect := t
 	t = _take_damage_redirect(t, damage_kind)
+	if t == before_redirect and not is_combat_hit:
+		t = _take_noncombat_damage_link(t)
 	var dealt := 0
 	var victim_owner := -1
 	var src_uid := source.uid if source != null else 0
@@ -6590,7 +6644,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		if source != null:
 			fire_trigger(source, "on_hit_leader", 0, { "hit_damage": amount })
 		# Tóxico normally skips Leaders; a card with "toxico_hits_leader" is the exception
-		if combat_damage and source != null and has_kw(source, "toxico") and source.data().get("toxico_hits_leader", false):
+		if counts_as_combat and source != null and has_kw(source, "toxico") and source.data().get("toxico_hits_leader", false):
 			add_leader_dot_markers(tp, "veneno", toxico_markers(source))
 	else:
 		var c := find_unit(t)
@@ -6604,7 +6658,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			return 0
 		# Proteção contra Trevas: the combat damage of an enemy Trevas unit is always 0 (Escudo isn't
 		# consumed). Effect damage is covered in Effect.apply_to, and only when it aims at this unit.
-		if combat_damage and source != null and source.owner != c.owner and is_immune_to_essence_of(c, source.card_id):
+		if counts_as_combat and source != null and source.owner != c.owner and is_immune_to_essence_of(c, source.card_id):
 			emit_event({ "type": "dot_immune", "uid": t, "dot": "" })
 			return 0
 		# Escudo Supremo absorbs any damage at all (even a periodic tick) and is spent by it
@@ -6616,7 +6670,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		if not bypass_unit_protections:
 			# Esquiva: the first combat damage each turn from a qualifying attacker is avoided
 			if (
-				combat_damage and has_kw(c, "esquiva") and source != null
+				counts_as_combat and has_kw(c, "esquiva") and source != null
 				and combat_system().dodges(c, source) and c.dodge_turn != turn
 			):
 				c.dodge_turn = turn
@@ -6624,6 +6678,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 				return 0
 			# Armadura: reduces every damage instance, but a hit always deals at least 1
 			amount = damage_after_armor(c, amount)
+			if is_fight_hit and amount <= 0:
+				return 0
 			if c.shield:
 				c.shield = false
 				var shield_event := { "type": "shield_break", "uid": t, "src": src_uid }
@@ -6632,10 +6688,9 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 				emit_event(shield_event)
 				return 0
 		# Baluarte Santo: cancel the complete damage instance if it would kill this unit.
-		# For combat Toque Letal, any connected hit is lethal unless the target is immune.
+		# For combat or fight Toque Letal, any connected hit is lethal unless the target is immune.
 		var total_hp := c.hp_total()
-		var lethal_touch := combat_damage and source != null and has_kw(source, "toque_letal") \
-				and not _immune_to_lethal_touch(c)
+		var lethal_touch := (counts_as_combat or is_fight_hit) and lethal_touch_on_unit(source, c)
 		if (c.damage + amount >= total_hp or lethal_touch) and _consume_death_ward(c, src_uid):
 			return 0
 		var hp_before_hit := c.hp_left()
@@ -6646,6 +6701,9 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			if amount <= 0:
 				return 0
 		c.damage = total_hp - 1 if saved else c.damage + amount
+		# A fighter killed by Toque Letal did not survive the hit. Do not increase the damage dealt.
+		if is_fight_hit and lethal_touch and not saved:
+			c.damage = maxi(c.damage, total_hp)
 		dealt = amount
 		unit_victim = c
 		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": c.hp_left() }
@@ -6683,19 +6741,19 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		if has_kw(c, "reflexao") and source != null and source != c and find_unit(src_uid) != null:
 			emit_event({ "type": "reflect", "uid": t, "target": src_uid, "amount": ceili(amount / 2.0) })
 			deal_damage(src_uid, ceili(amount / 2.0), null)
-		# Toque Letal is a combat-damage rider, not a destroy effect: Escudo and Esquiva
+		# The combat rider keeps its existing timing. Fight already applied its lethal rider above.
+		# Toque Letal is not a destroy effect: Escudo and combat Esquiva
 		# return before this point with dealt == 0, while Indestrutível is checked here as
 		# the first absolute protection. Keep the data flag/keyword hook for future protections
 		# such as Proteção contra Trevas without making them damage effects.
-		if not saved and combat_damage and source != null and has_kw(source, "toque_letal") and dealt > 0 \
-				and not _immune_to_lethal_touch(c):
+		if not saved and counts_as_combat and dealt > 0 and lethal_touch_on_unit(source, c):
 			c.damage = maxi(c.damage, c.hp_total())
 		# Rai'Emofitir: a unit whose lethal damage came from a "banish_what_it_kills" source is exiled
 		# instead of dying (decided when the death is processed; see _move_dead_units)
 		if c.hp_left() <= 0 and banishes_what_it_kills(source):
 			c.banish_on_death = true
 		# Tóxico X: combat damage that really got through leaves X Veneno markers (blocked damage returned above)
-		if combat_damage and source != null and has_kw(source, "toxico") and dealt > 0 and c.hp_left() > 0:
+		if counts_as_combat and source != null and has_kw(source, "toxico") and dealt > 0 and c.hp_left() > 0:
 			add_dot_markers(c, "veneno", toxico_markers(source), source.data().get("toxico_ignores_immunity", false))
 	# damage dealt to a Leader counts for the dealer, on either player's turn (Gigante Vulcânico). A source
 	# card says who the dealer is; damage with no source (spells, Marcadores) comes from the victim's opponent.
@@ -6708,15 +6766,16 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 	if via_lifesteal:
 		# the lifesteal keyword is a unit healing, so "healed_by": "unit" listeners hear it
 		_heal_leader(source.owner, dealt, "unit", source, true)
-	# Ao Causar Dano de Combate: the unit that really dealt combat (or fight) damage fires once per damage instance.
+	# Ao Causar Dano de Combate fires once per combat damage instance, never for Fight.
 	# Effect damage never fires it, so a damage effect on this trigger can't fire itself again.
 	# "dealer_atk" keeps its Ataque at the moment of the hit, in case it died before the effect resolves.
 	# "target_died": the hit used up the Vida of a unit (never true for a Leader), for effects that read
 	# "only_if_target_dies" (Gorvakharr grows when he destroys a unit in combat).
-	if combat_damage and source != null and dealt > 0:
+	if counts_as_combat and source != null and dealt > 0:
 		if is_combat_hit and source.zone == "board":
 			source.last_combat_damage_turn = turn
 			source.last_combat_damage_owner = source.owner
+			combat_system().note_combat_striker(source)
 		fire_trigger(
 			source,
 			"on_deal_combat_damage",
@@ -6989,6 +7048,11 @@ func is_immune_to_essence_of(c: Card, source_card_id: String) -> bool:
 		if has_kw(c, "imunidade_" + String(source_essence)):
 			return true
 	return false
+
+
+## Caller supplies positive damage after shields and chooses combat or Fight, never ordinary effect damage.
+func lethal_touch_on_unit(source: Card, victim: Card) -> bool:
+	return source != null and has_kw(source, "toque_letal") and not _immune_to_lethal_touch(victim)
 
 
 func _immune_to_lethal_touch(c: Card) -> bool:

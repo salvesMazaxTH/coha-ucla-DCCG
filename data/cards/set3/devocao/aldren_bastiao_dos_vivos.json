@@ -1,0 +1,49 @@
+{
+  "name": "Aldren, Bastião dos Vivos",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "devocao",
+  "tribe": [
+    "ascendido"
+  ],
+  "element": "luz",
+  "cost": 6,
+  "atk": 4,
+  "hp": 7,
+  "keywords": [
+    "inabalavel"
+  ],
+  "art": "devocao/aldren_bastiao_dos_vivos.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "link_noncombat_damage",
+      "target": "other_ally_unit"
+    },
+    {
+      "listen": "unit_survived_combat_hit",
+      "scope": "other_ally",
+      "zones": [
+        "board"
+      ],
+      "once_per_turn": true,
+      "action": "sequence",
+      "target": "none",
+      "then": [
+        {
+          "action": "put_counters",
+          "target": "event_source",
+          "amount": 1
+        },
+        {
+          "action": "draw",
+          "target": "none",
+          "amount": 1
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar: Escolhe outra aliada. Enquanto estiverem em campo, o dano fora de combate que ela sofreria é causado a Aldren.\nCondicional (1x por turno): Quando outra aliada causa dano de combate e sobrevive ao combate, ela ganha um marcador +1/+1 e você compra 1 carta.",
+  "flavor": "A ponte caiu. Aldren ficou."
+}

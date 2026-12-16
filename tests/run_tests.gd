@@ -11700,11 +11700,11 @@ func _test_bruce() -> void:
 	check(not ControlEffect.can_take(g_full, 0, far) or g_full.has_free_slot(0), "Bruce: pode_roubar respeita o limite de campo")
 	_put(g_full, 0, "t_bruce_filler")
 	check(not g_full.has_free_slot(0) and not ControlEffect.can_take(g_full, 0, far), "Bruce: com o campo cheio ninguém é roubado")
-	# Encarnação nunca é roubada
+	# Encarnação também é um alvo legal
 	var g_inc := _new_game()
 	var inc := _put(g_inc, 1, "t_bruce_victim")
 	inc.incarnation = true
-	check(not ControlEffect.can_take(g_inc, 0, inc), "Bruce: Encarnação não pode ser roubada")
+	check(ControlEffect.can_take(g_inc, 0, inc), "Bruce: Encarnação pode ser roubada")
 	# uma unidade que já está emprestada não é roubada de novo (o dono de verdade seria esquecido)
 	var g_twice := _new_game()
 	_quiet(g_twice)
@@ -16138,7 +16138,9 @@ func _test_ossuario() -> void:
 		var options: Array = g.pending_search["cards"]
 		g.choose_search(0, int(options[0]["uid"]))
 		g.flush_events()
-	check(_count(g, 0, "t_oss") == 1, "ossuário: cópia revivida em campo")
+	check(_count(g, 0, "t_oss") == 1 and g.players[0]["board"].has(unit), "ossuário: a própria criatura volta ao campo")
+	check(not g.players[0]["graveyard"].has(unit) and g.revive_options(0).all(func(option: Dictionary): return option["card_id"] != "t_oss"),
+		"ossuário: não sobra cópia no cemitério para reviver novamente")
 	g.destroy_relic(relic)
 	g.flush_events()
 	check(g.find_relic(relic.uid) == null and g.slots_used(0) == 1, "ossuário: destruído libera o espaço")
