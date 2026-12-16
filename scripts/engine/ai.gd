@@ -945,31 +945,95 @@ static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
 	return {}
 
 
-## Experimental: reorder only plain creatures in the same candidate slots. All special lines and
+## Only fixed, automatic effects whose results can be measured from the public preview.
+static func _neural_simple_enter_effects(effects: Array) -> bool:
+	if effects.is_empty() or effects.size() > 2:
+		return false
+	for effect in effects:
+		if not effect is Dictionary or effect.get("trigger") != "on_enter":
+			return false
+		var action := String(effect.get("action", ""))
+		var target := String(effect.get("target", "none"))
+		var allowed_keys := ["trigger", "action", "target", "amount"]
+		match action:
+			"draw", "heal_leader":
+				if target != "own_leader":
+					return false
+			"damage":
+				if target not in ["enemy_leader", "all_enemy_units", "own_leader"]:
+					return false
+			"heal_unit":
+				if target != "all_ally_units":
+					return false
+			"refill_mana_orbs", "gain_empty_mana_orbs":
+				if target != "none":
+					return false
+			"summon":
+				if target != "none":
+					return false
+				allowed_keys = ["trigger", "action", "target", "card", "count"]
+				var token: Dictionary = CardDB.data()["cards"].get(String(effect.get("card", "")), {})
+				if token.get("type") != "unit" or not token.get("token", false) or not token.get("effects", []).is_empty():
+					return false
+			_:
+				return false
+		for key in effect:
+			if key not in allowed_keys:
+				return false
+		var amount = effect.get("count", 1) if action == "summon" else effect.get("amount")
+		if not (amount is int or amount is float) or float(amount) != floorf(float(amount)) or float(amount) < 1.0 or float(amount) > (3.0 if action == "summon" else 10.0):
+			return false
+	return true
+
+
+## Experimental: reorder only eligible creatures in the same candidate slots. All special lines and
 ## the normal legality/reserve checks still run; at most four previews keep mobile cost bounded.
 static func _neural_order_simple_units(g: GameState, p: int, candidates: Array, held: Array, reserve: int) -> Array:
 	if g.phase != "main" or g.active != p or not g.stack.is_empty() or not g.can_preview_copy():
 		return candidates
-	var slots: Array[int] = []
-	var scores: Array = []
+	var metrics: Dictionary = g.get_meta("neural_benchmark", {})
+	if not metrics.is_empty():
+		metrics["calls"] += 1
+	var eligible: Array[int] = []
+	var allow_enters := bool(g.players[p].get("neural_enter_experimental", false))
 	for index in candidates.size():
 		var card: Card = candidates[index]
 		var cd := card.data()
-		if card.zone != "hand" or held.has(card.card_id) or cd.get("type", "") != "unit" or not cd.get("effects", []).is_empty():
+		if card.zone != "hand" or held.has(card.card_id) or cd.get("type", "") != "unit":
+			continue
+		var effects: Array = cd.get("effects", [])
+		if not effects.is_empty() and (not allow_enters or not _neural_simple_enter_effects(effects)):
 			continue
 		if cd.has("extra_cost") or cd.get("cost_sacrifice", false) or not g.can_play(p, card.uid):
 			continue
+		eligible.append(index)
+	# A single eligible card cannot reorder any slot, regardless of its score.
+	if eligible.size() < 2:
+		if not metrics.is_empty() and eligible.size() == 1:
+			metrics["single_candidate_skips"] += 1
+		return candidates
+	var slots: Array[int] = []
+	var scores: Array = []
+	for index in eligible:
+		var card: Card = candidates[index]
 		var preview := _neural_public_preview(g, p)
 		if preview == null:
 			break
+		if not metrics.is_empty():
+			metrics["previews"] += 1
+			if not card.data().get("effects", []).is_empty():
+				metrics["enter_previews"] = int(metrics.get("enter_previews", 0)) + 1
 		var candidate := _card_in_hand(preview, p, card.uid)
 		var plan := _plan_card_play(preview, p, candidate) if candidate != null else {}
 		if not plan.is_empty() and _card_keeps_counter(preview, p, candidate, plan, reserve):
 			if not preview.play_card(p, candidate.uid, plan["target"], plan["second_target"]).is_empty():
 				_resolve_preview_stack(preview)
-				if preview.phase in ["main", "combat", "over"] and preview.stack.is_empty():
+				if preview.phase in ["main", "combat", "over"] and preview.stack.is_empty() and preview.can_preview_copy():
 					slots.append(index)
-					scores.append({"card": card, "score": NeuralPosition.evaluate(preview, p), "order": index})
+					var estimate := NeuralPosition.evaluate(preview, p)
+					if allow_enters and preview.phase == "over":
+						estimate = 2.0 if preview.winner == p else (-1.0 if preview.winner == g.opponent(p) else 0.5)
+					scores.append({"card": card, "score": estimate, "order": index})
 		_release_frenzy_preview(preview)
 		if slots.size() >= 4:
 			break
@@ -977,6 +1041,13 @@ static func _neural_order_simple_units(g: GameState, p: int, candidates: Array, 
 		return candidates
 	scores.sort_custom(func(a: Dictionary, b: Dictionary):
 		return int(a["order"]) < int(b["order"]) if is_equal_approx(float(a["score"]), float(b["score"])) else float(a["score"]) > float(b["score"]))
+	if not metrics.is_empty():
+		metrics["multi_candidate_rankings"] += 1
+		var top: Card = scores[0]["card"]
+		var top_changed: bool = candidates[slots[0]] != top
+		metrics["top_candidate_changed"] += int(top_changed)
+		if top_changed and not top.data().get("effects", []).is_empty():
+			metrics["enter_promoted"] = int(metrics.get("enter_promoted", 0)) + 1
 	var ordered := candidates.duplicate()
 	for i in slots.size():
 		ordered[slots[i]] = scores[i]["card"]
@@ -1037,11 +1108,13 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	if not is_unit and (g.is_dud(p, card_data) or not _spell_is_worth_it(g, p, card_data)):
 		return { }
 	var spec := g.card_spec(card_data)
-	var target := (
-		_pick_sacrifice(g, p)
-		if card_data.get("cost_sacrifice", false)
-		else _pick_target(g, p, spec, card_data, 0, not is_unit)
-	)
+	var target := 0
+	if card.card_id == "cancelamento_do_plano_de_saude":
+		target = _pick_health_plan_target(g, p, card, card_data)
+	elif card_data.get("cost_sacrifice", false):
+		target = _pick_sacrifice(g, p)
+	else:
+		target = _pick_target(g, p, spec, card_data, 0, not is_unit)
 	if card_data.get("cost_sacrifice", false) and target == 0:
 		return { } # every ally is too strong to give up
 	if spec == "enemy_stack":
