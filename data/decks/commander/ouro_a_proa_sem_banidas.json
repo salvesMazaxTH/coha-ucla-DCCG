@@ -1,0 +1,27 @@
+{
+  "name": "Ouro à Proa (sem banidas)",
+  "description": "Variante para a banlist temporária. Baltazar mantém o núcleo pirata. Margazão reforça a tripulação e Ysolde mantém pressão cedo.",
+  "format": "commander",
+  "order": 30,
+  "ai_profile": "midrange",
+  "commander": "baltazar",
+  "cards": {
+    "a_parte_de_cada_um": 2,
+    "acumulador_do_porao": 3,
+    "bola_de_fogo": 3,
+    "bronca_do_avo": 2,
+    "devolucao_ao_remetente": 1,
+    "dragaozinho_flamejante": 2,
+    "estrondador_igneo": 2,
+    "frenesi_escarlate": 1,
+    "furador_de_casca": 3,
+    "garimpeira_do_veio_cego": 3,
+    "goblin_das_brasas": 3,
+    "gobtur_rei_do_ouro": 2,
+    "margazao": 3,
+    "marujo_bolso_furado": 3,
+    "mestre_do_lastro": 3,
+    "naelys": 2,
+    "ysolde_estocada": 1
+  }
+}

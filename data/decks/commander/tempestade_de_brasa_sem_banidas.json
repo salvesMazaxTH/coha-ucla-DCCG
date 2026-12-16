@@ -1,0 +1,27 @@
+{
+  "name": "Tempestade de Brasa (sem banidas)",
+  "description": "Variante para a banlist temporária. Kai, Ronan e Layla abrem espaço pro ataque. Lady Vultrixana continua recompensando feitiços de Fogo e Raio.",
+  "format": "commander",
+  "order": 10,
+  "ai_profile": "aggro",
+  "commander": "lady_vultrixana",
+  "cards": {
+    "bola_de_fogo": 3,
+    "capita_redemoinho": 1,
+    "drake": 2,
+    "erupcao": 2,
+    "espirito_carregado": 3,
+    "estrondador_igneo": 2,
+    "fenix_menor": 2,
+    "gorvakharr": 3,
+    "irina_lancachamas": 3,
+    "kai": 3,
+    "layla": 1,
+    "luca_ferri": 2,
+    "molly_piscaluz": 3,
+    "phaedra": 2,
+    "raio_encadeado": 3,
+    "relampagos_gemeos": 1,
+    "ronan": 3
+  }
+}

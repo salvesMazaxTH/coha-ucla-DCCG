@@ -1,0 +1,24 @@
+{
+  "name": "Ronan Não Pede Passagem",
+  "description": "Campeão do torneio pós-ban de Comandante (IA vs. IA): 899/1.100 vitórias (81,7%), venceu 10 de 11 confrontos. Só perdeu para Sangue em Brasa, por 49–51.",
+  "order": 60,
+  "commander": "ronan",
+  "cards": {
+    "bola_de_fogo": 2,
+    "bronca_do_avo": 3,
+    "capa_de_ultima_hora": 2,
+    "formiga_orbital": 3,
+    "gorvakharr": 3,
+    "irina_lancachamas": 3,
+    "isarelis": 3,
+    "labareda": 3,
+    "marquesa_da_primeira_espada": 3,
+    "phaedra": 3,
+    "rusco": 1,
+    "sebastian_ignis": 3,
+    "visconde_mordisco": 2,
+    "vulnara": 3,
+    "ysolde_estocada": 2
+  },
+  "ai_profile": "midrange"
+}

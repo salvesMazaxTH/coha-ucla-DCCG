@@ -1,0 +1,28 @@
+{
+  "name": "Sangue em Brasa (sem banidas)",
+  "description": "Variante para a banlist temporária. Visconde e Ysolde põem pressão cedo; Ronan abre a mesa. Conde Gotejante, Ryeskarone e Banquete Carmesim mantêm a rota de finalização.",
+  "format": "commander",
+  "order": 40,
+  "ai_profile": "midrange",
+  "commander": "ryeskarone",
+  "cards": {
+    "banquete_carmesim": 2,
+    "bola_de_fogo": 2,
+    "capa_de_ultima_hora": 2,
+    "conde_gotejante": 3,
+    "drake": 1,
+    "frenesi_escarlate": 3,
+    "gorvakharr": 3,
+    "isarelis": 3,
+    "lucian_mortasa": 3,
+    "ralia": 2,
+    "ronan": 2,
+    "rusco": 1,
+    "scamarlate_violeta": 1,
+    "sebastian_ignis": 3,
+    "victoria": 1,
+    "visconde_mordisco": 3,
+    "ysolde_estocada": 3,
+    "zeladora_shhh": 1
+  }
+}
