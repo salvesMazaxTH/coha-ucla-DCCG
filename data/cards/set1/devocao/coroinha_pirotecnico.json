@@ -21,5 +21,6 @@
     }
   ],
   "text": "Ao Entrar: causa 1 de dano a todas as criaturas inimigas.",
-  "flavor": "Jurou que o incensário só estava um pouco quente demais."
+  "flavor": "Jurou que o incensário só estava um pouco quente demais.",
+  "unreleased": true
 }

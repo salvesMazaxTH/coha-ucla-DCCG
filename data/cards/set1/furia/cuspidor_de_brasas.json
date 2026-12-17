@@ -23,5 +23,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela recebe Queimadura.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

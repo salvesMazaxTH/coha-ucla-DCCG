@@ -19,5 +19,6 @@
   "equipped_grant": {"atk": 1, "hp": 1, "keywords": ["roubo_de_vida"]},
   "effects": [],
   "text": "Equipar (1): concede +1/+1 e Roubo de Vida à criatura equipada.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

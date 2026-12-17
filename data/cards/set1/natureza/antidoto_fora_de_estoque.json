@@ -25,5 +25,6 @@
     }
   ],
   "text": "Dá 1 marcador de Veneno ao Líder inimigo.\nNo fim do próximo turno dele, os marcadores de Veneno do Líder não decaem: ferem e ficam.",
-  "flavor": "Pedimos desculpas pelo transtorno. Estamos sem estoque."
+  "flavor": "Pedimos desculpas pelo transtorno. Estamos sem estoque.",
+  "unreleased": true
 }

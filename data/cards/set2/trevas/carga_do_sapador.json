@@ -12,5 +12,6 @@
     { "trigger": "on_play", "action": "damage", "target": "enemy_unit", "amount": 3, "adjacent_amount": 1 }
   ],
   "text": "Para jogar, você sacrifica uma criatura aliada. Causa 3 de dano a uma criatura inimiga à sua escolha e 1 às criaturas adjacentes a ela.",
-  "flavor": "O sapador não volta. A parede também não."
+  "flavor": "O sapador não volta. A parede também não.",
+  "unreleased": true
 }

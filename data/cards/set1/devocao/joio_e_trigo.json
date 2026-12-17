@@ -23,5 +23,6 @@
     }
   ],
   "text": "Causa 3 de dano a todas as criaturas inimigas e todas as suas criaturas recuperam 3 de Vida.",
-  "flavor": "No fim, o campo se separa sozinho."
+  "flavor": "No fim, o campo se separa sozinho.",
+  "unreleased": true
 }

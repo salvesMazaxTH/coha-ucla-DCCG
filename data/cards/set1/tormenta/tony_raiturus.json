@@ -26,5 +26,6 @@
   ],
   "transform": {"into": "tony_raiturus_primordial", "cost": 8},
   "text": "Ao Atingir o Líder: causa 3 de dano a uma criatura inimiga aleatória.\nTransformar (8): Tony Raiturus Primordial.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

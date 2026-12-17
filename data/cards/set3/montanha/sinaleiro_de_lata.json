@@ -21,5 +21,6 @@
       "card": "engrenagem_solta"
     }
   ],
-  "text": "Ao Morrer: coloca uma Engrenagem Solta em campo."
+  "text": "Ao Morrer: coloca uma Engrenagem Solta em campo.",
+  "unreleased": true
 }

@@ -3,21 +3,18 @@
   "set": 1,
   "type": "unit",
   "rarity": "uncommon",
-  "tribe": ["fera"],
+  "tribe": [
+    "fera"
+  ],
   "essence": "natureza",
   "cost": 2,
   "atk": 2,
   "hp": 2,
-  "keywords": ["rompante"],
-  "art": "natureza/cervo_musgoso.webp",
-  "effects": [
-    {
-      "trigger": "on_attack",
-      "action": "buff",
-      "target": "self",
-      "atk": 1
-    }
+  "keywords": [
+    "rompante"
   ],
-  "text": "Ao Atacar: esta criatura ganha +1 de Ataque permanente.",
-  "flavor": "O bosque deixa pegadas só para quem sabe ouvir."
+  "art": "natureza/cervo_musgoso.webp",
+  "text": "Rompante (1)",
+  "flavor": "O bosque deixa pegadas só para quem sabe ouvir.",
+  "ucla35_rush_cost": 1
 }

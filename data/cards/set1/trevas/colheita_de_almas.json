@@ -23,5 +23,6 @@
     }
   ],
   "text": "Você sacrifica uma criatura aliada e causa 4 de dano ao Líder inimigo.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

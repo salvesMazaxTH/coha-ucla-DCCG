@@ -26,5 +26,6 @@
     }
   ],
   "text": "Coloca 1 marcador +1/+1 em uma criatura aliada à sua escolha. Se for Divindade, Celestial ou Anjo, coloca 2 em vez de 1.",
-  "flavor": "O céu reconhece os seus e, aos outros, só dá um empurrãozinho."
+  "flavor": "O céu reconhece os seus e, aos outros, só dá um empurrãozinho.",
+  "unreleased": true
 }

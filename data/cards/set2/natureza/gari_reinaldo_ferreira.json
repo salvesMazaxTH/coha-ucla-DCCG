@@ -14,5 +14,6 @@
     { "trigger": "constante", "action": "tribe_aura", "tribe": [], "tokens": true, "atk": 1 }
   ],
   "text": "Constante: as fichas aliadas têm +1 de Ataque.",
-  "flavor": "Às quatro da manhã, só o Reinaldo e os pombos estão acordados."
+  "flavor": "Às quatro da manhã, só o Reinaldo e os pombos estão acordados.",
+  "unreleased": true
 }

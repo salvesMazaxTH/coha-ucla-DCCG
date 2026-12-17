@@ -23,5 +23,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura. Se escolher, descarta uma carta ou bane uma carta do seu cemitério para destruí-la.",
-  "flavor": "A certidão de óbito sai na hora. Às vezes antes."
+  "flavor": "A certidão de óbito sai na hora. Às vezes antes.",
+  "unreleased": true
 }

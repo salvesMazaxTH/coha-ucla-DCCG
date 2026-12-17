@@ -20,5 +20,6 @@
     }
   ],
   "text": "Na Sua Manutenção: concede Armadura 1 permanente a outra criatura aliada aleatória.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

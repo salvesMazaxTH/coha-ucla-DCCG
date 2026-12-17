@@ -1,0 +1,56 @@
+{
+  "farol": {
+    "label": "Vigília da Maré",
+    "domains": [
+      "devocao",
+      "fluxo"
+    ],
+    "domain_label": "Devoção / Fluxo",
+    "desc": "Reforce os dois campos com aliados de Devoção e Fluxo.",
+    "featured": "istrava_voz_do_pacto",
+    "cards": [
+      "acolito_do_canto_baixo",
+      "hospitaleira_do_alvorecer",
+      "vigia_do_primeiro_sino",
+      "sineiro_sem_pressa",
+      "eliel_vigia_da_aurora",
+      "espirito_da_mare",
+      "mergulhadora_da_corda_azul",
+      "sentenca_do_badalo",
+      "querubina_guarda_chuva",
+      "raia_do_contrafluxo",
+      "weyne",
+      "serene",
+      "velmira_curadora_do_acervo",
+      "istrava_voz_do_pacto",
+      "aldren_bastiao_dos_vivos"
+    ]
+  },
+  "brasa": {
+    "label": "Brasa na Mata",
+    "domains": [
+      "furia",
+      "natureza"
+    ],
+    "domain_label": "Fúria / Natureza",
+    "desc": "Use Rompante para ocupar os campos cedo, depois mande as feras e os dragões.",
+    "featured": "veska_loba_do_subsolo_real",
+    "cards": [
+      "batedor_das_cinzas",
+      "dragaozinho_flamejante",
+      "lobo_de_tapete",
+      "cervo_musgoso",
+      "estrondador_igneo",
+      "cultivador_da_clareira",
+      "ferraozinho_contratado",
+      "bola_de_fogo",
+      "draco_lanca_aerea",
+      "kai",
+      "oghrush_vermelha",
+      "semeadora_do_pousio",
+      "rinoceronte_quebra_ponte",
+      "veska_loba_do_subsolo_real",
+      "scamarlate_violeta"
+    ]
+  }
+}

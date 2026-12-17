@@ -80,6 +80,8 @@ func snapshot_views() -> Dictionary:
 	return out
 
 func center_of(c: Control) -> Vector2:
+	if host.has_method("_visual_fx_center"):
+		return host._visual_fx_center(c)
 	if c is LeaderView:
 		return c.position + LeaderView.PC
 	return pose_of(c)["c"]

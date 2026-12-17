@@ -82,6 +82,13 @@ func _init(host_node) -> void:
 var best_of_three := false
 
 
+func redraw_ucla35_frontend() -> void:
+	if is_instance_valid(host.hub_scroll) and host.hub_scroll.is_visible_in_tree() and _hub_args.size() == 3:
+		hub_scroll_y = host.hub_scroll.scroll_vertical
+		show_hub(_hub_args[0], _hub_args[1], _hub_args[2])
+	else:
+		show_menu()
+
 func show_menu() -> void:
 	best_of_three = false
 	host.clear_match_series()
@@ -144,13 +151,13 @@ func show_menu() -> void:
 	host.layer.add_child(ornament(Vector2(host.stage_w / 2.0, 340), 260))
 	host.menu_screen_showing = true
 	# a session restored from an earlier visit skips the entry screen
-	if SupabaseAuth.is_signed_in():
+	if not host.ucla35_frontend and SupabaseAuth.is_signed_in():
 		_entered_menu = true
 	if _entered_menu:
 		_add_menu_mode_buttons()
 	else:
 		_add_entry_buttons()
-	if OS.has_feature("android"):
+	if OS.has_feature("android") and not host.ucla35_frontend:
 		if not _updater_pruned:
 			_updater_pruned = true
 			preload("res://scripts/ui/android_updater.gd").prune_cache()
@@ -267,6 +274,12 @@ func _version_text() -> String:
 ## The deck hub shows every deck's Leader art at once, which froze the phone when it opened,
 ## so those arts load in the background while the menu sits still.
 func _queue_hub_arts() -> void:
+	if host.ucla35_frontend:
+		var arts: Array = []
+		for deck_id in host._ucla35_deck_ids():
+			arts.append(_deck_portrait_data(DeckDB.get_deck(deck_id)).get("art", ""))
+		CardView.queue_art_preload(arts)
+		return
 	var leader_ids: Array[String] = []
 	for deck_id in DeckDB.available_ids():
 		leader_ids.append(String(DeckDB.get_deck(deck_id)["leader"]))
@@ -294,12 +307,16 @@ func _add_entry_buttons() -> void:
 	column.position = Vector2(host.stage_w / 2.0 - 210, 410)
 	column.custom_minimum_size = Vector2(420, 0)
 	host.layer.add_child(column)
-	if not SupabaseAuth.is_session_checked():
+	if not host.ucla35_frontend and not SupabaseAuth.is_session_checked():
 		# still looking for a saved session: no buttons yet, so they don't flash and vanish
 		column.add_child(host.make_label("Verificando sua conta…", 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 		return
-	column.add_child(_google_sign_in_button())
-	column.add_child(host.make_label("Salva seu perfil e seus decks na nuvem", 14, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
+	var google := _google_sign_in_button()
+	google.disabled = host.ucla35_frontend
+	google.tooltip_text = "O protótipo 3.5 não usa conta ou servidor." if host.ucla35_frontend else ""
+	column.add_child(google)
+	var account_hint := "Conta online indisponível no protótipo local" if host.ucla35_frontend else "Salva seu perfil e seus decks na nuvem"
+	column.add_child(host.make_label(account_hint, 14, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	var guest_button: Button = host.make_button(
 		"ENTRAR COMO CONVIDADO",
 		func() -> void:
@@ -377,6 +394,9 @@ func _google_logo() -> Texture2D:
 func open_deck_builder(format := "standard") -> void:
 	host.clear_table()
 	host.table.visible = false
+	if host.ucla35_frontend:
+		host._ucla35_open_builder()
+		return
 	var builder := DeckBuilder.new()
 	builder.deck_format = format
 	builder.show_format_toggle = true
@@ -428,6 +448,9 @@ func _add_menu_mode_buttons() -> void:
 		var b: Button = host.make_button(opt[0], opt[2], opt[3])
 		b.custom_minimum_size = Vector2(420, 58)
 		b.tooltip_text = opt[1]
+		if host.ucla35_frontend and opt[0] == "ONLINE":
+			b.disabled = true
+			b.tooltip_text = "Online não está ligado ao motor do 3.5."
 		box.add_child(b)
 		var sub: Label = host.make_label(opt[1], MENU_SUBTITLE_FONT_SIZE, MENU_SUBTITLE_COLOR, HORIZONTAL_ALIGNMENT_CENTER, "body")
 		# the longer hint (hot-seat) wraps instead of pushing the column wider than the buttons
@@ -445,6 +468,9 @@ func _add_menu_mode_buttons() -> void:
 	profile_button.tooltip_text = "Suas estatísticas das partidas online."
 	host.layer.add_child(profile_button)
 	_update_account_button()
+	if host.ucla35_frontend:
+		account_button.disabled = true
+		account_button.tooltip_text = "As partidas e os decks do 3.5 ficam locais."
 
 
 func _on_account_button_pressed() -> void:
@@ -643,7 +669,7 @@ func _commander_deck_ids() -> Array[String]:
 	var store: DeckStore = commander_deck_stores[hub_format]
 	for deck: Dictionary in store.list():
 		var deck_id := str(deck.get("id", ""))
-		if not deck_id.begins_with(DeckDB.commander_prefix(hub_format) + "prebuilt:") and DeckDB.register_commander_deck(deck_id, deck):
+		if not deck_id.begins_with(DeckDB.commander_prefix(hub_format) + "prebuilt:") and DeckDB.register_commander_deck(deck_id, deck, true):
 			ids.append(deck_id)
 		else:
 			incomplete_player_decks += 1
@@ -652,6 +678,10 @@ func _commander_deck_ids() -> Array[String]:
 
 # Read the Commander's own portrait and domains in the gallery; never display a Leader here.
 func _deck_portrait_data(deck: Dictionary) -> Dictionary:
+	if deck.get("format", "") == "ucla35":
+		var id := String(deck.get("featured", ""))
+		var card: Dictionary = CardDB.data().cards.get(id, {})
+		return {"name": card.get("name", ""), "essences": deck["domains"], "art": card.get("art", ""), "art_focus": 0.10}
 	if not DeckDB.is_commander_format(deck.get("format", "")):
 		return CardDB.leader(deck["leader"])
 	var commander := CardDB.card(deck["commander"])
@@ -663,7 +693,7 @@ func _deck_portrait_data(deck: Dictionary) -> Dictionary:
 ## AI's deck (ai = true) or create a room / go on to join one by code (online).
 ## `choosing_ai_deck` is the AI mode's second step: the same grid, but the pick is the AI's deck.
 func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
-	if host.dev_mode_enabled and not ai:
+	if (host.dev_mode_enabled or host.ucla35_frontend) and not ai:
 		host.show_toast("Modo de desenvolvimento: partidas online desativadas.")
 		return
 	host.reset_animation_state()
@@ -674,7 +704,9 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	refresh_hub_stats_if_due()
 	var commander_mode := DeckDB.is_commander_format(hub_format)
 	var ids: Array[String] = []
-	if commander_mode:
+	if host.ucla35_frontend:
+		ids.assign(host._ucla35_deck_ids())
+	elif commander_mode:
 		ids = _commander_deck_ids()
 	else:
 		_refresh_player_decks()
@@ -699,7 +731,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	title.position = Vector2(0, 24)
 	title.size = Vector2(host.stage_w, 72)
 	host.layer.add_child(title)
-	if not choosing_ai_deck:
+	if not choosing_ai_deck and not host.ucla35_frontend:
 		_show_format_switch(ai)
 	else:
 		host.layer.add_child(ornament(Vector2(host.stage_w / 2.0, 108), 240))
@@ -713,7 +745,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 		sub = host.make_label(msg, 28, Color("#ff9d7a"), HORIZONTAL_ALIGNMENT_CENTER, "bold", 4)
 	else:
 		sub = host.make_label(subtitle, 22, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "bold")
-	sub.position = Vector2(0, 127 if choosing_ai_deck else 107)
+	sub.position = Vector2(0, 127 if choosing_ai_deck or host.ucla35_frontend else 107)
 	sub.size = Vector2(host.stage_w, 40)
 	host.layer.add_child(sub)
 
@@ -740,8 +772,8 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 			player_ids.append(deck_id)
 		else:
 			prebuilt_ids.append(deck_id)
-	var prebuilt_subsections := [] if commander_mode else _hub_prebuilt_subsections(prebuilt_ids)
-	if choosing_ai_deck and not commander_mode:
+	var prebuilt_subsections := [] if commander_mode or host.ucla35_frontend else _hub_prebuilt_subsections(prebuilt_ids)
+	if choosing_ai_deck and not commander_mode and not host.ucla35_frontend:
 		if prebuilt_subsections.is_empty():
 			prebuilt_subsections.append({ "id": "classic", "title": "ESSENCIAIS CLÁSSICOS", "ids": [] })
 		prebuilt_subsections[0]["ids"].push_front("")
@@ -750,6 +782,15 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	for section in HUB_SECTIONS:
 		var section_id := String(section["id"])
 		var section_title := String(section["title"])
+		if host.ucla35_frontend:
+			if section_id == DeckDB.SECTION_LEADERS:
+				if choosing_ai_deck and not hub_hotseat:
+					prebuilt_ids.push_front("")
+				gallery_sections.append({"id": section_id, "title": "DECKS PRÉ-PRONTOS", "ids": prebuilt_ids})
+			else:
+				gallery_sections.append({"id": section_id, "title": "MEUS DECKS", "ids": player_ids,
+					"hint": "Monte um deck local de 15 cartas no menu Meus Decks."})
+			continue
 		if commander_mode and section_id == DeckDB.SECTION_LEADERS:
 			if choosing_ai_deck and not hub_hotseat:
 				prebuilt_ids.push_front("")
@@ -1156,7 +1197,7 @@ func _on_hub_tile_input(ev: InputEvent, tile: Control, id: String, choosing_ai_d
 		return
 	if id != "" and DeckDB.is_deck_banned(id):
 		Sfx.play("ui_click")
-		host.show_toast("Este Líder está BANIDO: só pode ser usado no modo de desenvolvimento.")
+		host.show_toast("Este deck contém uma escolha BANIDA e não pode ser jogado.")
 		return
 	var previous_id := ai_deck if choosing_ai_deck else sel_deck
 	if previous_id == id:
@@ -1228,6 +1269,8 @@ func _on_player_decks_changed() -> void:
 
 
 func refresh_hub_stats_if_due() -> void:
+	if host.ucla35_frontend:
+		return
 	if SupabaseAuth.is_signed_in() and Time.get_ticks_msec() - host.hub_stats_refresh_at >= 30000:
 		host.hub_stats_refresh_at = Time.get_ticks_msec()
 		SupabaseAuth.refresh_deck_stats()
@@ -1352,6 +1395,11 @@ func _deck_showcase(id: String, size: Vector2, choosing_ai_deck: bool) -> Contro
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_child(art)
 	p.add_child(_art_fade(bg, Vector2(4, 4 + art_h * 0.45), Vector2(size.x - 8, art_h * 0.55 + 1)))
+	if d.get("format", "") == "ucla35":
+		_showcase_text(p, size, who, String(d["name"]), CardDB.leader_essence_names(ld), col,
+			String(d.get("description", "")), "%d cartas distintas" % DeckDB.card_count(id), art_h - 30.0)
+		p.add_child(_decklist_button(id, size))
+		return p
 	var leader_line := "%d de Vida do Jogador · %s" % [DeckDB.commander_starting_hp(d.get("format", "")), CardDB.leader_essence_names(ld)] if DeckDB.is_commander_format(d.get("format", "")) \
 		else "%s · %d de vida · %s" % [ld["name"], CardDB.leader_starting_hp(ld), CardDB.leader_essence_names(ld)]
 	var incarnation_id := DeckDB.resolved_incarnation_id(String(d["leader"]), String(d.get("incarnation_id", "")))
@@ -1436,6 +1484,9 @@ func close_profile() -> void:
 
 ## The overlay needs a CardView to read from; a plain printed card (no match state) is enough here.
 func _show_decklist_card(card_id: String, commander_rules := false) -> void:
+	if host.ucla35_frontend:
+		host._ucla35_inspect_catalog_card(card_id)
+		return
 	var printed_card := CardView.new().setup(card_id, { }, 1.0)
 	printed_card.commander_rules = commander_rules
 	host.table_overlays.show_overlay(printed_card)
@@ -1575,10 +1626,11 @@ func deck_tile(id: String, size: Vector2, selected: bool) -> Control:
 			String(domain_deck["leader"]),
 			String(domain_deck.get("incarnation_id", "")),
 		)
-		var domains: Array = domain_deck["domains"] if DeckDB.is_commander_format(domain_deck.get("format", "")) else DeckDB.domains_in(
+		var domains: Array = domain_deck["domains"] if host.ucla35_frontend or DeckDB.is_commander_format(domain_deck.get("format", "")) else DeckDB.domains_in(
 			String(domain_deck["leader"]), domain_deck.get("cards", {}), incarnation_id, DeckDB.domain_selection_in(domain_deck))
 		DeckLeaderTooltipScript.attach(p, leader_name)
-		_add_deck_tile_stats(p, nm, id)
+		if not host.ucla35_frontend:
+			_add_deck_tile_stats(p, nm, id)
 		var domain_row := DomainIconRowScript.new().setup(domains, 24.5, 2)
 		domain_row.position = Vector2(8, size.y - 31.0)
 		domain_row.size = Vector2(size.x - 16, 28)
@@ -1988,6 +2040,9 @@ func _vs_ai_first_player() -> int:
 ## Opens every art the two decks can show behind a "Preparando a partida" screen, then starts the match,
 ## so the mulligan and the first hand never stall to open an art.
 func _start_match_after_loading(ai: bool, deck_a: String, deck_b: String, first_player := 0, series := false) -> void:
+	if DeckDB.is_deck_banned(deck_a) or DeckDB.is_deck_banned(deck_b):
+		host.show_toast("Este deck contém uma escolha BANIDA e não pode ser jogado.")
+		return
 	host.reset_animation_state()
 	host.clear_table()
 	host.table.visible = false

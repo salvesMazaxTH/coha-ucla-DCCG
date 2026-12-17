@@ -32,5 +32,6 @@
     }
   ],
   "text": "Uma criatura aliada à sua escolha recebe +4 de Ataque e Sobrepujança até o fim do turno. Ela sofre 1 de dano e seu Líder sofre 2.",
-  "flavor": "A última chama abre caminho."
+  "flavor": "A última chama abre caminho.",
+  "unreleased": true
 }

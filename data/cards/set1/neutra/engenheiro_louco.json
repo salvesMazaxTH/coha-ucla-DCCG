@@ -27,5 +27,6 @@
     }
   ],
   "text": "Ao Entrar: você compra 2 cartas; o oponente compra 1.",
-  "flavor": "\"Funciona! ...Provavelmente funciona.\""
+  "flavor": "\"Funciona! ...Provavelmente funciona.\"",
+  "unreleased": true
 }

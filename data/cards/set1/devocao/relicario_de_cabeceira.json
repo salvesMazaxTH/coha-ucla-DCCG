@@ -28,5 +28,6 @@
     }
   ],
   "text": "No Fim do Seu Turno: seu Líder recupera 2 de Vida e cada uma das suas criaturas em campo recupera 2 de Vida. Perde 1 de Durabilidade.",
-  "flavor": "Um santo pequeno, de plantão, que nunca tira folga."
+  "flavor": "Um santo pequeno, de plantão, que nunca tira folga.",
+  "unreleased": true
 }

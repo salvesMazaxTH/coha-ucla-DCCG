@@ -29,5 +29,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 1 de dano e recebe 1 marcador de Sangramento.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

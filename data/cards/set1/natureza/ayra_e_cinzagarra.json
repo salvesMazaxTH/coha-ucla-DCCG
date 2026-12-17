@@ -85,5 +85,6 @@
     }
   ],
   "text": "Ao Atacar: você pode colocar 1 marcador +1/+1 nesta criatura.\nAo Entrar um Aliado (exceto ficha): você pode colocar 1 marcador +1/+1 na criatura que entrou e dar Rompante a ela até o fim do turno.",
-  "flavor": "O urso não obedece. Caminha ao lado dela porque quer."
+  "flavor": "O urso não obedece. Caminha ao lado dela porque quer.",
+  "unreleased": true
 }

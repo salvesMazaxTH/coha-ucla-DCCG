@@ -42,5 +42,6 @@
     }
   ],
   "text": "Invoca um Filhote de Oghrüsh (ficha 1/1). Depois, você pode escolher uma criatura inimiga: ela sofre 1 de dano para cada ficha de Sarcópode aliada.",
-  "flavor": "Por onde passou um olho, logo passaram os outros."
+  "flavor": "Por onde passou um olho, logo passaram os outros.",
+  "unreleased": true
 }

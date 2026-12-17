@@ -14,5 +14,6 @@
     { "trigger": "constante", "action": "keyword_aura", "keywords": ["rompante", "vigilancia"], "unit_filter": { "tribe_any": ["fera"] } }
   ],
   "text": "Constante: as Feras aliadas têm Rompante e Vigilância.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

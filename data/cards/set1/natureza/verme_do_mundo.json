@@ -15,5 +15,6 @@
   "art": "natureza/verme_do_mundo.webp",
   "effects": [],
   "text": "Ficha: não vai para o cemitério ao morrer.",
-  "flavor": "A espinha se rompe em novos corpos."
+  "flavor": "A espinha se rompe em novos corpos.",
+  "unreleased": true
 }

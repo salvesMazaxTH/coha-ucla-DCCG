@@ -133,6 +133,8 @@ func is_area(card_id: String, trigger: String) -> bool:
 
 ## The arena: both rows of units together (the area animations cover this rectangle).
 func _arena() -> Rect2:
+	if host.has_method("_visual_fx_arena"):
+		return host._visual_fx_arena()
 	return TableView.ENEMY_LANE.merge(TableView.MY_LANE)
 
 ## Plays the area animation of a card at moment t, starting from `origin` (the center of the caster:

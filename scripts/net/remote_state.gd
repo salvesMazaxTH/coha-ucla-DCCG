@@ -60,7 +60,6 @@ func apply_snapshot(snap: Dictionary) -> void:
 	stack_passed = bool(s.get("stack_passed", false))
 	skip_rest_of_turn = s.get("skip_rest_of_turn", [false, false])
 	auto_pass[seat] = bool(s.get("own_auto_pass", auto_pass[seat]))
-	stops[seat] = s.get("own_stops", stops[seat])
 	_load_combat(s.get("combat", {}))
 
 ## Rebuilds the combat bookkeeping from the snapshot (JSON turns the uid keys into strings).
@@ -180,12 +179,6 @@ func choose_enter_tapped(_p: int, tapped: bool) -> Array:
 func set_auto_pass(p: int, on: bool) -> Array:
 	auto_pass[p] = on
 	return _act({"a": "auto", "on": on})
-
-func set_stop(p: int, own: bool, step_key: String, on: bool) -> Array:
-	var side: Dictionary = (stops[p] as Dictionary).get("own" if own else "opp", {})
-	side[step_key] = on
-	(stops[p] as Dictionary)["own" if own else "opp"] = side
-	return _act({"a": "stop", "own": own, "step": step_key, "on": on})
 
 func pass_priority(_p: int) -> Array:
 	return _act({"a": "pass"})

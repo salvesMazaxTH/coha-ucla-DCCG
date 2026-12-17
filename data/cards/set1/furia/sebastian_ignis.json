@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Morrer: causa 4 de dano ao Líder inimigo.",
-  "flavor": "Ele não luta. Só não se dá ao trabalho de cair."
+  "flavor": "Ele não luta. Só não se dá ao trabalho de cair.",
+  "unreleased": true
 }

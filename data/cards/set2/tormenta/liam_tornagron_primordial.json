@@ -27,5 +27,6 @@
     }
   ],
   "text": "Ao Entrar: devolve à mão do dono todas as criaturas inimigas, que passam a custar 1 a mais; causa 4 de dano ao Líder inimigo.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

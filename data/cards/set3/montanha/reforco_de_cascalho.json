@@ -9,5 +9,6 @@
   "art": "montanha/reforco_de_cascalho.webp",
   "provision_effect": "mountain_armor",
   "effects": [],
-  "text": "Uma criatura aliada aleatória ganha Armadura 1 até o início do seu próximo turno."
+  "text": "Uma criatura aliada aleatória ganha Armadura 1 até o início do seu próximo turno.",
+  "unreleased": true
 }

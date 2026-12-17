@@ -18,5 +18,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é silenciada.",
-  "flavor": "Ela nunca fala alto. Ela nunca precisou."
+  "flavor": "Ela nunca fala alto. Ela nunca precisou.",
+  "unreleased": true
 }

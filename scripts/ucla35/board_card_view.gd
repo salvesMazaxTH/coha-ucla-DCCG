@@ -1,0 +1,76 @@
+extends "res://scripts/ucla35/visual/field_card_view.gd"
+const KeywordMedals := preload("res://scripts/ucla35/keyword_medals.gd")
+const PowerDamageBadge := preload("res://scripts/ucla35/visual/power_damage_badge.gd")
+var _medals: Control
+var _power_damage_badge: Control
+var _presented: Array = []
+
+signal context_inspected
+var separate_inspection := false
+var show_board_readiness := false
+
+func _gui_input(event: InputEvent) -> void:
+	if separate_inspection and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed and occupied:
+			context_inspected.emit()
+			accept_event()
+		return
+	super._gui_input(event)
+
+
+func _ready() -> void:
+	_medals = KeywordMedals.new()
+	_medals.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_medals)
+	_medals.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_power_damage_badge = PowerDamageBadge.new()
+	_power_damage_badge.name = "PowerDamageBadge"
+	add_child(_power_damage_badge)
+	_power_damage_badge.hide()
+
+func _draw_keyword_badges(_definition: Dictionary, _sx: float, _sy: float) -> void:
+	# Keep the extended UCLA 3 face but do not draw its smaller keyword icons.
+	pass
+
+func present(definition: Dictionary, power: int, column: int, live: Dictionary = {}) -> void:
+	var key := [definition, power, column, live]
+	if _presented == key:
+		return
+	_presented = key.duplicate(true)
+	if show_board_readiness:
+		_show_readiness(not definition.is_empty(), live)
+	damage_marked = maxi(0, int(live.get("damage", 0)))
+	_power_damage_badge.hide()
+	if definition.is_empty():
+		set_card("", 0, 0, false, "", false, "ESPAÇO %d" % (column + 1), "", true, false)
+	else:
+		var face := definition.duplicate()
+		var keywords: Array = face.get("keywords", [])
+		face["keywords"] = keywords.filter(func(k): return not CardDB.retired_ucla35_keyword(k))
+		if face.get("type", "") == "unit":
+			face["type"] = "creature"
+		if not face.has("domains") and not face.has("domain"):
+			face["domain"] = face.get("essence", "")
+		var art_path := String(face.get("art", face.get("portrait", "")))
+		if not art_path.is_empty() and not art_path.begins_with("res://"):
+			art_path = "res://assets/portraits/" + art_path
+		face["rules_text"] = String(face.get("rules_text", face.get("text", "")))
+		if face.get("type") == "creature":
+			var printed := int(face.get("power", maxi(1, int(face.get("atk", power)))))
+			var maximum := int(live.get("maximum_power", power + damage_marked))
+			face["printed_power"] = printed
+			if live.has("maximum_power") and (damage_marked > 0 or maximum != printed or power != maximum):
+				_power_damage_badge.setup(damage_marked, maximum, power, printed)
+				_power_damage_badge.show()
+		set_card(String(face.get("name", "")), int(live.get("effective_cost", face.get("cost", 0))), power, true, face.rules_text,
+			false, "", "", true, true, art_path, face)
+	_medals.present(definition, live)
+
+func _show_readiness(has_card: bool, live: Dictionary) -> void:
+	var exhausted := has_card and bool(live.get("exhausted", false))
+	var sick := has_card and bool(live.get("summoning_sick", false))
+	pivot_offset = size * 0.5
+	rotation_degrees = 55.0 if exhausted else 0.0
+	# Keep the tilted silhouette inside its column without shifting its center.
+	scale = Vector2.ONE * (0.79 if size.x <= 90.0 else 0.72) if exhausted else Vector2.ONE
+	self_modulate = Color("#a0a4b1") if exhausted or sick else Color.WHITE

@@ -13,9 +13,9 @@
       "trigger": "on_play",
       "action": "damage",
       "target": "any",
-      "amount": 3
+      "amount": 1
     }
   ],
-  "text": "Causa 3 de dano a qualquer alvo à sua escolha.",
+  "text": "Cause 1 de dano a uma criatura em qualquer campo de batalha.",
   "flavor": ""
 }

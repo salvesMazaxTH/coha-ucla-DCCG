@@ -26,5 +26,6 @@
     }
   ],
   "text": "Ao Entrar: você pode conceder Escudo a outra criatura aliada à sua escolha.\nAo Atacar: esta criatura ganha +1 de Ataque permanente.",
-  "flavor": "A égide da fênix nunca se apaga."
+  "flavor": "A égide da fênix nunca se apaga.",
+  "unreleased": true
 }

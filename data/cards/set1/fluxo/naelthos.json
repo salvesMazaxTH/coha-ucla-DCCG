@@ -47,5 +47,6 @@
     ]
   },
   "text": "Ao Entrar: seu Líder recupera 3 de Vida.\nAo Ativar (3) {lento} (1x por turno): seu Líder e cada criatura aliada recuperam 2 de Vida; esta criatura ganha +1 de Vida permanente.",
-  "flavor": "O mar sempre retorna."
+  "flavor": "O mar sempre retorna.",
+  "unreleased": true
 }

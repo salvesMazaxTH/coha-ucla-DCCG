@@ -33,5 +33,6 @@
     ]
   },
   "text": "Ao Entrar: invoca uma Mudinha do Dossel (ficha 0/1).\nAo Ativar (2) {rapido} (1x por turno): invoca uma Mudinha do Dossel (ficha 0/1) com 1 marcador +1/+1.",
-  "flavor": "Onde ela repousa, até a madeira morta volta a sonhar."
+  "flavor": "Onde ela repousa, até a madeira morta volta a sonhar.",
+  "unreleased": true
 }

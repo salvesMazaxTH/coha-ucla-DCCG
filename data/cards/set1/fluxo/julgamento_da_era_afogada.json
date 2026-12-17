@@ -5,16 +5,16 @@
   "rarity": "epic",
   "essence": "fluxo",
   "element": "agua",
-  "cost": 7,
+  "cost": 8,
   "speed": "lento",
   "art": "fluxo/julgamento_da_era_afogada.webp",
   "effects": [
     {
       "trigger": "on_play",
       "action": "destroy",
-      "target": "all_units"
+      "target": "all_battlefield_units"
     }
   ],
-  "text": "Destrói todas as criaturas.",
+  "text": "Destrua todas as criaturas nos dois campos de batalha.",
   "flavor": ""
 }

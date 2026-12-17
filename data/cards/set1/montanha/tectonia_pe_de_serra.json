@@ -21,5 +21,6 @@
     }
   ],
   "text": "Ao Sobreviver a Dano (uma vez por turno): ganha Armadura 1 permanente (acumula).",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

@@ -31,5 +31,6 @@
   },
   "text": "Ao Ativar (0) (Lenta) (1x por turno): sacrifica outra criatura aliada. Se fizer isso, Vislumbra 1.",
   "flavor": "Mais uma? Se chegar depois das seis, fica pra amanhã.",
-  "art": "trevas/coveira_do_expediente.webp"
+  "art": "trevas/coveira_do_expediente.webp",
+  "unreleased": true
 }

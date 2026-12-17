@@ -28,5 +28,6 @@
     }
   ],
   "text": "Ao Entrar: você olha as 5 cartas do topo do seu deck e pega 1 feitiço entre elas; as outras vão para o fundo. Vislumbra 2.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

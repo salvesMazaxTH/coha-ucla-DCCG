@@ -16,5 +16,6 @@
   "tribe": [
     "sarcopode"
   ],
-  "art": "furia/oghrush_vermelho.webp"
+  "art": "furia/oghrush_vermelho.webp",
+  "unreleased": true
 }

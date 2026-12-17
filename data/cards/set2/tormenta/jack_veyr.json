@@ -36,5 +36,6 @@
   ],
   "text": "Ao Ser Bloqueada: a bloqueadora recebe 1 marcador de Atordoamento.\nCondicional (2x por turno): no seu turno, quando uma criatura inimiga ficar Atordoada, ela sofre 2 de dano.",
   "flavor": "",
-  "conditional_uses_per_turn": 2
+  "conditional_uses_per_turn": 2,
+  "unreleased": true
 }

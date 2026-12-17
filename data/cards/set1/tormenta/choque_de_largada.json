@@ -21,5 +21,6 @@
     }
   ],
   "text": "Concede +1 de Ataque neste turno e Rompante a uma criatura aliada à sua escolha.",
-  "flavor": "Pronta? Não. Vai assim mesmo."
+  "flavor": "Pronta? Não. Vai assim mesmo.",
+  "unreleased": true
 }

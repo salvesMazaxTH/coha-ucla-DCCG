@@ -15,5 +15,6 @@
   "token": true,
   "effects": [],
   "text": "Ficha: não vai para o cemitério ao morrer.",
-  "flavor": "O aluguel vence ao pôr do sol."
+  "flavor": "O aluguel vence ao pôr do sol.",
+  "unreleased": true
 }

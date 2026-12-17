@@ -34,5 +34,6 @@
     "vigilancia"
   ],
   "flavor": "Na serra, a neve apaga todas as pegadas. A matilha ainda sabe por onde passar.",
-  "art": "montanha/lobo_da_serra_muda.webp"
+  "art": "montanha/lobo_da_serra_muda.webp",
+  "unreleased": true
 }

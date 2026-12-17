@@ -17,5 +17,6 @@
     }
   ],
   "text": "Causa 3 de dano a uma criatura inimiga, ou 5 se ela estiver Atordoada.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

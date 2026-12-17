@@ -17,5 +17,6 @@
     }
   ],
   "text": "Causa 3 de dano a todas as criaturas inimigas.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

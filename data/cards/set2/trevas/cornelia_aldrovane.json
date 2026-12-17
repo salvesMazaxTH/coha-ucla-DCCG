@@ -15,7 +15,7 @@
     { "trigger": "constante", "action": "opponent_cost_tax", "card_type": "spell", "amount": 1 }
   ],
   "activated": {
-    "cost": 0,
+    "cost": 2,
     "speed": "lento",
     "exhaust": true,
     "extra_cost": {
@@ -28,6 +28,7 @@
       { "action": "banish", "target": "enemy_unit" }
     ]
   },
-  "text": "Ao Entrar: você pode olhar a mão do oponente e escolher 1 carta dela; enquanto estiver na mão, ela custa (2) a mais.\nAo Ativar (0) {lento} (exaure esta criatura; como custo adicional, você sacrifica outra criatura aliada): bane uma criatura inimiga à sua escolha.\nConstante: os feitiços do oponente custam (1) a mais.",
-  "flavor": "Toda internação tem um formulário. Quase ninguém lê a última linha."
+  "text": "Ao Entrar: você pode olhar a mão do oponente e escolher 1 carta dela; enquanto estiver na mão, ela custa (2) a mais.\nAo Ativar (2) {lento} (exaure esta criatura; como custo adicional, você sacrifica outra criatura aliada): bane uma criatura inimiga à sua escolha.\nConstante: os feitiços do oponente custam (1) a mais.",
+  "flavor": "Toda internação tem um formulário. Quase ninguém lê a última linha.",
+  "unreleased": true
 }

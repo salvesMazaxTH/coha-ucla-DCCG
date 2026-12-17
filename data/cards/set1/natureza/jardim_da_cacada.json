@@ -30,5 +30,6 @@
     }
   ],
   "text": "Invoca duas cópias de Flor Voraz (ficha 0/1). Concede +1 de Ataque neste turno às suas criaturas.",
-  "flavor": "A clareira parece quieta até o chão abrir a boca."
+  "flavor": "A clareira parece quieta até o chão abrir a boca.",
+  "unreleased": true
 }

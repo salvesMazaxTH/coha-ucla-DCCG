@@ -26,5 +26,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 1 de dano, ou 3 se estiver Congelada.",
-  "flavor": "Dilúvio de inverno."
+  "flavor": "Dilúvio de inverno.",
+  "unreleased": true
 }

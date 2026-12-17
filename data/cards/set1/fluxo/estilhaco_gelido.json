@@ -18,5 +18,6 @@
     }
   ],
   "text": "Causa 2 de dano a uma criatura inimiga à sua escolha. Se ela estiver Congelada, causa 4.",
-  "flavor": "Dói mais do que parece. Parece bastante."
+  "flavor": "Dói mais do que parece. Parece bastante.",
+  "unreleased": true
 }

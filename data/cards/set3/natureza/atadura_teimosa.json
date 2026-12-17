@@ -26,5 +26,6 @@
   "effects": [],
   "text": "Equipar (1): concede Regeneração à criatura equipada.",
   "flavor": "Pra tirar o curativo, primeiro convença o curativo.",
-  "art": "natureza/atadura_teimosa.webp"
+  "art": "natureza/atadura_teimosa.webp",
+  "unreleased": true
 }

@@ -27,5 +27,6 @@
     }
   ],
   "text": "Equipar (2): concede +4 de Ataque à criatura equipada. Condicional: quando a criatura equipada ataca, causa 3 de dano ao Líder inimigo. Depois de cada ataque, o Machado perde 1 de Durabilidade.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

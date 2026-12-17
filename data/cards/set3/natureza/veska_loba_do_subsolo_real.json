@@ -16,53 +16,22 @@
   "atk": 5,
   "hp": 5,
   "keywords": [
-    "sobrepujanca",
-    "repulsao:3",
-    "prontidao"
+    "repulsao:3"
   ],
   "art": "natureza/veska_loba_do_subsolo_real.webp",
-  "art_crop": { "x": 1.0, "y": 0.0, "zoom": 1.05 },
-  "effects": [
-    {
-      "listen": "unit_entered",
-      "scope": "other_ally",
-      "when": {
-        "source_filter": {
-          "tribe_any": [
-            "lobo",
-            "nobre"
-          ]
-        }
-      },
-      "once_per_turn": true,
-      "action": "sequence",
-      "target": "none",
-      "then": [
-        {
-          "action": "put_counters",
-          "target": "all_ally_units",
-          "amount": 1
-        },
-        {
-          "action": "draw",
-          "target": "none",
-          "amount": 1,
-          "if": {
-            "compare": {
-              "stat": "units",
-              "filter": {
-                "tribe_any": [
-                  "lobo",
-                  "nobre"
-                ]
-              },
-              "op": ">=",
-              "value": 3
-            }
-          }
-        }
-      ]
-    }
-  ],
-  "text": "Ao Entrar um Aliado (1x por turno): se for um Lobo ou Nobre, suas criaturas recebem 1 marcador +1/+1 cada. Depois, se você controla 3 ou mais criaturas Lobo e/ou Nobre, compra uma carta."
+  "art_crop": {
+    "x": 1.0,
+    "y": 0.0,
+    "zoom": 1.05
+  },
+  "text": "Ao Entrar um Aliado: uma vez por turno, se for um Lobo ou Nobre e Veska estiver em um campo de batalha, suas criaturas naquele campo recebem +1 de Poder até a checagem de controle deste turno.",
+  "power": 5,
+  "ucla35_on_ally_enter": {
+    "action": "rally_field",
+    "tribe_any": [
+      "lobo",
+      "nobre"
+    ],
+    "amount": 1
+  }
 }

@@ -22,5 +22,6 @@
     }
   ],
   "text": "Condicional: quando um efeito do oponente mira uma criatura sua, concede Escudo Mágico a ela antes de o efeito atingi-la, e o Sino perde 1 de Durabilidade.",
-  "flavor": "Toca um segundo antes do golpe. Ninguém sabe quem puxa a corda."
+  "flavor": "Toca um segundo antes do golpe. Ninguém sabe quem puxa a corda.",
+  "unreleased": true
 }

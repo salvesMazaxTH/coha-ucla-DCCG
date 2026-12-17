@@ -17,5 +17,6 @@
     }
   ],
   "text": "Causa 2 de dano a todas as criaturas inimigas.",
-  "flavor": "Ninguém escuta o primeiro estalo. Só o resto."
+  "flavor": "Ninguém escuta o primeiro estalo. Só o resto.",
+  "unreleased": true
 }

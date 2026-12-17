@@ -29,5 +29,6 @@
     }
   ],
   "text": "Ao Morrer um Aliado (1 vez por turno): se ele foi sacrificado, você compra 1 carta; senão, causa 1 de dano ao Líder inimigo.",
-  "flavor": "Toda baixa tem um formulário. Orna só lê os que foram assinados."
+  "flavor": "Toda baixa tem um formulário. Orna só lê os que foram assinados.",
+  "unreleased": true
 }

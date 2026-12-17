@@ -28,5 +28,6 @@
     }
   ],
   "text": "Esta criatura é imune a Crítico.\nAo Ser Bloqueada (1x por turno): causa 2 de dano a até 2 criaturas inimigas aleatórias diferentes. Este efeito tem Roubo de Vida, e esta criatura também recupera a mesma quantidade de Vida.",
-  "flavor": "Sorte? Eu chamo isso de preguiça de quem não sabe errar direito."
+  "flavor": "Sorte? Eu chamo isso de preguiça de quem não sabe errar direito.",
+  "unreleased": true
 }

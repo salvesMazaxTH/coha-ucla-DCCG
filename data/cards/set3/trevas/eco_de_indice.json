@@ -33,5 +33,6 @@
     }
   ],
   "text": "No Fim do Seu Turno: se ao menos 1 carta foi moída do deck do oponente neste turno, esta criatura ganha +1 de Ataque permanente, até +3.",
-  "flavor": "Cada registro apagado deixa uma ressonância mais forte."
+  "flavor": "Cada registro apagado deixa uma ressonância mais forte.",
+  "unreleased": true
 }

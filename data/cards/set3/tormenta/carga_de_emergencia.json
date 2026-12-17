@@ -9,5 +9,6 @@
   "art": "tormenta/carga_de_emergencia.webp",
   "provision_effect": "empty_battery",
   "effects": [],
-  "text": "Se sua Bateria estiver vazia, recarrega 2 de Bateria."
+  "text": "Se sua Bateria estiver vazia, recarrega 2 de Bateria.",
+  "unreleased": true
 }

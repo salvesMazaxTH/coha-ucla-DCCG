@@ -217,7 +217,13 @@ static func _choose_effect_option(g: GameState, p: int) -> Array:
 							var value := 1.0 + float(held.data().get("cost", 0)) * 0.65
 							balance += value if held.owner == seal_source.owner else -value
 						score += benefit * balance
-				elif effect.get("action", "") == "drain":
+				elif effect.get("action", "") == "pay_shield_counter" and unit != null:
+					var spell := g.stack_system().stack_item(int(effect.get("spell_sid", 0)))
+					var shield_value := 0.5 + minf(2.5, 0.2 * float(g.atk_of(unit) + g.hp_left(unit)))
+					if unit.shield_until_end_turn:
+						shield_value *= 0.6
+					score += benefit * (2.0 + float(g.stack_cost(spell)) * 0.6 - shield_value) if not spell.is_empty() else -INF
+				elif effect.get("action", "") in ["drain", "accept_event_drain"]:
 					score += benefit * float(effect.get("amount", 0)) * 1.5
 				elif effect.get("action", "") in ["sacrifice_pledge_pay", "sacrifice_pledge_match"]:
 					var payer: Card = unit if unit != null else g.find_equip_artifact(actual_uid)
@@ -465,26 +471,130 @@ static func _is_on_play_momentum_generator(card: Card) -> bool:
 	return false
 
 
-## The second player's Crystal is only spent when it unlocks another worthwhile action.
-static func _crystal_unlocks_follow_up(g: GameState, p: int, crystal: Card, held_card_ids: Array) -> bool:
-	var held_with_crystal := held_card_ids.duplicate()
-	if not held_with_crystal.has(GameState.SECOND_PLAYER_CRYSTAL_ID):
-		held_with_crystal.append(GameState.SECOND_PLAYER_CRYSTAL_ID)
-	var current_preview := g.preview_copy()
-	if current_preview == null or not _try_play(current_preview, p, held_with_crystal).is_empty():
-		return false
-
-	if _card_in_hand(g, p, crystal.uid) == null:
-		return false
+## Compare the AI's normal next play against Crystal plus an otherwise unaffordable follow-up.
+## The Crystal's temporary orb does not count toward a counter held for the opponent's turn.
+static func _try_crystal_line(g: GameState, p: int, held_card_ids: Array, reserve: int) -> Array:
+	if not g._sorcery_time(p) or held_card_ids.has(GameState.SECOND_PLAYER_CRYSTAL_ID):
+		return []
+	var crystal: Card = null
+	for card: Card in g.players[p]["hand"]:
+		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID:
+			crystal = card
+			break
+	if crystal == null:
+		return []
+	var sanctuary: Dictionary = g.players[p]["incarnation"]
+	var commander := String(sanctuary.get("card_id", ""))
+	var commander_data := CardDB.card(commander) if commander != "" else {}
+	var commander_short := not commander_data.is_empty() and bool(sanctuary.get("in_zone", false)) \
+		and g.incarnation_cost(p) == g.budget(p, false, commander_data) + 1
+	var has_candidate := commander_short
+	for card: Card in g.players[p]["hand"]:
+		if card == crystal or held_card_ids.has(card.card_id):
+			continue
+		var cd := card.data()
+		var available := g.budget(p, g._battery_pays_card(cd), cd)
+		var cost := g.cost_of(p, cd, card)
+		if cost == available + 1 or (cost <= available and g.card_spec(cd) != ""):
+			has_candidate = true # a targeted spell may need the extra orb for Repulsao
+			break
+	if not has_candidate:
+		return []
 	var plan := _plan_card_play(g, p, crystal)
 	if plan.is_empty():
+		return []
+	var held := held_card_ids.duplicate()
+	held.append(GameState.SECOND_PLAYER_CRYSTAL_ID)
+	var with_crystal := _play_plan_on_copy(g, p, crystal, plan)
+	if with_crystal == null or not with_crystal._sorcery_time(p):
+		return []
+	var follow_up := _try_play(with_crystal, p, held)
+	var unlocked := false
+	for event: Dictionary in follow_up:
+		if event.get("type", "") != "play" or int(event.get("player", -1)) != p:
+			continue
+		if bool(event.get("incarnation", false)):
+			unlocked = commander_short
+			break
+		var uid := int(event.get("uid", 0))
+		var card := g._castable_card(p, uid)
+		if card == null:
+			continue
+		var cd := card.data()
+		var tax := g.repulsao_tax(p, [int(event.get("target", 0)), int(event.get("target2", 0))])
+		var cost := g.cost_of(p, cd, card)
+		var fast := g._battery_pays_card(cd)
+		unlocked = cost + tax > g.budget(p, fast, cd) or tax > g.budget(p, fast)
+		break
+	if not unlocked:
+		return []
+	_resolve_preview_stack(with_crystal)
+	_answer_preview_prompts(with_crystal)
+	if not _crystal_preview_settled(with_crystal):
+		return []
+
+	var without_crystal := g.preview_copy()
+	if without_crystal == null:
+		return []
+	var normal := _try_play(without_crystal, p, held)
+	if not normal.is_empty():
+		_resolve_preview_stack(without_crystal)
+		_answer_preview_prompts(without_crystal)
+		if not _crystal_preview_settled(without_crystal):
+			return []
+	if not _crystal_position_is_better(with_crystal, without_crystal, p, reserve):
+		return []
+	return g.play_card(p, crystal.uid, plan["target"], plan["second_target"])
+
+
+static func _crystal_preview_settled(state: GameState) -> bool:
+	return state.stack.is_empty() and state.phase in ["main", "over"]
+
+
+static func _crystal_position_is_better(with_crystal: GameState, without_crystal: GameState, p: int, reserve: int) -> bool:
+	var foe := with_crystal.opponent(p)
+	if with_crystal.phase == "over" or without_crystal.phase == "over":
+		var with_result := 2 if with_crystal.winner == p else (0 if with_crystal.winner == foe else 1)
+		var without_result := 2 if without_crystal.winner == p else (0 if without_crystal.winner == foe else 1)
+		return with_result > without_result
+	var with_safety := int(with_crystal.players[p]["leader_hp"]) - _counter_hold_return_damage(with_crystal, p)
+	var without_safety := int(without_crystal.players[p]["leader_hp"]) - _counter_hold_return_damage(without_crystal, p)
+	if (with_safety <= 0) != (without_safety <= 0):
+		return with_safety > 0
+	# Never trade away the held answer for mere board value. Escaping lethal was checked above.
+	if reserve > 0 and _durable_reaction_budget(without_crystal, p) >= reserve and _durable_reaction_budget(with_crystal, p) < reserve:
 		return false
-	var preview := _play_plan_on_copy(g, p, crystal, plan)
-	if preview == null:
-		return false
-	if preview.phase != "main" or preview.active != p or not preview.stack.is_empty():
-		return false
-	return not _try_play(preview, p, held_with_crystal).is_empty()
+	var with_lethal := _crystal_has_lethal_pressure(with_crystal, p)
+	var without_lethal := _crystal_has_lethal_pressure(without_crystal, p)
+	if with_lethal != without_lethal:
+		return with_lethal
+	# A small margin values keeping this one-shot resource when the lines are effectively tied.
+	return _crystal_position_value(with_crystal, p, with_safety) >= _crystal_position_value(without_crystal, p, without_safety) + 2
+
+
+static func _crystal_has_lethal_pressure(g: GameState, p: int) -> bool:
+	var foe := g.opponent(p)
+	var hp := int(g.players[foe]["leader_hp"])
+	return _board_strike_total(g, p) >= hp and not g.leader_is_undying(foe) \
+		and g._lethal_ward_of(foe) == null and _counter_hold_attack_damage(g, p) >= hp
+
+
+static func _crystal_position_value(g: GameState, p: int, safety: int) -> int:
+	var foe := g.opponent(p)
+	var value := 2 * safety - 2 * int(g.players[foe]["leader_hp"])
+	for side: int in [p, foe]:
+		var sign_multiplier := 1 if side == p else -1
+		for unit: Card in g.players[side]["board"]:
+			if g.hp_left(unit) <= 0:
+				continue
+			var presence := _unit_value(g, unit)
+			presence += 2 if g.has_kw(unit, "provocacao") and not unit.exhausted else 0
+			presence += 1 if unit.shield or unit.magic_shield or unit.supreme_shield else 0
+			value += sign_multiplier * presence
+		for zone in ["relics", "enchantments"]:
+			for permanent: Card in g.players[side][zone]:
+				value += sign_multiplier * (1 + _base_cost(permanent))
+	return value
 
 
 ## Find one real response we can keep open. Never inspect the opponent's private hand;
@@ -705,6 +815,9 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			var equipped := _try_reserved_ability(g, p, reserve, int(artifact.data()["equip_from_field"]["cost"]), g.repulsao_tax(p, [best.uid]), artifact.data()["equip_from_field"].get("effects", []), func(state: GameState): return state.equip_from_field(p, artifact.uid, best.uid))
 			if not equipped.is_empty():
 				return equipped
+	var crystal_events := _try_crystal_line(g, p, held_card_ids, reserve)
+	if not crystal_events.is_empty():
+		return crystal_events
 	# hand first; Réquiem spells in the graveyard are the fallback (they cost 1 more)
 	var candidates: Array = g.playable_prepared_cards(p) + _hand_most_expensive_first(g, p) + g.requiem_cards(p)
 	if bool(g.players[p].get("neural_experimental", false)) and NeuralPosition.available():
@@ -717,7 +830,7 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				return ranked_incarnation_events
 		if held_card_ids.has(card.card_id):
 			continue
-		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID and not _crystal_unlocks_follow_up(g, p, card, held_card_ids):
+		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID:
 			continue
 		var card_events := _try_play_card(g, p, card, reserve)
 		if not card_events.is_empty():
@@ -939,31 +1052,95 @@ static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
 	return {}
 
 
-## Experimental: reorder only plain creatures in the same candidate slots. All special lines and
+## Only fixed, automatic effects whose results can be measured from the public preview.
+static func _neural_simple_enter_effects(effects: Array) -> bool:
+	if effects.is_empty() or effects.size() > 2:
+		return false
+	for effect in effects:
+		if not effect is Dictionary or effect.get("trigger") != "on_enter":
+			return false
+		var action := String(effect.get("action", ""))
+		var target := String(effect.get("target", "none"))
+		var allowed_keys := ["trigger", "action", "target", "amount"]
+		match action:
+			"draw", "heal_leader":
+				if target != "own_leader":
+					return false
+			"damage":
+				if target not in ["enemy_leader", "all_enemy_units", "own_leader"]:
+					return false
+			"heal_unit":
+				if target != "all_ally_units":
+					return false
+			"refill_mana_orbs", "gain_empty_mana_orbs":
+				if target != "none":
+					return false
+			"summon":
+				if target != "none":
+					return false
+				allowed_keys = ["trigger", "action", "target", "card", "count"]
+				var token: Dictionary = CardDB.data()["cards"].get(String(effect.get("card", "")), {})
+				if token.get("type") != "unit" or not token.get("token", false) or not token.get("effects", []).is_empty():
+					return false
+			_:
+				return false
+		for key in effect:
+			if key not in allowed_keys:
+				return false
+		var amount = effect.get("count", 1) if action == "summon" else effect.get("amount")
+		if not (amount is int or amount is float) or float(amount) != floorf(float(amount)) or float(amount) < 1.0 or float(amount) > (3.0 if action == "summon" else 10.0):
+			return false
+	return true
+
+
+## Experimental: reorder only eligible creatures in the same candidate slots. All special lines and
 ## the normal legality/reserve checks still run; at most four previews keep mobile cost bounded.
 static func _neural_order_simple_units(g: GameState, p: int, candidates: Array, held: Array, reserve: int) -> Array:
 	if g.phase != "main" or g.active != p or not g.stack.is_empty() or not g.can_preview_copy():
 		return candidates
-	var slots: Array[int] = []
-	var scores: Array = []
+	var metrics: Dictionary = g.get_meta("neural_benchmark", {})
+	if not metrics.is_empty():
+		metrics["calls"] += 1
+	var eligible: Array[int] = []
+	var allow_enters := bool(g.players[p].get("neural_enter_experimental", false))
 	for index in candidates.size():
 		var card: Card = candidates[index]
 		var cd := card.data()
-		if card.zone != "hand" or held.has(card.card_id) or cd.get("type", "") != "unit" or not cd.get("effects", []).is_empty():
+		if card.zone != "hand" or held.has(card.card_id) or cd.get("type", "") != "unit":
+			continue
+		var effects: Array = cd.get("effects", [])
+		if not effects.is_empty() and (not allow_enters or not _neural_simple_enter_effects(effects)):
 			continue
 		if cd.has("extra_cost") or cd.get("cost_sacrifice", false) or not g.can_play(p, card.uid):
 			continue
+		eligible.append(index)
+	# A single eligible card cannot reorder any slot, regardless of its score.
+	if eligible.size() < 2:
+		if not metrics.is_empty() and eligible.size() == 1:
+			metrics["single_candidate_skips"] += 1
+		return candidates
+	var slots: Array[int] = []
+	var scores: Array = []
+	for index in eligible:
+		var card: Card = candidates[index]
 		var preview := _neural_public_preview(g, p)
 		if preview == null:
 			break
+		if not metrics.is_empty():
+			metrics["previews"] += 1
+			if not card.data().get("effects", []).is_empty():
+				metrics["enter_previews"] = int(metrics.get("enter_previews", 0)) + 1
 		var candidate := _card_in_hand(preview, p, card.uid)
 		var plan := _plan_card_play(preview, p, candidate) if candidate != null else {}
 		if not plan.is_empty() and _card_keeps_counter(preview, p, candidate, plan, reserve):
 			if not preview.play_card(p, candidate.uid, plan["target"], plan["second_target"]).is_empty():
 				_resolve_preview_stack(preview)
-				if preview.phase in ["main", "combat", "over"] and preview.stack.is_empty():
+				if preview.phase in ["main", "combat", "over"] and preview.stack.is_empty() and preview.can_preview_copy():
 					slots.append(index)
-					scores.append({"card": card, "score": NeuralPosition.evaluate(preview, p), "order": index})
+					var estimate := NeuralPosition.evaluate(preview, p)
+					if allow_enters and preview.phase == "over":
+						estimate = 2.0 if preview.winner == p else (-1.0 if preview.winner == g.opponent(p) else 0.5)
+					scores.append({"card": card, "score": estimate, "order": index})
 		_release_frenzy_preview(preview)
 		if slots.size() >= 4:
 			break
@@ -971,6 +1148,13 @@ static func _neural_order_simple_units(g: GameState, p: int, candidates: Array, 
 		return candidates
 	scores.sort_custom(func(a: Dictionary, b: Dictionary):
 		return int(a["order"]) < int(b["order"]) if is_equal_approx(float(a["score"]), float(b["score"])) else float(a["score"]) > float(b["score"]))
+	if not metrics.is_empty():
+		metrics["multi_candidate_rankings"] += 1
+		var top: Card = scores[0]["card"]
+		var top_changed: bool = candidates[slots[0]] != top
+		metrics["top_candidate_changed"] += int(top_changed)
+		if top_changed and not top.data().get("effects", []).is_empty():
+			metrics["enter_promoted"] = int(metrics.get("enter_promoted", 0)) + 1
 	var ordered := candidates.duplicate()
 	for i in slots.size():
 		ordered[slots[i]] = scores[i]["card"]
@@ -1031,11 +1215,13 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	if not is_unit and (g.is_dud(p, card_data) or not _spell_is_worth_it(g, p, card_data)):
 		return { }
 	var spec := g.card_spec(card_data)
-	var target := (
-		_pick_sacrifice(g, p)
-		if card_data.get("cost_sacrifice", false)
-		else _pick_target(g, p, spec, card_data, 0, not is_unit)
-	)
+	var target := 0
+	if card.card_id == "cancelamento_do_plano_de_saude":
+		target = _pick_health_plan_target(g, p, card, card_data)
+	elif card_data.get("cost_sacrifice", false):
+		target = _pick_sacrifice(g, p)
+	else:
+		target = _pick_target(g, p, spec, card_data, 0, not is_unit)
 	if card_data.get("cost_sacrifice", false) and target == 0:
 		return { } # every ally is too strong to give up
 	if spec == "enemy_stack":
@@ -1734,9 +1920,13 @@ static func _pick_fight(g: GameState, p: int) -> Array:
 			var damage_to_enemy := g.damage_after_armor(enemy, ally.atk_total())
 			var damage_to_ally := g.damage_after_armor(ally, enemy.atk_total())
 			var kills_enemy := (
-				damage_to_enemy >= enemy.hp_left() and not enemy.shield and not enemy.magic_shield and not enemy.supreme_shield
+				(damage_to_enemy >= enemy.hp_left() or (damage_to_enemy > 0 and g.lethal_touch_on_unit(ally, enemy)))
+				and not enemy.shield and not enemy.magic_shield and not enemy.supreme_shield
+				and not g.has_kw(enemy, "indestrutivel") and not g.has_kw(enemy, "inabalavel")
 			)
-			var ally_survives := (damage_to_ally < ally.hp_left() or ally.shield or ally.supreme_shield)
+			var enemy_lethal := damage_to_ally > 0 and g.lethal_touch_on_unit(enemy, ally)
+			var ally_survives := (damage_to_ally < ally.hp_left() and not enemy_lethal) or ally.shield \
+				or ally.supreme_shield or g.has_kw(ally, "indestrutivel") or g.has_kw(ally, "inabalavel")
 			if kills_enemy and ally_survives:
 				var score := enemy.atk_total() + enemy.hp_left()
 				if score > best_score:
@@ -1887,6 +2077,31 @@ static func _pick_bounce_ally(g: GameState, options: Array) -> int:
 ## or one that gets stronger from it; on any other unit it stays marked, so it is never skipped.
 ## `strict` (spells and abilities): that chip damage is only worth its amount (the face is usually better).
 ## `source` is the card data (or leader ability) whose effects need a target.
+## Cancelamento: deny healing to the player by default. A damaged regenerating body can
+## be worth denying instead, because its next heal is visible and automatic.
+static func _pick_health_plan_target(g: GameState, p: int, card: Card, cd: Dictionary) -> int:
+	var enemy := g.opponent(p)
+	var options := g.card_targets(p, cd, card)
+	var best_uid := 0
+	var best_score := 0
+	for uid: int in options:
+		if uid < 0:
+			continue
+		var unit := g.find_unit(uid)
+		if unit == null or unit.owner != enemy or unit.hp_total() < 4 or unit.hp_left() <= 0 \
+				or unit.damage <= 0 or not g.has_kw(unit, "regeneracao") or g.unit_heal_blocked(unit) \
+				or unit.magic_shield or unit.supreme_shield:
+			continue
+		var score := unit.damage * 4 + _unit_value(g, unit)
+		if score > best_score:
+			best_score = score
+			best_uid = uid
+	if best_uid != 0:
+		return best_uid
+	var leader_uid: int = GameState.LEADER_UID[enemy]
+	return leader_uid if options.has(leader_uid) and not g.leader_heal_blocked(enemy) else 0
+
+
 static func _pick_target(g: GameState, p: int, spec: String, source, self_uid := 0, strict := false) -> int:
 	if spec == "":
 		return 0
@@ -2181,7 +2396,86 @@ static func _try_attack(g: GameState, p: int) -> Array:
 		if not seen.has(uid):
 			combat.selected_attackers.append(uid)
 			seen[uid] = true
+	combat.selected_attackers.assign(_order_into_provocation(g, p, combat.selected_attackers))
 	return g.declare_attackers(p)
+
+
+## Keep the chosen attackers and the original order on ties. Probe only when a ready defender
+## can intercept, and only a fixed number of permutations regardless of board size.
+const PROVOCATION_ORDER_BUDGET := 8
+
+static func _order_into_provocation(g: GameState, p: int, order: Array[int]) -> Array[int]:
+	var combat := g.combat_system()
+	if order.size() < 2 or not g.can_preview_copy():
+		return order
+	var relevant := false
+	for uid in order:
+		var attacker := g.find_unit(uid)
+		if attacker != null and combat.oldest_ready_provocation(g.opponent(p), combat.individual_blocker_minimum(attacker)) != null:
+			relevant = true
+			break
+	if not relevant:
+		return order
+	var options: Array = [order]
+	var reversed := order.duplicate()
+	reversed.reverse()
+	options.append(reversed)
+	# Try both a different lead and a different follower on small boards. On larger boards
+	# spend the fixed budget on alternates at the front, where interception can change.
+	for i in range(1, mini(order.size(), PROVOCATION_ORDER_BUDGET - 1)):
+		var alternate := order.duplicate()
+		alternate.push_front(alternate.pop_at(i))
+		if not options.has(alternate):
+			options.append(alternate)
+		if order.size() <= 3:
+			alternate = alternate.duplicate()
+			alternate.reverse()
+			if not options.has(alternate):
+				options.append(alternate)
+	var best := order
+	var baseline := _preview_order_into_provocation(g, p, order)
+	if baseline < 0:
+		return order
+	var best_damage := baseline
+	for i in range(1, mini(options.size(), PROVOCATION_ORDER_BUDGET)):
+		var candidate: Array[int] = options[i]
+		var damage := _preview_order_into_provocation(g, p, candidate)
+		if damage > best_damage:
+			best_damage = damage
+			best = candidate
+	return best
+
+
+## Use the same interception, strike waves, barriers and overflow as live combat. Unseen cards
+## and live RNG are not used for the decision. No hand reactions are assumed in these previews.
+static func _preview_order_into_provocation(g: GameState, p: int, order: Array[int]) -> int:
+	var preview := _neural_public_preview(g, p)
+	if preview == null:
+		return -1
+	var combat := preview.combat_system()
+	combat.selected_attackers.assign(order)
+	var result := -1
+	var enemy := g.opponent(p)
+	if combat.declare_attackers(p):
+		var before_damage: int = preview.players[enemy]["leader_hp"]
+		for i in 24:
+			if combat.damage_dealt:
+				result = before_damage - int(preview.players[enemy]["leader_hp"])
+				if int(preview.players[p]["leader_hp"]) <= 0 and int(preview.players[enemy]["leader_hp"]) > 0:
+					result = -1
+				break
+			if preview.phase != "combat":
+				break # unresolved player choice; do not guess a result
+			var acting := preview.decider()
+			if combat.in_blockers_window(acting):
+				_try_block(preview, acting)
+			elif combat.in_damage_assignment_window(acting):
+				if not combat.confirm_damage_assignments(acting):
+					break
+			else:
+				preview.pass_priority(acting)
+	_release_frenzy_preview(preview)
+	return result
 
 
 static func _attack_plan(g: GameState, p: int) -> Array[int]:

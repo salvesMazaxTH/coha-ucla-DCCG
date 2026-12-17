@@ -20,5 +20,6 @@
   ],
   "text": "Ao Entrar: causa 1 de dano a todas as criaturas inimigas, ou 3 às que estiverem Atordoadas.",
   "flavor": "",
-  "keywords": []
+  "keywords": [],
+  "unreleased": true
 }

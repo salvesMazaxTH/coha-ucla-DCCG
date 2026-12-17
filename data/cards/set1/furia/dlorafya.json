@@ -17,5 +17,6 @@
     {"trigger":"on_turn_end","action":"add_dot","dot":"queimadura","target":"random_enemy_unit_spread","hits":3,"amount":1}
   ],
   "text": "Ao Entrar: causa 3 de dano a todas as criaturas; criaturas de Fogo aliadas sofrem apenas 1. As criaturas inimigas recebem Queimadura.\nNo Fim do Seu Turno: aplica Queimadura a até 3 criaturas inimigas aleatórias que ainda não tenham esse efeito.",
-  "flavor": "O veredito da pira é final."
+  "flavor": "O veredito da pira é final.",
+  "unreleased": true
 }

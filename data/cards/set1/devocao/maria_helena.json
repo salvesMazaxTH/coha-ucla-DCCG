@@ -27,5 +27,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura aliada ou o seu Líder; o alvo recupera 6 de Vida.\nNa Sua Manutenção: seu Líder recupera 2 de Vida.\nCondicional: na primeira vez a cada turno que seu Líder sofrer dano, esse dano é reduzido em 3 (mín. 1).",
-  "flavor": "Ela costura o que a guerra rasga e não pergunta de que lado você veio."
+  "flavor": "Ela costura o que a guerra rasga e não pergunta de que lado você veio.",
+  "unreleased": true
 }

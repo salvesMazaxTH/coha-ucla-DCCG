@@ -17,5 +17,6 @@
     }
   ],
   "text": "Causa 2 de dano ao Líder inimigo.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

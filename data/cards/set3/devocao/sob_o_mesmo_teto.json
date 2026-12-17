@@ -27,5 +27,6 @@
     }
   ],
   "text": "Ao Entrar um Aliado (1x por turno seu) (exceto ficha): concede Escudo a ele.",
-  "flavor": "Não te perguntei de onde veio. Perguntei se já comeu."
+  "flavor": "Não te perguntei de onde veio. Perguntei se já comeu.",
+  "unreleased": true
 }

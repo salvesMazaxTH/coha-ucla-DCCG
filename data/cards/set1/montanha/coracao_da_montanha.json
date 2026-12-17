@@ -19,5 +19,6 @@
   "equipped_grant": {"atk": 2, "hp": 3},
   "effects": [],
   "text": "Equipar (2): concede +2/+3 à criatura equipada.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

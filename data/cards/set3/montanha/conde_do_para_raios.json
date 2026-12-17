@@ -36,5 +36,6 @@
   "tribe": [
     "kobold",
     "nobre"
-  ]
+  ],
+  "unreleased": true
 }

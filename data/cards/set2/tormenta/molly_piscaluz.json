@@ -16,5 +16,6 @@
   "art": "tormenta/molly_piscaluz.webp",
   "effects": [],
   "text": "",
-  "flavor": "Entrega o despacho antes que a luz do corredor acabe de piscar."
+  "flavor": "Entrega o despacho antes que a luz do corredor acabe de piscar.",
+  "unreleased": true
 }

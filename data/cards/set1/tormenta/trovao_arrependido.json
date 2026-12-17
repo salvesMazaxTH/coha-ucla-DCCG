@@ -26,5 +26,6 @@
     }
   ],
   "text": "Ao Morrer: causa 5 de dano ao Líder inimigo e você recarrega até 2 orbes de Momentum.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

@@ -20,5 +20,6 @@
   ],
   "text": "Ao Entrar: coloca um Tesouro (ficha de Artefato) em campo.",
   "flavor": "No veio que os outros deram por morto, ela ainda ouviu o metal cantar.",
-  "art": "montanha/garimpeira_do_veio_cego.webp"
+  "art": "montanha/garimpeira_do_veio_cego.webp",
+  "unreleased": true
 }

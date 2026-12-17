@@ -12,5 +12,6 @@
     { "trigger": "on_play", "action": "buff", "target": "ally_unit", "keywords": ["regeneracao"] }
   ],
   "text": "Uma criatura aliada, à sua escolha, sofre 2 de dano e ganha Regeneração permanente.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

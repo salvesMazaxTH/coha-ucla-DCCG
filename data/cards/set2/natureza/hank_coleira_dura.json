@@ -28,5 +28,6 @@
     }
   ],
   "text": "Ao Entrar: invoca duas cópias de Cão K9 (ficha 2/1).\nCondicional: sempre que o oponente lança um feitiço, coloca 1 marcador +1/+1 em uma Fera aliada aleatória.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

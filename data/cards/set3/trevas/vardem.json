@@ -41,5 +41,6 @@
     }
   ],
   "text": "Condicional: se Vardem fosse da mão ou do deck para o cemitério, é exilado em vez disso. Você pode jogá-lo do Exílio. Até o fim daquele turno, ele custa 3 de Momentum a menos.\nAo Entrar um Inimigo (1x por turno): a criatura que entrou recebe −0/−1 e Vardem recebe +0/+1, ambos permanentemente.",
-  "flavor": "Os mortos deviam responder ao chamado. Ele só não previa ouvir a própria voz."
+  "flavor": "Os mortos deviam responder ao chamado. Ele só não previa ouvir a própria voz.",
+  "unreleased": true
 }

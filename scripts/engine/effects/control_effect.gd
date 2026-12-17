@@ -7,7 +7,7 @@ extends Effect
 ##
 ## The real owner is remembered in Card.home_owner. Anything that makes the unit leave the board meanwhile
 ## (death, bounce, banish) sends it to the real owner's zone, see GameState._end_borrowed_control.
-## The thief needs a free slot on their field; an Encarnação is never taken (it belongs to its Leader).
+## The thief needs a free slot on their field. Encarnações and Comandantes can be borrowed like other units.
 ## A unit that is already borrowed is never taken again (its real owner would be forgotten).
 ##
 ## "swap_with_self": true turns the steal into an exchange of sides (Bruce's Ao Ativar): the unit that owns the
@@ -26,7 +26,7 @@ func _read_parameters(data: Dictionary) -> void:
 static func can_take(game: GameState, thief: int, unit: Card, source: Card = null) -> bool:
 	if unit == null or unit.owner == thief or unit.zone != "board":
 		return false
-	if unit.incarnation or unit.home_owner >= 0:
+	if unit.home_owner >= 0:
 		return false
 	if source == null:
 		return unit.is_token() or game.has_free_slot(thief)
@@ -35,9 +35,9 @@ static func can_take(game: GameState, thief: int, unit: Card, source: Card = nul
 	return game.has_free_slot(unit.owner if unit.is_token() else thief)
 
 ## True when `source` (the unit that carries a swap ability) can go to the enemy side: it must be standing on
-## the field, be the thief's own unit (not a borrowed one) and not be an Encarnação.
+## the field and be the thief's own unit (not a borrowed one).
 static func can_be_swapped_out(source: Card) -> bool:
-	return source != null and source.zone == "board" and not source.incarnation and source.home_owner < 0
+	return source != null and source.zone == "board" and source.home_owner < 0
 
 func apply(context: EffectContext, target_uid: int) -> void:
 	var game := context.game

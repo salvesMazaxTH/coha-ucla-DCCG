@@ -48,5 +48,6 @@
     }
   ],
   "text": "Ao Entrar: você pode procurar um feitiço de Gelo no seu deck e colocá-lo na mão. Depois, você embaralha seu deck.\nCondicional: sempre que uma criatura inimiga receber um ou mais marcadores de Congelamento, você pode fazer esta criatura causar 2 de dano a ela.",
-  "flavor": "Tinha uma bolinha. Agora tem um problema."
+  "flavor": "Tinha uma bolinha. Agora tem um problema.",
+  "unreleased": true
 }

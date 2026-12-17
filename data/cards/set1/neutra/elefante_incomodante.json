@@ -15,5 +15,6 @@
   ],
   "text": "Constante: o Ataque e a Vida desta criatura são sempre X/X, em que X é a quantidade de cópias de Elefante Incomodante que você controla em campo + 1.",
   "flavor": "Um elefante incomoda muita gente, dois elefantes incomodam, incomodam, incomodam, incomodam...",
-  "art": "neutra/elefante_incomodante.webp"
+  "art": "neutra/elefante_incomodante.webp",
+  "unreleased": true
 }

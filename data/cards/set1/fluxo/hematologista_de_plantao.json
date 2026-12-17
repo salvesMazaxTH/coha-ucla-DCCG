@@ -32,5 +32,6 @@
     }
   ],
   "text": "Condicional (1x por turno): quando uma criatura ou o Líder inimigo sofre dano de Sangramento, você compra 1 carta.",
-  "flavor": "Analisa a amostra, descarta o paciente e pede o próximo."
+  "flavor": "Analisa a amostra, descarta o paciente e pede o próximo.",
+  "unreleased": true
 }

@@ -44,5 +44,6 @@
     }
   ],
   "text": "Ao Morrer: Causa 1 de dano ao Líder inimigo.\nAo Morrer um Aliado (1x por turno): Causa 1 de dano ao Líder inimigo. Você compra e depois descarta 1 carta.",
-  "flavor": "Ri até o último fôlego."
+  "flavor": "Ri até o último fôlego.",
+  "unreleased": true
 }

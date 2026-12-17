@@ -25,5 +25,6 @@
     }
   ],
   "text": "Ao Ser Bloqueada: causa 2 de dano à bloqueadora.",
-  "flavor": "A chama sempre cobra o que lhe é devido."
+  "flavor": "A chama sempre cobra o que lhe é devido.",
+  "unreleased": true
 }

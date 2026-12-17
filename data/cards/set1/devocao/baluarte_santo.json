@@ -19,5 +19,6 @@
     }
   ],
   "text": "Condicional: quando outra criatura aliada fosse morrer, exceto por banimento, este Baluarte se destrói e anula o efeito que a mataria.\nAo Morrer: seu Líder recupera 2 de Vida.",
-  "flavor": "Uma muralha que aceita cair para que ninguém precise."
+  "flavor": "Uma muralha que aceita cair para que ninguém precise.",
+  "unreleased": true
 }

@@ -37,5 +37,6 @@
     }
   ],
   "text": "Ao Entrar: causa 3 de dano a todas as criaturas inimigas.\nNo Fim do Seu Turno: seu Líder recupera 2 de Vida e esta criatura ganha +1 de Ataque permanente.",
-  "flavor": "Seis clarins avisaram. O sétimo não avisa."
+  "flavor": "Seis clarins avisaram. O sétimo não avisa.",
+  "unreleased": true
 }

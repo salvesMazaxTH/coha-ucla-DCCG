@@ -35,5 +35,6 @@
     }
   ],
   "text": "Ao Entrar: você pode colocar 1 marcador +1/+1 em outra criatura aliada à sua escolha e conceder Escudo Mágico a ela neste turno.\nNa Sua Manutenção: outra criatura aliada aleatória recebe Escudo Mágico neste turno.",
-  "flavor": "Quebra sobre eles, e volta à calma."
+  "flavor": "Quebra sobre eles, e volta à calma.",
+  "unreleased": true
 }

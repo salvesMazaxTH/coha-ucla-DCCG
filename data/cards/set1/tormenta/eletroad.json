@@ -37,5 +37,6 @@
     }
   ],
   "text": "Ao Entrar: Se você tem mais ou menos orbes que o oponente, pode recarregar todos os seus orbes vazios. Se recarregar, só pode jogar criaturas neste turno.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

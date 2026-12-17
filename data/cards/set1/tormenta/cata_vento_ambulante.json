@@ -21,5 +21,6 @@
     }
   ],
   "text": "No Fim do Seu Turno: se sobrou pelo menos 1 orbe de Momentum, esta criatura recebe 1 marcador +1/+1.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

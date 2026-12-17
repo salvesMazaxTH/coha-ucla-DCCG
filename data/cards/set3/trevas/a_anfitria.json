@@ -33,5 +33,6 @@
     }
   ],
   "text": "Ao Entrar: aplica 1 Sangramento ao Líder inimigo.\nAo Atacar: se pelo menos outros dois Vampiros aliados também estiverem atacando, move todos os marcadores de Sangramento das criaturas inimigas para o Líder inimigo. Depois, o Sangramento dele faz efeito imediatamente e os marcadores são consumidos.",
-  "flavor": "Meus convidados nunca vêm de mãos vazias."
+  "flavor": "Meus convidados nunca vêm de mãos vazias.",
+  "unreleased": true
 }

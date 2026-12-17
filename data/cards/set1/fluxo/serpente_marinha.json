@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: você olha as 4 cartas do topo do seu deck e escolhe 1 para colocar na mão; as outras vão para o fundo do deck.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

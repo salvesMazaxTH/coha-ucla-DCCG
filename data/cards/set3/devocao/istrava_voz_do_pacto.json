@@ -1,0 +1,24 @@
+{
+  "name": "Istrava, Voz do Pacto",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "devocao",
+  "tribe": [
+    "demihumano"
+  ],
+  "element": "luz",
+  "cost": 5,
+  "atk": 4,
+  "hp": 6,
+  "keywords": [
+    "escudo"
+  ],
+  "art": "devocao/istrava_voz_do_pacto.webp",
+  "text": "Ao Mover: se moveu para um campo, conceda Escudo a outro aliado no campo de destino.",
+  "power": 4,
+  "ucla35_on_move": {
+    "action": "shield_ally"
+  },
+  "ucla35_innate_shield": true
+}

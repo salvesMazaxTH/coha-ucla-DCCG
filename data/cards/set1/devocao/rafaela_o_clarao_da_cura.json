@@ -37,5 +37,6 @@
     }
   ],
   "text": "Condicional (1x por turno): quando seu Líder recupera 4 ou mais de Vida, o deck é revelado até um Anjo ou Celestial de custo (4) ou menos; você pode invocá-lo de graça, e as demais cartas vão para o fundo.",
-  "flavor": "Cada ferida fechada abre uma janela no céu, e quem mora lá desce para ver."
+  "flavor": "Cada ferida fechada abre uma janela no céu, e quem mora lá desce para ver.",
+  "unreleased": true
 }

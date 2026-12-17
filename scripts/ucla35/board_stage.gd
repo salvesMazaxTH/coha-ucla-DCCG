@@ -1,0 +1,2361 @@
+extends Control
+## The new client's real stage. Match controllers supply state through set_life / set_card_at.
+## Location and column indices remain stable; coordinates affect presentation only.
+signal slot_inspected(side: int, location: int, column: int)
+signal hand_card_inspected(card_id: String, hand_index: int)
+const LocalHandView := preload("res://scripts/ucla35/hand_view.gd")
+const StandardCardOverlay := preload("res://scripts/ui/card_overlay.gd")
+signal combat_lunge_started(source: Vector3i, target: Variant)
+signal combat_column_focus_changed(location: int, column: int, focused: bool)
+signal combat_finished(winner: int)
+signal response_offered(side: int, occupied_stack: bool)
+signal stack_item_resolved(item: Dictionary)
+signal leave_after_result
+const Priority := preload("res://scripts/ucla35/combat_priority.gd")
+const PositionalCombat := preload("res://scripts/ucla35/positional_combat.gd")
+const Dominance := preload("res://scripts/ucla35/dominance_rules.gd")
+const StarScoreboard := preload("res://scripts/ucla35/star_scoreboard.gd")
+const UI := preload("res://scripts/ucla35/visual/theme.gd")
+const Furniture := preload("res://scripts/ucla35/visual/location_furniture.gd")
+const BoardCard := preload("res://scripts/ucla35/board_card_view.gd")
+const Marble := preload("res://scripts/ucla35/visual/table.gdshader")
+const PlayerHud := preload("res://scripts/ucla35/visual/player_hud.gd")
+const AVATAR_CENTER_X := 720.0
+const AVATAR_TOP_Y := [920.0, 6.0]
+const AVATAR_SCALE := 0.82
+const STAGE_SIZE := Vector2(1440, 1130)
+const HAND_PLAY_AREA := Rect2(48, 145, 1344, 805)
+const LOCATIONS := ["ESQUERDA", "DIREITA"]
+const ORIGINS := [Vector2(48, 307), Vector2(746, 307)]
+const FIELD_WIDTH := 646.0
+const COLUMNS := 5
+const FLOOD := "julgamento_da_era_afogada"
+const DAMAGING_SPELLS := ["bola_de_fogo", "sentenca_do_badalo"]
+
+const OpeningMatch := preload("res://scripts/ucla35/opening_match.gd")
+const MomentumOrb := preload("res://scripts/ui/mana_orb.gd")
+const STARTING_LIFE := OpeningMatch.STARTING_LIFE
+const PILE_CARD_SCALE := 0.64
+const PILE_ORIGINS := [Vector2(65, 801), Vector2(65, 92)]
+const PILE_SPACING := 103.0
+const OpponentHand := preload("res://scripts/ucla35/opponent_hand_view.gd")
+
+var _canvas: Control
+var _slots: Dictionary = {}
+var _life: Array[Control] = [] # no avatars in the dominance experiment
+var _stars := [0, 0]
+var _pending_star := -1
+var _pending_star_label: Label
+var _star_board: Control
+var _field_totals: Array = []
+var _reserve_totals: Array[Label] = []
+var _move_source := Vector3i(-1, -1, -1)
+var _rush_button: Button
+var _confirm_reserve_button: Button
+var _activation_button: Button
+var _push_button: Button
+var _survival_wards := [false, false]
+var _rush_paid := false
+var _momentum_rows: Array[HBoxContainer] = []
+var _momentum_counts: Array[Label] = []
+var _deck_piles: Array[LeaderView.DeckPile] = []
+var _graveyard_piles: Array[GraveyardPile] = []
+var _graveyards: Array = [[], []]
+var _pending_rebirth: Array = [[], []]
+var _rebirth_used: Array = [{}, {}]
+var _opponent_hand: Control
+var _opening := OpeningMatch.new()
+var _hand_view: Control
+var _card_overlay: ColorRect
+var _game_over_overlay: ColorRect
+var _aim_arrow: AimArrow
+var _demo_hand_button: Button
+var _combat_board: Dictionary = {}
+var _combat_life: Array = [STARTING_LIFE, STARTING_LIFE]
+var _winner := -1
+var _combat_busy := false
+var _combat_column_focus: Panel
+var _combat_column_fx: Array[Tween] = []
+var _combat_button: Button
+var _priority := Priority.new()
+var _response_provider: Callable
+var _pumping_priority := false
+var _local_play := false
+var _hotseat := false
+var _visible_seat := 0
+var _handoff: ColorRect
+var _handoff_label: Label
+var _max_orbs := [2, 2]
+var _filled := [2, 2]
+var _temp_orbs := [0, 0]
+var _started_own_turn := [false, false]
+var _selection := -1
+var _ai_pending := false
+var _turn_hint: Label
+var _drag_ghost: Control
+var _drag_index := -1
+var _animating_entry := 0
+var _resolving_card_fx := false
+var _pending_enter_target: Dictionary = {}
+var _result_wait := false
+var fx: Control
+var fx_casts
+var fx_shots
+var fx_executions
+var table_animator
+var _fx_locations: Array = []
+var _spell_origin: Control
+
+func _ready() -> void:
+	_canvas = Control.new()
+	_canvas.size = STAGE_SIZE
+	add_child(_canvas)
+	_create_background()
+	_spell_origin = Control.new()
+	_spell_origin.position = Vector2(720, 524)
+	_spell_origin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(_spell_origin)
+	for location in LOCATIONS.size():
+		_create_location(location)
+	for side in 2:
+		_create_reserve(side)
+	_create_star_score()
+	_update_dominance_hud()
+	_create_resources()
+	_create_piles()
+	_create_hand_view()
+	_create_combat_button()
+	_opening.changed.connect(_show_opening)
+	resized.connect(_layout)
+	_layout()
+
+func _layout() -> void:
+	var zoom := minf(size.x / STAGE_SIZE.x, size.y / STAGE_SIZE.y)
+	if zoom <= 0.0:
+		return
+	_canvas.scale = Vector2.ONE * zoom
+	_canvas.position = (size - STAGE_SIZE * zoom) * 0.5
+
+func _create_background() -> void:
+	# The original marble shader is static. Bake it once rather than shade every frame.
+	var bake := SubViewport.new()
+	bake.size = Vector2i(STAGE_SIZE)
+	bake.disable_3d = true
+	bake.render_target_update_mode = SubViewport.UPDATE_ONCE
+	add_child(bake)
+	var paint := ColorRect.new()
+	paint.size = STAGE_SIZE
+	var material := ShaderMaterial.new()
+	material.shader = Marble
+	material.set_shader_parameter("marble_floor", true)
+	material.set_shader_parameter("top_tint", Color("#803b2c"))
+	material.set_shader_parameter("bottom_tint", Color("#355b7e"))
+	material.set_shader_parameter("divider_y", 0.48)
+	material.set_shader_parameter("intensity", 0.68)
+	paint.material = material
+	bake.add_child(paint)
+	var background := TextureRect.new()
+	background.texture = bake.get_texture()
+	background.size = STAGE_SIZE
+	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(background)
+
+func _create_location(location: int) -> void:
+	var origin: Vector2 = ORIGINS[location]
+	_label(LOCATIONS[location], origin, FIELD_WIDTH, 25, UI.GOLD_LIGHT, "title_bold", HORIZONTAL_ALIGNMENT_CENTER)
+	var enemy := _label("0", origin + Vector2(0, 0), 190, 23, Color("#ffad9a"), "heavy", HORIZONTAL_ALIGNMENT_LEFT)
+	var own := _label("0", origin + Vector2(FIELD_WIDTH - 190, 0), 190, 23, Color("#a9d6ff"), "heavy", HORIZONTAL_ALIGNMENT_RIGHT)
+	enemy.name = "Power%dEnemy" % location
+	own.name = "Power%dOwn" % location
+	_field_totals.append([own, enemy])
+	var arena := Furniture.new()
+	arena.position = origin + Vector2(0, 37)
+	arena.size = Vector2(FIELD_WIDTH, 379)
+	_canvas.add_child(arena)
+	for row in 2:
+		for column in COLUMNS:
+			_add_zone_slot(arena, Vector3i(1 - row, location, column), Vector2(20 + column * 126, 20 + row * 186), Vector2(102, 143))
+
+func _create_reserve(side: int) -> void:
+	var origin := Vector2(393, 775 if side == 0 else 114)
+	var tint := Color("#a9d6ff") if side == 0 else Color("#ffad9a")
+	_label("RETAGUARDA", origin, 654, 22, tint, "title_bold", HORIZONTAL_ALIGNMENT_CENTER)
+	var count := _label("0", origin + Vector2(475, 0), 179, 19, tint, "heavy", HORIZONTAL_ALIGNMENT_RIGHT)
+	count.name = "ReservePower%d" % side
+	_reserve_totals.append(count)
+	var panel := Panel.new()
+	panel.position = origin + Vector2(0, 31)
+	panel.size = Vector2(654, 144)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color("#1a1625"), 11, Color(tint, 0.38), 2))
+	_canvas.add_child(panel)
+	for column in COLUMNS:
+		_add_zone_slot(panel, Vector3i(side, 2, column), Vector2(36 + column * 124, 9), Vector2(88, 124))
+
+func _add_zone_slot(parent: Control, slot: Vector3i, position: Vector2, dimensions: Vector2) -> void:
+	var card := BoardCard.new()
+	card.position = position
+	card.size = dimensions
+	card.show_board_readiness = true
+	parent.add_child(card)
+	card.present({}, 0, slot.z)
+	card.inspected.connect(_on_board_inspected.bind(slot.x, slot.y, slot.z))
+	card.activated.connect(_on_board_inspected.bind(slot.x, slot.y, slot.z))
+	_slots[slot] = card
+	card.separate_inspection = true
+	card.context_inspected.connect(_inspect_slot.bind(slot))
+
+func _create_star_score() -> void:
+	_star_board = StarScoreboard.new()
+	_star_board.name = "StarScoreboard"
+	_star_board.position = Vector2(505, 14)
+	_star_board.size = Vector2(430, 59)
+	_canvas.add_child(_star_board)
+	_pending_star_label = _label("", Vector2(505, 80), 430, 17, UI.GOLD_LIGHT, "heavy", HORIZONTAL_ALIGNMENT_CENTER)
+	_pending_star_label.name = "PendingStarLabel"
+
+func _update_dominance_hud(scored: int = -1) -> void:
+	_star_board.set_stars(_stars, scored, _pending_star)
+	_pending_star_label.text = ["SUA ESTRELA PENDENTE", "ESTRELA PENDENTE DO OPONENTE"][_pending_star] if _pending_star >= 0 else ""
+	if _hotseat and _pending_star >= 0:
+		_pending_star_label.text = "ESTRELA PENDENTE: JOGADOR %d" % (_pending_star + 1)
+	var totals := Dominance.totals(_combat_board)
+	for field in 2:
+		for side in 2:
+			var counter: Label = _field_totals[field][side]
+			var ahead: bool = totals[field][side] > totals[field][1 - side]
+			var name := "VOCÊ" if side == 0 else "OPONENTE"
+			if _hotseat:
+				name = "J%d" % (side + 1)
+			counter.text = "%s %d" % [name, totals[field][side]]
+			counter.add_theme_color_override("font_color", Color("#f8d583") if ahead else (Color("#a9d6ff") if side == 0 else Color("#ffad9a")))
+	for side in 2:
+		var reserve := 0
+		for slot: Vector3i in _combat_board:
+			if slot.x == side and slot.y == 2:
+				var unit: Dictionary = _combat_board[slot]
+				reserve += maxi(0, int(unit.power) - int(unit.damage))
+		_reserve_totals[side].text = "PODER %d" % reserve
+
+func _label(value: String, xy: Vector2, width: float, pixels: int, tint: Color, kind: String, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.position = xy
+	label.size.x = width
+	label.horizontal_alignment = alignment
+	label.add_theme_font_override("font", UI.font_for_text(kind, value))
+	label.add_theme_font_size_override("font_size", pixels)
+	label.add_theme_color_override("font_color", tint)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(label)
+	return label
+
+func set_card_at(side: int, location: int, column: int, definition: Dictionary, power: int, live: Dictionary = {}) -> bool:
+	var coordinate := Vector3i(side, location, column)
+	var slot = _slots.get(coordinate)
+	if slot == null or _combat_busy or (_local_play and bool(definition.get("token", false))):
+		return false
+	var live_state := live.duplicate(true)
+	if definition.is_empty():
+		_combat_board.erase(coordinate)
+	else:
+		var previous: Dictionary = _combat_board.get(coordinate, {})
+		if not live_state.has("summoning_sick"):
+			if previous.is_empty() or previous.get("definition", {}) != definition:
+				live_state["summoning_sick"] = not _opening.snapshot().players.is_empty()
+			else:
+				live_state["summoning_sick"] = bool(previous.get("live", {}).get("summoning_sick", false))
+		if not live_state.has("shield") and bool(definition.get("ucla35_innate_shield", false)):
+			live_state["shield"] = true
+		var marked := int(live_state.get("damage", 0))
+		_combat_board[coordinate] = {"definition": definition.duplicate(true), "power": power + marked, "damage": marked, "live": live_state}
+	slot.present(definition, power, column, _unit_presentation(_combat_board.get(coordinate, {})))
+	_update_dominance_hud()
+	return true
+
+func set_life(side: int, amount: int) -> void:
+	if side >= 0 and side < _life.size():
+		_life[side].life = amount
+		_combat_life[side] = amount
+		_opening.sync_life(side, amount)
+
+func _create_player_huds() -> void:
+	for side in 2:
+		var tint := Color("#83a8d1") if side == 0 else Color("#f2998a")
+		var hud := PlayerHud.new()
+		_canvas.add_child(hud)
+		hud.setup(side, STARTING_LIFE)
+		hud.scale = Vector2.ONE * AVATAR_SCALE
+		hud.position = Vector2(AVATAR_CENTER_X - 64.0 * AVATAR_SCALE, AVATAR_TOP_Y[side])
+		hud.tooltip_text = "Sua Vida" if side == 0 else "Vida adversária"
+		_life.append(hud)
+		hud.gui_input.connect(_on_player_target.bind(side))
+		_label("VOCÊ" if side == 0 else "ADVERSÁRIO", Vector2(592, 945) if side == 0 else Vector2(793, AVATAR_TOP_Y[side] + 5), 68 if side == 0 else 260, 19, tint, "title_bold", HORIZONTAL_ALIGNMENT_RIGHT if side == 0 else HORIZONTAL_ALIGNMENT_LEFT)
+
+## Anchor for future direct-damage lunges. The avatar doesn't move between seats or turns.
+func player_target_global(side: int) -> Vector2:
+	if side < 0 or side >= _life.size():
+		return Vector2.ZERO
+	return _life[side].get_global_transform() * PlayerHud.AVATAR_CENTER
+
+func _create_resources() -> void:
+	for side in 2:
+		var color := Color("#a9d6ff") if side == 0 else Color("#ffad9a")
+		var start := Vector2(982, 997) if side == 0 else Vector2(157, 116)
+		_label("MOMENTUM", start, 110, 15, color, "heavy")
+		var count := _label("0/0", start + Vector2(113, -3), 63, 19, UI.GOLD_LIGHT, "heavy")
+		count.name = "MomentumCount%d" % side
+		_momentum_counts.append(count)
+		var row := HBoxContainer.new()
+		row.position = start + Vector2(0, 28)
+		row.add_theme_constant_override("separation", 2)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_canvas.add_child(row)
+		_momentum_rows.append(row)
+
+func _create_piles() -> void:
+	for side in 2:
+		var deck := LeaderView.DeckPile.new()
+		deck.name = "DeckPile%d" % side
+		deck.card_scale = PILE_CARD_SCALE
+		deck.base_top_left = Vector2.ZERO
+		deck.position = PILE_ORIGINS[side]
+		deck.size = CardView.BASE * PILE_CARD_SCALE
+		deck.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_canvas.add_child(deck)
+		deck.show_count(0, 0)
+		_deck_piles.append(deck)
+		_graveyard_piles.append(null)
+
+func _refresh_graveyard(_side: int) -> void:
+	return
+
+func _legacy_refresh_graveyard(side: int) -> void:
+	var old := _graveyard_piles[side]
+	if is_instance_valid(old):
+		_canvas.remove_child(old)
+		old.queue_free()
+	var cards: Array = _graveyards[side]
+	var top := String(cards.back()) if not cards.is_empty() else ""
+	var pile := GraveyardPile.new().setup(cards.size(), top, {}, 0, PILE_CARD_SCALE)
+	pile.name = "GraveyardPile%d" % side
+	pile.position = PILE_ORIGINS[side] + Vector2(PILE_SPACING, 0)
+	pile.clicked.connect(_show_graveyard.bind(side))
+	_graveyard_piles[side] = pile
+	_canvas.add_child(pile)
+
+func _reset_graveyards() -> void:
+	_graveyards = [[], []]
+	_pending_rebirth = [[], []]
+	_rebirth_used = [{}, {}]
+	for side in 2:
+		_refresh_graveyard(side)
+
+func _record_combat_deaths(before: Dictionary, after: Dictionary) -> void:
+	var dirty := [false, false]
+	for slot: Vector3i in before:
+		if after.has(slot):
+			continue
+		var unit: Dictionary = before[slot]
+		_animate_card_death(slot, unit)
+		var definition: Dictionary = unit.get("definition", {})
+		if definition.get("token", false):
+			continue
+		var id := _catalog_id(definition)
+		if id.is_empty():
+			continue
+		var owner := int(unit.get("live", {}).get("owner", slot.x))
+		if owner not in [0, 1]:
+			owner = slot.x
+		_graveyards[owner].append(id)
+		if bool(definition.get("ucla35_rebirth", false)) and not _rebirth_used[owner].has(id):
+			_rebirth_used[owner][id] = true
+			_pending_rebirth[owner].append(id)
+		dirty[owner] = true
+	for side in 2:
+		if dirty[side]:
+			_refresh_graveyard(side)
+
+func _show_graveyard(side: int) -> void:
+	var overlay := _new_inspection_overlay()
+	var panel := Panel.new()
+	panel.position = Vector2(360, 150)
+	panel.size = Vector2(720, 830)
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color("#181326"), 12, UITheme.GOLD_DARK, 2))
+	overlay.add_child(panel)
+	var title := Label.new()
+	title.text = "Seu Cemitério" if side == 0 else "Cemitério adversário"
+	title.add_theme_font_size_override("font_size", 32)
+	title.position = Vector2(40, 25)
+	panel.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.position = Vector2(40, 95)
+	scroll.size = Vector2(640, 685)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 8)
+	scroll.add_child(list)
+	if _graveyards[side].is_empty():
+		var empty := Label.new()
+		empty.text = "Nenhuma carta."
+		list.add_child(empty)
+	for i in range(_graveyards[side].size() - 1, -1, -1):
+		var id := String(_graveyards[side][i])
+		var tile := Button.new()
+		tile.custom_minimum_size.y = 52
+		tile.text = String(CardDB.card(id).get("name", id))
+		tile.pressed.connect(open_card_overlay.bind(id))
+		list.add_child(tile)
+	_add_close_button(overlay)
+
+func set_momentum(side: int, orbs: Array, temporary: int = 0) -> void:
+	if side < 0 or side >= _momentum_rows.size():
+		return
+	var temp := maxi(0, temporary)
+	var available := temp
+	for orb in orbs:
+		if bool(orb):
+			available += 1
+	_momentum_counts[side].text = "%d/%d" % [available, orbs.size() + temp]
+	var row := _momentum_rows[side]
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
+	for full in orbs:
+		var orb := MomentumOrb.new()
+		orb.filled = bool(full)
+		orb.tooltip_text = "Orbe de Momentum cheio" if orb.filled else "Orbe de Momentum vazio"
+		row.add_child(orb)
+	if temporary > 0:
+		var orb := MomentumOrb.new()
+		orb.filled = true
+		orb.temporary = true
+		orb.stack_count = temporary
+		orb.tooltip_text = "Momentum temporário"
+		row.add_child(orb)
+
+func start_match(deck_a: Array, domains_a: Array, deck_b: Array, domains_b: Array, first: int, seed_value: int) -> Array[String]:
+	if _combat_busy:
+		return ["O combate ainda está resolvendo."]
+	var errors := _opening.start(deck_a, domains_a, deck_b, domains_b, first, seed_value)
+	if errors.is_empty():
+		_pending_enter_target.clear()
+		_priority.reset(first)
+		_combat_board.clear()
+		_stars = [0, 0]
+		_survival_wards = [false, false]
+		_pending_star = -1
+		_move_source = Vector3i(-1, -1, -1)
+		_reset_graveyards()
+		_winner = -1
+		_combat_life = [STARTING_LIFE, STARTING_LIFE]
+		_render_combat_snapshot({}, _combat_life)
+		if is_instance_valid(_demo_hand_button):
+			_demo_hand_button.hide()
+		_update_combat_button()
+	return errors
+
+func _show_opening(snapshot: Dictionary) -> void:
+	for side in 2:
+		var player: Dictionary = snapshot.players[side]
+		_deck_piles[side].show_count(player.deck.size(), 0)
+		set_life(side, int(player.life))
+		if not _hotseat:
+			if side == 0:
+				_hand_view.show_hand(player.hand)
+			else:
+				_opponent_hand.show_count(player.hand.size())
+	if _hotseat:
+		_render_hotseat_hands()
+
+## The old precombat response window is now a single window before scoring.
+func end_turn() -> bool:
+	if _combat_busy or _winner >= 0 or _opening.snapshot().players.is_empty():
+		return false
+	_combat_busy = true
+	_move_source = Vector3i(-1, -1, -1)
+	_update_combat_button()
+	var active_seat := int(_opening.snapshot().active)
+	var result := Dominance.settle(_combat_board, _stars, _pending_star)
+	_stars = result.stars
+	_pending_star = int(result.pending)
+	_winner = int(result.winner)
+	# Present the award against the marked Power that actually earned it.
+	_update_dominance_hud(int(result.scorer))
+	if int(result.scorer) >= 0 and DisplayServer.get_name() != "headless":
+		await get_tree().create_timer(0.94).timeout
+	_combat_board = result.board
+	_survival_wards = [false, false]
+	_render_combat_snapshot(_combat_board, [])
+	if _local_play:
+		_temp_orbs[active_seat] = 0
+	if _winner < 0:
+		_opening.begin_next_turn()
+	_combat_busy = false
+	_priority.finish_combat(maxi(0, int(_opening.snapshot().active)))
+	if _local_play and _winner < 0:
+		_begin_local_turn()
+	else:
+		_refresh_local()
+	_update_combat_button()
+	combat_finished.emit(_winner)
+	return true
+
+func _replay_combat_columns(events: Array, previous: Dictionary) -> void:
+	var at := 0
+	var quick := DisplayServer.get_name() == "headless"
+	while at < events.size():
+		var key := Vector2i(int(events[at].location), int(events[at].column))
+		var end := at + 1
+		while end < events.size() and Vector2i(int(events[end].location), int(events[end].column)) == key:
+			end += 1
+		var has_clash := false
+		for i in range(at, end):
+			for hit in events[i].strikes:
+				has_clash = has_clash or hit.target is Vector3i
+
+		_combat_column_focus = _make_combat_column_focus(key.x, key.y)
+		_combat_column_fx.clear()
+		combat_column_focus_changed.emit(key.x, key.y, true)
+		await get_tree().create_timer(0.01 if quick else (0.50 if has_clash else 0.40)).timeout
+		var shifted := {}
+		for i in range(at, end):
+			var event: Dictionary = events[i]
+			var provocation: Dictionary = event.get("provocation", {})
+			if not provocation.is_empty() and shifted.is_empty():
+				shifted = await _approach_provoked_slot(provocation)
+			await _replay_combat_hit(event)
+			_record_combat_deaths(previous, event.board)
+			_render_combat_snapshot(event.board, event.life)
+			previous = event.board
+			var same_pair: bool = i + 1 < end and events[i + 1].get("provocation", {}) == provocation
+			if not shifted.is_empty() and not same_pair:
+				await _return_provoker(shifted, event.board.has(provocation.source))
+				shifted.clear()
+
+		# Damage floats and dissolves can overlap their own column, but never the next one.
+		for effect in _combat_column_fx:
+			if effect.is_running():
+				await effect.finished
+		_combat_column_fx.clear()
+		await get_tree().create_timer(0.01 if quick else (0.45 if has_clash else 0.35)).timeout
+		_canvas.remove_child(_combat_column_focus)
+		_combat_column_focus.queue_free()
+		_combat_column_focus = null
+		combat_column_focus_changed.emit(key.x, key.y, false)
+		at = end
+
+## Like UCLA 3, slide the provoker sideways to face the selected creature and return after the duel.
+## Only the view moves; logical slots and authoritative event/strike order never change.
+func _approach_provoked_slot(info: Dictionary) -> Dictionary:
+	var source: Control = _slots.get(info.source)
+	var target: Control = _slots.get(info.target)
+	if not is_instance_valid(source) or not is_instance_valid(target):
+		return {}
+	var home := source.position
+	var source_x := _combat_position(info.source).x
+	var target_x := _combat_position(info.target).x
+	var original_z := source.z_index
+	source.z_index = 20
+	await _slide_provoker(source, home + Vector2(target_x - source_x, 0))
+	return {"card": source, "home": home, "z": original_z}
+
+func _return_provoker(shift: Dictionary, survived: bool) -> void:
+	var card: Control = shift.card
+	if not is_instance_valid(card):
+		return
+	if survived:
+		await _slide_provoker(card, shift.home)
+	else:
+		# Its death ghost stays where the blow landed; the empty slot goes back immediately.
+		card.position = shift.home
+	card.z_index = int(shift.z)
+
+func _slide_provoker(card: Control, destination: Vector2) -> void:
+	var duration := 0.025 if DisplayServer.get_name() == "headless" else 0.32
+	var tween := create_tween()
+	tween.tween_property(card, "position", destination, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await tween.finished
+
+func _make_combat_column_focus(location: int, column: int) -> Panel:
+	var inverse := _canvas.get_global_transform_with_canvas().affine_inverse()
+	var first: Control = _slots[Vector3i(0, location, column)]
+	var second: Control = _slots[Vector3i(1, location, column)]
+	var first_rect := inverse * first.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, first.size)
+	var second_rect := inverse * second.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, second.size)
+	var rect := first_rect.merge(second_rect).grow(5.0)
+	var glow := Panel.new()
+	glow.name = "CombatColumnGlow"
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.z_index = 15
+	glow.position = rect.position
+	glow.size = rect.size
+	glow.add_theme_stylebox_override("panel", UI.box(Color(1.0, 0.83, 0.32, 0.06), 10, Color(1.0, 0.83, 0.32, 0.85), 3, 18))
+	_canvas.add_child(glow)
+	return glow
+
+func _unit_presentation(unit: Dictionary) -> Dictionary:
+	if unit.is_empty():
+		return {}
+	var visual: Dictionary = unit.get("live", {}).duplicate()
+	# Read the authoritative snapshot fields, not the stale placement metadata.
+	visual["damage"] = int(unit.get("damage", 0))
+	visual["maximum_power"] = int(unit.get("power", 0))
+	return visual
+
+func _render_combat_snapshot(board: Dictionary, _life_snapshot: Array) -> void:
+	for coordinate in _slots:
+		var unit: Dictionary = board.get(coordinate, {})
+		var slot = _slots[coordinate]
+		var power := maxi(0, int(unit.get("power", 0)) - int(unit.get("damage", 0)))
+		slot.present(unit.get("definition", {}), power, coordinate.z, _unit_presentation(unit))
+	_update_dominance_hud()
+
+func _combat_position(target: Variant) -> Vector2:
+	var global_point: Vector2
+	if target is Vector3i:
+		var card = _slots.get(target)
+		if card == null:
+			return Vector2.INF
+		global_point = card.get_global_transform() * (card.size * 0.5)
+	else:
+		global_point = player_target_global(int(target))
+	return _canvas.get_global_transform().affine_inverse() * global_point
+
+func _replay_combat_hit(event: Dictionary) -> void:
+	var actors: Array[Dictionary] = []
+	var used := {}
+	var strikes: Array = event.get("strikes", [])
+	for hit in strikes:
+		var coordinate = hit.source
+		var card = _slots.get(coordinate)
+		if card == null:
+			continue
+		var target = hit.target
+		var endpoint := _combat_position(target)
+		if endpoint == Vector2.INF:
+			continue
+		if used.has(coordinate):
+			continue # An excess-damage event never pulls the attacker away from its clash.
+		used[coordinate] = true
+		combat_lunge_started.emit(coordinate, target)
+		var start := _combat_position(coordinate)
+		var delta := endpoint - start
+		if delta.length_squared() < 1.0:
+			continue
+		# UCLA 3 wind-up, contact/hold, and eased return. Direct hits travel farther and point at the avatar itself.
+		var travel := delta * 0.30 if target is Vector3i else delta.normalized() * maxf(0.0, delta.length() - 55.0)
+		actors.append({"card": card, "home": card.position, "travel": travel, "z": card.z_index, "color": card.modulate})
+		card.z_index = 30
+	if actors.is_empty():
+		return
+	var speed := 0.06 if DisplayServer.get_name() == "headless" else 0.46
+	var motion := create_tween()
+	motion.tween_method(func(t: float) -> void:
+		var amount: float
+		if t < 0.22:
+			amount = -0.22 * sin(t / 0.22 * PI / 2.0)
+		elif t < 0.48:
+			var progress := (t - 0.22) / 0.26
+			amount = lerpf(-0.22, 1.0, smoothstep(0.0, 1.0, progress))
+		elif t < 0.59:
+			amount = 1.0
+		else:
+			amount = 1.0 - smoothstep(0.59, 1.0, t)
+		for actor in actors:
+			if is_instance_valid(actor.card):
+				actor.card.position = actor.home + actor.travel * amount
+				actor.card.modulate = Color("#ffd2ae") if t >= 0.48 and t < 0.59 else actor.color,
+		0.0, 1.0, speed)
+	var impact := create_tween()
+	impact.tween_interval(speed * 0.48)
+	impact.tween_callback(func() -> void: _show_strike_impact(strikes, event.get("life", [])))
+	await motion.finished
+	for actor in actors:
+		if is_instance_valid(actor.card):
+			actor.card.position = actor.home
+			actor.card.modulate = actor.color
+			actor.card.z_index = actor.z
+
+func _show_strike_impact(strikes: Array, life: Array) -> void:
+	for hit in strikes:
+		var amount := int(hit.damage)
+		if amount <= 0:
+			continue
+		var endpoint := _combat_position(hit.target)
+		if endpoint == Vector2.INF:
+			continue
+		if hit.target is int and hit.target >= 0 and hit.target < mini(_life.size(), life.size()):
+			_life[hit.target].life = int(life[hit.target])
+		var marker := _label("−%d" % amount, endpoint - Vector2(43, 16), 86, 32, Color("#ff8f7d"), "heavy", HORIZONTAL_ALIGNMENT_CENTER)
+		marker.z_index = 40
+		marker.add_theme_color_override("font_outline_color", Color("#120c11"))
+		marker.add_theme_constant_override("outline_size", 4)
+		var rise := create_tween().set_parallel(true)
+		var headless := DisplayServer.get_name() == "headless"
+		rise.tween_property(marker, "position:y", marker.position.y - 23.0, 0.03 if headless else 0.38)
+		rise.tween_property(marker, "modulate:a", 0.0, 0.035 if headless else 0.41).set_delay(0.005 if headless else 0.06)
+		rise.chain().tween_callback(marker.queue_free)
+		if is_instance_valid(_combat_column_focus):
+			_combat_column_fx.append(rise)
+
+func _create_combat_button() -> void:
+	_combat_button = Button.new()
+	_combat_button.position = Vector2(1180, 818)
+	_combat_button.size = Vector2(232, 56)
+	_combat_button.theme = UITheme.make()
+	_combat_button.theme_type_variation = "PrimaryButton"
+	_combat_button.clip_text = true
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null:
+		_combat_button.pressed.connect(Callable(sfx, "play").bind("ui_click"))
+	_rush_button = Button.new()
+	_rush_button.name = "PayRompante"
+	_rush_button.position = Vector2(1180, 752)
+	_rush_button.size = Vector2(232, 48)
+	_rush_button.toggle_mode = true
+	_rush_button.theme = UITheme.make()
+	_rush_button.toggled.connect(func(on: bool): _rush_paid = on; _refresh_local())
+	_rush_button.hide()
+	_canvas.add_child(_rush_button)
+	_confirm_reserve_button = Button.new()
+	_confirm_reserve_button.name = "ConfirmReservePlay"
+	_confirm_reserve_button.position = Vector2(1340, 752)
+	_confirm_reserve_button.size = Vector2(72, 48)
+	_confirm_reserve_button.text = "Jogar"
+	_confirm_reserve_button.theme = UITheme.make()
+	_confirm_reserve_button.theme_type_variation = "PrimaryButton"
+	_confirm_reserve_button.pressed.connect(func(): _play_selected_into_reserve())
+	_confirm_reserve_button.hide()
+	_canvas.add_child(_confirm_reserve_button)
+	_activation_button = Button.new()
+	_activation_button.name = "ActivateSerene"
+	_activation_button.position = Vector2(1180, 946)
+	_activation_button.size = Vector2(232, 48)
+	_activation_button.text = "Ativar Serene (2)"
+	_activation_button.theme = UITheme.make()
+	_activation_button.pressed.connect(func(): _activate_local_ability(_visible_seat))
+	_activation_button.hide()
+	_canvas.add_child(_activation_button)
+	_push_button = Button.new()
+	_push_button.name = "ActivateRinoceronte"
+	_push_button.position = Vector2(1180, 1000)
+	_push_button.size = Vector2(232, 48)
+	_push_button.text = "Repelir com Rinoceronte (2)"
+	_push_button.theme = UITheme.make()
+	_push_button.pressed.connect(func(): _activate_local_ability(_visible_seat, "push_opposite"))
+	_push_button.hide()
+	_canvas.add_child(_push_button)
+	_turn_hint = _label("", Vector2(1180, 883), 232, 18, UI.TEXT, "bold", HORIZONTAL_ALIGNMENT_CENTER)
+	_turn_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_combat_button.pressed.connect(_combat_button_pressed)
+	_canvas.add_child(_combat_button)
+	_update_combat_button()
+
+func _update_combat_button() -> void:
+	if not is_instance_valid(_combat_button):
+		return
+	var started: bool = not _opening.snapshot().players.is_empty()
+	_combat_button.disabled = _combat_busy or (started and _winner >= 0)
+	if _combat_busy:
+		_combat_button.text = "CHECANDO CONTROLE"
+	elif _priority.offered_seat() >= 0:
+		_combat_button.text = "PASSAR"
+		_combat_button.disabled = false
+	elif started:
+		_combat_button.text = "ENCERRAR TURNO" if _winner < 0 else ("VITÓRIA" if _winner == 0 else ("EMPATE" if _winner == 2 else "DERROTA"))
+	else:
+		_combat_button.text = "ENCERRAR TURNO"
+
+	if _local_play:
+		var offered := _priority.offered_seat()
+		var waiting := not _hotseat and (offered == 1 or (offered == -1 and _priority.active == 1 and _winner < 0))
+		if waiting and not _combat_busy:
+			_combat_button.text = "VEZ DO ADVERSÁRIO"
+		_combat_button.disabled = _combat_button.disabled or waiting or is_instance_valid(_handoff) or _priority.combat_running or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty()
+
+func _combat_button_pressed() -> void:
+	if is_instance_valid(_handoff) or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+		return
+	_selection = -1
+	_move_source = Vector3i(-1, -1, -1)
+	var offered := _priority.offered_seat()
+	if offered >= 0:
+		pass_response(offered)
+		return
+	if _opening.snapshot().players.is_empty():
+		_load_combat_example()
+	request_combat()
+
+func _load_combat_example() -> void:
+	_reset_graveyards()
+	_combat_board.clear()
+	_combat_life = [STARTING_LIFE, STARTING_LIFE]
+	_winner = -1
+	_render_combat_snapshot({}, _combat_life)
+	# Local illustration of each animation type; not a deck or a match against another account.
+	set_card_at(0, 0, 0, CardDB.card("irina_lancachamas"), 5)
+	set_card_at(1, 0, 0, CardDB.card("lucien"), 3)
+	set_card_at(0, 1, 1, CardDB.card("vael"), 2, {"rapidez": 1, "keywords": ["rapidez:1", "sobrepujanca"]})
+	set_card_at(1, 1, 1, CardDB.card("isarelis"), 1, {"rapidez": 0, "keywords": []})
+	set_card_at(0, 2, 3, CardDB.card("voltexz"), 3, {"keywords": []})
+	set_card_at(1, 2, 0, CardDB.card("istrava_voz_do_pacto"), 2, {"keywords": []})
+
+## The hand/cost/target layer supplies only actually legal response speeds (after its own validation).
+func set_response_provider(provider: Callable) -> void:
+	_response_provider = provider
+
+func can_play_priority_card(side: int, speed: String) -> bool:
+	return _priority.can_cast(side, speed)
+
+func play_priority_card(side: int, speed: String, item: Dictionary) -> bool:
+	if not _priority.play(side, speed, item):
+		return false
+	if _local_play and side != _priority.active and speed in ["rapido", "instantaneo"] and not item.has("activated_action") and CardDB.card(String(item.get("id", ""))).get("type", "") == "spell":
+		_queue_reactive_spell_cast(side)
+	_pump_priority()
+	return true
+
+func queue_priority_trigger(item: Dictionary) -> void:
+	_priority.queue_trigger(item)
+	_pump_priority()
+
+func _response_available(side: int) -> bool:
+	if not _response_provider.is_valid():
+		return false
+	var speeds = _response_provider.call(side)
+	if not speeds is Array:
+		return false
+	return speeds.any(func(speed): return _priority.can_cast(side, String(speed)))
+
+func pass_response(side: int) -> bool:
+	if not _consume_priority(side):
+		return false
+	_pump_priority()
+	return true
+
+func _consume_priority(side: int) -> bool:
+	var outcome := _priority.pass_priority(side)
+	if outcome.kind == "invalid":
+		return false
+	if outcome.kind == "resolved":
+		stack_item_resolved.emit(outcome.item)
+	return true
+
+func request_combat() -> bool:
+	if _combat_busy or _winner >= 0 or not _pending_enter_target.is_empty() or not _priority.request_combat():
+		return false
+	_pump_priority()
+	return true
+
+func _pump_priority() -> void:
+	if _pumping_priority or _resolving_card_fx or not _pending_enter_target.is_empty():
+		return
+	_pumping_priority = true
+	while _priority.offered_seat() >= 0:
+		var seat := _priority.offered_seat()
+		if _response_available(seat):
+			_update_combat_button()
+			_pumping_priority = false
+			response_offered.emit(seat, not _priority.stack.is_empty())
+			return
+		if not _consume_priority(seat) or _resolving_card_fx or not _pending_enter_target.is_empty():
+			break
+	_pumping_priority = false
+	if _resolving_card_fx or not _pending_enter_target.is_empty():
+		_update_combat_button()
+		return
+	if _priority.begin_combat_if_ready():
+		_end_priority_combat.call_deferred()
+	else:
+		_update_combat_button()
+
+func _end_priority_combat() -> void:
+	if not await end_turn():
+		_priority.finish_combat(maxi(0, int(_opening.snapshot().active)))
+		_update_combat_button()
+
+
+func _create_hand_view() -> void:
+	_opponent_hand = OpponentHand.new()
+	_opponent_hand.name = "OpponentHand"
+	_opponent_hand.position = Vector2(943, 0)
+	_opponent_hand.size = Vector2(465, 62)
+	_opponent_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(_opponent_hand)
+	_hand_view = LocalHandView.new()
+	_hand_view.size = STAGE_SIZE
+	_hand_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(_hand_view)
+	_hand_view.card_inspected.connect(_on_hand_inspected)
+	_hand_view.card_dragged.connect(_on_local_drag)
+	_hand_view.card_released.connect(_on_local_release)
+	_demo_hand_button = Button.new()
+	_demo_hand_button.text = "TESTAR MÃO"
+	_demo_hand_button.position = Vector2(48, 956)
+	_demo_hand_button.size = Vector2(172, 48)
+	_demo_hand_button.theme = UI.make()
+	_demo_hand_button.pressed.connect(_load_hand_example)
+	_canvas.add_child(_demo_hand_button)
+
+func _load_hand_example() -> void:
+	if _combat_busy:
+		return
+	var deck: Array = []
+	for id in CardDB.data()["cards"]:
+		var d := CardDB.card(id)
+		if CardDB.essences_of(d) == ["devocao"] and not d.get("undraftable", false) and not d.get("token", false) and not d.get("banned", false) and not d.get("transform_only", false):
+			deck.append(id)
+		if deck.size() == OpeningMatch.DECK_SIZE:
+			break
+	start_match(deck, ["devocao"], deck, ["devocao"], 1, 35)
+
+func _on_hand_inspected(id: String, index: int) -> void:
+	if is_instance_valid(_handoff):
+		return
+	hand_card_inspected.emit(id, index)
+	var d := CardDB.card(id)
+	open_card_overlay(id, _unit_power(d) if _local_play and d.get("type") == "unit" else -1)
+
+func _on_board_inspected(side: int, location: int, column: int) -> void:
+	slot_inspected.emit(side, location, column)
+	var slot := Vector3i(side, location, column)
+	if is_instance_valid(_handoff):
+		return
+	var viewer := _visible_seat
+	if not _pending_enter_target.is_empty():
+		_choose_enter_target(slot)
+		return
+	if _selection >= 0 and viewer >= 0:
+		var hand := _local_hand(viewer)
+		if slot.x == viewer and slot.y == Dominance.RESERVE and _selection < hand.size() and _auto_reserve_card(String(hand[_selection])):
+			if _play_selected_into_reserve():
+				return
+		elif _play_local_card(viewer, _selection, slot):
+			return
+	if _move_source.x == viewer:
+		if slot == _move_source:
+			_move_source = Vector3i(-1, -1, -1)
+			_refresh_local()
+			return
+		if _move_unit(_move_source, slot):
+			return
+	if side == viewer and _can_move_now(viewer) and not Dominance.move_targets(_combat_board, slot).is_empty():
+		_selection = -1
+		_move_source = slot
+		_refresh_local()
+		return
+	_inspect_slot(slot)
+
+func _inspect_slot(slot: Vector3i) -> bool:
+	if is_instance_valid(_handoff):
+		return false
+	var unit: Dictionary = _combat_board.get(slot, {})
+	if unit.is_empty():
+		return false
+	open_card_overlay(_catalog_id(unit.definition), maxi(0, int(unit.power) - int(unit.damage)), _unit_presentation(unit))
+	return true
+
+func _can_move_now(seat: int) -> bool:
+	return _local_play and seat == _priority.active and not _combat_busy and _winner < 0 and _animating_entry == 0 and not _resolving_card_fx and _pending_enter_target.is_empty() and _priority.can_cast(seat, "lento")
+
+func _move_unit(source: Vector3i, target: Vector3i) -> bool:
+	if not _can_move_now(source.x) or not _slots.has(target):
+		return false
+	var origin := _stage_pose(_slots[source])
+	var dominated_before := false
+	if target.y < Dominance.FRONT_COUNT:
+		var previous: Array = Dominance.totals(_combat_board)[target.y]
+		dominated_before = previous[source.x] > previous[1 - source.x]
+	if not Dominance.move_unit(_combat_board, source, target):
+		return false
+	_move_source = Vector3i(-1, -1, -1)
+	var d: Dictionary = _combat_board[target].definition
+	_render_combat_snapshot(_combat_board, [])
+	_play_ucla1_entry(_catalog_id(d), d, origin, _slots[target])
+	_queue_on_move(source, target, dominated_before)
+	_refresh_local()
+	return true
+
+func _catalog_id(definition: Dictionary) -> String:
+	var catalog: Dictionary = CardDB.data()["cards"]
+	var id := String(definition.get("_ucla35_id", definition.get("id", "")))
+	if catalog.has(id):
+		return id
+	var title := String(definition.get("name", ""))
+	for key in catalog:
+		if not title.is_empty() and catalog[key].get("name", "") == title:
+			return String(key)
+	return ""
+
+func _new_inspection_overlay(dismissible := true) -> ColorRect:
+	close_card_overlay()
+	_hand_view._set_hover(-1, false)
+	_hand_view.interaction_enabled = false
+	var overlay := ColorRect.new()
+	overlay.size = STAGE_SIZE
+	overlay.color = Color(0, 0, 0, 0.82)
+	overlay.theme = UITheme.make()
+	overlay.z_index = 45
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	if dismissible:
+		overlay.gui_input.connect(func(e: InputEvent):
+			if (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT) or (e is InputEventScreenTouch and e.pressed):
+				overlay.accept_event()
+				close_card_overlay())
+	_canvas.add_child(overlay)
+	_card_overlay = overlay
+	_update_aim_arrow(get_global_mouse_position())
+	return overlay
+
+func open_card_overlay(id: String, power: int = -1, live: Dictionary = {}) -> void:
+	if not CardDB.data()["cards"].has(id):
+		return
+	var overlay := _new_inspection_overlay()
+	var card := BoardCard.new()
+	card.name = "UCLA35InspectFace"
+	var definition := CardDB.card(id).duplicate()
+	if power < 0:
+		definition["hide_unassigned_power"] = not definition.has("power")
+	StandardCardOverlay.build(overlay, STAGE_SIZE.x, id, live, -1, "", 0, {}, false, false,
+		func(card_scale: float) -> Control:
+			card.size = Vector2(120, 170) * card_scale
+			return card)
+	card.present(definition, int(definition.get("power", 0)) if power < 0 else power, 0, live)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in overlay.get_children():
+		if child is RichTextLabel:
+			child.mouse_filter = Control.MOUSE_FILTER_STOP
+			child.scroll_active = true
+	_add_close_button(overlay)
+
+func _add_close_button(overlay: Control) -> void:
+	var button := Button.new()
+	button.text = "FECHAR"
+	button.position = Vector2(1195, 48)
+	button.size = Vector2(190, 62)
+	button.pressed.connect(close_card_overlay)
+	overlay.add_child(button)
+
+func close_card_overlay() -> void:
+	if is_instance_valid(_card_overlay):
+		_canvas.remove_child(_card_overlay)
+		_card_overlay.queue_free()
+		_card_overlay = null
+	if is_instance_valid(_hand_view):
+		_hand_view.interaction_enabled = not is_instance_valid(_handoff)
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not is_instance_valid(_card_overlay) and (_selection >= 0 or _move_source.x >= 0) and event.is_action_pressed("ui_cancel"):
+		_selection = -1
+		_move_source = Vector3i(-1, -1, -1)
+		_refresh_local()
+		get_viewport().set_input_as_handled()
+		return
+	if is_instance_valid(_card_overlay) and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		close_card_overlay()
+
+## After start_match(). The default retains the one-human-versus-AI mode.
+func enable_local_play(hotseat := false) -> void:
+	if _local_play:
+		return
+	_local_play = true
+	_hotseat = hotseat
+	_update_dominance_hud()
+	_visible_seat = -1 if hotseat else 0
+	_hand_view.enable_power_preview()
+	_selection = -1
+	_filled = [2, 2]
+	_max_orbs = [2, 2]
+	_temp_orbs = [0, 0]
+	_started_own_turn = [false, false]
+	_response_provider = _response_speeds
+	stack_item_resolved.connect(_resolve_local_card)
+	response_offered.connect(_local_response_offered)
+	combat_finished.connect(_schedule_local_ai)
+	_begin_local_turn()
+
+func _seat_in_control() -> int:
+	if not _pending_enter_target.is_empty():
+		return int(_pending_enter_target.source.x)
+	var offered := _priority.offered_seat()
+	return offered if offered >= 0 else _priority.active
+
+func _render_hotseat_hands() -> void:
+	if _visible_seat < 0 or _visible_seat != _seat_in_control() or is_instance_valid(_handoff):
+		_hand_view.show_hand([])
+		_opponent_hand.show_count(0)
+	else:
+		_hand_view.show_hand(_local_hand(_visible_seat))
+		_opponent_hand.show_count(_local_hand(1 - _visible_seat).size())
+
+func _sync_hotseat() -> void:
+	var seat := _seat_in_control()
+	if _winner >= 0:
+		return
+	if _visible_seat == seat and not is_instance_valid(_handoff):
+		_render_hotseat_hands()
+		return
+	_visible_seat = -1
+	_selection = -1
+	_move_source = Vector3i(-1, -1, -1)
+	_clear_drag_ghost()
+	close_card_overlay()
+	_hand_view._pressed = -1
+	_hand_view._dragging = false
+	_hand_view.interaction_enabled = false
+	_render_hotseat_hands()
+	if not is_instance_valid(_handoff):
+		_handoff = ColorRect.new()
+		_handoff.name = "HotseatHandoff"
+		_handoff.color = Color("#10111a")
+		_handoff.size = STAGE_SIZE
+		_handoff.z_index = 90
+		_handoff.mouse_filter = Control.MOUSE_FILTER_STOP
+		_handoff.theme = UITheme.make()
+		_canvas.add_child(_handoff)
+		var center := CenterContainer.new()
+		center.size = STAGE_SIZE
+		_handoff.add_child(center)
+		var choices := VBoxContainer.new()
+		choices.custom_minimum_size.x = 360
+		choices.add_theme_constant_override("separation", 22)
+		center.add_child(choices)
+		_handoff_label = Label.new()
+		_handoff_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_handoff_label.add_theme_font_size_override("font_size", 34)
+		choices.add_child(_handoff_label)
+		var reveal := Button.new()
+		reveal.name = "RevealHotseatHand"
+		reveal.text = "MOSTRAR MINHA MÃO"
+		reveal.custom_minimum_size.y = 58
+		reveal.theme_type_variation = "PrimaryButton"
+		reveal.pressed.connect(_accept_hotseat_handoff)
+		choices.add_child(reveal)
+	_handoff_label.text = "Passe para o Jogador %d" % (seat + 1)
+
+func _accept_hotseat_handoff() -> void:
+	if not is_instance_valid(_handoff):
+		return
+	_canvas.remove_child(_handoff)
+	_handoff.queue_free()
+	_handoff = null
+	_handoff_label = null
+	_visible_seat = _seat_in_control()
+	_hand_view.interaction_enabled = true
+	_refresh_local()
+
+func _begin_local_turn() -> void:
+	var seat := _priority.active
+	for slot: Vector3i in _combat_board:
+		if slot.x == seat:
+			var unit: Dictionary = _combat_board[slot]
+			unit.live.erase("exhausted")
+			unit.live.erase("summoning_sick")
+	_resolve_rebirths(seat)
+	_render_combat_snapshot(_combat_board, [])
+	if _started_own_turn[seat]:
+		_max_orbs[seat] = mini(10, int(_max_orbs[seat]) + 1)
+	_filled[seat] = _max_orbs[seat]
+	_started_own_turn[seat] = true
+	_refresh_local()
+	_schedule_local_ai()
+
+func _resolve_rebirths(seat: int) -> void:
+	var waiting: Array = _pending_rebirth[seat]
+	_pending_rebirth[seat] = []
+	for id: String in waiting:
+		var definition := CardDB.card(id).duplicate()
+		definition["_ucla35_id"] = id
+		for column in Dominance.CAPACITY:
+			var slot := Vector3i(seat, Dominance.RESERVE, column)
+			if _combat_board.has(slot):
+				continue
+			if set_card_at(seat, Dominance.RESERVE, column, definition, _unit_power(definition), {"summoning_sick": true, "owner": seat}):
+				var grave_index: int = _graveyards[seat].rfind(id)
+				if grave_index >= 0:
+					_graveyards[seat].remove_at(grave_index)
+			break
+
+func _opposite_slot(source: Vector3i) -> Vector3i:
+	return Vector3i(1 - source.x, source.y, source.z)
+
+func _queue_reactive_spell_cast(seat: int) -> void:
+	for source: Vector3i in _battlefield_units():
+		if source.x != seat:
+			continue
+		var owner_unit: Dictionary = _combat_board[source]
+		var effect: Dictionary = owner_unit.definition.get("ucla35_on_spell_cast", {})
+		var target := _opposite_slot(source)
+		if effect.is_empty() or owner_unit.live.get("spell_cast_trigger_used", false) or not _combat_board.has(target):
+			continue
+		owner_unit.live["spell_cast_trigger_used"] = true
+		_priority.queue_trigger({"position_action": effect.action, "source": source, "target": target, "target_id": _catalog_id(_combat_board[target].definition), "id": _catalog_id(owner_unit.definition), "amount": int(effect.amount)})
+
+func _local_ability_source(seat: int, requested := "survival_ward") -> Vector3i:
+	var unavailable := Vector3i(-1, -1, -1)
+	if not _local_play or seat < 0 or seat > 1 or _combat_busy or _winner >= 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+		return unavailable
+	if requested == "survival_ward" and bool(_survival_wards[seat]):
+		return unavailable
+	for slot: Vector3i in _combat_board:
+		if slot.x != seat:
+			continue
+		var unit: Dictionary = _combat_board[slot]
+		var ability: Dictionary = unit.definition.get("ucla35_activated", {})
+		if ability.get("action", "") != requested or unit.live.get("exhausted", false) or unit.live.get("summoning_sick", false):
+			continue
+		if not _priority.can_cast(seat, String(ability.speed)):
+			continue
+		if requested == "push_opposite" and (slot.y >= Dominance.FRONT_COUNT or slot.z != 2 or not _combat_board.has(_opposite_slot(slot)) or _first_reserve_slot(1 - seat).x < 0):
+			continue
+		if int(ability.cost) <= _available_momentum(seat):
+			return slot
+	return unavailable
+
+func _activate_local_ability(seat: int, action := "survival_ward") -> bool:
+	var source := _local_ability_source(seat, action)
+	if source.x < 0 or _animating_entry > 0:
+		return false
+	var unit: Dictionary = _combat_board[source]
+	var ability: Dictionary = unit.definition.ucla35_activated
+	unit.live["exhausted"] = true
+	_spend_local_momentum(seat, int(ability.cost))
+	_render_combat_snapshot(_combat_board, [])
+	var item := {"activated_action": ability.action, "seat": seat, "source": source, "id": _catalog_id(unit.definition)}
+	if action == "push_opposite":
+		var target := _opposite_slot(source)
+		item["target"] = target
+		item["target_id"] = _catalog_id(_combat_board[target].definition)
+	var played := play_priority_card(seat, String(ability.speed), item)
+	_refresh_local()
+	return played
+
+func _response_speeds(seat: int) -> Array:
+	var result: Array = []
+	if _local_ability_source(seat).x >= 0:
+		result.append("instantaneo")
+	var hand := _local_hand(seat)
+	for i in hand.size():
+		if not _legal_targets(seat, i).is_empty():
+			result.append(_card_speed(String(hand[i])))
+	return result
+
+func _local_hand(seat: int) -> Array:
+	var players: Array = _opening.snapshot().players
+	return players[seat].hand if not players.is_empty() else []
+
+func _card_speed(id: String) -> String:
+	return String(CardDB.card(id).get("speed", "lento"))
+
+func _direct_spell_damage(id: String) -> int:
+	for effect: Dictionary in CardDB.card(id).get("effects", []):
+		if effect.get("trigger") == "on_play" and effect.get("action") == "damage":
+			return maxi(0, int(effect.get("amount", 0)))
+	return 0
+
+func _card_cost(id: String) -> int:
+	return int(CardDB.card(id).get("cost", 2 if id == "sentenca_do_badalo" else 0))
+
+func _rush_cost(id: String) -> int:
+	return clampi(int(CardDB.card(id).get("ucla35_rush_cost", 0)), 0, 3)
+
+func _auto_reserve_card(id: String) -> bool:
+	var definition := CardDB.card(id)
+	return definition.get("type", "") == "unit" and String(definition.get("ucla35_direct_deploy", "")).is_empty()
+
+func _can_choose_rush(seat: int, id: String) -> bool:
+	return _rush_cost(id) > 0 and _card_cost(id) + _rush_cost(id) <= _available_momentum(seat)
+
+func _play_selected_into_reserve() -> bool:
+	if _visible_seat < 0 or _selection < 0:
+		return false
+	var hand := _local_hand(_visible_seat)
+	if _selection >= hand.size() or not _auto_reserve_card(String(hand[_selection])):
+		return false
+	var slot := _first_reserve_slot(_visible_seat)
+	return slot.x >= 0 and _play_local_card(_visible_seat, _selection, slot)
+
+func _refresh_rush_option(hand: Array, active_indices: Array) -> void:
+	var extra := _rush_cost(String(hand[_selection])) if _selection >= 0 and _selection < hand.size() else 0
+	var show := _selection in active_indices and extra > 0 and not _combat_busy and _animating_entry == 0
+	_rush_button.visible = show and _drag_index < 0
+	_confirm_reserve_button.hide()
+	_rush_button.size.x = 232.0
+	if not show or (_drag_index >= 0 and _drag_index != _selection):
+		_rush_paid = false
+		_rush_button.set_pressed_no_signal(false)
+		return
+	var id := String(hand[_selection])
+	var enough := _can_choose_rush(_visible_seat, id)
+	_confirm_reserve_button.visible = _rush_button.visible and _auto_reserve_card(id)
+	if _confirm_reserve_button.visible:
+		_rush_button.size.x = 150.0
+	if not enough:
+		_rush_paid = false
+		_rush_button.set_pressed_no_signal(false)
+	_rush_button.disabled = not enough
+	if _confirm_reserve_button.visible:
+		_rush_button.text = ("Rompante (%d) ON" if _rush_paid else "Rompante (%d)") % extra
+	else:
+		_rush_button.text = ("Rompante (%d)  [SIM]" if _rush_paid else "Pagar Rompante (%d)") % extra
+	_rush_button.tooltip_text = "Pague o adicional para entrar pronta na Retaguarda."
+
+func _unit_power(d: Dictionary) -> int:
+	# Temporary playtest baseline. Explicit 3.5 Power wins over migrated UCLA 1 stats.
+	return maxi(1, int(d.get("power", d.get("atk", 1))))
+
+func _repulsion_tax(seat: int, target: Variant) -> int:
+	return Dominance.repulsion_tax(_combat_board, seat, target)
+
+func _available_momentum(seat: int) -> int:
+	return int(_filled[seat]) + int(_temp_orbs[seat])
+
+func _spend_local_momentum(seat: int, cost: int) -> void:
+	var spent_temp := mini(cost, int(_temp_orbs[seat]))
+	_temp_orbs[seat] -= spent_temp
+	_filled[seat] -= cost - spent_temp
+
+func _legal_targets(seat: int, index: int) -> Array:
+	if _combat_busy or _winner >= 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+		return []
+	var hand := _local_hand(seat)
+	if index < 0 or index >= hand.size():
+		return []
+	var id := String(hand[index])
+	if bool(CardDB.card(id).get("unreleased", false)):
+		return []
+	if not _priority.can_cast(seat, _card_speed(id)) or _card_cost(id) > _filled[seat] + _temp_orbs[seat]:
+		return []
+	if id in [OpeningMatch.CRYSTAL, FLOOD]:
+		return [-1]
+	var definition := CardDB.card(id)
+	var targets: Array = []
+	if definition.get("type", "") == "unit":
+		var fronts := Dominance.direct_deploy_fields(_combat_board, seat, String(definition.get("ucla35_direct_deploy", "")))
+		for coordinate: Vector3i in _slots:
+			if coordinate.x == seat and not _combat_board.has(coordinate) and (coordinate.y == Dominance.RESERVE or coordinate.y in fronts):
+				targets.append(coordinate)
+	elif id in DAMAGING_SPELLS:
+		for coordinate: Vector3i in _combat_board:
+			if coordinate.y < Dominance.FRONT_COUNT and (coordinate.x != seat or id == "bola_de_fogo") and _card_cost(id) + _repulsion_tax(seat, coordinate) <= _available_momentum(seat):
+				targets.append(coordinate)
+
+	return targets
+
+func _play_local_card(seat: int, index: int, target: Variant) -> bool:
+	if _animating_entry > 0 or not _legal_targets(seat, index).has(target):
+		return false
+	var id := String(_local_hand(seat)[index])
+	var origin := _hand_origin(seat, index)
+	var cost := _card_cost(id) + _repulsion_tax(seat, target)
+	var extra := _rush_cost(id)
+	var paid: bool = extra > 0 and cost + extra <= _filled[seat] + _temp_orbs[seat] and ((not _hotseat and seat == 1) or (seat == _visible_seat and _selection == index and _rush_paid))
+	if paid:
+		cost += extra
+	_rush_paid = false
+	_rush_button.set_pressed_no_signal(false)
+	_spend_local_momentum(seat, cost)
+	_opening.remove_from_hand(seat, index)
+	if seat == _visible_seat:
+		_selection = -1
+	_clear_drag_ghost()
+	var played := play_priority_card(seat, _card_speed(id), {"seat": seat, "id": id, "target": target, "visual_origin": origin, "rush_paid": paid})
+	_refresh_local()
+	return played
+
+func _resolve_local_card(item: Dictionary) -> void:
+	if item.get("position_action", "") == "countercurrent":
+		var target: Vector3i = item.target
+		if _combat_board.has(target) and _catalog_id(_combat_board[target].definition) == item.target_id:
+			var unit: Dictionary = _combat_board[target]
+			var reduction := mini(int(item.amount), maxi(0, int(unit.power) - int(unit.damage) - 1))
+			if reduction > 0:
+				unit.power -= reduction
+				unit.live["temporary_power"] = int(unit.live.get("temporary_power", 0)) - reduction
+				_render_combat_snapshot(_combat_board, [])
+				if DisplayServer.get_name() != "headless":
+					play_card_effect_fx(item.id, "on_spell_cast", item.source, [target], {"type":"buff"})
+		_refresh_local()
+		return
+	if item.get("activated_action", "") == "push_opposite":
+		var target: Vector3i = item.target
+		if _combat_board.has(target) and _catalog_id(_combat_board[target].definition) == item.target_id:
+			var destination := _first_reserve_slot(target.x)
+			if destination.x >= 0:
+				var origin := _stage_pose(_slots[target])
+				if Dominance.move_by_effect(_combat_board, target, destination):
+					var unit: Dictionary = _combat_board[destination]
+					_render_combat_snapshot(_combat_board, [])
+					_play_ucla1_entry(_catalog_id(unit.definition), unit.definition, origin, _slots[destination])
+					_queue_on_move(target, destination)
+		_refresh_local()
+		return
+	if item.get("activated_action", "") == "survival_ward":
+		_survival_wards[int(item.seat)] = true
+		_refresh_local()
+		return
+	if item.has("move_action"):
+		_resolve_move_effect(item)
+		return
+	if item.has("enter_action"):
+		_resolve_enter_effect(item)
+		return
+	var id := String(item.get("id", ""))
+	var has_fx := id == FLOOD or (id in DAMAGING_SPELLS and _effect_view(item.target) != null)
+	if has_fx and item.has("visual_origin") and DisplayServer.get_name() != "headless":
+		_resolving_card_fx = true
+		_finish_card_with_fx.call_deferred(item)
+	else:
+		_apply_local_card(item)
+
+func _finish_card_with_fx(item: Dictionary) -> void:
+	var id := String(item.id)
+	_play_ucla1_entry(id, CardDB.card(id), item.visual_origin)
+	_refresh_local()
+	await get_tree().create_timer(0.38).timeout
+	if not is_inside_tree():
+		return
+	var impact := 0.0
+	if id == FLOOD:
+		impact = play_card_effect_fx(id, "on_play", int(item.seat), _battlefield_units(), {"type":"destroy", "area":true, "locations":[0,1]})
+	else:
+		impact = play_card_effect_fx(id, "on_play", int(item.seat), [item.target], {"type":"damage"})
+	if impact > 0:
+		await get_tree().create_timer(impact).timeout
+	if not is_inside_tree():
+		return
+	var effect_only := item.duplicate()
+	effect_only.erase("visual_origin")
+	_resolving_card_fx = false
+	_apply_local_card(effect_only)
+	_pump_priority()
+	_schedule_local_ai()
+
+func _battlefield_units() -> Array[Vector3i]:
+	var result: Array[Vector3i] = []
+	for slot: Vector3i in _combat_board:
+		if slot.y < Dominance.FRONT_COUNT:
+			result.append(slot)
+	return result
+
+func _deal_local_effect_damage(seat: int, target: Vector3i, amount: int) -> Dictionary:
+	var hit := Dominance.deal_effect_damage(_combat_board, target, amount, seat != target.x and bool(_survival_wards[target.x]))
+	if hit.get("saved", false):
+		_survival_wards[target.x] = false
+	return hit
+
+func _destroy_from_local_effect(seat: int, target: Vector3i) -> void:
+	if not _combat_board.has(target):
+		return
+	if seat != target.x and bool(_survival_wards[target.x]):
+		_survival_wards[target.x] = false
+		var unit: Dictionary = _combat_board[target]
+		var reduction := maxi(0, int(unit.power) - int(unit.damage) - 1)
+		unit.power -= reduction
+		unit.live["temporary_power"] = int(unit.live.get("temporary_power", 0)) - reduction
+	else:
+		_combat_board.erase(target)
+
+func _apply_local_card(item: Dictionary) -> void:
+	if not item.has("id") or not item.has("seat"):
+		return
+	var id := String(item.id)
+	var seat := int(item.seat)
+	var target = item.target
+	var d := CardDB.card(id).duplicate()
+	if id == OpeningMatch.CRYSTAL:
+		_temp_orbs[seat] += 1
+	elif id == FLOOD:
+		var before := _combat_board.duplicate()
+		for zone in Dominance.FRONT_COUNT:
+			for column in Dominance.CAPACITY:
+				for side in 2:
+					_destroy_from_local_effect(seat, Vector3i(side, zone, column))
+		_record_combat_deaths(before, _combat_board)
+		_graveyards[seat].append(id)
+	elif d.get("type", "") == "unit":
+		if not target is Vector3i or target.x != seat or not _slots.has(target) or _combat_board.has(target):
+			return
+		d["_ucla35_id"] = id
+		set_card_at(target.x, target.y, target.z, d, _unit_power(d), {"summoning_sick": not bool(item.get("rush_paid", false)), "owner": seat})
+	else:
+		var dealt := _direct_spell_damage(id)
+		var did_hit: bool = target is Vector3i and _combat_board.has(target)
+		if target is Vector3i and _combat_board.has(target):
+			var before := _combat_board.duplicate()
+			var hit := _deal_local_effect_damage(seat, target, dealt)
+			dealt = int(hit.damage)
+			target = hit.target
+			if not _combat_board.has(target):
+				_record_combat_deaths(before, _combat_board)
+		if did_hit:
+			_show_strike_impact([{"target": target, "damage": dealt}], _combat_life)
+			if _winner >= 0 and DisplayServer.get_name() != "headless":
+				_result_wait = true
+				get_tree().create_timer(0.48).timeout.connect(func():
+					_result_wait = false
+					_present_game_over())
+		_graveyards[seat].append(id)
+		_refresh_graveyard(seat)
+	_render_combat_snapshot(_combat_board, _combat_life)
+	if item.has("visual_origin"):
+		var landing: Control = _slots.get(target) if d.get("type", "") == "unit" else null
+		_play_ucla1_entry(id, d, item.visual_origin, landing)
+	if d.get("type", "") == "unit":
+		_queue_on_enter(id, target, d.get("ucla35_on_enter", []), bool(item.get("rush_paid", false)))
+		_queue_allied_arrival(target, d)
+	_refresh_local()
+
+func _queue_allied_arrival(arrival: Vector3i, entering: Dictionary) -> void:
+	var tribes: Array = entering.get("tribe", [])
+	var listeners: Array[Dictionary] = []
+	for slot: Vector3i in _battlefield_units():
+		if slot.x != arrival.x or slot == arrival:
+			continue
+		var unit: Dictionary = _combat_board[slot]
+		var effect: Dictionary = unit.definition.get("ucla35_on_ally_enter", {})
+		if effect.is_empty() or bool(unit.live.get("ally_enter_trigger_used", false)):
+			continue
+		if not effect.get("tribe_any", []).any(func(tribe): return tribes.has(tribe)):
+			continue
+		unit.live["ally_enter_trigger_used"] = true
+		listeners.append({"enter_action": effect.action, "amount": int(effect.amount), "source": slot, "id": _catalog_id(unit.definition)})
+	for item: Dictionary in listeners:
+		queue_priority_trigger(item)
+
+## Only adapted 3.5 effects run here; legacy rules are not silently enabled.
+func _queue_on_enter(id: String, source: Vector3i, definitions: Array, rush_paid := false) -> void:
+	# A single Ao Entrar per adapted creature. Its action gets its own item on the Pilha.
+	if definitions.is_empty():
+		return
+	var effect: Dictionary = definitions.front()
+	var item := {"enter_action": effect.action, "id": id, "source": source, "amount": int(effect.amount)}
+	match effect.target:
+		"source_location", "no_choice":
+			queue_priority_trigger(item)
+		"enemy_controlled_field":
+			_queue_targeted_move_effect(item)
+		"adjacent_ally", "exhausted_reserve_ally", "unready_reserve_ally":
+			if effect.target == "exhausted_reserve_ally" and not rush_paid:
+				return
+			var targets := _effect_candidates(item)
+			if targets.is_empty():
+				return
+			if (_hotseat or source.x == 0) and targets.size() > 1:
+				_pending_enter_target = item
+				return
+			var best: Vector3i = targets.front()
+			for candidate: Vector3i in targets:
+				if int(_combat_board[candidate].power) > int(_combat_board[best].power):
+					best = candidate
+			item["target"] = best
+			queue_priority_trigger(item)
+
+func _adjacent_enter_allies(source: Vector3i) -> Array[Vector3i]:
+	var targets: Array[Vector3i] = []
+	for offset: int in [-1, 1]:
+		var adjacent := source + Vector3i(0, 0, offset)
+		if _combat_board.has(adjacent):
+			targets.append(adjacent)
+	return targets
+
+func _queue_on_move(origin: Vector3i, destination: Vector3i, dominated_before := false) -> void:
+	var unit: Dictionary = _combat_board.get(destination, {})
+	var definition: Dictionary = unit.get("definition", {})
+	var effect: Dictionary = definition.get("ucla35_on_move", {})
+	if effect.is_empty() or origin.y == destination.y:
+		return
+	var item := {"move_action": String(effect.action), "source": destination, "origin": origin, "id": _catalog_id(definition)}
+	match item.move_action:
+		"scout_power":
+			if destination.y < Dominance.FRONT_COUNT and _allies_in_zone(destination.x,destination.y,destination).is_empty():
+				queue_priority_trigger(item)
+		"rescue_ally":
+			if origin.y < Dominance.FRONT_COUNT and destination.y == Dominance.RESERVE:
+				_queue_targeted_move_effect(item)
+		"shield_ally", "lower_enemy_power_to_one":
+			if destination.y < Dominance.FRONT_COUNT:
+				_queue_targeted_move_effect(item)
+		"damage_if_precontrolled":
+			if destination.y < Dominance.FRONT_COUNT and dominated_before:
+				item["amount"] = int(effect.get("amount", 0))
+				_queue_targeted_move_effect(item)
+
+func _allies_in_zone(side: int, zone: int, omit: Vector3i) -> Array[Vector3i]:
+	var found: Array[Vector3i] = []
+	for col in Dominance.CAPACITY:
+		var slot := Vector3i(side, zone, col)
+		if slot != omit and _combat_board.has(slot):
+			found.append(slot)
+	return found
+
+func _first_reserve_slot(side: int) -> Vector3i:
+	for col in Dominance.CAPACITY:
+		var slot := Vector3i(side, Dominance.RESERVE, col)
+		if not _combat_board.has(slot):
+			return slot
+	return Vector3i(-1, -1, -1)
+
+func _effect_candidates(item: Dictionary) -> Array[Vector3i]:
+	var source: Vector3i = item.source
+	if item.get("enter_action", "") == "damage_enemy_in_controlled_field":
+		var options: Array[Vector3i] = []
+		var totals := Dominance.totals(_combat_board)
+		for zone in Dominance.FRONT_COUNT:
+			if totals[zone][1 - source.x] > totals[zone][source.x]:
+				options.append_array(_allies_in_zone(1 - source.x, zone, source))
+		return options
+	match item.get("move_action", ""):
+		"rescue_ally":
+			var origin: Vector3i = item.origin
+			if _first_reserve_slot(source.x).x < 0:
+				return []
+			return _allies_in_zone(origin.x, origin.y, origin)
+		"shield_ally":
+			return _allies_in_zone(source.x, source.y, source)
+		"damage_if_precontrolled":
+			return _allies_in_zone(1 - source.x, source.y, source)
+		"lower_enemy_power_to_one":
+			return _power_reduction_targets(source.x, source.y)
+	if item.get("enter_action", "") == "ready_ally_if_enemy_controls_both":
+		var targets: Array[Vector3i] = []
+		if not Dominance.totals(_combat_board).all(func(field): return field[1 - source.x] > field[source.x]):
+			return targets
+		for ally: Vector3i in _allies_in_zone(source.x, Dominance.RESERVE, source):
+			var live: Dictionary = _combat_board[ally].live
+			if bool(live.get("exhausted", false)) or bool(live.get("summoning_sick", false)):
+				targets.append(ally)
+		return targets
+	if item.get("enter_action", "") == "ready_exhausted_reserve_ally":
+		var exhausted: Array[Vector3i] = []
+		for ally: Vector3i in _allies_in_zone(source.x, Dominance.RESERVE, source):
+			var live: Dictionary = _combat_board[ally].live
+			if bool(live.get("exhausted", false)) and not bool(live.get("summoning_sick", false)):
+				exhausted.append(ally)
+		return exhausted
+	return _adjacent_enter_allies(source)
+
+func _power_reduction_targets(side: int, zone: int) -> Array[Vector3i]:
+	var targets: Array[Vector3i] = []
+	if zone < 0 or zone >= Dominance.FRONT_COUNT:
+		return targets
+	for slot: Vector3i in _allies_in_zone(1 - side, zone, Vector3i(-1, -1, -1)):
+		var unit: Dictionary = _combat_board[slot]
+		var current := int(unit.power) - int(unit.damage)
+		if current in [2, 3]:
+			targets.append(slot)
+	return targets
+
+func _queue_targeted_move_effect(item: Dictionary) -> void:
+	var seat: int = item.source.x
+	var targets := _affordable_effect_candidates(item)
+	if targets.is_empty():
+		return
+	if (_hotseat or seat == 0) and targets.size() > 1:
+		_pending_enter_target = item
+		return
+	var chosen: Vector3i = targets.front()
+	for target: Vector3i in targets:
+		var current: Dictionary = _combat_board[target]
+		var best: Dictionary = _combat_board[chosen]
+		if item.get("move_action", "") == "lower_enemy_power_to_one":
+			if int(current.power) - int(current.damage) > int(best.power) - int(best.damage):
+				chosen = target
+		elif int(current.power) > int(best.power) or (item.get("move_action", "") == "shield_ally" and not bool(current.live.get("shield", false)) and bool(best.live.get("shield", false))):
+			chosen = target
+	item["target"] = chosen
+	_spend_local_momentum(seat, _repulsion_tax(seat, chosen))
+	queue_priority_trigger(item)
+
+func _resolve_move_effect(item: Dictionary) -> void:
+	var source: Vector3i = item.source
+	var unit: Dictionary = _combat_board.get(source, {})
+	match item.move_action:
+		"scout_power":
+			if not unit.is_empty() and _catalog_id(unit.definition) == item.id and _allies_in_zone(source.x,source.y,source).is_empty():
+				unit.power += 1
+				unit.live["temporary_power"] = int(unit.live.get("temporary_power", 0)) + 1
+		"lower_enemy_power_to_one":
+			if _effect_candidates(item).has(item.target):
+				var enemy: Dictionary = _combat_board[item.target]
+				var reduction := int(enemy.power) - int(enemy.damage) - 1
+				enemy.power -= reduction
+				enemy.live["temporary_power"] = int(enemy.live.get("temporary_power", 0)) - reduction
+				if DisplayServer.get_name() != "headless":
+					play_card_effect_fx(item.id, "on_move", source, [item.target], {"type":"buff"})
+		"shield_ally":
+			if _effect_candidates(item).has(item.target):
+				var ally: Dictionary = _combat_board[item.target]
+				ally.live["shield"] = true
+				if DisplayServer.get_name() != "headless":
+					play_card_effect_fx(item.id, "on_move", source, [item.target], {"type":"buff"})
+		"damage_if_precontrolled":
+			if _effect_candidates(item).has(item.target):
+				var target: Vector3i = item.target
+				var previous := _combat_board.duplicate()
+				var hit := _deal_local_effect_damage(source.x, target, int(item.amount))
+				if DisplayServer.get_name() != "headless":
+					play_card_effect_fx(item.id, "on_move", source, [target], {"type":"damage"})
+				_show_strike_impact([hit], [])
+				if not _combat_board.has(hit.target):
+					_record_combat_deaths(previous, _combat_board)
+		"rescue_ally":
+			if _effect_candidates(item).has(item.target):
+				var rescued: Vector3i = item.target
+				var landing := _first_reserve_slot(source.x)
+				var old_pose := _stage_pose(_slots[rescued])
+				if not Dominance.move_by_effect(_combat_board, rescued, landing):
+					return
+				var ally: Dictionary = _combat_board[landing]
+				_render_combat_snapshot(_combat_board, [])
+				_play_ucla1_entry(_catalog_id(ally.definition), ally.definition, old_pose, _slots[landing])
+				_queue_on_move(rescued, landing)
+	_render_combat_snapshot(_combat_board, [])
+	_refresh_local()
+
+func _affordable_effect_candidates(item: Dictionary) -> Array[Vector3i]:
+	var seat: int = item.source.x
+	var available := _available_momentum(seat)
+	return _effect_candidates(item).filter(func(target: Vector3i): return _repulsion_tax(seat, target) <= available)
+
+func _choose_enter_target(target: Vector3i) -> bool:
+	if _pending_enter_target.is_empty() or not _affordable_effect_candidates(_pending_enter_target).has(target):
+		return false
+	var item := _pending_enter_target
+	_pending_enter_target = {}
+	item["target"] = target
+	var seat: int = item.source.x
+	_spend_local_momentum(seat, _repulsion_tax(seat, target))
+	queue_priority_trigger(item)
+	_refresh_local()
+	return true
+
+func _controls_any_field(seat: int) -> bool:
+	for field: Array in Dominance.totals(_combat_board):
+		if field[seat] > field[1 - seat]:
+			return true
+	return false
+
+func _resolve_enter_effect(item: Dictionary) -> void:
+	var source: Vector3i = item.source
+	var targets: Array = []
+	var kind := "buff"
+	match item.enter_action:
+		"ready_ally_if_enemy_controls_both":
+			var target: Vector3i = item.target
+			if _effect_candidates(item).has(target):
+				var unit: Dictionary = _combat_board[target]
+				unit.live.erase("summoning_sick")
+				unit.live.erase("exhausted")
+				targets = [target]
+		"damage_enemy_in_controlled_field":
+			if _effect_candidates(item).has(item.target):
+				var target: Vector3i = item.target
+				var previous := _combat_board.duplicate()
+				var hit := _deal_local_effect_damage(source.x, target, int(item.amount))
+				_show_strike_impact([hit], [])
+				if not _combat_board.has(hit.target):
+					_record_combat_deaths(previous, _combat_board)
+				kind = "damage"
+				targets = [target]
+		"rally_field":
+			for target: Vector3i in _allies_in_zone(source.x, source.y, Vector3i(-1, -1, -1)):
+				var ally: Dictionary = _combat_board[target]
+				ally.power += int(item.amount)
+				ally.live["temporary_power"] = int(ally.live.get("temporary_power", 0)) + int(item.amount)
+				targets.append(target)
+		"ready_exhausted_reserve_ally":
+			var target: Vector3i = item.target
+			if _effect_candidates(item).has(target):
+				_combat_board[target].live.erase("exhausted")
+				targets = [target]
+		"grant_armor":
+			var target: Vector3i = item.target
+			if _combat_board.has(target):
+				var unit: Dictionary = _combat_board[target]
+				unit.live["armor_total"] = PositionalCombat.armor_of(unit) + int(item.amount)
+				targets = [target]
+		"power_if_opponent_leads":
+			var self_unit: Dictionary = _combat_board.get(source, {})
+			if not self_unit.is_empty() and _catalog_id(self_unit.definition) == item.id and _controls_any_field(1 - source.x):
+				self_unit.power += int(item.amount)
+				targets = [source]
+		"draw_if_established":
+			if not _allies_in_zone(source.x, Dominance.RESERVE, source).is_empty() and _controls_any_field(source.x):
+				_opening.draw(source.x, int(item.amount))
+		"heal_per_occupied_side":
+			# No player Life in this experiment; Hospitaleira awaits her new identity.
+			pass
+
+	_render_combat_snapshot(_combat_board, _combat_life)
+	if DisplayServer.get_name() != "headless" and not targets.is_empty():
+		play_card_effect_fx(item.id, "on_enter", source, targets, {"type": kind, "locations": [source.y]})
+	_refresh_local()
+
+func _refresh_local() -> void:
+	if not _local_play:
+		return
+	for seat in 2:
+		var row: Array = []
+		for orb in int(_max_orbs[seat]):
+			row.append(orb < int(_filled[seat]))
+		set_momentum(seat, row, _temp_orbs[seat])
+	if _hotseat:
+		_sync_hotseat()
+	var active_indices: Array = []
+	var hand := _local_hand(_visible_seat) if _visible_seat >= 0 else []
+	for i in hand.size():
+		if not _legal_targets(_visible_seat, i).is_empty():
+			active_indices.append(i)
+	if _selection not in active_indices:
+		_selection = -1
+	_refresh_rush_option(hand, active_indices)
+	_activation_button.visible = _visible_seat >= 0 and (_local_ability_source(_visible_seat).x >= 0 or bool(_survival_wards[_visible_seat]))
+	_activation_button.disabled = _animating_entry > 0 or (_visible_seat >= 0 and bool(_survival_wards[_visible_seat]))
+	_activation_button.text = "Proteção de Serene ativa" if _visible_seat >= 0 and bool(_survival_wards[_visible_seat]) else "Ativar Serene (2)"
+	_push_button.visible = _local_ability_source(_visible_seat, "push_opposite").x >= 0
+	_push_button.disabled = _animating_entry > 0
+	_push_button.tooltip_text = "Empurra a criatura à frente para a Retaguarda inimiga."
+	var placement_index := _drag_index if _drag_index >= 0 else _selection
+	var targets := _legal_targets(_visible_seat, placement_index) if _visible_seat >= 0 else []
+	var deployment_rule := ""
+	var auto_reserve := false
+	if placement_index >= 0 and placement_index < hand.size():
+		var id := String(hand[placement_index])
+		deployment_rule = String(CardDB.card(id).get("ucla35_direct_deploy", ""))
+		auto_reserve = _auto_reserve_card(id) and not targets.is_empty()
+		if auto_reserve:
+			targets = [_first_reserve_slot(_visible_seat)]
+	var showing_placement := not deployment_rule.is_empty() and not targets.is_empty()
+	if not _pending_enter_target.is_empty():
+		targets = _affordable_effect_candidates(_pending_enter_target)
+	elif _move_source.x >= 0:
+		targets = Dominance.move_targets(_combat_board, _move_source)
+	_hand_view.set_playable(active_indices, _selection)
+	for coordinate in _slots:
+		var slot = _slots[coordinate]
+		slot.set_drag_glow({}, false)
+		slot.highlighted = coordinate in targets or coordinate == _move_source
+		if slot.occupied:
+			var tax := _repulsion_tax(_visible_seat, coordinate) if _visible_seat >= 0 and coordinate in targets else 0
+			slot.tooltip_text = "Repulsão: +%d Momentum para mirar." % tax if tax > 0 else "Botão direito para inspecionar."
+		elif (showing_placement or auto_reserve) and coordinate in targets:
+			slot.tooltip_text = "Jogar na Retaguarda" if coordinate.y == Dominance.RESERVE else "Jogar direto neste campo"
+		else:
+			slot.tooltip_text = "Espaço livre"
+		slot.queue_redraw()
+	if not _pending_enter_target.is_empty():
+		if _pending_enter_target.get("enter_action", "") == "damage_enemy_in_controlled_field":
+			_turn_hint.text = "Escolha uma criatura inimiga num campo que o oponente controla."
+		elif _pending_enter_target.get("enter_action", "") == "ready_ally_if_enemy_controls_both":
+			_turn_hint.text = "Escolha outra criatura aliada na sua Retaguarda."
+		elif _pending_enter_target.get("enter_action", "") == "ready_exhausted_reserve_ally":
+			_turn_hint.text = "Escolha um aliado exaurido na sua Retaguarda."
+		else:
+			_turn_hint.text = "Escolha uma criatura inimiga." if _pending_enter_target.get("move_action", "") in ["damage_if_precontrolled", "lower_enemy_power_to_one"] else ("Escolha um aliado." if _pending_enter_target.has("move_action") else "Escolha um aliado vizinho.")
+	elif auto_reserve:
+		_turn_hint.text = "Escolha se paga Rompante e clique em Jogar." if _confirm_reserve_button.visible else "Solte na mesa para jogar na Retaguarda."
+	elif showing_placement:
+		var has_field := targets.any(func(target): return target is Vector3i and target.y < Dominance.FRONT_COUNT)
+		var has_reserve := targets.any(func(target): return target is Vector3i and target.y == Dominance.RESERVE)
+		if has_field and has_reserve:
+			_turn_hint.text = "Jogue num campo iluminado ou na Retaguarda."
+		elif has_field:
+			_turn_hint.text = "Jogue num campo iluminado. Retaguarda cheia."
+		else:
+			_turn_hint.text = "Apenas Retaguarda: nenhum campo válido com espaço."
+	elif _move_source.x >= 0:
+		_turn_hint.text = "Escolha o destino."
+	elif _selection >= 0:
+		_turn_hint.text = "Escolha um alvo ou espaço iluminado."
+	else:
+		var active_name := "Sua vez" if _priority.active == 0 else "Vez do adversário"
+		if _hotseat:
+			active_name = "Jogador %d" % (_priority.active + 1) if _priority.offered_seat() < 0 else "Resposta: Jogador %d" % (_priority.offered_seat() + 1)
+		_turn_hint.text = "Turno %d: %s" % [int(_opening.snapshot().turn), active_name]
+	_turn_hint.add_theme_color_override("font_color", Color("#a9d6ff") if _priority.active == 0 else Color("#ffad9a"))
+	_update_combat_button()
+	_update_aim_arrow(get_global_mouse_position())
+	_present_game_over()
+
+func _local_response_offered(_seat: int, _occupied: bool) -> void:
+	_refresh_local()
+	_schedule_local_ai()
+
+func _schedule_local_ai(_ignored: int = -1) -> void:
+	if not _local_play or _hotseat or _ai_pending or _winner >= 0 or _combat_busy or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+		return
+	if _priority.offered_seat() != 1 and (_priority.offered_seat() != -1 or _priority.active != 1):
+		return
+	_ai_pending = true
+	_run_local_ai.call_deferred()
+
+func _run_local_ai() -> void:
+	if _hotseat:
+		return
+	if DisplayServer.get_name() != "headless":
+		await get_tree().create_timer(0.30).timeout
+	_ai_pending = false
+	if not is_inside_tree() or _winner >= 0 or _combat_busy or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+		return
+	var offered := _priority.offered_seat()
+	if _priority.combat_running or (offered != 1 and (offered != -1 or _priority.active != 1)):
+		return
+	if offered == 1 and not _priority.stack.is_empty() and _local_ability_source(1).x >= 0:
+		var threat: Dictionary = _priority.stack.back()
+		var threat_target = threat.get("target")
+		var from_enemy := int(threat.get("seat", threat.get("source", Vector3i(-1, -1, -1)).x)) == 0
+		var protects: bool = from_enemy and threat.get("id", "") == FLOOD and _battlefield_units().any(func(slot): return slot.x == 1)
+		if from_enemy and threat_target is Vector3i and threat_target.x == 1 and _combat_board.has(threat_target):
+			var amount := int(threat.get("amount", _direct_spell_damage(String(threat.get("id", "")))))
+			var preview := Dominance.deal_effect_damage(_combat_board.duplicate(true), threat_target, amount, true)
+			protects = bool(preview.get("saved", false))
+		if protects and _activate_local_ability(1):
+			return
+	var pusher := _local_ability_source(1, "push_opposite")
+	if pusher.x >= 0:
+		var totals: Array = Dominance.totals(_combat_board)[pusher.y]
+		if int(totals[0]) >= int(totals[1]) and _activate_local_ability(1, "push_opposite"):
+			return
+	if _ai_move_ready():
+		return
+	var hand := _local_hand(1)
+	var best := -INF
+	var index := -1
+	var picked: Variant
+	var crystal := -1
+	for i in hand.size():
+		var id := String(hand[i])
+		var targets := _legal_targets(1, i)
+		if id == OpeningMatch.CRYSTAL and not targets.is_empty():
+			crystal = i
+			continue
+		var d := CardDB.card(id)
+		for target in targets:
+			var score := _ai_card_score(d, id, target)
+			if score > best:
+				best = score
+				index = i
+				picked = target
+	if index >= 0 and best > 0:
+		_play_local_card(1, index, picked)
+		_schedule_local_ai()
+	elif crystal >= 0 and hand.any(func(id): return _card_cost(String(id)) == int(_filled[1]) + 1):
+		_play_local_card(1, crystal, -1)
+		_schedule_local_ai()
+	elif offered == 1:
+		pass_response(1)
+		_schedule_local_ai()
+	else:
+		request_combat()
+	_refresh_local()
+
+func _field_pressure(totals: Array) -> float:
+	var won := 0
+	var rank := 0.0
+	for line: Array in totals:
+		var delta := int(line[1]) - int(line[0])
+		won += int(delta > 0)
+		rank += clampf(float(delta), -5.0, 5.0) * 0.55
+	return rank + 3.0 * won + (10.0 if won == 2 else 0.0)
+
+func _ai_move_ready() -> bool:
+	if not _can_move_now(1):
+		return false
+	var totals := Dominance.totals(_combat_board)
+	var best := 0.0
+	var source := Vector3i(-1, -1, -1)
+	var destination := source
+	for slot: Vector3i in _combat_board:
+		if slot.x != 1:
+			continue
+		var unit: Dictionary = _combat_board[slot]
+		for target in Dominance.move_targets(_combat_board, slot):
+			var projection: Array = totals.duplicate(true)
+			if target.y == Dominance.RESERVE:
+				continue
+			var power := maxi(0, int(unit.power) - int(unit.damage))
+			projection[target.y][1] += power
+			if unit.definition.get("ucla35_on_move", {}).get("action", "") == "lower_enemy_power_to_one":
+				var reduction := 0
+				for enemy_slot: Vector3i in _power_reduction_targets(slot.x, target.y):
+					var enemy: Dictionary = _combat_board[enemy_slot]
+					reduction = maxi(reduction, int(enemy.power) - int(enemy.damage) - 1)
+				projection[target.y][0] -= reduction
+			if slot.y < Dominance.FRONT_COUNT:
+				projection[slot.y][1] -= power
+			var value := (0.05 if slot.y == Dominance.RESERVE else 0.0) + _field_pressure(projection) - _field_pressure(totals)
+			if value > best:
+				best = value
+				source = slot
+				destination = target
+	return source.x == 1 and _move_unit(source, destination)
+
+func _ai_card_score(d: Dictionary, id: String, target: Variant) -> float:
+	var totals := Dominance.totals(_combat_board)
+	if id == FLOOD:
+		var own := int(totals[0][1]) + int(totals[1][1])
+		var enemy := int(totals[0][0]) + int(totals[1][0])
+		return maxf(0.0, float(enemy - own) * 0.6 - _field_pressure(totals)) if enemy > 0 else -1.0
+	var projection: Array = totals.duplicate(true)
+	if d.get("type", "") == "unit":
+		var power := _unit_power(d)
+		if target.y == 2:
+			return 1.0 + power * 0.2
+		projection[target.y][1] += power
+		return 7.0 + power * 0.4 + _field_pressure(projection) - _field_pressure(totals) - target.z * 0.01
+	if target is Vector3i and target.x == 0:
+		var preview := _combat_board.duplicate(true)
+		var hit := Dominance.deal_effect_damage(preview, target, _direct_spell_damage(id))
+		var removed := mini(int(hit.damage), int(_combat_board[hit.target].power) - int(_combat_board[hit.target].damage))
+		projection[target.y][0] -= removed
+		return 2.0 + removed + _field_pressure(projection) - _field_pressure(totals) - _repulsion_tax(1, target) * 0.4
+	return -1.0
+
+func _on_local_drag(index: int, point: Vector2) -> void:
+	_move_source = Vector3i(-1, -1, -1)
+	if _visible_seat < 0 or _legal_targets(_visible_seat, index).is_empty():
+		_clear_drag_ghost()
+		return
+	if _drag_index != index:
+		_clear_drag_ghost()
+		_drag_index = index
+		_refresh_local()
+	var id := String(_local_hand(_visible_seat)[index])
+	var d := CardDB.card(id)
+	# Spells aim from the card in the hand; only creatures get a placement preview.
+	if d.get("type", "") != "unit":
+		_update_aim_arrow(point)
+		return
+	if not is_instance_valid(_drag_ghost):
+		_drag_ghost = BoardCard.new()
+		_drag_ghost.z_index = 35
+		_drag_ghost.size = Vector2(104, 147)
+		_canvas.add_child(_drag_ghost)
+		_drag_ghost.present(d, _unit_power(d), index)
+		_drag_ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_drag_ghost.modulate.a = 0.86
+	_drag_ghost.position = _canvas.get_global_transform_with_canvas().affine_inverse() * point - _drag_ghost.size * 0.5
+	_update_aim_arrow(point)
+
+func _clear_drag_ghost() -> void:
+	_drag_index = -1
+	if is_instance_valid(_drag_ghost):
+		_drag_ghost.hide()
+		_drag_ghost.queue_free()
+	_drag_ghost = null
+
+func _on_local_release(index: int, point: Vector2, dragged: bool) -> void:
+	_move_source = Vector3i(-1, -1, -1)
+	_clear_drag_ghost()
+	var targets := _legal_targets(_visible_seat, index) if _visible_seat >= 0 else []
+	if targets.is_empty():
+		_refresh_local()
+		return
+	if dragged:
+		var local_point := _canvas.get_global_transform_with_canvas().affine_inverse() * point
+		if not HAND_PLAY_AREA.has_point(local_point):
+			_refresh_local()
+			return
+	var id := String(_local_hand(_visible_seat)[index])
+	if _auto_reserve_card(id):
+		if not _can_choose_rush(_visible_seat, id):
+			var destination := _first_reserve_slot(_visible_seat)
+			if destination.x >= 0:
+				_play_local_card(_visible_seat, index, destination)
+			return
+		# A funded optional cost needs a decision, never a forced second slot pick.
+	elif dragged:
+		for target in targets:
+			if target is Vector3i and _point_in_control(point, _slots[target]):
+				_play_local_card(_visible_seat, index, target)
+				return
+	if targets == [-1]:
+		_play_local_card(_visible_seat, index, -1)
+		return
+	var next_selection := -1 if _selection == index and not dragged else index
+	if next_selection != _selection:
+		_rush_paid = false
+		_rush_button.set_pressed_no_signal(false)
+	_selection = next_selection
+	_refresh_local()
+
+func _point_in_control(point: Vector2, node: Control) -> bool:
+	return Rect2(Vector2.ZERO, node.size).has_point(node.get_global_transform_with_canvas().affine_inverse() * point)
+
+func _on_player_target(event: InputEvent, side: int) -> void:
+	if _selection < 0:
+		return
+	if ((event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) or event is InputEventScreenTouch) and event.pressed:
+		if _play_local_card(_visible_seat, _selection, side):
+			get_viewport().set_input_as_handled()
+
+func _hand_origin(seat: int, index: int) -> Dictionary:
+	var cards: Array = _hand_view._cards if seat == _visible_seat else _opponent_hand._backs
+	if index >= 0 and index < cards.size():
+		var card: Control = cards[index]
+		return _stage_pose(card)
+	return {"c": Vector2(720, 1100) if seat == _visible_seat else Vector2(1175, 15), "rot": 0.0, "w": 100.0}
+
+func _stage_pose(control: Control) -> Dictionary:
+	var transform := _canvas.get_global_transform_with_canvas().affine_inverse() * control.get_global_transform_with_canvas()
+	return {"c": transform * (control.size * 0.5), "rot": transform.get_rotation(), "w": control.size.x * transform.get_scale().x}
+
+func _pose_flight_card(card: Control, pose: Dictionary) -> void:
+	var zoom: float = pose.w / card.size.x
+	card.pivot_offset = card.size * 0.5
+	card.position = pose.c - card.pivot_offset
+	card.rotation = pose.rot
+	card.scale = Vector2.ONE * zoom
+
+func _make_visual_card(d: Dictionary, power: int, dims: Vector2, live: Dictionary = {}) -> Control:
+	var card := BoardCard.new()
+	card.custom_minimum_size = dims
+	card.size = dims
+	_canvas.add_child(card)
+	card.present(d, power, 0, live)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return card
+
+func _play_ucla1_entry(id: String, d: Dictionary, origin: Dictionary, slot: Control = null) -> void:
+	var is_unit := is_instance_valid(slot)
+	var spell := not is_unit
+	var destination: Dictionary = _stage_pose(slot) if is_unit else {"c": Vector2(720, 524), "rot": 0.0, "w": 136.0}
+	var dims := slot.size if is_unit else Vector2(120, 170)
+	var current := int(slot.card_power) if is_unit else 0
+	var ghost := _make_visual_card(d, current, dims)
+	ghost.name = "HandPlayFlight"
+	ghost.z_index = 31
+	if is_unit:
+		slot.modulate.a = 0.0
+	_animating_entry += 1
+	_pose_flight_card(ghost, origin)
+	# UCLA 1 play animation: cubic, arcing hand-to-slot flight, then a small landing bounce.
+	var quick := DisplayServer.get_name() == "headless"
+	var flight := ghost.create_tween()
+	var travel_time := (0.42 if is_unit else 0.35) if not quick else 0.025
+	var arc := 70.0 if is_unit else 40.0
+	flight.tween_method(func(t: float):
+		var start: Vector2 = origin.c
+		var finish: Vector2 = destination.c
+		var center := start.lerp(finish, t)
+		center.y -= arc * 4.0 * t * (1.0 - t)
+		_pose_flight_card(ghost, {"c": center, "rot": lerp_angle(origin.rot, destination.rot, t), "w": lerpf(origin.w, destination.w, t)}),
+		0.0, 1.0, travel_time).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if is_unit:
+		flight.tween_callback(func():
+			var sfx := get_node_or_null("/root/Sfx")
+			if sfx != null:
+				sfx.play("card_place"))
+		var rest := Vector2.ONE * float(destination.w) / ghost.size.x
+		flight.tween_property(ghost, "scale", rest * 1.10, 0.06 if not quick else 0.01)
+		flight.tween_property(ghost, "scale", rest, 0.10 if not quick else 0.01)
+	elif spell:
+		flight.tween_interval(0.20 if not quick else 0.01)
+		flight.tween_property(ghost, "modulate:a", 0.0, 0.16 if not quick else 0.01)
+	flight.tween_callback(func():
+		if is_instance_valid(slot):
+			slot.modulate.a = 1.0
+		ghost.queue_free()
+		_animating_entry = maxi(0, _animating_entry - 1)
+		_refresh_local()
+		_schedule_local_ai())
+
+func _animate_card_death(coordinate: Vector3i, unit: Dictionary) -> void:
+	var slot: Control = _slots.get(coordinate)
+	var definition: Dictionary = unit.get("definition", {})
+	if not is_instance_valid(slot) or definition.is_empty():
+		return
+	var ghost := _make_visual_card(definition, int(slot.card_power), slot.size)
+	ghost.name = "FallingCard"
+	ghost.z_index = 26
+	# Avoid detached keyword/status icons lingering over the dissolving face.
+	ghost._medals.hide()
+	_pose_flight_card(ghost, _stage_pose(slot))
+	var burn := ShaderMaterial.new()
+	burn.shader = preload("res://scripts/ui/shaders/dissolve.gdshader")
+	burn.set_shader_parameter("size", ghost.size)
+	burn.set_shader_parameter("edge_color", Color("#da8c62") if coordinate.x == 0 else Color("#ff695b"))
+	ghost.material = burn
+	var tween := ghost.create_tween()
+	var duration := 0.06 if DisplayServer.get_name() == "headless" else 0.60
+	tween.tween_method(func(value: float):
+		burn.set_shader_parameter("progress", value), 0.0, 1.0, duration).set_ease(Tween.EASE_IN)
+	tween.tween_callback(ghost.queue_free)
+	if is_instance_valid(_combat_column_focus):
+		_combat_column_fx.append(tween)
+
+func _present_game_over() -> void:
+	if not _local_play or _winner not in [0, 1, 2] or _combat_busy or _animating_entry > 0 or _result_wait or is_instance_valid(_game_over_overlay):
+		return
+	_selection = -1
+	_clear_drag_ghost()
+	_hand_view.set_playable([], -1)
+	var veil := _new_inspection_overlay(false)
+	veil.name = "MatchResult"
+	# Do not allow table clicks through the result screen.
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	_card_overlay = null
+	_game_over_overlay = veil
+	var panel := PanelContainer.new()
+	var style := UITheme.box(Color("#16121b"), 14, Color(UITheme.GOLD, 0.6), 2, 34)
+	style.set_content_margin_all(36)
+	panel.add_theme_stylebox_override("panel", style)
+	var center := CenterContainer.new()
+	center.size = STAGE_SIZE
+	veil.add_child(center)
+	center.add_child(panel)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(520,0)
+	box.add_theme_constant_override("separation", 14)
+	panel.add_child(box)
+	var result := Label.new()
+	result.name = "ResultTitle"
+	result.text = ["VITÓRIA", "DERROTA", "EMPATE"][_winner]
+	if _hotseat and _winner != 2:
+		result.text = "VITÓRIA DO JOGADOR %d" % (_winner + 1)
+	result.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	result.add_theme_font_override("font", UITheme.font("title_bold"))
+	result.add_theme_font_size_override("font_size", 64)
+	var tint: Color = [UITheme.GOLD_LIGHT, Color("#e0a8a0"), Color("#dfe3ec")][_winner]
+	result.add_theme_color_override("font_color", tint)
+	result.add_theme_color_override("font_shadow_color", Color(tint, 0.35))
+	result.add_theme_constant_override("shadow_outline_size", 18)
+	box.add_child(result)
+	var score := Label.new()
+	score.text = "Suas estrelas: %d  ·  Estrelas adversárias: %d" % [int(_stars[0]), int(_stars[1])]
+	if _hotseat:
+		score.text = "Jogador 1: %d  ·  Jogador 2: %d" % [int(_stars[0]), int(_stars[1])]
+	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(score)
+	var back := Button.new()
+	back.name = "ReturnFromResult"
+	back.text = "VOLTAR AO MENU"
+	back.theme_type_variation = &"PrimaryButton"
+	back.custom_minimum_size.y = 54
+	back.pressed.connect(func(): _leave_result.call_deferred())
+	box.add_child(back)
+	back.grab_focus()
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx != null and _winner != 2:
+		sfx.play("victory" if _hotseat or _winner == 0 else "defeat")
+
+func _update_aim_arrow(point: Vector2) -> void:
+	var index := _drag_index if _drag_index >= 0 else _selection
+	var hand := _local_hand(_visible_seat) if _local_play and _visible_seat >= 0 else []
+	var aiming: bool = index >= 0 and index < hand.size() and String(hand[index]) in DAMAGING_SPELLS
+	if not aiming or _combat_busy or _winner >= 0 or _animating_entry > 0 or is_instance_valid(_card_overlay):
+		if is_instance_valid(_aim_arrow):
+			_aim_arrow.hide()
+			_aim_arrow.set_process(false)
+		return
+	if not is_instance_valid(_aim_arrow):
+		_aim_arrow = AimArrow.new()
+		_aim_arrow.name = "TargetingArrow"
+		_canvas.add_child(_aim_arrow)
+	var origin := _hand_origin(_visible_seat,index)
+	_aim_arrow.from = origin.c
+	_aim_arrow.to = _canvas.get_global_transform_with_canvas().affine_inverse() * point
+	var targets := _legal_targets(_visible_seat,index)
+	_aim_arrow.locked = false
+	for target in targets:
+		var node: Control = _slots.get(target) if target is Vector3i else null
+		if is_instance_valid(node) and _point_in_control(point,node):
+			_aim_arrow.locked = true
+			break
+	_aim_arrow.show()
+	_aim_arrow.set_process(true)
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion or event is InputEventScreenDrag:
+		_update_aim_arrow(event.position)
+
+func _leave_result() -> void:
+	leave_after_result.emit()
+
+func _ensure_card_fx() -> bool:
+	if fx_shots != null:
+		return true
+	var library_script := load("res://scripts/ui/fx_library.gd") as Script
+	var casts_script := load("res://scripts/ui/fx_casts.gd") as Script
+	var shots_script := load("res://scripts/ui/fx_shots.gd") as Script
+	var executions_script := load("res://scripts/ui/fx_executions.gd") as Script
+	if not library_script.can_instantiate() or not casts_script.can_instantiate() or not shots_script.can_instantiate() or not executions_script.can_instantiate():
+		return false
+	fx = Control.new()
+	fx.name = "LegacyCardEffects"
+	fx.z_index = 42
+	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_canvas.add_child(fx)
+	table_animator = self
+	var library = library_script.new(self)
+	fx_casts = casts_script.new(self, library)
+	fx_shots = shots_script.new(self, library)
+	fx_executions = executions_script.new(self, library)
+	return true
+
+func _visual_fx_center(control: Control) -> Vector2:
+	if control in _life:
+		return _combat_position(_life.find(control))
+	return _stage_pose(control).c
+
+func _visual_fx_arena() -> Rect2:
+	var area := Rect2()
+	var has_slots := false
+	for key in _slots:
+		if not _fx_locations.is_empty() and key.y not in _fx_locations:
+			continue
+		var card: Control = _slots[key]
+		var transform := _canvas.get_global_transform_with_canvas().affine_inverse() * card.get_global_transform_with_canvas()
+		var rect := transform * Rect2(Vector2.ZERO, card.size)
+		area = area.merge(rect) if has_slots else rect
+		has_slots = true
+	return area
+
+func elem_color(id: String) -> Color:
+	var domains := CardDB.essences_of(CardDB.card(id))
+	return Color(CardDB.essence(domains.front()).get("color", "#ffffff")) if not domains.is_empty() else Color.WHITE
+
+func _effect_view(coordinate: Variant) -> Control:
+	if coordinate is Vector3i:
+		return _slots.get(coordinate)
+	if coordinate is int and coordinate in [0, 1]:
+		var reveal := _canvas.get_node_or_null("HandPlayFlight") as Control
+		return reveal if is_instance_valid(reveal) else _spell_origin
+	return null
+
+## Native effects supply the card, its trigger and its resolved targets.
+## The donor chooses the specific hit_fx/cast_fx, element, boon and area styles.
+func play_card_effect_fx(id: String, trigger: String, source: Variant, targets: Array, event: Dictionary = {}) -> float:
+	var from := _effect_view(source)
+	if from == null or not _ensure_card_fx():
+		return 0.0
+	var aimed: Array[Control] = []
+	var locations: Array = event.get("locations", []).duplicate()
+	for coordinate in targets:
+		var target := _effect_view(coordinate)
+		if target != null:
+			aimed.append(target)
+		if coordinate is Vector3i and coordinate.y not in locations:
+			locations.append(coordinate.y)
+	if aimed.is_empty() and not event.get("area", false):
+		return 0.0
+	var style: String = fx_casts.style_of(id)
+	if fx_casts.is_area(id, trigger) or (event.get("area", false) and style in fx_casts.AREA_STYLES):
+		_fx_locations = locations
+		var time_to_hit: float = fx_casts.area_cast(id, _visual_fx_center(from), 0.0)
+		_fx_locations = []
+		return time_to_hit
+	var kind: String = fx_shots.spell_hit_style(id) if trigger == "on_play" else fx_shots.hit_style_of_card(id)
+	if event.has("type") and fx_shots.is_boon_event(event):
+		kind = "boon"
+	var hue: Color = fx_shots.spell_shot_color(id, elem_color(id).lightened(0.25)) if trigger == "on_play" else fx_shots.bolt_color({"type":"damage"} if event.is_empty() else event)
+	var finish := 0.0
+	for i in aimed.size():
+		var delay := i * 0.11
+		finish = maxf(finish, delay + float(fx_shots.effect_hit(kind, from, aimed[i], delay, hue, i == 0)))
+	return finish

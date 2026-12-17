@@ -21,5 +21,6 @@
     }
   ],
   "text": "Concede +2 de Ataque neste turno e Sobrepujança a uma criatura aliada à sua escolha.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

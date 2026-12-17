@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: destrói até 4 criaturas inimigas com 7 de Ataque ou mais (as de maior Ataque primeiro).",
-  "flavor": "Pedra pequena, pontaria grande. O resto foi consequência."
+  "flavor": "Pedra pequena, pontaria grande. O resto foi consequência.",
+  "unreleased": true
 }

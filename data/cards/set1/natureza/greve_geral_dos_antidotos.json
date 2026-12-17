@@ -19,5 +19,6 @@
     }
   ],
   "text": "No fim do próximo turno de cada jogador, nenhum marcador de Veneno decai (de criaturas e de Líderes): eles ferem, mas ficam.",
-  "flavor": "Em protesto, a cicuta continua no bule."
+  "flavor": "Em protesto, a cicuta continua no bule.",
+  "unreleased": true
 }

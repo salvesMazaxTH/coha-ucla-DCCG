@@ -12,29 +12,19 @@
   "hp": 4,
   "keywords": [],
   "art": "devocao/serene.webp",
-  "activated": {
-    "cost": 2,
-    "speed": "rapido",
-    "exhaust": true,
-    "once_per_turn": true,
-    "text": "Até o fim do próximo turno, a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso.",
-    "effects": [
-      {
-        "action": "arm_survival_ward",
-        "target": "none",
-        "duration": 2
-      }
-    ]
-  },
-  "effects": [
-    { "trigger": "on_turn_start", "action": "buff", "target": "self", "keywords": ["escudo"], "if": "source_unhurt" },
+  "text": "Ao Entrar: se o oponente controlar os dois campos de batalha, apronte outra criatura aliada na sua Retaguarda.\nAo Ativar (2) {instantaneo} (exaure esta criatura): neste turno, a primeira criatura aliada que um efeito inimigo destruiria sobrevive com 1 de Poder atual em vez disso.",
+  "element": "luz",
+  "power": 3,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_turn_start",
-      "action": "heal_full",
-      "target": "all_ally_units",
-      "requires_hp_left": 1
+      "action": "ready_ally_if_enemy_controls_both",
+      "target": "unready_reserve_ally",
+      "amount": 1
     }
   ],
-  "text": "Na Sua Manutenção: se estiver ilesa, esta criatura ganha Escudo. Suas criaturas com exatamente 1 de Vida recuperam toda a Vida.\nAo Ativar (2) {rapido} (exaure esta criatura): Até o fim do próximo turno, a primeira criatura aliada que morreria, seria banida ou sacrificada, ou seu Líder se fosse morrer antes, fica com 1 de Vida em vez disso.",
-  "element": "luz"
+  "ucla35_activated": {
+    "action": "survival_ward",
+    "cost": 2,
+    "speed": "instantaneo"
+  }
 }

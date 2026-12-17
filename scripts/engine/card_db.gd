@@ -16,6 +16,7 @@ const DECK_ACTIONS := ["summon_self"]
 const TYPES := ["unit", "spell", "artifact", "enchantment", "provision"]
 const SPEEDS := ["lento", "rapido", "instantaneo"]
 const DEFAULT_LEADER_HP := 25
+const RETIRED_UCLA35_KEYWORDS := ["voo", "regeneracao", "sobrepujanca"]
 
 
 ## Old identifiers are accepted only when reading persisted decks or deck codes.
@@ -66,6 +67,25 @@ static func _apply_valued_keywords(cd: Dictionary) -> void:
 	cd["keywords"] = plain_keywords
 
 
+static func retired_ucla35_keyword(value: Variant) -> bool:
+	return String(value).to_lower().get_slice(":", 0) in RETIRED_UCLA35_KEYWORDS
+
+
+static func _strip_retired_ucla35_rules(cd: Dictionary, pattern: RegEx) -> void:
+	var keywords: Array = cd.get("keywords", [])
+	cd["keywords"] = keywords.filter(func(kw): return not retired_ucla35_keyword(kw))
+	for key: String in ["text", "rules_text"]:
+		if not cd.get(key, null) is String:
+			continue
+		var clean := PackedStringArray()
+		var original := String(cd[key])
+		for line in original.split("\n"):
+			if pattern.search(line) == null:
+				clean.append(line)
+		var display := "\n".join(clean).strip_edges()
+		cd[key] = "Sem habilidade neste experimento." if display.is_empty() and not original.strip_edges().is_empty() else display
+
+
 static func _load() -> void:
 	_errors.clear()
 	_defs.clear()
@@ -83,6 +103,8 @@ static func _load() -> void:
 			"leaders": { },
 		}
 	_data["cards"] = { }
+	var retired_terms := RegEx.new()
+	retired_terms.compile("(?i)(?<![\\p{L}])(voo|regeneração|sobrepujança)(?![\\p{L}])")
 	for set_key in _data["sets"]:
 		var set_number := int(set_key)
 		for essence_id in _data["essences"]:
@@ -107,6 +129,7 @@ static func _load() -> void:
 					continue
 				if cd.has("rarity"):
 					cd["rarity"] = canonical_rarity(String(cd["rarity"]))
+				_strip_retired_ucla35_rules(cd, retired_terms)
 				_apply_valued_keywords(cd)
 				# Catalog tokens never inherit a cost; only instance copies can have one.
 				if bool(cd.get("token", false)):
@@ -121,6 +144,8 @@ static func _load() -> void:
 		_validate_card(id, _data["cards"][id])
 	for lid in _data["leaders"]:
 		_validate_leader(lid, _data["leaders"][lid])
+	for keyword: String in RETIRED_UCLA35_KEYWORDS:
+		_data["keywords"].erase(keyword)
 
 
 ## Reads every Leader file of one set (data/leaders/set<number>/<id>.json); the id is the file name.

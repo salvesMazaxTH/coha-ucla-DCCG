@@ -27,5 +27,6 @@
   "transform": {
     "into": "yresa_petronika_primordial",
     "cost": 8
-  }
+  },
+  "unreleased": true
 }

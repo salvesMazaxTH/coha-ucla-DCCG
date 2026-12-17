@@ -9,5 +9,6 @@
   "art": "fluxo/agua_restauradora.webp",
   "provision_effect": "flow_restoration",
   "effects": [],
-  "text": "Seu Líder recupera 1 de Vida e você compra 1 carta."
+  "text": "Seu Líder recupera 1 de Vida e você compra 1 carta.",
+  "unreleased": true
 }

@@ -97,9 +97,10 @@ func open(id: String, stage_size: Vector2) -> DecklistView:
 ## Deck name, Leader line, counts by type (left) and the mana curve (right).
 func _header() -> Control:
 	var deck := DeckDB.get_deck(deck_id)
-	var leader := CardDB.leader(deck["leader"])
+	var is_35: bool = deck.get("format", "") == "ucla35"
+	var leader: Dictionary = {} if is_35 else CardDB.leader(deck["leader"])
 	var commander_mode: bool = DeckDB.is_commander_format(deck.get("format", ""))
-	var domains: Array = deck["domains"] if commander_mode else CardDB.leader_essences(leader)
+	var domains: Array = deck["domains"] if commander_mode or is_35 else CardDB.leader_essences(leader)
 	var accent := Color(String(CardDB.essence(domains[0]).get("color", "#8a8f98")))
 
 	var row := HBoxContainer.new()
@@ -111,7 +112,7 @@ func _header() -> Control:
 	texts.add_child(_text("LISTA DO DECK", 15, Color(UITheme.GOLD, 0.9), "title_bold"))
 	texts.add_child(_text(String(deck["name"]), 40, UITheme.GOLD_LIGHT, "title_bold"))
 	var identity := "%s · %d de Vida do Jogador" % [CardDB.essence_names(CardDB.card(deck["commander"])), DeckDB.commander_starting_hp(deck.get("format", ""))] if commander_mode \
-		else "%s · %d de vida · %s" % [leader["name"], CardDB.leader_starting_hp(leader), CardDB.leader_essence_names(leader)]
+		else (CardDB.leader_essence_names({"essences": domains}) if is_35 else "%s · %d de vida · %s" % [leader["name"], CardDB.leader_starting_hp(leader), CardDB.leader_essence_names(leader)])
 	texts.add_child(_text(identity,
 			19, accent.lightened(0.35), "bold"))
 	texts.add_child(_text(_counts_line(), 18, UITheme.TEXT_DIM, "bold"))

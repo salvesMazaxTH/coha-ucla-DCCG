@@ -1,0 +1,81 @@
+extends Control
+## Star shape, scale, palette and award timing adapted from coha-card-rpg.
+const BLUE := Color("#76b9ff")
+const RED := Color("#ff9d8e")
+const GOLD := Color("#ffd342")
+var _stars := [0, 0]
+var _scored := -1
+var _pending := -1
+var _gain: Tween
+var _progress := 1.0:
+	set(value):
+		_progress = value
+		queue_redraw()
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	custom_minimum_size = Vector2(430, 56)
+	resized.connect(queue_redraw)
+
+func set_stars(values: Array, scored: int = -1, pending: int = -1) -> void:
+	_pending = pending
+	for seat in 2:
+		_stars[seat] = clampi(int(values[seat]), 0, 3) if seat < values.size() else 0
+	if scored in [0, 1] and _stars[scored] > 0 and is_inside_tree():
+		if is_instance_valid(_gain):
+			_gain.kill()
+		_scored = scored
+		_progress = 0.0
+		_gain = create_tween()
+		_gain.tween_property(self, "_progress", 1.0, 0.9)
+	elif _scored in [0, 1] and _stars[_scored] == 0:
+		_scored = -1
+	queue_redraw()
+
+func _star(center: Vector2, radius: float, angle: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in 10:
+		var a := -PI / 2.0 + angle + PI * i / 5.0
+		var r := radius if i % 2 == 0 else radius * 0.44
+		points.append(center + Vector2(cos(a), sin(a)) * r)
+	return points
+
+func _draw() -> void:
+	var middle := size * 0.5
+	var shell := StyleBoxFlat.new()
+	shell.bg_color = Color("#141623eb")
+	shell.border_color = Color("#898378")
+	shell.set_border_width_all(1)
+	shell.set_corner_radius_all(12)
+	draw_style_box(shell, Rect2(Vector2.ZERO, size))
+	draw_line(middle - Vector2(0, 14), middle + Vector2(0, 14), Color("#6c6765"), 1.0, true)
+	for seat: int in [0, 1]:
+		var accent := BLUE if seat == 0 else RED
+		var team_x := size.x * (0.25 if seat == 0 else 0.75)
+		var lane := Rect2(Vector2(team_x - 91, middle.y - 22), Vector2(182, 44))
+		draw_rect(lane, Color(accent, 0.065))
+		draw_line(lane.end - Vector2(165, 1), lane.end - Vector2(17, 1), Color(accent, 0.65), 2.0, true)
+		for pip in 3:
+			var center := Vector2(team_x + (pip - 1) * 44, middle.y)
+			var filled: bool = pip < _stars[seat]
+			var pending: bool = seat == _pending and pip == _stars[seat]
+			var factor := 1.0
+			var rotation := 0.0
+			if seat == _scored and pip == _stars[seat] - 1:
+				if _progress < 0.6:
+					factor = lerpf(0.2, 1.5, _progress / 0.6)
+					rotation = lerpf(-PI / 2.0, 0.17, _progress / 0.6)
+				else:
+					factor = lerpf(1.5, 1.0, (_progress - 0.6) / 0.4)
+					rotation = lerpf(0.17, 0.0, (_progress - 0.6) / 0.4)
+			if filled:
+				draw_colored_polygon(_star(center, 20.0 * factor, rotation), Color(GOLD, 0.22))
+			if pending:
+				draw_arc(center, 20.0, -PI / 2.0, PI * 1.5, 32, Color(GOLD, 0.43), 1.3, true)
+			var points := _star(center, 15.5 * factor, rotation)
+			draw_colored_polygon(points, GOLD if filled else (Color("#362b1e") if pending else Color("#5b6072")))
+			var outline := points.duplicate()
+			outline.append(points[0])
+			draw_polyline(outline, Color("#fff2bb") if filled else (GOLD if pending else Color(accent, 0.58)), 1.6 if pending else 1.1, true)
+			if filled:
+				draw_colored_polygon(_star(center + Vector2(0, -2.0 * factor), 8.0 * factor, rotation), Color(1.0, 0.94, 0.68, 0.18))

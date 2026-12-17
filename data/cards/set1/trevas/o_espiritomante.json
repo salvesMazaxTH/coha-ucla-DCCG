@@ -25,5 +25,6 @@
     }
   ],
   "text": "Ao Entrar: revive uma criatura aleatória de custo (4) ou menos do seu cemitério.",
-  "flavor": "Os mortos atendem a quem fala baixo."
+  "flavor": "Os mortos atendem a quem fala baixo.",
+  "unreleased": true
 }

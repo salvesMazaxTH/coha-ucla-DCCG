@@ -25,5 +25,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela recebe 2 marcadores de Veneno.",
-  "flavor": "A teia é só o convite. O jantar já foi servido."
+  "flavor": "A teia é só o convite. O jantar já foi servido.",
+  "unreleased": true
 }

@@ -24,5 +24,6 @@
     }
   ],
   "text": "Ficha: não vai para o cemitério ao morrer.\nNo Fim do Seu Turno: distribui X de dano aleatoriamente entre os inimigos, incluindo o Líder, 1 por vez. X é o Ataque desta criatura (com todos os bônus), mínimo 1.",
-  "flavor": "Ela não sabe distinguir fome de curiosidade."
+  "flavor": "Ela não sabe distinguir fome de curiosidade.",
+  "unreleased": true
 }

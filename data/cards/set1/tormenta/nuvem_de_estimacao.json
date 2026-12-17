@@ -22,5 +22,6 @@
     }
   ],
   "text": "Condicional: sempre que você lançar um feitiço, esta criatura ganha +1 de Ataque permanente.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

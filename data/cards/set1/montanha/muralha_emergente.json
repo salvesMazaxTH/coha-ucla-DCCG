@@ -17,5 +17,6 @@
     }
   ],
   "text": "Concede Armadura 1 permanente a uma criatura aliada à sua escolha.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

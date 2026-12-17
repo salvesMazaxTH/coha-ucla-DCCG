@@ -2,6 +2,18 @@ extends Control
 ## Table screen: menu, board rendering, input state machine, AI driver,
 ## hot-seat pass screen and the full-screen card summary overlay.
 
+@export var ucla35_frontend := false
+const UCLA35_BOARD := preload("res://scenes/ucla35_board.tscn")
+const UCLA35_OPENING := preload("res://scripts/ucla35/opening_match.gd")
+const UCLA35_PREBUILTS := preload("res://data/ucla35/prebuilts.json")
+const UCLA35_BUILDER := "res://scripts/ucla35/local_deck_builder.gd"
+var _ucla35_board: Control
+var _ucla35_builder: Control
+var _ucla35_catalog_overlay: Control
+var _ucla35_deck_pair: Array[String] = []
+var _ucla35_series: RefCounted
+var _ucla35_vs_ai := true
+
 const CommanderWordingScript = preload("res://scripts/ui/commander_wording.gd")
 const ProvocationWarningScript = preload("res://scripts/ui/provocation_warning.gd")
 const AttackArrowScript = preload("res://scripts/ui/attack_arrow.gd")
@@ -323,6 +335,9 @@ func _ready() -> void:
 	_settle_timer.one_shot = true
 	_settle_timer.timeout.connect(_on_table_settled)
 	add_child(_settle_timer)
+	if ucla35_frontend:
+		menu_screens.show_menu()
+		return
 	net = NetClient.new()
 	add_child(net)
 	net.message.connect(_on_net)
@@ -378,7 +393,15 @@ func _fit_viewport() -> void:
 	if motes:
 		motes.position = Vector2(w / 2.0, STAGE_H / 2.0)
 		motes.emission_rect_extents = Vector2(w / 2.0 + 20.0, STAGE_H / 2.0)
+	if is_instance_valid(_ucla35_board):
+		_ucla35_board.position = -position
+		_ucla35_board.size = vp
+		return
 	if changed and layer:
+		if ucla35_frontend:
+			if not is_instance_valid(_ucla35_builder):
+				menu_screens.redraw_ucla35_frontend.call_deferred()
+			return
 		if table.visible and g:
 			render_table.call_deferred()
 		elif not table.visible and not is_instance_valid(deck_builder):
@@ -437,12 +460,156 @@ func clear_match_series() -> void:
 
 
 func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0, best_of_three := false) -> void:
+	if ucla35_frontend:
+		_ucla35_deck_pair.assign([deck_a, deck_b])
+		_ucla35_vs_ai = ai
+		_ucla35_series = MatchSeries.new(first_player) if ai and best_of_three else null
+		_ucla35_start_round(first_player)
+		return
 	clear_match_series()
 	if ai and best_of_three:
 		_offline_series = MatchSeries.new(first_player)
 		_series_decks.assign([deck_a, deck_b])
 	_start_offline_round(ai, deck_a, deck_b, first_player)
 
+
+func _ucla35_deck_ids() -> Array[String]:
+	var ids: Array[String] = []
+	DeckDB.clear_custom("ucla35:")
+	for key in ["farol", "brasa"]:
+		var id := "ucla35:prebuilt:" + String(key)
+		DeckDB.register_ucla35_deck(id, UCLA35_PREBUILTS.data[key], true)
+		ids.append(id)
+	var local_editor := load(UCLA35_BUILDER) as Script if ResourceLoader.exists(UCLA35_BUILDER) else null
+	if local_editor != null and local_editor.can_instantiate():
+		var saved: Dictionary = local_editor.saved_decks()
+		for id: String in saved:
+			var d: Dictionary = saved[id]
+			if not UCLA35_OPENING.validate_deck(d.get("cards", []), d.get("domains", [])).is_empty():
+				continue
+			DeckDB.register_ucla35_deck(id, d, false)
+			ids.append(id)
+	return ids
+
+func _ucla35_open_builder() -> void:
+	var script := load(UCLA35_BUILDER) as Script if ResourceLoader.exists(UCLA35_BUILDER) else null
+	if script == null or not script.can_instantiate():
+		menu_screens.show_menu()
+		show_toast("Editor local indisponível.")
+		return
+	_ucla35_builder = script.new().open(Vector2(stage_w, STAGE_H))
+	_ucla35_builder.closed.connect(func():
+		_ucla35_builder = null
+		menu_screens.show_menu.call_deferred())
+	layer.add_child(_ucla35_builder)
+
+func _ucla35_inspect_catalog_card(id: String) -> void:
+	if is_instance_valid(_ucla35_catalog_overlay):
+		_ucla35_catalog_overlay.queue_free()
+	var veil := ColorRect.new()
+	veil.size = Vector2(stage_w, STAGE_H)
+	veil.color = Color(0, 0, 0, 0.82)
+	veil.z_index = 45
+	veil.gui_input.connect(func(e: InputEvent):
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			_ucla35_close_catalog_card())
+	add_child(veil)
+	_ucla35_catalog_overlay = veil
+	var d := CardDB.card(id)
+	var script := preload("res://scripts/ucla35/board_card_view.gd")
+	CardOverlay.build(veil, stage_w, id, {}, -1, "", 0, {}, false, false,
+		func(scale_factor: float) -> Control:
+			var card := script.new()
+			card.size = Vector2(120, 170) * scale_factor
+			card.ready.connect(func():
+				card.present(d, maxi(1, int(d.get("power", d.get("atk", 1)))) if d.get("type") == "unit" else 0, 0))
+			return card)
+	var close_button := make_button("FECHAR", _ucla35_close_catalog_card)
+	close_button.size = Vector2(150, 52)
+	close_button.position = Vector2(stage_w - 190, 42)
+	veil.add_child(close_button)
+
+func _ucla35_close_catalog_card() -> void:
+	if is_instance_valid(_ucla35_catalog_overlay):
+		_ucla35_catalog_overlay.queue_free()
+	_ucla35_catalog_overlay = null
+
+func _ucla35_start_round(first_seat: int) -> void:
+	var a := DeckDB.get_deck(_ucla35_deck_pair[0])
+	var b := DeckDB.get_deck(_ucla35_deck_pair[1])
+	var board := UCLA35_BOARD.instantiate()
+	board.name = "UCLA35LocalMatch"
+	add_child(board)
+	var errors: Array = board.start_match(a.draw_cards, a.domains, b.draw_cards, b.domains, first_seat, randi())
+	if not errors.is_empty():
+		board.queue_free()
+		menu_screens.show_hub(true, " ".join(errors))
+		return
+	_ucla35_board = board
+	layer.hide()
+	bg.hide()
+	if is_instance_valid(motes):
+		motes.hide()
+	var vp := get_viewport().get_visible_rect().size
+	board.position = -position
+	board.size = vp
+	board.leave_after_result.connect(_ucla35_leave_result)
+	board.combat_finished.connect(_ucla35_round_finished)
+	board.enable_local_play(not _ucla35_vs_ai)
+	var back := make_button("SAIR DA MESA", func(): _ucla35_leave_board(false))
+	back.position = Vector2(48, 952)
+	back.size = Vector2(196, 48)
+	board._canvas.add_child(back)
+	var fullscreen := make_button("Tela cheia (F11)", toggle_fullscreen)
+	fullscreen.position = Vector2(48, 1005)
+	fullscreen.size = Vector2(238, 43)
+	board._canvas.add_child(fullscreen)
+	Sfx.play("card_shuffle")
+	Music.play_match()
+
+func _ucla35_round_finished(winner: int) -> void:
+	if winner < 0 or _ucla35_series == null:
+		return
+	if not _ucla35_series.finish(winner, func(): return randi_range(0,1)):
+		return
+	var panel: Control = _ucla35_board._game_over_overlay
+	if not is_instance_valid(panel):
+		return
+	var button := panel.find_child("ReturnFromResult", true, false) as Button
+	if button != null and _ucla35_series.winner < 0:
+		button.text = "PRÓXIMA PARTIDA"
+	var title := panel.find_child("ResultTitle",true,false) as Label
+	if title != null:
+		var score: Label = make_label("SÉRIE %d × %d" % [_ucla35_series.score[0], _ucla35_series.score[1]], 20, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "bold")
+		title.get_parent().add_child(score)
+		title.get_parent().move_child(score, 1)
+
+func _ucla35_leave_result() -> void:
+	if is_instance_valid(_ucla35_board) and _ucla35_series != null and _ucla35_series.waiting(_ucla35_series.game_no):
+		_ucla35_series.confirm(0, _ucla35_series.game_no)
+		_ucla35_series.confirm(1, _ucla35_series.game_no)
+		if _ucla35_series.advance():
+			remove_child(_ucla35_board)
+			_ucla35_board.queue_free()
+			_ucla35_board = null
+			_ucla35_start_round(_ucla35_series.first_seat)
+			return
+	_ucla35_leave_board(true)
+
+func _ucla35_leave_board(home: bool) -> void:
+	if is_instance_valid(_ucla35_board):
+		remove_child(_ucla35_board)
+		_ucla35_board.queue_free()
+		_ucla35_board = null
+	_ucla35_series = null
+	bg.show()
+	if is_instance_valid(motes):
+		motes.show()
+	Music.stop()
+	if home:
+		menu_screens.show_menu()
+	else:
+		menu_screens.show_hub(true)
 
 func _start_offline_round(ai: bool, deck_a: String, deck_b: String, first_player: int) -> void:
 	if online:
@@ -458,8 +625,6 @@ func _start_offline_round(ai: bool, deck_a: String, deck_b: String, first_player
 	fx_executions.unmade_leader_uids.clear()
 	for i in 2:
 		g.auto_pass[i] = _auto_pass_on() or is_ai(i)
-		if not is_ai(i):
-			g.load_stops(i, _saved_stops())
 	CardDB.reroll_flavor()
 	Sfx.play("card_shuffle")
 	Music.play_match()
@@ -499,6 +664,10 @@ func deck_art_files(deck_ids: Array, own_seat := 0) -> Array:
 		if not DeckDB.has(String(deck_id)):
 			continue
 		var deck := DeckDB.get_deck(String(deck_id))
+		if deck.get("format", "") == "ucla35":
+			for card_id in deck["cards"]:
+				art_files.append(CardDB.card(card_id).get("art", ""))
+			continue
 		var leader_data := CardDB.leader(deck["leader"])
 		art_files.append(leader_data.get("art", ""))
 		var card_ids: Array = deck["cards"].keys()
@@ -592,13 +761,6 @@ func _on_net(m: Dictionary) -> void:
 			g = rs
 			# always resend: a toggle made while disconnected never reached the server
 			rs.set_auto_pass(rs.seat, _auto_pass_on())
-			var saved_stops := _saved_stops()
-			for own_side in [true, false]:
-				var saved_side = saved_stops.get("own" if own_side else "opp", {})
-				if saved_side is Dictionary:
-					for step_key: String in GameState.STOP_STEPS:
-						if (saved_side as Dictionary).has(step_key):
-							rs.set_stop(rs.seat, own_side, step_key, bool(saved_side[step_key]))
 			vs_ai = false
 			online = true
 			Music.play_match() # a reconnect in the middle of a match keeps the music going
@@ -1156,6 +1318,11 @@ func _render_option_prompt() -> void:
 					option[field] = CommanderWordingScript.render_fixed_healing(raw, commander_rules) if option_prompt.get("effect_choice", false) else CommanderWordingScript.render(raw)
 	var source := String(option_prompt.get("card_id", ""))
 	var binary: Dictionary = option_prompt.get("optional_effect", {})
+	if not source.is_empty() and not binary.is_empty() and option_prompt.get("viewing_table", false):
+		table_overlays.render_choice_minimized("      VOLTAR %s ESCOLHA" % char(192), func():
+			option_prompt["viewing_table"] = false
+			render_table())
+		return
 	var pc := make_veil(0.84)
 	if not source.is_empty() and not binary.is_empty():
 		var yes := int(binary["yes"])
@@ -1165,9 +1332,12 @@ func _render_option_prompt() -> void:
 		if detail.is_empty():
 			detail = String(active.get("title", ""))
 		var view := OptionalEffectPrompt.new()
+		var view_table := table_overlays.make_view_table_button(func():
+			option_prompt["viewing_table"] = true
+			render_table())
 		pc.add_child(view.setup(source, detail,
 			func(accepted: bool): _commit_prompt_option(yes if accepted else skip),
-			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules))
+			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules, view_table))
 		center_in_screen.call_deferred(pc)
 		return
 	if not source.is_empty() and options.size() in [2, 3, 4]:
@@ -4115,16 +4285,10 @@ func _render_side() -> void:
 			func():
 				_set_auto_pass(not _auto_pass_on()),
 		)
-		ap.size = Vector2(COL_W - 56.0, 48)
+		ap.size = Vector2(COL_W, 48)
 		ap.tooltip_text = "Pula sozinho as janelas em que você não tem nenhuma jogada válida."
 		table_keeper.keep(layer, "auto_pass_switch", ap, [ap_on])
 	ap.position = Vector2(col_x, 772.0 + BOT)
-	# next to it, the "Paradas" button: which steps the game stops at even when nothing is playable
-	var stops_button: Button = _kept_piece("stops_button", [0])
-	if stops_button == null:
-		stops_button = _stops_icon_button(48.0)
-		table_keeper.keep(layer, "stops_button", stops_button, [0])
-	stops_button.position = Vector2(col_x + COL_W - 48.0, 772.0 + BOT)
 	var half := (COL_W - 8.0) / 2.0
 	# during the match "Menu" opens the pause menu (settings, concede, leave); once it is over there is nothing left to pause
 	var match_over := g.phase == "over"
@@ -5481,6 +5645,19 @@ func _on_dev_tool_action(action: String, parameters: Dictionary) -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if ucla35_frontend and is_instance_valid(_ucla35_board):
+		if e is InputEventKey and e.pressed and not e.echo:
+			if e.keycode == KEY_F11:
+				toggle_fullscreen()
+				get_viewport().set_input_as_handled()
+			elif e.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not _ucla35_board._combat_button.disabled and not is_instance_valid(_ucla35_board._card_overlay) and not is_instance_valid(_ucla35_board._game_over_overlay):
+				_ucla35_board._combat_button.pressed.emit()
+				get_viewport().set_input_as_handled()
+		return
+	if ucla35_frontend and is_instance_valid(_ucla35_catalog_overlay) and e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+		_ucla35_close_catalog_card()
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F12 and dev_mode_enabled:
 		_toggle_dev_tools()
 		get_viewport().set_input_as_handled()
@@ -5617,6 +5794,8 @@ func _aim_release(gp := Vector2.INF, from_touch := false) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if ucla35_frontend and is_instance_valid(_ucla35_board):
+		return
 	if is_instance_valid(concede_view):
 		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and g and not overlay:
@@ -6836,64 +7015,6 @@ func _trigger_pill_text(trigger_as: String) -> String:
 	var names := { "on_death": "AO MORRER", "on_attack": "AO ATACAR", "on_enter": "AO ENTRAR", "on_cast": "AO CONJURAR" }
 	var catalog_label := String(CardDB.data()["triggers"].get(trigger_as, {}).get("name", "GATILHO"))
 	return String(names.get(trigger_as, catalog_label.to_upper()))
-
-
-func _saved_stops() -> Dictionary:
-	var cf := ConfigFile.new()
-	if cf.load("user://settings.cfg") != Error.OK:
-		return {}
-	var saved = cf.get_value("game", "stops", {})
-	return saved if saved is Dictionary else {}
-
-
-func set_stop_setting(own: bool, step_key: String, on: bool) -> void:
-	var saved := _saved_stops()
-	var side: Dictionary = saved.get("own" if own else "opp", {})
-	side[step_key] = on
-	saved["own" if own else "opp"] = side
-	var cf := ConfigFile.new()
-	cf.load("user://settings.cfg")
-	cf.set_value("game", "stops", saved)
-	cf.save("user://settings.cfg")
-	if g == null:
-		return
-	if g is RemoteState:
-		g.set_stop(viewer, own, step_key, on)
-		render_table()
-		return
-	var ev := []
-	for i in 2:
-		if not is_ai(i):
-			ev += g.set_stop(i, own, step_key, on)
-	if not ev.is_empty():
-		for e in ev:
-			chronicle_log.log_event(e)
-		_show_events(ev)
-	else:
-		render_table()
-
-
-func _stops_icon_button(button_size: float) -> Button:
-	var button := Button.new()
-	button.custom_minimum_size = Vector2(button_size, button_size)
-	button.size = Vector2(button_size, button_size)
-	button.tooltip_text = "Paradas: escolha em quais fases o jogo para para você, mesmo com algo jogável."
-	var icon := Control.new()
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icon.position = Vector2(button_size / 2.0, button_size / 2.0)
-	icon.draw.connect(
-		func():
-			for i in 4:
-				var x := -12.0 + i * 6.5
-				var raised := i == 1
-				icon.draw_rect(
-					Rect2(x, -9.0 if raised else 2.0, 4.5, 18.0 if raised else 4.0),
-					UITheme.GOLD_LIGHT if raised else Color(UITheme.TEXT, 0.55),
-				)
-	)
-	button.add_child(icon)
-	button.pressed.connect(table_overlays.open_stops_menu)
-	return button
 
 
 # ---------------------------------------------------------------- log

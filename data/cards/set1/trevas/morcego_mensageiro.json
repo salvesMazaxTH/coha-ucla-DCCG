@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela recebe 1 marcador de Sangramento.",
-  "flavor": "Entrega o recado na jugular. Gorjeta é por sua conta."
+  "flavor": "Entrega o recado na jugular. Gorjeta é por sua conta.",
+  "unreleased": true
 }

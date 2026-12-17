@@ -14,6 +14,8 @@ extends RefCounted
 ## is where the Encarnação waits before being cast: it has no card there, so its listening effects run
 ## at once instead of being queued, and can only do things that need no target (modify_cost).
 
+const ShieldCounterEffectScript = preload("res://scripts/engine/effects/optional_shield_counter_effect.gd")
+
 const ZONES := ["board", "relics", "enchantments", "hand", "deck", "graveyard", "banished", "exile"]
 const SANCTUARY := "sanctuary"
 ## The zone of an equipment while a unit wears it: the card is in no list of the player, it hangs from its unit.
@@ -226,6 +228,8 @@ func _offer(card: Card, effect: Effect, event: GameEvent) -> void:
 	# intervening-if: checked now, and again by _run_effects right before the effect applies
 	if effect.condition != null and not effect.condition.check(context):
 		return
+	if effect.action == "offer_shield_counter" and not ShieldCounterEffectScript.can_offer(game, card, event):
+		return
 	if effect.one_copy_per_event:
 		if _last_event_answered_by_card_id.get(card.card_id) == event:
 			return # an older copy of this card already reacted to this very event
@@ -234,7 +238,9 @@ func _offer(card: Card, effect: Effect, event: GameEvent) -> void:
 		var index := CardDB.def(card.card_id).effects().find(effect)
 		if card.used_turn.get(index, -1) == game.turn:
 			return
-		card.used_turn[index] = game.turn
+		# Optional payments spend their use only if the player accepts the offer.
+		if effect.action not in ["offer_event_drain", "offer_shield_counter"]:
+			card.used_turn[index] = game.turn
 	if effect.once_per_zone:
 		var zone_index := CardDB.def(card.card_id).effects().find(effect)
 		if card.zone_used_effects.has(zone_index):

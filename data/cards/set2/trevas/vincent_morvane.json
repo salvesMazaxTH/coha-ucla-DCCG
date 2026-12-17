@@ -30,5 +30,6 @@
     }
   ],
   "text": "Ao Entrar: você pode devolver outra criatura aliada à sua mão; ela custa (2) a menos neste turno.\nAo Morrer: volta para a sua mão e passa a custar (1) a mais.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

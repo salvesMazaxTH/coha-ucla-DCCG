@@ -12,5 +12,6 @@
   ],
   "text": "Causa 3 de dano a uma criatura inimiga à sua escolha.",
   "flavor": "",
-  "art": "montanha/golpe_de_marreta.webp"
+  "art": "montanha/golpe_de_marreta.webp",
+  "unreleased": true
 }

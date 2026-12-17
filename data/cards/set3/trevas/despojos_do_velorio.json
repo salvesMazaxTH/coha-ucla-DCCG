@@ -9,5 +9,6 @@
   "art": "trevas/despojos_do_velorio.webp",
   "provision_effect": "grave_stock",
   "effects": [],
-  "text": "Põe as 2 cartas do topo do seu deck no seu cemitério."
+  "text": "Põe as 2 cartas do topo do seu deck no seu cemitério.",
+  "unreleased": true
 }

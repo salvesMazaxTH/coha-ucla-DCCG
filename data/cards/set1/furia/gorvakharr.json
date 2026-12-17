@@ -18,5 +18,6 @@
     {"trigger": "on_deal_combat_damage", "only_if_target_dies": true, "action": "put_counters", "target": "self", "amount": 1}
   ],
   "text": "Condicional: quando esta criatura destrói uma criatura em combate, ela recebe 1 marcador +1/+1.",
-  "flavor": "O banquete de cinzas nunca termina."
+  "flavor": "O banquete de cinzas nunca termina.",
+  "unreleased": true
 }

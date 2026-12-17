@@ -13,18 +13,11 @@
   "atk": 2,
   "hp": 2,
   "keywords": [
-    "voo"
+    "mobilidade"
   ],
   "art": "furia/fenix_menor.webp",
-  "effects": [
-    {
-      "trigger": "on_death",
-      "action": "summon_delayed",
-      "target": "none",
-      "card": "fenix_menor_ficha",
-      "turns": 1
-    }
-  ],
-  "text": "Ao Morrer: no início do próximo turno, invoque uma Fênix Menor (Ficha 1/1 com Voo) em uma posição aleatória na sua fileira.",
-  "flavor": ""
+  "text": "Ao Ser Destruída (1x por partida): Recoloque esta carta no primeiro espaço livre da sua Retaguarda no início do seu próximo turno.",
+  "flavor": "",
+  "power": 2,
+  "ucla35_rebirth": true
 }

@@ -20,5 +20,6 @@
       "target": "own_leader"
     }
   ],
-  "text": "Condicional (1x por turno): quando um artefato entra sob seu controle, você compra 1 carta."
+  "text": "Condicional (1x por turno): quando um artefato entra sob seu controle, você compra 1 carta.",
+  "unreleased": true
 }

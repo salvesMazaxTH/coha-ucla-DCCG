@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: cada jogador pode devolver à própria mão dois artefatos que controla: dois artefatos equipados ou um artefato equipado e uma criatura Artefato. Depois, destrói todos os artefatos.",
-  "flavor": "Dois itens na lista. O resto já era perda."
+  "flavor": "Dois itens na lista. O resto já era perda.",
+  "unreleased": true
 }

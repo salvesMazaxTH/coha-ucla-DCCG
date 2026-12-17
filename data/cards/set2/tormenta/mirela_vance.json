@@ -20,5 +20,6 @@
       "heal_full": true
     }
   ],
-  "text": "Ao Entrar: você pode escolher um Líder; a Vida máxima dele passa a ser 15 e nenhum efeito pode alterá-la pelo resto da partida. Depois, ele recupera toda a Vida."
+  "text": "Ao Entrar: você pode escolher um Líder; a Vida máxima dele passa a ser 15 e nenhum efeito pode alterá-la pelo resto da partida. Depois, ele recupera toda a Vida.",
+  "unreleased": true
 }

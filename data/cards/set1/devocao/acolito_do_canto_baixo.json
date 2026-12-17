@@ -2,22 +2,26 @@
   "name": "Acólito do Canto Baixo",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "uncommon",
   "essence": "devocao",
   "cost": 1,
   "atk": 0,
   "hp": 5,
-  "keywords": ["provocacao", "pacifista"],
-  "art": "devocao/acolito_do_canto_baixo.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "buff",
-      "target": "other_ally_unit",
-      "armor": 1
-    }
+  "keywords": [
+    "provocacao"
   ],
-  "text": "Ao Entrar: você pode conceder Armadura 1 permanente a outra criatura aliada à sua escolha.",
-  "flavor": "Ele canta tão baixinho que o hino só chega a quem está do lado."
+  "art": "devocao/acolito_do_canto_baixo.webp",
+  "text": "Ao Entrar: Conceda Armadura 1 a outra criatura aliada em uma coluna vizinha deste Local.",
+  "flavor": "Ele canta tão baixinho que o hino só chega a quem está do lado.",
+  "power": 1,
+  "ucla35_on_enter": [
+    {
+      "action": "grant_armor",
+      "target": "adjacent_ally",
+      "amount": 1
+    }
+  ]
 }

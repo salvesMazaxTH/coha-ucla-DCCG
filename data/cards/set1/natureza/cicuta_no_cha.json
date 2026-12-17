@@ -18,5 +18,6 @@
     }
   ],
   "text": "Dá 1 marcador de Veneno a todas as criaturas inimigas.",
-  "flavor": "Aceita um biscoitinho?"
+  "flavor": "Aceita um biscoitinho?",
+  "unreleased": true
 }

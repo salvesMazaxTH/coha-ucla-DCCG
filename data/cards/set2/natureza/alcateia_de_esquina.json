@@ -11,5 +11,6 @@
     { "trigger": "on_play", "action": "buff", "target": "all_ally_units", "only_tribe": ["cao"], "atk": 1, "hp": 2 }
   ],
   "text": "Concede +1/+2 permanente aos seus Cães.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

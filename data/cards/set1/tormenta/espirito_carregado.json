@@ -31,5 +31,6 @@
     }
   ],
   "text": "Ao Entrar: se não tiver mais orbes de Momentum que o oponente, ganhe 1 orbe de Momentum vazio.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

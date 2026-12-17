@@ -24,19 +24,24 @@ const MODIFIERS_MAX_WIDTH := 300.0
 ## Returns the x where the text panel starts, so Main can put its action buttons below it.
 ## `instance` is the live card state ({} for a card that is not on the table).
 static func build(parent: Control, stage_width: float, card_id: String, instance: Dictionary = {},
-		cost_override: int = -1, text_suffix: String = "", snowball_level: int = 0, text_bonuses: Dictionary = {}, commander_rules := false, show_related := true) -> float:
+		cost_override: int = -1, text_suffix: String = "", snowball_level: int = 0, text_bonuses: Dictionary = {}, commander_rules := false, show_related := true, face_builder := Callable()) -> float:
 	var modifier_rows := StatModifiersPanel.rows_for(card_id, instance)
 	var card_scale := big_card_scale(stage_width, not modifier_rows.is_empty())
 	if instance.has("board_healing_badge"):
 		instance = instance.duplicate()
 		instance.erase("board_healing_badge")
-	var big := CardView.new().setup(card_id, instance, card_scale)
-	big.show_rapidez_badge_in_overlay = true
-	big.cost_override = cost_override
-	big.text_suffix = text_suffix
-	big.snowball_level = snowball_level
-	big.text_bonuses = text_bonuses
-	big.commander_rules = commander_rules
+	var big: Control
+	if face_builder.is_valid():
+		big = face_builder.call(card_scale)
+	else:
+		var legacy := CardView.new().setup(card_id, instance, card_scale)
+		legacy.show_rapidez_badge_in_overlay = true
+		legacy.cost_override = cost_override
+		legacy.text_suffix = text_suffix
+		legacy.snowball_level = snowball_level
+		legacy.text_bonuses = text_bonuses
+		legacy.commander_rules = commander_rules
+		big = legacy
 	big.position = big_card_position(stage_width, card_scale)
 	big.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(big)

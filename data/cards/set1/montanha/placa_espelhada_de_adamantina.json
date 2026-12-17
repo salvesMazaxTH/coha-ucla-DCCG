@@ -17,5 +17,6 @@
   "effects": [],
   "text": "Equipar (1): concede +1/+3 e Reflexão à criatura equipada.",
   "flavor": "",
-  "art": "montanha/placa_espelhada_de_adamantina.webp"
+  "art": "montanha/placa_espelhada_de_adamantina.webp",
+  "unreleased": true
 }

@@ -19,5 +19,6 @@
     }
   ],
   "text": "Uma criatura aliada ou seu Líder, à sua escolha, recupera 3 de Vida. O alvo perde Veneno, Sangramento e Queimadura. Se sobrar cura, ganha +1 de Vida máxima permanente.",
-  "flavor": "Quando o copo enche, a luz continua. Alguém precisa de copo maior."
+  "flavor": "Quando o copo enche, a luz continua. Alguém precisa de copo maior.",
+  "unreleased": true
 }

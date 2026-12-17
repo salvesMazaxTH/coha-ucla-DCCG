@@ -16,5 +16,6 @@
   ],
   "text": "Ao Entrar: mói 2 cartas do deck do oponente. Concede Armadura 1 permanente a todas as suas criaturas.",
   "flavor": "Ele pegou um homem de carne e devolveu uma montanha de ferro-adamantino.",
-  "art": "montanha/karuun.webp"
+  "art": "montanha/karuun.webp",
+  "unreleased": true
 }

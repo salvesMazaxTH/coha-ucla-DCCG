@@ -24,5 +24,6 @@
     }
   ],
   "text": "Ao Entrar: cria e invoca uma criatura Mítica aleatória de outro nome, de qualquer custo e Domínio.",
-  "flavor": "Se couber pela porta, pode entrar."
+  "flavor": "Se couber pela porta, pode entrar.",
+  "unreleased": true
 }

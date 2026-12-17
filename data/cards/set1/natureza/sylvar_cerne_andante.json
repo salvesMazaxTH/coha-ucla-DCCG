@@ -34,5 +34,6 @@
     }
   ],
   "text": "Ao Entrar: invoca duas cópias de Mudinha do Dossel (ficha 0/1). Concede +2/+2 neste turno às suas outras criaturas.",
-  "flavor": "Ele não acordou. A floresta inteira apenas decidiu andar."
+  "flavor": "Ele não acordou. A floresta inteira apenas decidiu andar.",
+  "unreleased": true
 }

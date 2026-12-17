@@ -71,5 +71,6 @@
   ],
   "text": "Condicional (3x por turno): quando uma criatura inimiga ataca ou bloqueia, ela sofre 1 de dano antes do dano de combate. Na 3ª vez do turno, o dano é 3.",
   "flavor": "",
-  "conditional_uses_per_turn": 3
+  "conditional_uses_per_turn": 3,
+  "unreleased": true
 }

@@ -19,5 +19,6 @@
   "adjacent_armor": 1,
   "effects": [],
   "text": "Ficha. Esta criatura ganha +1/+2 e Armadura 1 para cada Stoneward fundido nela.\nConstante: criaturas aliadas adjacentes a ela têm Armadura 1.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

@@ -22,5 +22,6 @@
     }
   ],
   "text": "Destrói uma criatura à sua escolha; causa 2 de dano a cada Líder.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

@@ -28,5 +28,6 @@
     }
   ],
   "text": "Constante: enquanto você controlar outra criatura com Ataque 5 ou mais, esta criatura pode atacar e bloquear apesar de Inerte.",
-  "flavor": "Onde seu séquito finca raízes, a própria morte obedece à estação."
+  "flavor": "Onde seu séquito finca raízes, a própria morte obedece à estação.",
+  "unreleased": true
 }

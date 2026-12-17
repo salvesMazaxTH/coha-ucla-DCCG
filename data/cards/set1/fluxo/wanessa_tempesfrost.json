@@ -28,5 +28,6 @@
     }
   ],
   "text": "Ao Transformar: congela todas as criaturas inimigas.\nAo Atacar: lança uma Bola de Neve no alvo do ataque.",
-  "flavor": "A tempestade não pede licença."
+  "flavor": "A tempestade não pede licença.",
+  "unreleased": true
 }

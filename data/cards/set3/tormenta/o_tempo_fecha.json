@@ -39,5 +39,6 @@
     }
   ],
   "text": "No Fim do Seu Turno: se sobraram pelo menos 2 orbes de Momentum, causa 2 de dano a uma criatura inimiga aleatória e recarrega 1 de Bateria.",
-  "flavor": "Até as cigarras fizeram silêncio."
+  "flavor": "Até as cigarras fizeram silêncio.",
+  "unreleased": true
 }

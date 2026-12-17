@@ -25,5 +25,6 @@
       "bottom_on_miss": true
     }
   ],
-  "text": "Cria um Tesouro (ficha de Artefato). Você pode revelar um Pirata das 4 cartas do topo do deck e pô-lo na mão. As demais vão ao fundo do deck."
+  "text": "Cria um Tesouro (ficha de Artefato). Você pode revelar um Pirata das 4 cartas do topo do deck e pô-lo na mão. As demais vão ao fundo do deck.",
+  "unreleased": true
 }

@@ -26,5 +26,6 @@
     }
   ],
   "text": "Única.\nNo deck: no fim do seu turno, se você jogou neste turno uma carta de custo (2) ou com Ataque ou Vida exatamente 2 e pode pagar 2 (primeiro com a Bateria, depois com orbes de Momentum), você paga esse custo e esta carta sai do deck e entra em campo.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

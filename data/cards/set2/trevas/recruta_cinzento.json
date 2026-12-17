@@ -14,5 +14,6 @@
     { "trigger": "on_death", "action": "damage", "target": "random_enemy_unit", "amount": 1 }
   ],
   "text": "Ao Morrer: causa 1 de dano a uma criatura inimiga aleatória.",
-  "flavor": "Entrou na Revoada sem nome e saiu dela com um último golpe."
+  "flavor": "Entrou na Revoada sem nome e saiu dela com um último golpe.",
+  "unreleased": true
 }

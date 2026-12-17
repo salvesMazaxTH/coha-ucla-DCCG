@@ -18,5 +18,6 @@
   "equipped_mechanical_hp": 1,
   "text": "Equipar (1): Concede +1 de Vida se a criatura equipada for Robô ou Criatura Artefato.\nCondicional: Se outro artefato aliado fosse perder a última Durabilidade, destrói esta Engrenagem e deixa o outro com 1.",
   "flavor": "Não era uma peça sobrando. Era uma peça esperando.",
-  "art": "montanha/engrenagem_solta.webp"
+  "art": "montanha/engrenagem_solta.webp",
+  "unreleased": true
 }

@@ -8,11 +8,12 @@
   "cost": 1,
   "atk": 1,
   "hp": 2,
-  "keywords": [
-    "vigilancia"
-  ],
+  "keywords": [],
   "art": "furia/batedor_das_cinzas.webp",
-  "effects": [],
-  "text": "",
-  "flavor": ""
+  "text": "Ao Mover: se moveu para um campo sem outros aliados, esta criatura recebe +1 de Poder até a checagem de controle deste turno.",
+  "flavor": "",
+  "power": 1,
+  "ucla35_on_move": {
+    "action": "scout_power"
+  }
 }

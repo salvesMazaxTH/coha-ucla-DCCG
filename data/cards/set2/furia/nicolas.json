@@ -39,5 +39,6 @@
     }
   ],
   "text": "Ao Ser Bloqueada: você escolhe um — causa 4 de dano a outra criatura inimiga à sua escolha; ou causa 3 de dano à bloqueadora, que recebe Queimadura.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

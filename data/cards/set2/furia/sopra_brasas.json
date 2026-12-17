@@ -26,5 +26,6 @@
     }
   ],
   "text": "Ao Entrar: causa 1 de dano ao Líder inimigo.",
-  "flavor": "Antes de qualquer discurso, um sopro. Argumento é com ele."
+  "flavor": "Antes de qualquer discurso, um sopro. Argumento é com ele.",
+  "unreleased": true
 }

@@ -51,5 +51,6 @@
       }
     ]
   },
-  "text": "Ao Entrar: Invoca Noviço do Cerne (ficha 1/2).\nAo Ativar (1) {instantaneo} (1x por turno): Transfere seu Escudo a outra bloqueadora aliada. Se ela sobreviver ao combate, coloca um marcador +1/+1 nela.\nNo Fim do Turno Inimigo: Se outra aliada bloqueou e sobreviveu ao combate neste turno, ganha Escudo."
+  "text": "Ao Entrar: Invoca Noviço do Cerne (ficha 1/2).\nAo Ativar (1) {instantaneo} (1x por turno): Transfere seu Escudo a outra bloqueadora aliada. Se ela sobreviver ao combate, coloca um marcador +1/+1 nela.\nNo Fim do Turno Inimigo: Se outra aliada bloqueou e sobreviveu ao combate neste turno, ganha Escudo.",
+  "unreleased": true
 }

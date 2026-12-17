@@ -15,5 +15,6 @@
   "set": 3,
   "type": "unit",
   "essence": "natureza",
-  "art": "natureza/lobo_de_guarda.webp"
+  "art": "natureza/lobo_de_guarda.webp",
+  "unreleased": true
 }

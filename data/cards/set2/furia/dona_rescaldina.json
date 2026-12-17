@@ -31,5 +31,6 @@
     }
   ],
   "text": "Ao Entrar: seu Líder recupera 3 de Vida e você pode escolher uma criatura inimiga; ela sofre 3 de dano.",
-  "flavor": "Sopra a sopa, apaga a vela e acende a briga. Tudo no mesmo fôlego."
+  "flavor": "Sopra a sopa, apaga a vela e acende a briga. Tudo no mesmo fôlego.",
+  "unreleased": true
 }

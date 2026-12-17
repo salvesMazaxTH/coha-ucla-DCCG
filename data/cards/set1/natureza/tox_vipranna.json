@@ -59,5 +59,6 @@
     }
   ],
   "text": "Ao Entrar: Pode pôr 2 marcadores de Veneno na criatura inimiga escolhida.\nCondicional (até 10 de Vida recuperada por turno): Quando Veneno fere uma criatura inimiga ou o Líder inimigo, seu Líder recupera metade do dano (arredondada para cima, mínimo 2). Tox ganha +1 de Vida até o início do seu próximo turno.",
-  "flavor": "A rainha não mata ninguém. Ela só deixa o jardim crescer devagar dentro de você."
+  "flavor": "A rainha não mata ninguém. Ela só deixa o jardim crescer devagar dentro de você.",
+  "unreleased": true
 }

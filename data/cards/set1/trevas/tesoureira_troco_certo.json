@@ -28,5 +28,6 @@
     }
   ],
   "text": "Ao Morrer um Aliado (uma vez por turno): compre 1 carta e depois descarte 1 carta.",
-  "flavor": "Cobra a entrada do enterro e devolve o troco dos que choram."
+  "flavor": "Cobra a entrada do enterro e devolve o troco dos que choram.",
+  "unreleased": true
 }

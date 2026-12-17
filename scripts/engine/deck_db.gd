@@ -91,7 +91,7 @@ static func _load_commander_prebuilts(path: String, format: String, ordered: Arr
 		if not parsed is Dictionary or parsed.get("format", COMMANDER_FORMAT) != format:
 			push_warning("Prebuilt com formato incorreto (%s/%s)" % [path, file_name])
 			continue
-		var checked := check_commander_deck(parsed)
+		var checked := check_commander_deck(parsed, true)
 		if not checked.errors.is_empty():
 			push_warning("Prebuilt de %s inválido (%s): %s" % [format_label(format), file_name, checked.errors[0]])
 			continue
@@ -147,7 +147,7 @@ static func is_deck_visible(deck_id: String) -> bool:
 		return true
 	var deck: Dictionary = get_deck(deck_id)
 	if is_commander_format(deck.get("format", "")):
-		return commander_eligible(String(deck.get("commander", "")))
+		return commander_eligible(String(deck.get("commander", "")), true)
 	return not bool(deck.get("unreleased", false)) and is_leader_visible(String(deck.get("leader", "")))
 
 ## A banned Leader ("banned": true in its data/leaders file) is still listed everywhere, marked BANIDO, but cannot be
@@ -178,7 +178,10 @@ static func is_deck_banned(deck_id: String) -> bool:
 	if not has(deck_id):
 		return false
 	var deck: Dictionary = get_deck(deck_id)
-	return is_leader_banned(String(deck["leader"])) or has_banned_card(deck.get("cards", {}))
+	if deck.get("format", "") == "ucla35":
+		return false # The prototype uses its own release gate.
+	return is_leader_banned(String(deck["leader"])) or is_card_banned(String(deck.get("commander", ""))) \
+		or is_card_banned(resolved_incarnation_id(String(deck["leader"]), String(deck.get("incarnation_id", "")))) or has_banned_card(deck.get("cards", {}))
 
 static func available_ids() -> Array[String]:
 	var available: Array[String] = []
@@ -191,6 +194,8 @@ static func available_ids() -> Array[String]:
 ## per Leader) or "meus" (the player's own decks).
 static func section_of(id: String) -> String:
 	_load()
+	if _custom_decks.has(id) and _custom_decks[id].get("format", "") == "ucla35":
+		return SECTION_LEADERS if bool(_custom_decks[id].get("prebuilt", false)) else SECTION_MINE
 	if _custom_decks.has(id):
 		return SECTION_MINE
 	return String(_decks[id].get("section", SECTION_LEADERS))
@@ -230,6 +235,20 @@ static func register_custom(
 		"cards": sorted_cards(copies),
 		"domains": resolve_deck_domains(leader_id, copies, chosen_domains, incarnation_id),
 	}
+
+## Runtime bridge for the original selector and deck list. No legacy Leader or account data.
+static func register_ucla35_deck(id: String, data: Dictionary, prebuilt: bool) -> void:
+	_load()
+	if not _custom_decks.has(id):
+		_custom_ids.append(id)
+	var copies := {}
+	for card_id in data.get("cards", []):
+		copies[card_id] = 1
+	_custom_decks[id] = {"name": data.get("label", ""), "description": data.get("desc", ""),
+		"leader": CardDB.LEADERLESS_ID, "incarnation_id": "", "format": "ucla35", "prebuilt": prebuilt,
+		"cards": sorted_cards(copies), "draw_cards": data.get("cards", []),
+		"domains": data.get("domains", []), "featured": data.get("featured", "")}
+
 
 ## Comandante uses its own format, not a Leader that is listed in the catalog.
 ## Stored cards are the draw pile; the sanctuary copy is represented separately.
@@ -310,11 +329,12 @@ static func card_name_key(card_id: String) -> String:
 	return printed.to_lower() if not printed.is_empty() else card_id
 
 
-static func commander_eligible(card_id: String) -> bool:
+## `include_banned` is for displaying existing decks, never for granting permission to play.
+static func commander_eligible(card_id: String, include_banned := false) -> bool:
 	if not CardDB.data()["cards"].has(card_id):
 		return false
 	var card := CardDB.card(card_id)
-	return card.get("type") == "unit" and card.get("rarity") in ["mythic", "champion"] and commander_card_available(card_id)
+	return card.get("type") == "unit" and card.get("rarity") in ["mythic", "champion"] and commander_card_available(card_id, COMMANDER_FORMAT, include_banned)
 
 
 static func is_provision(card_id: String) -> bool:
@@ -341,8 +361,8 @@ static func commander_champion_count(cards: Dictionary) -> int:
 	return total
 
 
-static func commander_card_available(card_id: String, format := COMMANDER_FORMAT) -> bool:
-	return CardDB.data()["cards"].has(card_id) and is_card_visible(card_id) and not is_card_banned(card_id) \
+static func commander_card_available(card_id: String, format := COMMANDER_FORMAT, include_banned := false) -> bool:
+	return CardDB.data()["cards"].has(card_id) and is_card_visible(card_id) and (include_banned or not is_card_banned(card_id)) \
 		and is_deckable(card_id, CardDB.LEADERLESS_ID, format)
 
 
@@ -356,8 +376,8 @@ static func commander_name_reserved(card_id: String, commander_id: String) -> bo
 	return CardDB.has_type(card, "unit") and not name.is_empty() and name == String(cards[commander_id].get("name", ""))
 
 
-static func commander_card_fits(card_id: String, commander_id: String, format := COMMANDER_FORMAT) -> bool:
-	if not commander_eligible(commander_id) or not commander_card_available(card_id, format) or commander_name_reserved(card_id, commander_id):
+static func commander_card_fits(card_id: String, commander_id: String, format := COMMANDER_FORMAT, include_banned := false) -> bool:
+	if not commander_eligible(commander_id, include_banned) or not commander_card_available(card_id, format, include_banned) or commander_name_reserved(card_id, commander_id):
 		return false
 	var domains := CardDB.essences_of(CardDB.card(commander_id))
 	var card_domains := CardDB.essences_of(CardDB.card(card_id))
@@ -377,7 +397,7 @@ static func commander_copy_limit(card_id: String, commander_id: String, format :
 	return mini(limit, int((CardDB.data()["cards"].get(card_id, {}) as Dictionary).get("max_copies", limit)))
 
 
-static func check_commander_deck(raw: Variant) -> Dictionary:
+static func check_commander_deck(raw: Variant, include_banned := false) -> Dictionary:
 	var errors: Array[String] = []
 	if not raw is Dictionary or not raw.get("commander", "") is String or not raw.get("cards") is Dictionary:
 		return {"deck": {}, "errors": ["Deck de Comandante malformado."]}
@@ -386,7 +406,9 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 		return {"deck": {}, "errors": ["Formato de Comandante inválido."]}
 	var seen_names := {}
 	var commander_id := CardDB.canonical_card_id(String(raw.get("commander", "")))
-	if not commander_eligible(commander_id):
+	if not include_banned and is_card_banned(commander_id):
+		return {"deck": {}, "errors": ["Comandante banido."]}
+	if not commander_eligible(commander_id, include_banned):
 		return {"deck": {}, "errors": ["Escolha uma criatura Mítica ou Campeã válida como Comandante."]}
 	var cards: Dictionary = {}
 	var total := 0
@@ -406,7 +428,10 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 				or float(count) != floorf(float(count)) or count < 1 or count > commander_copy_limit(id, commander_id, format):
 			errors.append("%s: quantidade inválida." % id)
 			continue
-		if not commander_card_fits(id, commander_id, format):
+		if not include_banned and is_card_banned(id):
+			errors.append("%s: carta banida." % id)
+			continue
+		if not commander_card_fits(id, commander_id, format, include_banned):
 			errors.append("%s: carta indisponível ou fora dos domínios do Comandante." % id)
 			continue
 		if is_provision_format(format) and not is_provision(id):
@@ -443,8 +468,8 @@ static func check_commander_deck(raw: Variant) -> Dictionary:
 	}, "errors": errors}
 
 
-static func register_commander_deck(id: String, raw: Dictionary) -> bool:
-	var checked := check_commander_deck(raw)
+static func register_commander_deck(id: String, raw: Dictionary, include_banned := false) -> bool:
+	var checked := check_commander_deck(raw, include_banned)
 	if not checked.errors.is_empty():
 		return false
 	if not _custom_decks.has(id):
@@ -489,6 +514,8 @@ static func check_incoming(raw: Variant) -> Dictionary:
 	if requested_incarnation != "" and not CardDB.is_incarnation_option(leader_id, requested_incarnation):
 		errors.append("%s não pode ser a Encarnação deste Líder" % requested_incarnation)
 	var incarnation_id := resolved_incarnation_id(leader_id, requested_incarnation)
+	if is_card_banned(incarnation_id):
+		errors.append("Encarnação banida")
 	for card_id in raw_cards:
 		var id := CardDB.canonical_card_id(String(card_id))
 		var copies_value: Variant = raw_cards[card_id]
@@ -503,10 +530,10 @@ static func check_incoming(raw: Variant) -> Dictionary:
 			errors.append("%s: carta desconhecida" % id)
 		elif copies < 1 or copies > MAX_CUSTOM_COPIES:
 			errors.append("%s: quantidade inválida" % id)
-		elif id != incarnation_id and not is_deckable(id, leader_id):
-			errors.append("%s: não pode entrar no deck" % id)
 		elif is_card_banned(id):
 			errors.append("%s: carta banida" % id)
+		elif id != incarnation_id and not is_deckable(id, leader_id):
+			errors.append("%s: não pode entrar no deck" % id)
 		else:
 			cards[id] = copies
 	var choice: Variant = domain_selection_in(raw)

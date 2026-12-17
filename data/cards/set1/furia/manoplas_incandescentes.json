@@ -17,5 +17,6 @@
   "equipped_grant": {"atk": 3},
   "effects": [],
   "text": "Equipar (1): concede +3 de Ataque à criatura equipada.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

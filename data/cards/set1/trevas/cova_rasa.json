@@ -18,5 +18,6 @@
   ],
   "text": "Mói 3 cartas do seu deck.\nRéquiem (1 a mais)",
   "flavor": "",
-  "keywords": ["requiem"]
+  "keywords": ["requiem"],
+  "unreleased": true
 }

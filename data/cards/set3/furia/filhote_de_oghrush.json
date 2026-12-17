@@ -15,5 +15,6 @@
   "tribe": [
     "sarcopode"
   ],
-  "art": "furia/filhote_de_oghrush.webp"
+  "art": "furia/filhote_de_oghrush.webp",
+  "unreleased": true
 }

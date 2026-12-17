@@ -31,5 +31,6 @@
     }
   ],
   "text": "Ao Atacar: causa 2 de dano ao Líder inimigo para cada outra criatura aliada atacante cuja única tribo seja Dragão, até o máximo de 6.",
-  "flavor": "Quando ele passa, até a sombra do bando queima."
+  "flavor": "Quando ele passa, até a sombra do bando queima.",
+  "unreleased": true
 }

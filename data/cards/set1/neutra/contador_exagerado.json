@@ -17,5 +17,6 @@
     }
   ],
   "text": "Constante: seus efeitos Constantes de texto contam em dobro. Não acumula.",
-  "flavor": "Arredonda sempre pra cima. E depois arredonda de novo."
+  "flavor": "Arredonda sempre pra cima. E depois arredonda de novo.",
+  "unreleased": true
 }

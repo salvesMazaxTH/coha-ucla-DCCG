@@ -25,5 +25,6 @@
     }
   ],
   "text": "Causa 3 de dano a duas criaturas inimigas à sua escolha; você pode escolher a mesma criatura para os dois golpes.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

@@ -33,5 +33,6 @@
   "effects": [],
   "text": "Equipar (3): concede +1/+1, Sobrepujança, Rapidez 1 e Roubo de Vida à criatura equipada.",
   "flavor": "A montaria do rei nunca cansava. O que ficava pelo caminho, sim.",
-  "art": "trevas/esporas_do_rei_exangue.webp"
+  "art": "trevas/esporas_do_rei_exangue.webp",
+  "unreleased": true
 }

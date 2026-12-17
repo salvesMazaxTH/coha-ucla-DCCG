@@ -25,5 +25,6 @@
       "amount": 1
     }
   ],
-  "text": "Ao Bloquear: coloca 1 marcador de Veneno na criatura atacante."
+  "text": "Ao Bloquear: coloca 1 marcador de Veneno na criatura atacante.",
+  "unreleased": true
 }

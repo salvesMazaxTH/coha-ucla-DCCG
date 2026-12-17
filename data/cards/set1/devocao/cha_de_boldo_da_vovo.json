@@ -19,5 +19,6 @@
     }
   ],
   "text": "Concede +0/+2 permanente a uma criatura aliada à sua escolha e a purifica (ela perde Veneno, Queimadura e Sangramento).",
-  "flavor": "Amargo que dói, mas a vovó jura que é bênção."
+  "flavor": "Amargo que dói, mas a vovó jura que é bênção.",
+  "unreleased": true
 }

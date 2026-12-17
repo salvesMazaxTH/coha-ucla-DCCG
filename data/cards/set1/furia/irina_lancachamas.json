@@ -29,5 +29,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher qualquer alvo; ele sofre 4 de dano e, se for uma criatura, recebe Queimadura.",
-  "flavor": "\"Tá tudo bem.\" Não está."
+  "flavor": "\"Tá tudo bem.\" Não está.",
+  "unreleased": true
 }

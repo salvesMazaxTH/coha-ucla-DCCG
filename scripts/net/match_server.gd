@@ -399,9 +399,8 @@ func _handle_room(r: Dictionary, seat: int, m: Dictionary) -> void:
 	var g: GameState = r["g"]
 	if series != null and int(m.get("series_game", -1)) != series.game_no:
 		return # action sent for an old round
-	if m.get("a", "") in ["auto", "stop"]: # a setting, not a move: allowed off-turn, never rejected
-		var ev := g.set_auto_pass(seat, bool(m.get("on", true))) if m.get("a", "") == "auto" \
-				else g.set_stop(seat, bool(m.get("own", true)), str(m.get("step", "")), bool(m.get("on", true)))
+	if m.get("a", "") == "auto": # a setting, not a move
+		var ev := g.set_auto_pass(seat, bool(m.get("on", true)))
 		_count_plays(r, ev)
 		_record_if_over(r)
 		for s in 2:

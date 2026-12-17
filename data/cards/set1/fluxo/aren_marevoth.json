@@ -18,5 +18,6 @@
     {"trigger": "on_challenge", "action": "draw", "target": "own_leader", "amount": 1}
   ],
   "text": "Ao Ser Bloqueada: você compra 1 carta.",
-  "flavor": "Transfigurado pelas profundezas abissais."
+  "flavor": "Transfigurado pelas profundezas abissais.",
+  "unreleased": true
 }

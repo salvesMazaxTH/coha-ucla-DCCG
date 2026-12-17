@@ -40,5 +40,6 @@
     }
   ],
   "text": "Ao Entrar: dá 1 marcador de Veneno a todas as criaturas inimigas.\nAo Bloquear: dá 1 marcador de Veneno ao atacante.",
-  "flavor": "O estandarte do Longo Inverno não cai. Quem encosta nele, apodrece."
+  "flavor": "O estandarte do Longo Inverno não cai. Quem encosta nele, apodrece.",
+  "unreleased": true
 }

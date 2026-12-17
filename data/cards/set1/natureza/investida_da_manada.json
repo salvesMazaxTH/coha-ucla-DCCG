@@ -20,5 +20,6 @@
     }
   ],
   "text": "Concede +2 de Ataque neste turno e Rompante às suas criaturas.",
-  "flavor": "Não há caça quando o bosque inteiro escolhe correr."
+  "flavor": "Não há caça quando o bosque inteiro escolhe correr.",
+  "unreleased": true
 }

@@ -30,5 +30,6 @@
     }
   ],
   "text": "Causa 4 de dano a todas as criaturas; as criaturas inimigas recebem Queimadura; causa 2 de dano a cada Líder.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

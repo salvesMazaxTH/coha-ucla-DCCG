@@ -19,5 +19,6 @@
   "equipped_grant": {"atk": 1, "keywords": ["toxico"]},
   "effects": [],
   "text": "Equipar (1): concede +1 de Ataque e Tóxico à criatura equipada.",
-  "flavor": "Ele jura que as plantas começaram."
+  "flavor": "Ele jura que as plantas começaram.",
+  "unreleased": true
 }

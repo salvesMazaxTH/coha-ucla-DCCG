@@ -17,5 +17,6 @@
     }
   ],
   "text": "Anula um feitiço ou habilidade inimiga de custo (2) ou menos; o dono dela ganha 1 orbe de Momentum temporário.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

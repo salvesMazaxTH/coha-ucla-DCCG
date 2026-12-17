@@ -14,5 +14,6 @@
   "art": "trevas/esqueleto_guerreiro.webp",
   "effects": [],
   "text": "Ficha: não vai para o cemitério ao morrer.",
-  "flavor": "Não precisa de carne para golpear."
+  "flavor": "Não precisa de carne para golpear.",
+  "unreleased": true
 }

@@ -2,7 +2,9 @@
   "name": "Weyne",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "champion",
   "essence": "fluxo",
   "element": "gelo",
@@ -10,46 +12,12 @@
   "cost": 3,
   "atk": 2,
   "hp": 3,
-  "keywords": [
-    "rapidez:1",
-    "longo_alcance"
-  ],
+  "keywords": [],
   "art": "fluxo/weyne.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "draw",
-      "target": "own_leader",
-      "amount": 1
-    },
-    {
-      "listen": "spell_cast",
-      "scope": "ally",
-      "zones": [
-        "board"
-      ],
-      "when": {
-        "element_gelo": true
-      },
-      "action": "put_counters",
-      "target": "self",
-      "once_per_turn": true,
-      "amount": 1
-    },
-    {
-      "listen": "spell_cast",
-      "scope": "ally",
-      "zones": [
-        "board"
-      ],
-      "when": {
-        "element_gelo": true
-      },
-      "action": "freeze",
-      "target": "random_enemy_unit",
-      "once_per_turn": true
-    }
-  ],
-  "text": "Ao Entrar: você compra 1 carta.\nCondicional: uma vez por turno, ao lançar um feitiço de Gelo, esta criatura recebe 1 marcador +1/+1 e congela uma criatura inimiga aleatória.",
-  "flavor": "Cada feitiço é um motivo pra bater mais forte."
+  "text": "Ao Mover: se moveu para um campo de batalha, escolha uma criatura inimiga naquele campo com 2 ou 3 de Poder atual. O Poder atual dela passa a 1 até a checagem de controle deste turno.",
+  "flavor": "Cada feitiço é um motivo pra bater mais forte.",
+  "power": 2,
+  "ucla35_on_move": {
+    "action": "lower_enemy_power_to_one"
+  }
 }

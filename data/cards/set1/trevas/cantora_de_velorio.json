@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: invoca um Espírito Choroso (ficha 1/1).",
-  "flavor": "Canta no velório alheio e já ensaia o próprio."
+  "flavor": "Canta no velório alheio e já ensaia o próprio.",
+  "unreleased": true
 }

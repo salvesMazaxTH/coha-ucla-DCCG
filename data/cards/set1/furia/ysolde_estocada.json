@@ -22,5 +22,6 @@
   "art": "furia/ysolde_estocada.png",
   "effects": [],
   "text": "Rompante. Maestria. Repulsão 1.\nPreparar 2.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

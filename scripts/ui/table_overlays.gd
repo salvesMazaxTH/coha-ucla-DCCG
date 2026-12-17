@@ -39,6 +39,9 @@ func _init(host_node) -> void:
 ## " (agora: N)" for cards whose text counts something (Jeff: unit cards in the own graveyard), so the
 ## player can add it to the base stats; " (N/M)" for the Gigantes. Empty for the rest.
 func scale_suffix(p: int, cd: Dictionary, card_id := "") -> String:
+	var healing_spell_damage: int = host.g.healing_spell_base_damage(p, cd)
+	if healing_spell_damage >= 0:
+		return "\n\n[color=#ffd18c][b]Dano agora: %d[/b][/color] (sem modificadores)" % healing_spell_damage
 	# a "shared_x" card (Drex): the X grows during the match, so the overlay shows the current value
 	if card_id != "" and cd.has("shared_x"):
 		return " (X agora: %d)" % host.g.shared_x_of(p, card_id)
@@ -654,14 +657,6 @@ func open_pause_menu() -> void:
 		open_pause_menu.call_deferred()
 	var volume_control: Control = host.make_volume_slider(Vector2(460, 52))
 	box.add_child(volume_control)
-	var stops_menu_button: Button = host.make_button(
-		"Paradas",
-		func():
-			close_concede()
-			open_stops_menu.call_deferred(),
-	)
-	stops_menu_button.custom_minimum_size = Vector2(460, 48)
-	box.add_child(stops_menu_button)
 	var sound_toggle: Button = host.make_toggle_button(
 		"SOM",
 		Sfx.is_enabled(),
@@ -1664,17 +1659,10 @@ func render_search_reveal() -> void:
 		cancel_activation_button.custom_minimum_size = Vector2(360, 52)
 		cancel_activation_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		box.add_child(cancel_activation_button)
-	var minimize_button: Button = host.make_button(
-		"VER A MESA",
-		func():
-			search_minimized_signature = search_signature
-			search_opened_signature = -1
-			host.render_table(),
-	)
-	minimize_button.custom_minimum_size = Vector2(360, 52)
-	HubGlyphIconScript.attach_to_button(minimize_button, HubGlyphIconScript.Kind.ARROW_DOWN, 20.0, UITheme.TEXT, "left", 18.0)
-	minimize_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	box.add_child(minimize_button)
+	box.add_child(make_view_table_button(func():
+		search_minimized_signature = search_signature
+		search_opened_signature = -1
+		host.render_table()))
 	host.center_in_screen.call_deferred(host.search_overlay)
 
 
@@ -1755,7 +1743,26 @@ func _scry_card_cell(card_view: CardView, card_uid: int, ordered_options: Array,
 
 ## The search folded into a small bar at the top of the screen, so the table can be seen (and cards on
 ## it inspected). The bar brings the full choice back.
+func make_view_table_button(callback: Callable) -> Button:
+	var button: Button = host.make_button("VER A MESA", callback)
+	button.name = "ViewTable"
+	button.custom_minimum_size = Vector2(360, 52)
+	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	HubGlyphIconScript.attach_to_button(button, HubGlyphIconScript.Kind.ARROW_DOWN, 20.0, UITheme.TEXT, "left", 18.0)
+	return button
+
+
 func _render_search_minimized(title: String, opponents_choice := false) -> void:
+	var button_text := "      VER A ESCOLHA DO OPONENTE %s %s" if opponents_choice else "      VOLTAR %s ESCOLHA %s %s"
+	var sep := char(183)
+	button_text = button_text % [sep, title] if opponents_choice else button_text % [char(192), sep, title]
+	host.search_overlay = render_choice_minimized(button_text, func():
+		search_minimized_signature = -1
+		search_opened_signature = host.g.pending_search.hash()
+		host.render_table())
+
+
+func render_choice_minimized(button_text: String, restore: Callable) -> PanelContainer:
 	var bar := PanelContainer.new()
 	var style := UITheme.panel(14)
 	style.set_content_margin_all(10)
@@ -1763,81 +1770,17 @@ func _render_search_minimized(title: String, opponents_choice := false) -> void:
 	style.shadow_size = 24
 	bar.add_theme_stylebox_override("panel", style)
 	host.layer.add_child(bar)
-	# the leading spaces leave room for the arrow icon drawn at the left edge of the button
-	var restore_text := "      VER A ESCOLHA DO OPONENTE · %s" if opponents_choice else "      VOLTAR À ESCOLHA · %s"
-	var restore_button: Button = host.make_button(
-		restore_text % title,
-		func():
-			search_minimized_signature = -1
-			search_opened_signature = host.g.pending_search.hash()
-			host.render_table(),
-		true,
-	)
+	var restore_button: Button = host.make_button(button_text, restore, true)
+	restore_button.name = "RestoreChoice"
 	restore_button.custom_minimum_size = Vector2(520, 60)
 	HubGlyphIconScript.attach_to_button(restore_button, HubGlyphIconScript.Kind.ARROW_UP, 22.0, UITheme.TEXT, "left", 18.0)
 	bar.add_child(restore_button)
-	host.search_overlay = bar
 	_place_at_top_center.call_deferred(bar)
+	return bar
 
 
 func _place_at_top_center(control: Control) -> void:
 	control.reset_size()
 	control.position = Vector2((host.size.x - control.size.x) / 2.0, 8.0)
-
-
-func open_stops_menu() -> void:
-	if host.g == null or host.g.phase == "over" or host.concede_view:
-		return
-	var box := _open_modal_box("PARADAS")
-	var reopen := func():
-		close_concede()
-		open_stops_menu.call_deferred()
-	box.add_child(host.make_label(
-		"O jogo para nas fases ligadas. As desligadas passam sozinhas,\nmesmo que você tenha algo jogável. O que tiver que acontecer nelas acontece.",
-		16,
-		UITheme.TEXT_DIM,
-		HORIZONTAL_ALIGNMENT_CENTER,
-	))
-	var grid := GridContainer.new()
-	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 8)
-	box.add_child(grid)
-	grid.add_child(Control.new())
-	for heading in ["SEU TURNO", "OPONENTE"]:
-		var heading_label: Label = host.make_label(heading, 16, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "bold")
-		heading_label.custom_minimum_size = Vector2(120, 0)
-		grid.add_child(heading_label)
-	var names := {
-		"upkeep": "Manutenção",
-		"draw": "Compra",
-		"main1": "Fase Principal 1",
-		"combat": "Combate",
-		"main2": "Fase Principal 2",
-		"end": "Fim do Turno",
-	}
-	for step_key: String in GameState.STOP_STEPS:
-		var name_label: Label = host.make_label(names[step_key], 18, UITheme.TEXT, HORIZONTAL_ALIGNMENT_LEFT, "bold")
-		name_label.custom_minimum_size = Vector2(190, 44)
-		name_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		grid.add_child(name_label)
-		for own in [true, false]:
-			var is_on: bool = host.g.stop_on(host.viewer, own, step_key)
-			var toggle: Button = host.make_toggle_button(
-				"",
-				is_on,
-				func():
-					host.set_stop_setting(own, step_key, not is_on)
-					reopen.call(),
-			)
-			toggle.custom_minimum_size = Vector2(120, 44)
-			if own and step_key in ["main1", "main2"]:
-				toggle.disabled = true # your own main phases always stop
-				toggle.tooltip_text = "Nas suas fases principais o jogo sempre para: é você quem escolhe combate ou fim do turno."
-			grid.add_child(toggle)
-	var done: Button = host.make_button("PRONTO", close_concede, true)
-	done.custom_minimum_size = Vector2(460, 54)
-	box.add_child(done)
-	_mount_match_modal(done)
 
 

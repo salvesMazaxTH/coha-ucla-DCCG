@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela perde o Escudo e a Armadura.",
-  "flavor": "Todo mundo tem um miolo. Ele só quer chegar nele."
+  "flavor": "Todo mundo tem um miolo. Ele só quer chegar nele.",
+  "unreleased": true
 }

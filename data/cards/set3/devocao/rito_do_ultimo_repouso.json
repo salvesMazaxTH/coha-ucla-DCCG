@@ -19,5 +19,6 @@
     }
   ],
   "text": "Bane duas cartas do cemitério do oponente (ou a única, se só houver uma). O Líder inimigo recupera 3 de Vida.",
-  "flavor": "Que os mortos descansem e os vivos tenham consolo."
+  "flavor": "Que os mortos descansem e os vivos tenham consolo.",
+  "unreleased": true
 }

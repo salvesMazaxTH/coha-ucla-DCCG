@@ -47,5 +47,6 @@
     ]
   },
   "text": "Única.\nAo Ativar (1) {lento} (1x por turno; sacrifique outra criatura aliada): Destrói uma criatura inimiga à sua escolha que custe até 1 a mais que a sacrificada.\nCondicional: Sempre que um efeito seu destrói uma criatura inimiga, Dona Marta ganha +1/+1 e mantém esse bônus ao mudar de zona.",
-  "flavor": "Sobe. O caminho é só de ida."
+  "flavor": "Sobe. O caminho é só de ida.",
+  "unreleased": true
 }

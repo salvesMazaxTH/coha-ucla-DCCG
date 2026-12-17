@@ -13,5 +13,6 @@
   "art": "trevas/carrasco_da_ceifa.webp",
   "effects": [{"trigger":"on_attack","action":"damage","target":"enemy_leader","amount":2}],
   "text": "Ao Atacar: causa 2 de dano ao Líder inimigo.",
-  "flavor": "Chega com pressa. Sai sem culpa."
+  "flavor": "Chega com pressa. Sai sem culpa.",
+  "unreleased": true
 }

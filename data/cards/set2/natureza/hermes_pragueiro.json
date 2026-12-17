@@ -25,5 +25,6 @@
     }
   ],
   "text": "Constante: Suas fichas têm Tóxico.\nCondicional: Quando uma criatura inimiga morre com Veneno, seus marcadores passam a outra criatura inimiga aleatória, ignorando imunidade. Se não houver outra, o Líder inimigo recebe metade (arredonda para baixo, mínimo 1).",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

@@ -37,6 +37,10 @@ static var ACTIONS: Dictionary = {
 
 	"heal_leader": HealEffect,
 	"drain": HealEffect,
+	"offer_event_drain": preload("res://scripts/engine/effects/optional_event_drain_effect.gd"),
+	"accept_event_drain": preload("res://scripts/engine/effects/optional_event_drain_effect.gd"),
+	"offer_shield_counter": preload("res://scripts/engine/effects/optional_shield_counter_effect.gd"),
+	"pay_shield_counter": preload("res://scripts/engine/effects/optional_shield_counter_effect.gd"),
 	"leader_max_up": HealEffect,
 	"set_leader_max_hp": HealEffect,
 	"heal_full": HealEffect,
@@ -97,6 +101,7 @@ static var ACTIONS: Dictionary = {
 	"arm_survival_ward": preload("res://scripts/engine/effects/survival_ward_effect.gd"),
 	"arm_entry_interdiction": preload("res://scripts/engine/effects/entry_interdiction_effect.gd"),
 	"redirect_next_damage": RedirectDamageEffectScript,
+	"link_noncombat_damage": preload("res://scripts/engine/effects/link_noncombat_damage_effect.gd"),
 	"reflect_combat_damage": ReflectCombatDamageEffectScript,
 	"confiscate_armor": ConfiscateArmorEffectScript,
 	"decoy": DecoyEffect,

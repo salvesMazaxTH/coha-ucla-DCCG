@@ -22,5 +22,6 @@
     "effects": [{ "action": "buff", "target": "self", "atk": 2, "hp": 2, "temp": true }]
   },
   "text": "Ao Ativar (3) {rapido} (1x por turno): esta criatura ganha +2/+2 neste turno.",
-  "flavor": "Água parada, lâmina sob a lua."
+  "flavor": "Água parada, lâmina sob a lua.",
+  "unreleased": true
 }

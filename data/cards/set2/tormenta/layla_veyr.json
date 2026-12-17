@@ -46,5 +46,6 @@
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela recebe 1 marcador de Atordoamento.\nCondicional (2x por turno): no seu turno, quando uma criatura inimiga ficar Atordoada, esta criatura é desvirada e ganha +2 de Ataque neste turno.",
   "flavor": "",
-  "conditional_uses_per_turn": 2
+  "conditional_uses_per_turn": 2,
+  "unreleased": true
 }

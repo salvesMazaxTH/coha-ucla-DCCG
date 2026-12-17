@@ -22,5 +22,6 @@
     }
   ],
   "text": "Você compra 2 cartas e depois escolhe 1 carta da sua mão e a descarta.",
-  "flavor": "Leu o livro inteiro correndo. Perdeu uma página no caminho."
+  "flavor": "Leu o livro inteiro correndo. Perdeu uma página no caminho.",
+  "unreleased": true
 }

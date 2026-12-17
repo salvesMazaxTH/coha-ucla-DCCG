@@ -23,5 +23,6 @@
     }
   ],
   "text": "Exaure uma criatura inimiga à sua escolha; ela perde 3 de Ataque neste turno.",
-  "flavor": "A floresta não prende. Ela convence você a não sair."
+  "flavor": "A floresta não prende. Ela convence você a não sair.",
+  "unreleased": true
 }

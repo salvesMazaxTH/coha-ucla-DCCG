@@ -28,5 +28,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 1 de dano e é exaurida.",
-  "flavor": "No cais ninguém sabe se ela é peixe ou gaivota. Ela grita alto demais para alguém perguntar."
+  "flavor": "No cais ninguém sabe se ela é peixe ou gaivota. Ela grita alto demais para alguém perguntar.",
+  "unreleased": true
 }

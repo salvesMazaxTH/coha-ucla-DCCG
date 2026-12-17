@@ -14,5 +14,6 @@
   "keywords": ["toque_letal"],
   "effects": [],
   "text": "",
-  "flavor": "Pequeno demais para ser notado. Tarde demais para ser detido."
+  "flavor": "Pequeno demais para ser notado. Tarde demais para ser detido.",
+  "unreleased": true
 }

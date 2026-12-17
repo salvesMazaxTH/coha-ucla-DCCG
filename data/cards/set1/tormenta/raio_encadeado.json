@@ -18,5 +18,6 @@
     }
   ],
   "text": "Causa 3 de dano a uma criatura inimiga à sua escolha e 1 às criaturas adjacentes a ela.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

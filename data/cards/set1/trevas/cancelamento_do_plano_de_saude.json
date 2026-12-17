@@ -15,5 +15,6 @@
     }
   ],
   "text": "Uma criatura inimiga ou o Líder inimigo não pode recuperar Vida pelos próximos 2 turnos de quem o controla.",
-  "flavor": "\"Seu tratamento foi considerado procedimento estético.\""
+  "flavor": "\"Seu tratamento foi considerado procedimento estético.\"",
+  "unreleased": true
 }

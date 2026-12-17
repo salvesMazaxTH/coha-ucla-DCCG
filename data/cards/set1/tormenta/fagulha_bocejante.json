@@ -21,5 +21,6 @@
     "effects": [{ "action": "gain_momentum", "target": "none", "amount": 1 }]
   },
   "text": "Ao Ativar (0) {lento} (exaure esta criatura): você ganha 1 orbe de Momentum temporário.",
-  "flavor": "Só solta a faísca quando alguém a acorda."
+  "flavor": "Só solta a faísca quando alguém a acorda.",
+  "unreleased": true
 }

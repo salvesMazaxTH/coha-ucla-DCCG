@@ -29,5 +29,6 @@
     }
   ],
   "text": "Ao Causar Dano de Combate: o alvo (inclusive um Líder) recebe 2 marcadores de Sangramento.\nCondicional: no início do seu turno, esta criatura se transforma em Cassian, Sangue Vivo.",
-  "flavor": "A cortesia ficou em casa. As unhas vieram no lugar."
+  "flavor": "A cortesia ficou em casa. As unhas vieram no lugar.",
+  "unreleased": true
 }

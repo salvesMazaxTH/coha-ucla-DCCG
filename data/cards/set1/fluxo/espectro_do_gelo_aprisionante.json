@@ -28,5 +28,6 @@
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela é congelada e exaurida.",
   "flavor": "Preso no gelo há séculos. Resolveu prender os outros também.",
-  "art": "fluxo/espectro_do_gelo_aprisionante.webp"
+  "art": "fluxo/espectro_do_gelo_aprisionante.webp",
+  "unreleased": true
 }

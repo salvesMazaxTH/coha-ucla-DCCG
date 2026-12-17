@@ -24,6 +24,9 @@ var _bridge_started := false
 var _desktop_auth: SupabaseDesktopAuth
 
 func _ready() -> void:
+	if bool(ProjectSettings.get_setting("ucla35/local_only", false)):
+		state.session_checked = true
+		return
 	if not OS.has_feature("web"):
 		_start_desktop_auth()
 		return

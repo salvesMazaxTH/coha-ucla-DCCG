@@ -29,5 +29,6 @@
     }
   ],
   "text": "Custa (4) a menos se você causou 10 ou mais de dano ao Líder inimigo desde o início do seu turno anterior.\nAo Entrar: Você pode causar 3 de dano a uma criatura inimiga.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

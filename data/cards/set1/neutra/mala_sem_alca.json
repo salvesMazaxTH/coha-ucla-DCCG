@@ -19,5 +19,6 @@
   "effects": [],
   "text": "Equipar (1): Concede +1/+1 à criatura equipada.\nCondicional: Quando a criatura equipada morre, a Mala se equipa de graça a outra criatura aliada aleatória. Se não houver outra, fica solta.",
   "flavor": "Ninguém sabe de quem é. Todo mundo sabe quem vai carregar.",
-  "art": "neutra/mala_sem_alca.webp"
+  "art": "neutra/mala_sem_alca.webp",
+  "unreleased": true
 }

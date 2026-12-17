@@ -68,9 +68,13 @@
       "name": "Ao Entrar",
       "text": "O efeito acontece quando a criatura entra em campo."
     },
+    "ucla35_on_move": {
+      "name": "Ao Mover",
+      "text": "Dispara depois de a criatura mudar de zona, por movimento próprio ou por um efeito. Entrar em jogo, renascer ou voltar à mão não conta."
+    },
     "on_death": {
-      "name": "Ao Morrer",
-      "text": "O efeito acontece quando a criatura morre."
+      "name": "Ao Ser Destruída",
+      "text": "Dispara quando a criatura é destruída diretamente ou quando o dano reduz seu Poder a 0. Mover, voltar à mão ou ser banida não dispara."
     },
     "before_attack": {
       "name": "Ao Atacar",
@@ -244,6 +248,10 @@
     "djinn": { "name": "Djinn" }
   },
   "keywords": {
+    "mobilidade": {
+      "name": "Mobilidade",
+      "text": "Pode mover-se diretamente de um campo de batalha ao outro enquanto estiver pronta. Exaure ao mover."
+    },
     "requiem": {
       "name": "Réquiem",
       "text": "Você pode jogar esta carta do seu cemitério pelo custo de Réquiem. Feitiços custam 1 orbe de Momentum a mais e são banidos depois de lançados. Criaturas seguem o texto da carta."
@@ -262,7 +270,7 @@
     },
     "roubo_de_vida": {
       "name": "Roubo de Vida",
-      "text": "O dano que esta criatura causa cura seu Líder (até a Vida inicial ou máxima dele)."
+      "text": "Quando esta criatura causa dano, seu Líder recupera Vida igual ao dano causado, até o limite de Vida dele. Isso inclui dano de Luta."
     },
     "impeto": {
       "name": "Ímpeto",
@@ -458,7 +466,7 @@
     },
     "toque_letal": {
       "name": "Toque Letal",
-      "text": "Quando esta criatura causar dano de combate a uma criatura, destrua aquela criatura imediatamente. Escudo, Indestrutível e outras proteções absolutas que impeçam o dano ou a destruição sobrevivem."
+      "text": "Quando esta criatura causa dano de combate ou de Luta a outra criatura, a criatura ferida morre, salvo se uma proteção impedir. Se todo o dano for impedido, Toque Letal não se aplica. Luta não é combate."
     },
     "atordoada": {
       "name": "Atordoada",

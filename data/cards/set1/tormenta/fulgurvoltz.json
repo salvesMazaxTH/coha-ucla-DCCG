@@ -31,5 +31,6 @@
     "effects": [{ "action": "banish", "target": "all_enemy_units", "unit_state_any": ["exhausted", "weaker_than_source"] }]
   },
   "text": "No início de cada turno seu, se ainda tiver 2 ou mais orbes de Momentum cheios antes da recarga, o custo de Fulgurvoltz diminui em 3. A redução acumula, até o custo mínimo de 6.\nAo Ativar (5) {rapido} (exaure esta criatura, uma vez enquanto estiver em campo): Bane todas as criaturas inimigas exauridas ou cuja soma de Ataque e Vida seja menor que a de Fulgurvoltz.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

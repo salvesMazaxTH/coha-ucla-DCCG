@@ -1,4 +1,5 @@
 {
+  "banned": true,
   "name": "Myrra",
   "set": 1,
   "type": "unit",
@@ -45,5 +46,6 @@
   "text": "Ao Entrar: Pode dar +1 de Ataque neste turno a uma criatura aliada à sua escolha.\nAo Ativar (2) {rapido} (recarrega no início do seu turno): Dá Escudo a uma criatura aliada à sua escolha. Neste turno, ela ganha +1 nível de Crítico, mesmo sem Crítico. Se for Vael, recebe 1 marcador +1/+1.\nSe Myrra morrer, Vael não perdoa.",
   "flavor": [
     "Volte inteiro. Isso não é um pedido."
-  ]
+  ],
+  "unreleased": true
 }

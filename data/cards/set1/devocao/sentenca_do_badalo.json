@@ -8,8 +8,13 @@
   "art": "devocao/sentenca_do_badalo.webp",
   "cost": 2,
   "effects": [
-    { "trigger": "on_play", "action": "damage", "target": "enemy_unit", "amount": 3 }
+    {
+      "trigger": "on_play",
+      "action": "damage",
+      "target": "enemy_unit",
+      "amount": 1
+    }
   ],
-  "text": "Causa 3 de dano a uma criatura inimiga à sua escolha.",
+  "text": "Cause 1 de dano a uma criatura inimiga em qualquer campo de batalha.",
   "flavor": "Julgamento rápido: o sino bate, o réu cala."
 }

@@ -20,5 +20,6 @@
     ]
   },
   "text": "Ao Ativar (1) {lento} (sacrifica este Tesouro): você compra 1 carta. Ela custa (1) a menos permanentemente.",
-  "art": "neutra/tesouro.webp"
+  "art": "neutra/tesouro.webp",
+  "unreleased": true
 }

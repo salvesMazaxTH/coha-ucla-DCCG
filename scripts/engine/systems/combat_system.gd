@@ -89,6 +89,7 @@ func start_next_attack() -> void:
 func _clear_combat_state() -> void:
 	_clear_attack_state()
 	combat_block_counts.clear()
+	surviving_striker_candidates.clear()
 	wear_after_attack.clear()
 	players_to_spend_mana.clear()
 
@@ -98,6 +99,7 @@ var prior_shield_recipients: Dictionary = {}
 var prior_departed_blockers: Dictionary = {}
 var surviving_blockers: Dictionary = {}
 var surviving_blockers_turn := -1
+var surviving_striker_candidates: Dictionary = {} # uid -> owner, in actual hit order
 
 
 func _clear_attack_state() -> void:
@@ -982,6 +984,7 @@ func end_combat() -> void:
 ## Both players passed in the end-of-combat window: Main Phase 2 begins.
 func finish_combat() -> void:
 	_reward_surviving_blockers()
+	_emit_surviving_combat_strikers()
 	game.emit_event({ "type": "combat_end", "player": game.active })
 	spend_postponed_mana()
 	_clear_combat_state()
@@ -1026,6 +1029,30 @@ func _reward_surviving_blockers() -> void:
 			context.self_uid = uid
 			context.source_card_id = "prior_do_cerne"
 			EffectRegistry.parse({"action": "put_counters", "target": "self", "amount": int(prior_shield_recipients[uid])}).apply(context, uid)
+
+
+## A unit can hit several times, but is offered once, in first positive hit order.
+func note_combat_striker(source: Card) -> void:
+	if not surviving_striker_candidates.has(source.uid):
+		surviving_striker_candidates[source.uid] = source.owner
+
+
+func _emit_surviving_combat_strikers() -> void:
+	if surviving_striker_candidates.is_empty():
+		return
+	var interested: Dictionary = {}
+	for p in 2:
+		for unit: Card in game.players[p]["board"]:
+			if unit.card_id == "aldren_bastiao_dos_vivos" and not unit.is_silenced():
+				interested[p] = true
+				break
+	for uid: Variant in surviving_striker_candidates:
+		var owner := int(surviving_striker_candidates[uid])
+		if not interested.has(owner):
+			continue
+		var striker := game.find_unit(int(uid))
+		if striker != null and striker.owner == owner and game.hp_left(striker) > 0:
+			game.bus().emit(GameEvent.new("unit_survived_combat_hit", owner, striker))
 
 
 ## Esquiva condition (once per turn): by default the other unit has less Rapidez than the dodger.

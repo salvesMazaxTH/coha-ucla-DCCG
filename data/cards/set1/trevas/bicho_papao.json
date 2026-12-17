@@ -44,5 +44,6 @@
     ]
   },
   "text": "Ao Ativar (2) (Lenta) (1x por turno): sacrifica outra criatura aliada para ganhar permanentemente o Ataque e a Vida atuais dela.\nAo Atacar (com 6+ de Ataque): criaturas inimigas recebem -2/-1 neste turno.\nConstante (com 6+ de Ataque): só pode ser bloqueado se uma bloqueadora tiver 4 ou mais de Ataque.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

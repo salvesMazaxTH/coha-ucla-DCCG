@@ -134,11 +134,19 @@ func _chronicle_icon(kind: String) -> String:
 
 ## Converts a raw engine event into the visual relationship shown by ChronicleRow.
 ## The event still supplies the prose through log_event; this only supplies its art and direction.
+func _is_commander_execution(e: Dictionary) -> bool:
+	var player := int(e.get("player", -1))
+	return g != null and player >= 0 and player < g.players.size() \
+		and DeckDB.is_commander_format(String(g.players[player].get("deck_format", "")))
+
+
 func _chronicle_visual_for_event(e: Dictionary) -> Dictionary:
 	var kind := String(e.get("type", "info"))
 	var out := {"kind": kind, "icon": _chronicle_icon(kind), "accent": _chronicle_accent(kind, String(e.get("dot", ""))),
 		"label": _chronicle_label(kind), "source_card_id": "", "target_card_ids": [], "amount": 0,
 		"turn": int(e.get("turn", g.turn if g != null else 0))}
+	if kind == "leader_executed" and _is_commander_execution(e):
+		out["label"] = "DERROTA"
 	var actor := _chronicle_actor(e)
 	out["actor"] = actor
 	out["actor_name"] = _pname(actor) if actor >= 0 else ""
@@ -290,7 +298,10 @@ func log_event(e: Dictionary) -> void:
 		"healing_goal_won":
 			add_line("%s completou a cura e decidiu a partida." % _cname(String(e.get("card_id", ""))))
 		"leader_executed":
-			add_line("O Líder de %s foi executado!" % _pname(e["player"]))
+			if _is_commander_execution(e):
+				add_line("%s perdeu a partida." % _pname(e["player"]))
+			else:
+				add_line("O Líder de %s foi executado!" % _pname(e["player"]))
 		"concede":
 			host.conceded = e["player"]
 			add_line("%s desistiu da partida" % _pname(e["player"]))

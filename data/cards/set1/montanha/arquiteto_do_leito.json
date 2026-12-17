@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Entrar: você pode conceder +1 de Vida permanente a outra criatura aliada à sua escolha.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

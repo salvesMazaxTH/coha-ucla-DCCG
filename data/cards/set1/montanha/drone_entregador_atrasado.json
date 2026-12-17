@@ -15,5 +15,6 @@
   ],
   "text": "Ao Entrar: você compra 1 carta.",
   "flavor": "Sua encomenda chegou. Faz três semanas.",
-  "art": "montanha/drone_entregador_atrasado.webp"
+  "art": "montanha/drone_entregador_atrasado.webp",
+  "unreleased": true
 }

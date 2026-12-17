@@ -1,4 +1,5 @@
 {
+  "banned": true,
   "name": "Leone D'Averio",
   "set": 1,
   "type": "unit",
@@ -33,5 +34,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela recebe 2 marcadores de Sangramento.\nAo Causar Dano de Combate: o alvo (inclusive um Líder) recebe 1 marcador de Sangramento e esta criatura recebe +1 de Ataque permanente.",
-  "flavor": "Ergue a taça ao convidado e sorri. Quando o brinde termina, é o convidado que foi servido."
+  "flavor": "Ergue a taça ao convidado e sorri. Quando o brinde termina, é o convidado que foi servido.",
+  "unreleased": true
 }

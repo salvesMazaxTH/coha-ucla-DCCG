@@ -17,5 +17,6 @@
   "effects": [],
   "text": "",
   "flavor": "Carrega piano, derruba parede e empurra o carro atolado. Cobra por hora, e a hora dele é longa.",
-  "art": "neutra/tromba_de_aluguel.webp"
+  "art": "neutra/tromba_de_aluguel.webp",
+  "unreleased": true
 }

@@ -25,5 +25,6 @@
   "revive_bearer_half_life_on_death": true,
   "effects": [],
   "text": "Equipar (2): concede Armadura 1 à criatura equipada.\nQuando a criatura equipada morrer, destrói este Equipamento. No fim deste turno, ela volta com metade da Vida máxima, arredondada para cima.",
-  "flavor": "A primeira vigília cabe aos vivos. A segunda, aos que voltam."
+  "flavor": "A primeira vigília cabe aos vivos. A segunda, aos que voltam.",
+  "unreleased": true
 }

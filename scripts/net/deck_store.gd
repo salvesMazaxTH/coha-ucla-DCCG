@@ -21,7 +21,7 @@ const STORAGE_KEY := "csa_user_decks_v1"
 ## Per format per account (or per device for a guest). The database enforces the same number on its own
 ## (supabase/migrations/202610250003_deck_limit.sql); keep the two in sync.
 const MAX_DECKS := 24
-const MAX_COMMANDER_DECKS := 18
+const MAX_COMMANDER_DECKS := 24
 const DECK_LIMIT_ERROR := "deck_limit_reached" ## what the database trigger raises
 const MAX_NAME := 60
 const MAX_CARD_COPIES := 99
@@ -159,7 +159,7 @@ func _normalize(row: Dictionary, cloud: bool) -> Dictionary:
 		if copies > 0:
 			clean_cards[id] = mini(int(clean_cards.get(id, 0)) + copies, MAX_CARD_COPIES)
 	var commander := CardDB.canonical_card_id(String(content.get("commander", "")))
-	if not DeckDB.commander_eligible(commander):
+	if not DeckDB.commander_eligible(commander, true):
 		if not commander.is_empty():
 			problems.append("O Comandante salvo não está mais disponível.")
 		commander = ""

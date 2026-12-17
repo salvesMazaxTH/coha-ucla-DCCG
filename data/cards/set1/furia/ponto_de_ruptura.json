@@ -16,5 +16,6 @@
     }
   ],
   "text": "Os marcadores de Sangramento de uma criatura inimiga fazem efeito agora, mas não se consomem.",
-  "flavor": "Por que esperar a hemorragia chegar? Ela já está atrasada para o jantar."
+  "flavor": "Por que esperar a hemorragia chegar? Ela já está atrasada para o jantar.",
+  "unreleased": true
 }

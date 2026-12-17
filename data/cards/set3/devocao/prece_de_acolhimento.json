@@ -9,5 +9,6 @@
   "art": "devocao/prece_de_acolhimento.webp",
   "provision_effect": "devotion_heal",
   "effects": [],
-  "text": "Uma criatura aliada à sua escolha ganha +1 de Vida permanente, uma vez por criatura enquanto estiver em campo."
+  "text": "Uma criatura aliada à sua escolha ganha +1 de Vida permanente, uma vez por criatura enquanto estiver em campo.",
+  "unreleased": true
 }

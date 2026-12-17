@@ -22,5 +22,6 @@
       "hp": 1
     }
   ],
-  "text": "Condicional: na primeira vez em seu turno que uma criatura aliada recuperar Vida, ela ganha +0/+1 permanente. Depois, você pode devolver à mão do dono uma criatura inimiga com menos Vida atual que ela."
+  "text": "Condicional: na primeira vez em seu turno que uma criatura aliada recuperar Vida, ela ganha +0/+1 permanente. Depois, você pode devolver à mão do dono uma criatura inimiga com menos Vida atual que ela.",
+  "unreleased": true
 }

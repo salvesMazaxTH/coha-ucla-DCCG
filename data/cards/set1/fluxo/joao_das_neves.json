@@ -30,5 +30,6 @@
     }
   ],
   "text": "Ao Morrer: congela duas criaturas inimigas aleatórias.",
-  "flavor": "Um abraço caloroso. A temperatura é que não ajuda."
+  "flavor": "Um abraço caloroso. A temperatura é que não ajuda.",
+  "unreleased": true
 }

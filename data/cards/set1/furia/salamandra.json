@@ -13,5 +13,6 @@
   "art": "furia/salamandra.webp",
   "effects": [{"trigger":"on_attack","action":"damage","target":"enemy_leader","amount":1}],
   "text": "Ao Atacar: causa 1 de dano ao Líder inimigo.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

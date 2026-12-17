@@ -360,7 +360,8 @@ func _queue_spell_echo(item: Dictionary, gone: bool) -> void:
 	var echo_uid := game._uid()
 	var source_uid := echo_source if echo_source > 0 else 0
 	game.emit_event({"type": "play", "player": item["player"], "uid": echo_uid, "card_id": item["card_id"], "source_uid": source_uid, "target": item["target"]})
-	game._announce_spell_cast(int(item["player"]), Card.new(echo_uid, item["card_id"], int(item["player"]), "stack"), CardDB.card(item["card_id"]))
+	var spell_data := CardDB.card(item["card_id"])
+	game._announce_spell_cast(int(item["player"]), Card.new(echo_uid, item["card_id"], int(item["player"]), "stack"), spell_data, int(item["target"]), 0 if spell_data.has("extra_cost") else int(item.get("target2", 0)))
 	push(item["player"], "card", echo_uid, item["card_id"], int(item["target"]), String(item["speed"]), int(item.get("target2", 0)), false, {"virtual": true, "source_uid": source_uid})
 
 func _finish_resolution_priority(lower_stack_sids: Dictionary) -> void:
@@ -755,10 +756,6 @@ func settle() -> void:
 			if game.window in ["attacks", "damage_assignment"]:
 				return # real declarations and choices are made directly, never auto-passed
 		var holder: int = game.priority
-		# a step whose stop the holder turned off is passed with the stack empty, legal play or not
-		if game.stack.is_empty() and not game.summon_window and not game.stops_here(holder):
-			pass_once()
-			continue
 		# "PASSAR TUDO" only covers answering the opponent's moves, never the player's own turn,
 		# and it still stops to ask when the opponent's move on the stack would kill the holder's Leader
 		var passing_everything: bool = game.skip_rest_of_turn[holder] and holder != game.active and not stack_would_kill_leader(holder)

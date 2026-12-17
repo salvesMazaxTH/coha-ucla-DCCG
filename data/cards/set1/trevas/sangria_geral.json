@@ -16,5 +16,6 @@
     }
   ],
   "text": "Todas as criaturas inimigas recebem 1 marcador de Sangramento.",
-  "flavor": "Ninguém foi convidado. Todos estão servidos."
+  "flavor": "Ninguém foi convidado. Todos estão servidos.",
+  "unreleased": true
 }

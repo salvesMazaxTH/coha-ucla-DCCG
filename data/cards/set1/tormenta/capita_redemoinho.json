@@ -20,5 +20,6 @@
     }
   ],
   "text": "Ao Atacar: devolve uma criatura inimiga aleatória à mão de seu dono; ela passa a custar 1 a mais.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

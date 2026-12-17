@@ -28,5 +28,6 @@
       "action": "combat_damage_from_life"
     }
   ],
-  "text": "Ao Entrar: suas criaturas recuperam 3 de Vida.\nConstante: suas criaturas causam dano de combate igual à Vida atual delas, em vez do Ataque."
+  "text": "Ao Entrar: suas criaturas recuperam 3 de Vida.\nConstante: suas criaturas causam dano de combate igual à Vida atual delas, em vez do Ataque.",
+  "unreleased": true
 }

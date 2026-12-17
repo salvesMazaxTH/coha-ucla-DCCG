@@ -13,5 +13,6 @@
     { "trigger": "on_play", "action": "enemy_sacrifice_pick", "target": "none" }
   ],
   "text": "Para jogar, você sacrifica uma criatura aliada. O oponente sacrifica uma criatura que controla.",
-  "flavor": "O Núcleo não conta os vivos. Conta o que sobra de cada lado."
+  "flavor": "O Núcleo não conta os vivos. Conta o que sobra de cada lado.",
+  "unreleased": true
 }

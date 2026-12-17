@@ -33,5 +33,6 @@
     }
   ],
   "text": "Ao Entrar: se você não tiver uma Bola de Neve na mão nem no deck, cria uma no topo do seu deck.\nNa Sua Manutenção: você compra 1 carta.",
-  "flavor": "O inverno tem nome."
+  "flavor": "O inverno tem nome.",
+  "unreleased": true
 }

@@ -15,5 +15,6 @@
   "hp": 1,
   "keywords": [],
   "flavor": "O guarda jurou que era só um pedaço. Ninguém perguntou se ele falava do queijo ou do que sobrou.",
-  "art": "furia/lobo_do_ultimo_pedaco.webp"
+  "art": "furia/lobo_do_ultimo_pedaco.webp",
+  "unreleased": true
 }

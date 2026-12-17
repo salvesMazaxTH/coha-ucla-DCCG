@@ -12,11 +12,9 @@
   "cost": 2,
   "atk": 2,
   "hp": 2,
-  "keywords": [
-    "voo",
-    "prontidao"
-  ],
-  "effects": [],
-  "text": "",
-  "flavor": "Ele vigia a noite inteira para que a aurora nunca chegue sozinha."
+  "keywords": [],
+  "text": "Você pode jogar esta criatura diretamente em um campo de batalha que você controla.",
+  "flavor": "Ele vigia a noite inteira para que a aurora nunca chegue sozinha.",
+  "power": 2,
+  "ucla35_direct_deploy": "own_control"
 }

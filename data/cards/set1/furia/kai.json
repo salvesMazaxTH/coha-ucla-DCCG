@@ -2,22 +2,24 @@
   "name": "Kai",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "champion",
   "essence": "furia",
   "element": "fogo",
   "cost": 3,
   "atk": 2,
+  "power": 3,
   "hp": 2,
   "keywords": [
-    "rapidez:1",
     "rompante"
   ],
   "art": "furia/kai.webp",
-  "effects": [
-    {"trigger":"on_attack","action":"damage","target":"enemy_leader","amount":1},
-    {"trigger":"on_deal_combat_damage","action":"add_dot","dot":"queimadura","target":"damaged_target","amount":1}
+  "text": "Rompante (2)\nAo Entrar: se você pagou o Rompante desta criatura, apronte outro aliado exaurido na sua Retaguarda.",
+  "ucla35_on_enter": [
+    { "action": "ready_exhausted_reserve_ally", "target": "exhausted_reserve_ally", "amount": 1 }
   ],
-  "text": "Ao Atacar: causa 1 de dano ao Líder inimigo. Ao Causar Dano de Combate: se o alvo for uma criatura, ela recebe Queimadura.",
-  "flavor": "Punhos acesos, guarda baixa."
+  "flavor": "Punhos acesos, guarda baixa.",
+  "ucla35_rush_cost": 2
 }

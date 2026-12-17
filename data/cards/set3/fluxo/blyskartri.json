@@ -59,5 +59,6 @@
     ]
   },
   "text": "Ao Entrar e Ao Ativar (2) {rapido} (1x por turno): Outra criatura aliada à sua escolha ganha +1 de Rapidez e Esquiva neste turno.\nCondicional: Quando uma criatura aliada ganha Rapidez, Blyskartri recebe 1 marcador de Impulso. Ao juntar 2, remove ambos e causa 3 de dano à criatura inimiga com menos Vida atual (empate: a mais à esquerda).",
-  "flavor": "A corrente só precisa de alguém que vá na frente."
+  "flavor": "A corrente só precisa de alguém que vá na frente.",
+  "unreleased": true
 }

@@ -16,5 +16,6 @@
     { "trigger": "on_enter", "action": "heal_leader", "target": "own_leader", "amount": 2 }
   ],
   "text": "Ao Entrar: causa 2 de dano a todas as criaturas inimigas e o seu Líder recupera 2 de Vida.",
-  "flavor": "Toca o sino uma vez só; as paredes terminam o recado."
+  "flavor": "Toca o sino uma vez só; as paredes terminam o recado.",
+  "unreleased": true
 }

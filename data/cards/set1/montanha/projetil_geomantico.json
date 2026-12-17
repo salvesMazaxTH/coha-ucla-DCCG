@@ -17,5 +17,6 @@
     }
   ],
   "text": "Causa 5 de dano a uma criatura inimiga à sua escolha.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

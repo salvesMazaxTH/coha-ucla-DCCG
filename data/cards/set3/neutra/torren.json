@@ -12,5 +12,6 @@
   "art": "neutra/torren.webp",
   "hit_fx": "corte",
   "effects": [],
-  "text": ""
+  "text": "",
+  "unreleased": true
 }

@@ -15,5 +15,6 @@
     }
   ],
   "text": "Destrói um Artefato ou Encantamento à sua escolha.",
-  "flavor": "A oficina fechou para reforma. O mato se ofereceu."
+  "flavor": "A oficina fechou para reforma. O mato se ofereceu.",
+  "unreleased": true
 }

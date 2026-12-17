@@ -23,5 +23,6 @@
     }
   ],
   "text": "Condicional: sempre que o seu Líder sofre dano, esta criatura recebe +1 de Ataque permanente.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

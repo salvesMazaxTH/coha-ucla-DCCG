@@ -19,5 +19,6 @@
     }
   ],
   "text": "Causa ao Líder inimigo 1 de dano por orbe de Momentum que você ainda tem neste turno; você gasta todos esses orbes.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

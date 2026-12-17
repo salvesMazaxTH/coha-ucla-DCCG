@@ -19,5 +19,6 @@
   "art": "tormenta/aurelia_cabo_solto.webp",
   "effects": [],
   "text": "Súbito (4). (Este efeito é uma habilidade, não uma jogada.)",
-  "flavor": "Ela jura que o cabo soltou sozinho. O cabo discorda."
+  "flavor": "Ela jura que o cabo soltou sozinho. O cabo discorda.",
+  "unreleased": true
 }

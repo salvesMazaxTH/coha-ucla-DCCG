@@ -19,5 +19,6 @@
     { "trigger": "on_hit_leader", "action": "enemy_hand_bottom", "target": "none", "destination": "graveyard", "discard_cost": 1 }
   ],
   "text": "Ao Entrar: o oponente escolhe e descarta 1 carta da própria mão.\nAo Atingir o Líder: você pode olhar a mão do oponente e descartar 1 carta dela. Se fizer isso, descarta 1 carta da sua mão.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

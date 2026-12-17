@@ -28,5 +28,6 @@
       "amount": 1
     }
   ],
-  "text": "Custa (1) a menos por ponto de Ataque somado entre suas criaturas em campo (mínimo (0))."
+  "text": "Custa (1) a menos por ponto de Ataque somado entre suas criaturas em campo (mínimo (0)).",
+  "unreleased": true
 }

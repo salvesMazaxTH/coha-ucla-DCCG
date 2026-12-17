@@ -17,5 +17,6 @@
     }
   ],
   "text": "Uma criatura aliada e uma criatura inimiga, à sua escolha, lutam: cada uma causa dano igual ao seu Ataque à outra, ao mesmo tempo. Não é combate.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

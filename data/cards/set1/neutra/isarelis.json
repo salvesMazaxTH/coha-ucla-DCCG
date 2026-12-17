@@ -20,5 +20,6 @@
   "text": "Ao Entrar: você pode escolher uma criatura inimiga com 3 de Vida ou menos; ela é destruída.\nAo Atingir o Líder: destrói a criatura inimiga mais ferida com 3 de Vida ou menos (só vale criatura ferida; empate: aleatória).",
   "flavor": [
     "Você nem viu a lâmina. Ótimo, é o plano."
-  ]
+  ],
+  "unreleased": true
 }

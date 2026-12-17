@@ -4,9 +4,9 @@ config_version=5
 
 [application]
 
-config/name="UCLA - Ultimate Clash of Legends of Atecra"
-config/version="0.39"
-run/main_scene="res://scenes/main.tscn"
+config/name="UCLA 3.5"
+config/version="0.40"
+run/main_scene="res://scenes/ucla35_frontend.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icon.png"
 
@@ -16,18 +16,24 @@ Sfx="*res://scripts/audio/sfx.gd"
 Music="*res://scripts/audio/music.gd"
 SupabaseAuth="*res://scripts/net/supabase_auth.gd"
 
+[ucla35]
+
+local_only=true
+
 [audio]
 
 driver/output_latency.web=250
 
 [display]
 
-window/size/viewport_width=1600
-window/size/viewport_height=900
+window/size/viewport_width=1440
+window/size/viewport_height=1130
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
 [rendering]
+
+environment/defaults/default_clear_color=Color(0.03, 0.027, 0.034, 1)
 
 renderer/rendering_method="gl_compatibility"
 textures/canvas_textures/default_texture_filter=3

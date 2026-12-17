@@ -32,5 +32,6 @@
     }
   ],
   "text": "Ao Entrar (se seu Líder tem 10 ou menos de Vida): ganha +3 de Ataque e Rompante neste turno.\nNa Sua Manutenção (se seu Líder tem 10 ou menos de Vida): ganha +2 de Ataque neste turno.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

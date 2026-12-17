@@ -95,5 +95,6 @@
     }
   ],
   "text": "Ao Entrar: coloca um Tesouro (ficha de Artefato) em campo.\nCondicional: na primeira vez que você sacrifica um Tesouro no seu turno, até duas criaturas aliadas diferentes à sua escolha ganham Escudo.",
-  "flavor": "O ouro da coroa não fica parado. Nem quando o cofre está fechado."
+  "flavor": "O ouro da coroa não fica parado. Nem quando o cofre está fechado.",
+  "unreleased": true
 }

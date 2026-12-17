@@ -48,5 +48,6 @@
       }
     ]
   },
-  "text": "Ao Entrar: coloca 2 Tesouro (fichas de Artefato) em campo.\nAo Ativar (0) {lento} (1x por turno; sacrifica 2 Tesouro): causa 4 de dano a uma criatura inimiga à sua escolha.\nNo Fim do Seu Turno: para cada outro Pirata aliado em campo que causou dano de combate neste turno, coloca um Tesouro (ficha de Artefato) em campo."
+  "text": "Ao Entrar: coloca 2 Tesouro (fichas de Artefato) em campo.\nAo Ativar (0) {lento} (1x por turno; sacrifica 2 Tesouro): causa 4 de dano a uma criatura inimiga à sua escolha.\nNo Fim do Seu Turno: para cada outro Pirata aliado em campo que causou dano de combate neste turno, coloca um Tesouro (ficha de Artefato) em campo.",
+  "unreleased": true
 }

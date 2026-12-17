@@ -17,5 +17,6 @@
   "adjacent_armor": 1,
   "effects": [],
   "text": "Ficha. Constante: criaturas aliadas adjacentes a ela têm Armadura 1.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

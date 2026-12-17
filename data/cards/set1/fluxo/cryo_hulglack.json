@@ -40,5 +40,6 @@
     }
   ],
   "text": "Ao Entrar: causa 1 de dano a todas as criaturas inimigas.\nAo Morrer: congela 3 criaturas inimigas aleatórias.",
-  "flavor": "Caminha devagar. Não precisa de pressa."
+  "flavor": "Caminha devagar. Não precisa de pressa.",
+  "unreleased": true
 }

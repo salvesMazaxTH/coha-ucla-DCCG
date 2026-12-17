@@ -18,5 +18,6 @@
     }
   ],
   "text": "Dá 2 marcadores de Veneno a todas as criaturas inimigas.",
-  "flavor": "Não vai embora. Nem com vento."
+  "flavor": "Não vai embora. Nem com vento.",
+  "unreleased": true
 }

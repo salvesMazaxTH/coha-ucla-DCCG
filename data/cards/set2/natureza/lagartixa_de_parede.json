@@ -15,5 +15,6 @@
     { "trigger": "on_death", "action": "summon", "target": "none", "card": "filhote_de_lagartixa" }
   ],
   "text": "Ao Morrer: invoca 1 ficha de Filhote de Lagartixa.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

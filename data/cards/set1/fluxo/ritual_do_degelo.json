@@ -24,5 +24,6 @@
   ],
   "text": "Você ganha 2 orbes de Momentum temporários. No próximo turno, você começa com 2 orbes de Momentum vazios.",
   "flavor": "Acendeu uma vela de gelo. Funcionou de um jeito que não devia.",
-  "art": "fluxo/ritual_do_degelo.webp"
+  "art": "fluxo/ritual_do_degelo.webp",
+  "unreleased": true
 }

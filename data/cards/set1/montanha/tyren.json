@@ -17,5 +17,6 @@
     { "trigger": "on_survive_damage", "action": "buff", "target": "self", "magic_shield_temp": true, "only_from_spell": true }
   ],
   "text": "Ao Entrar: olha as 4 cartas do topo do deck. Revela e põe na mão um artefato entre elas; o resto vai para o fundo.\nAo Sobreviver a Dano: eleva sua Armadura a 1 se for menor. Se o dano veio de um Feitiço, ganha Escudo Mágico até o início do seu próximo turno.",
-  "flavor": "O aço se adapta a quem o golpeia. Eu só tomei emprestado o hábito."
+  "flavor": "O aço se adapta a quem o golpeia. Eu só tomei emprestado o hábito.",
+  "unreleased": true
 }

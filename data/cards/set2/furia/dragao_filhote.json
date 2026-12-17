@@ -30,5 +30,6 @@
       "amount": 1
     }
   ],
-  "text": "Ao Entrar: você pode escolher uma criatura inimiga. Ela sofre 1 de dano e recebe Queimadura."
+  "text": "Ao Entrar: você pode escolher uma criatura inimiga. Ela sofre 1 de dano e recebe Queimadura.",
+  "unreleased": true
 }

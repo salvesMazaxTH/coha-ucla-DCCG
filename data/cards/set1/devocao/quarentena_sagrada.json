@@ -16,5 +16,6 @@
     }
   ],
   "text": "Anula um feitiço ou habilidade inimiga que afeta várias criaturas ao mesmo tempo.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

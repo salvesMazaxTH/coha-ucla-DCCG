@@ -14,25 +14,10 @@
   "cost": 3,
   "atk": 2,
   "hp": 2,
-  "keywords": [
-    "voo",
-    "rapidez:1"
-  ],
+  "keywords": [],
   "art": "furia/draco_lanca_aerea.webp",
-  "effects": [
-    {
-      "trigger": "on_attack",
-      "action": "gain_momentum",
-      "target": "none",
-      "amount": 1,
-      "once_per_turn": true
-    },
-    {
-      "trigger": "on_blocked",
-      "action": "strip_defenses",
-      "target": "opposed_unit"
-    }
-  ],
-  "text": "Ao Atacar (1x por turno): você ganha 1 orbe de Momentum temporário.\nAo Ser Bloqueada: a criatura bloqueadora perde seu Escudo e toda a sua Armadura.",
-  "flavor": "Recolhe as asas. O resto é queda livre."
+  "text": "Você pode jogar esta criatura diretamente em um campo de batalha que o oponente controla.",
+  "flavor": "Recolhe as asas. O resto é queda livre.",
+  "power": 2,
+  "ucla35_direct_deploy": "enemy_control"
 }

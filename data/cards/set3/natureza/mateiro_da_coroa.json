@@ -22,5 +22,6 @@
   "set": 3,
   "type": "unit",
   "essence": "natureza",
-  "art": "natureza/mateiro_da_coroa.webp"
+  "art": "natureza/mateiro_da_coroa.webp",
+  "unreleased": true
 }

@@ -23,5 +23,6 @@
     }
   ],
   "text": "Ao Entrar: você pode escolher uma criatura inimiga; ela sofre 3 de dano e as criaturas adjacentes a ela sofrem 1 de dano.",
-  "flavor": "Chuva de flechas ardentes."
+  "flavor": "Chuva de flechas ardentes.",
+  "unreleased": true
 }

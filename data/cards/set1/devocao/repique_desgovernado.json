@@ -18,5 +18,6 @@
     }
   ],
   "text": "Distribui 8 de dano aleatoriamente entre as criaturas inimigas, 1 por vez.",
-  "flavor": "O sineiro jura que foi o vento. O vento jura que foi o sineiro."
+  "flavor": "O sineiro jura que foi o vento. O vento jura que foi o sineiro.",
+  "unreleased": true
 }

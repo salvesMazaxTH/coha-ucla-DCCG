@@ -48,5 +48,6 @@
     }
   ],
   "text": "Condicional: sempre que você lançar um feitiço, você escolhe um: compra 1 carta ou devolve uma criatura inimiga à mão do dono.",
-  "flavor": "As frotas lhe dão nomes. O mar, apenas espaço."
+  "flavor": "As frotas lhe dão nomes. O mar, apenas espaço.",
+  "unreleased": true
 }

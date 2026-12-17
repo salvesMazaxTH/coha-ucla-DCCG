@@ -22,5 +22,6 @@
     ]
   },
   "text": "No início do seu turno, guarda até 3 orbes de Momentum que seriam perdidos.\nAo Ativar (0) {instantaneo} (1x por turno): Recarrega 1 de Bateria. Se houver orbes guardados neste artefato, converte um deles em um orbe temporário. Perde 1 de Durabilidade.",
-  "flavor": ""
+  "flavor": "",
+  "unreleased": true
 }

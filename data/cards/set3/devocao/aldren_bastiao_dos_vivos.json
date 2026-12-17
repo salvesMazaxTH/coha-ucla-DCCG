@@ -1,0 +1,22 @@
+{
+  "name": "Aldren, Bastião dos Vivos",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "devocao",
+  "tribe": [
+    "ascendido"
+  ],
+  "element": "luz",
+  "cost": 6,
+  "atk": 4,
+  "power": 5,
+  "hp": 7,
+  "keywords": [
+    "inabalavel"
+  ],
+  "art": "devocao/aldren_bastiao_dos_vivos.webp",
+  "ucla35_damage_guard": true,
+  "text": "Constante: o primeiro dano que outro aliado no mesmo campo de batalha sofreria a cada turno é causado a Aldren em vez disso.",
+  "flavor": "A ponte caiu. Aldren ficou."
+}

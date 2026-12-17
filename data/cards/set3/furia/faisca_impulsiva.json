@@ -9,5 +9,6 @@
   "art": "furia/faisca_impulsiva.webp",
   "provision_effect": "furia_spark",
   "effects": [],
-  "text": "Causa 1 de dano a um inimigo aleatório, incluindo o Líder inimigo."
+  "text": "Causa 1 de dano a um inimigo aleatório, incluindo o Líder inimigo.",
+  "unreleased": true
 }

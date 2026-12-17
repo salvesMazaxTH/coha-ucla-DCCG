@@ -2,22 +2,24 @@
   "name": "Sineiro Sem Pressa",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "uncommon",
   "essence": "devocao",
   "cost": 2,
   "atk": 0,
   "hp": 7,
-  "keywords": ["provocacao", "pacifista"],
+  "keywords": [],
   "art": "devocao/sineiro_sem_pressa.webp",
-  "effects": [
+  "text": "Ao Entrar: se houver outro aliado na sua Retaguarda e você controlar pelo menos um campo de batalha, compre 1 carta.",
+  "flavor": "O sino toca quando ele termina o café, nunca antes.",
+  "power": 2,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_enter",
-      "action": "draw",
-      "target": "own_leader",
+      "action": "draw_if_established",
+      "target": "no_choice",
       "amount": 1
     }
-  ],
-  "text": "Ao Entrar: você compra 1 carta.",
-  "flavor": "O sino toca quando ele termina o café, nunca antes."
+  ]
 }

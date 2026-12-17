@@ -22,5 +22,6 @@
     }
   ],
   "text": "Congela uma criatura inimiga à sua escolha e causa 1 de dano a ela.",
-  "flavor": "Pisque e você perde."
+  "flavor": "Pisque e você perde.",
+  "unreleased": true
 }

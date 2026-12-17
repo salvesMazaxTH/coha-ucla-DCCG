@@ -35,5 +35,6 @@
     }
   ],
   "text": "Ao Entrar: invoca uma Mudinha do Dossel (ficha 0/1). Concede +1/+1 neste turno às suas plantas.\nAo Morrer: invoca uma Mudinha do Dossel (ficha 0/1).",
-  "flavor": "Toda raiz é uma lembrança procurando água."
+  "flavor": "Toda raiz é uma lembrança procurando água.",
+  "unreleased": true
 }

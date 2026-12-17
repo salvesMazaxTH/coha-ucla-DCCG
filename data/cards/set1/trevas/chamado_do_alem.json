@@ -18,5 +18,6 @@
   ],
   "text": "Revive uma criatura aleatória de custo (4) ou menos do seu cemitério.\nRéquiem (1 a mais)",
   "flavor": "",
-  "keywords": ["requiem"]
+  "keywords": ["requiem"],
+  "unreleased": true
 }

@@ -56,5 +56,6 @@
   "text": "Ao Entrar: Compra 1 carta.\nAo Ativar (0) (1x por turno) {lento}: Sacrifica outra criatura aliada. Ganha seu custo em orbes temporários (até 4). Se isso acontecer, você só pode jogar cartas neutras neste turno.\nNo Fim do Seu Turno: Se tiver 11 ou mais orbes de Momentum, gasta todos. O número de golpes é o total de orbes gastos menos 4. Cada golpe causa 2 de dano a um inimigo aleatório, incluindo o Líder.",
   "flavor": [
     "O fôlego não some. Só muda de dono."
-  ]
+  ],
+  "unreleased": true
 }

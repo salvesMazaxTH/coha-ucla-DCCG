@@ -13,15 +13,14 @@
   "hp": 3,
   "keywords": [],
   "art": "devocao/vigia_do_primeiro_sino.webp",
-  "effects": [
+  "text": "Ao Entrar: se o oponente controlar pelo menos um campo de batalha, esta criatura recebe +1 de Poder.",
+  "flavor": "Quando o primeiro sino toca, ele já está de pé.",
+  "power": 1,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_block",
-      "action": "buff",
-      "target": "self",
-      "atk": 1,
-      "temp": true
+      "action": "power_if_opponent_leads",
+      "target": "no_choice",
+      "amount": 1
     }
-  ],
-  "text": "Ao Bloquear: esta criatura ganha +1 de Ataque neste turno.",
-  "flavor": "Quando o primeiro sino toca, ele já está de pé."
+  ]
 }

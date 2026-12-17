@@ -118,7 +118,6 @@ static func snapshot(g: GameState, seat: int) -> Dictionary:
 		"stack_passed": g.stack_passed,
 		"skip_rest_of_turn": g.skip_rest_of_turn.duplicate(),
 		"own_auto_pass": g.auto_pass[seat],
-		"own_stops": (g.stops[seat] as Dictionary).duplicate(true),
 		"combat": _public_combat(g.combat_system()),
 	}
 

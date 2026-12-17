@@ -21,5 +21,6 @@
     }
   ],
   "text": "Ao Morrer um Aliado (exceto ficha): invoca um Esqueleto Guerreiro (ficha 1/1 com Provocação).",
-  "flavor": "Todo experimento precisa de material."
+  "flavor": "Todo experimento precisa de material.",
+  "unreleased": true
 }

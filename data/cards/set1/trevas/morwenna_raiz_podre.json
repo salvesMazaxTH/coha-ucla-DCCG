@@ -27,5 +27,6 @@
     }
   ],
   "text": "Ao Morrer um Aliado: ganha 1 marcador +1/+1 (até 4 vezes por passagem em campo).\nAo Morrer: invoca uma ficha Broto Zumbi 1/1.",
-  "flavor": "Uma druida enterrada viva, de volta da cova com as raízes por dentro do corpo."
+  "flavor": "Uma druida enterrada viva, de volta da cova com as raízes por dentro do corpo.",
+  "unreleased": true
 }
