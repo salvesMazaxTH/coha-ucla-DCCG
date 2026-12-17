@@ -6,6 +6,12 @@ const DeckCardGridScript = preload("res://scripts/ui/deck_card_grid.gd")
 const DomainIconRowScript = preload("res://scripts/ui/domain_icon_row.gd")
 const DeckLeaderTooltipScript = preload("res://scripts/ui/deck_leader_tooltip.gd")
 const BannedRibbonScript = preload("res://scripts/ui/banned_ribbon.gd")
+const Local35 := preload("res://scripts/ucla35/local_deck_builder.gd")
+const Store35 := preload("res://scripts/ucla35/native_deck_store.gd")
+const Opening35 := preload("res://scripts/ucla35/opening_match.gd")
+const Decks35 := preload("res://data/ucla35/prebuilts.json")
+const CODE_35 := "UCLA35."
+var ucla35_mode := false
 ## The in-game deck builder: "MEUS DECKS". It lists the player's decks (kept by DeckStore: Supabase while
 ## signed in, this device otherwise), and edits one in a three-column screen built from the card gallery:
 ## filters | card catalog | the deck being built, with the engine's own rules (DeckDB) shown live.
@@ -148,12 +154,19 @@ func _ready() -> void:
 
 	for card_id in CardDB.data()["cards"]:
 		var id := String(card_id)
-		if _commander_mode():
+		if ucla35_mode:
+			if Local35.is_playable(id):
+				_pool.append(id)
+		elif _commander_mode():
 			if DeckDB.commander_card_available(id, deck_format):
 				_pool.append(id)
 		elif DeckDB.is_card_visible(id) and (DeckDB.is_deckable(id) or CardDB.is_leader_card(id)):
 			_pool.append(id)
-	store = DeckStore.new()
+	store = Store35.new() if ucla35_mode else DeckStore.new()
+	if ucla35_mode:
+		store.local_path = Local35.SAVE_PATH
+		store.use_web_storage = false
+		store.allow_cloud = false
 	store.deck_format = deck_format
 	store.name = "DeckStore"
 	if local_deck_path != "":
@@ -1087,6 +1100,8 @@ func _signature() -> String:
 	return "|".join(parts)
 
 func _build_banner() -> Control:
+	if ucla35_mode:
+		return _note("Neste dispositivo: 15 cartas diferentes, com um ou dois domínios.", INFO, "UCLA 3.5")
 	var cloud := store.is_cloud()
 	var accent := GOOD if cloud else WARN
 	var panel := PanelContainer.new()
@@ -1156,9 +1171,10 @@ func _humanize(message: String) -> String:
 func _deck_tile(deck: Dictionary) -> Control:
 	var commander_mode := _commander_mode()
 	var leader := String(deck.get("commander", "") if commander_mode else deck["leader"])
-	var color := _leader_color(leader, commander_mode)
+	var portrait_id := String(deck.get("featured", "")) if ucla35_mode else leader
+	var color := _leader_color(portrait_id, commander_mode or ucla35_mode)
 	var bg := Color(0.06, 0.055, 0.085, 0.96)
-	var verdict := _classify_commander(deck) if commander_mode else _classify(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck))
+	var verdict := _classify_35(deck["cards"], deck.get("domains", [])) if ucla35_mode else (_classify_commander(deck) if commander_mode else _classify(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck)))
 	var status: String = verdict["status"]
 	var status_color := GOOD if status == "legal" else (WARN if status == "draft" else BAD)
 	var tile := Panel.new()
@@ -1168,7 +1184,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	tile.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	tile.add_theme_stylebox_override("panel", UITheme.box(bg, 12, Color(color, 0.6), 2, 8))
 	var art_h := 150.0
-	var portrait := _leader_portrait(leader, Vector2(DECK_TILE.x - 8, art_h), bg, commander_mode)
+	var portrait := _leader_portrait(portrait_id, Vector2(DECK_TILE.x - 8, art_h), bg, commander_mode or ucla35_mode)
 	portrait.position = Vector2(4, 4)
 	portrait.size = Vector2(DECK_TILE.x - 8, art_h)
 	tile.add_child(portrait)
@@ -1188,8 +1204,8 @@ func _deck_tile(deck: Dictionary) -> Control:
 	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(name_label)
-	var drawn: int = _count_copies(deck["cards"]) if commander_mode else (DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0)
-	var required: int = DeckDB.commander_deck_size(deck_format, deck["cards"]) if commander_mode else DeckDB.required_deck_size(deck["cards"])
+	var drawn: int = _count_copies(deck["cards"]) if commander_mode or ucla35_mode else (DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0)
+	var required: int = Opening35.DECK_SIZE if ucla35_mode else (DeckDB.commander_deck_size(deck_format, deck["cards"]) if commander_mode else DeckDB.required_deck_size(deck["cards"]))
 	var leader_line := "%d/%d cartas" % [drawn, required]
 	if commander_mode and leader != "":
 		leader_line += " + Comandante"
@@ -1207,7 +1223,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	leader_row.add_child(sub)
 	var domain_row := DomainIconRowScript.new().setup(
-		_commander_domains(leader) if commander_mode else DeckDB.domains_in(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck)),
+		deck.get("domains", []) if ucla35_mode else (_commander_domains(leader) if commander_mode else DeckDB.domains_in(leader, deck["cards"], String(deck.get("incarnation_id", "")), DeckDB.domain_selection_in(deck))),
 		23.0,
 		2,
 	)
@@ -1236,9 +1252,9 @@ func _deck_tile(deck: Dictionary) -> Control:
 	buttons.add_child(_btn("DUPLICAR", func(): _duplicate(deck), false, 14))
 	buttons.add_child(_btn("EXCLUIR", func(): _ask_delete(deck), false, 14))
 	tile.add_child(buttons)
-	if (not commander_mode and leader != "" and DeckDB.is_leader_banned(leader)) \
+	if not ucla35_mode and ((not commander_mode and leader != "" and DeckDB.is_leader_banned(leader)) \
 			or (commander_mode and DeckDB.is_card_banned(leader)) \
-			or (not commander_mode and DeckDB.is_card_banned(DeckDB.resolved_incarnation_id(leader, String(deck.get("incarnation_id", ""))))) or DeckDB.has_banned_card(deck.get("cards", {})):
+			or (not commander_mode and DeckDB.is_card_banned(DeckDB.resolved_incarnation_id(leader, String(deck.get("incarnation_id", ""))))) or DeckDB.has_banned_card(deck.get("cards", {}))):
 		BannedRibbonScript.attach(tile)
 	tile.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -1275,9 +1291,32 @@ func _new_deck_tile() -> Control:
 			_new_deck())
 	return tile
 
+func _new_deck_35() -> void:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size.x = minf(620.0, _stage.size.x - 100.0)
+	var options := VBoxContainer.new()
+	options.add_theme_constant_override("separation", 10)
+	panel.add_child(options)
+	options.add_child(_lbl("NOVO DECK", 26, UITheme.GOLD_LIGHT, "title_bold"))
+	options.add_child(_btn("COMEÇAR DO ZERO", func():
+		_close_modal()
+		_open_editor({"id":"","name":"Novo deck","cards":{},"domains":[]})))
+	for key: String in ["farol","brasa"]:
+		var template: Dictionary = Decks35.data[key]
+		options.add_child(_btn("USAR " + String(template.label).to_upper(), func():
+			_close_modal()
+			var cards := {}
+			for id: String in template.cards:
+				cards[id] = 1
+			_open_editor({"id":"","name":"Meu " + String(template.label),"cards":cards,"domains":template.domains}, true)))
+	_open_modal(panel)
+
 func _new_deck() -> void:
 	if store.is_full():
 		_toast("Limite de %d decks atingido. Exclua algum para criar outro." % store.deck_limit(), WARN)
+		return
+	if ucla35_mode:
+		_new_deck_35()
 		return
 	if _commander_mode():
 		_open_editor({"id": "", "name": "Novo deck", "commander": "", "cards": {}})
@@ -1307,6 +1346,9 @@ func _duplicate(deck: Dictionary) -> void:
 		_toast("Limite de %d decks atingido." % store.deck_limit(), WARN)
 		return
 	var copy_name := ("Cópia de " + String(deck["name"])).left(DeckStore.MAX_NAME)
+	if ucla35_mode:
+		store.save_deck("", copy_name, "", deck["cards"], String(deck.get("description", "")), "", deck.get("domains", []))
+		return
 	if _commander_mode():
 		store.save_commander_deck("", copy_name, String(deck.get("commander", "")), deck["cards"], String(deck.get("description", "")))
 		return
@@ -1390,7 +1432,10 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_commander = String(deck.get("commander", "")) if _commander_mode() else ""
 	_incarnation_id = "" if _commander_mode() else String(deck.get("incarnation_id", ""))
 	_cards = (deck["cards"] as Dictionary).duplicate()
-	_deck_domains = _commander_domains(_commander) if _commander_mode() else DeckDB.resolve_deck_domains(_leader, _cards, DeckDB.domain_selection_in(deck), _incarnation_id)
+	if ucla35_mode:
+		_deck_domains.assign(deck.get("domains", []))
+	else:
+		_deck_domains = _commander_domains(_commander) if _commander_mode() else DeckDB.resolve_deck_domains(_leader, _cards, DeckDB.domain_selection_in(deck), _incarnation_id)
 	_dirty = start_dirty
 	_saving = false
 	_editing_cloud = store.is_cloud()
@@ -1398,10 +1443,10 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_assistant_enabled = false
 	_assistant_profile = ""
 	_assistant_focus = ""
-	_assistant_prompted = _commander_mode() # The new deck opens straight into the editor.
+	_assistant_prompted = _commander_mode() or ucla35_mode # The new deck opens straight into the editor.
 	for problem in deck.get("problems", []):
 		_load_notes.append(String(problem))
-	if _commander_mode():
+	if _commander_mode() or ucla35_mode:
 		_show_editor()
 		return
 	if _leader == "":
@@ -1436,7 +1481,7 @@ func _show_editor() -> void:
 	_view = "edit"
 	_close_inspect()
 	_clear_content()
-	catalog = CardCatalog.new(_grand_commander_mode(), true)
+	catalog = CardCatalog.new(_grand_commander_mode(), true, _pool if ucla35_mode else null)
 	catalog.sort_option = 1
 	_page = 0
 	var margin := _margin(10, 8) if _is_compact() else _margin(22, 18)
@@ -1544,6 +1589,8 @@ func _visible_ids() -> Array[String]:
 ## The cards of `pool` that one more copy keeps legal (Champion limit and the domain rules), plus the
 ## ones already in the deck so they can still be adjusted.
 func _legally_addable(pool: Array) -> Array:
+	if ucla35_mode:
+		return pool.filter(func(id: String): return _cards.has(id) or _deck_domains.is_empty() or not _outside_deck_domain(id))
 	if _commander_mode():
 		if _commander.is_empty():
 			return pool
@@ -1708,11 +1755,12 @@ func _build_deck_panel() -> Control:
 		_mark_dirty())
 	box.add_child(_name_edit)
 
-	box.add_child(_build_leader_header())
+	if not ucla35_mode:
+		box.add_child(_build_leader_header())
 	if not _commander_mode():
 		box.add_child(_build_domain_picker())
 	box.add_child(_build_meters())
-	if not _commander_mode():
+	if not _commander_mode() and not ucla35_mode:
 		box.add_child(_build_incarnation_row())
 	var coach_row := HBoxContainer.new()
 	coach_row.add_theme_constant_override("separation", 8)
@@ -1723,13 +1771,21 @@ func _build_deck_panel() -> Control:
 		_btn("CONFIGURAR" if _assistant_enabled else "ATIVAR", _offer_deck_assistant, false, 16),
 		_btn("COMPLETAR", _autofill_deck, false, 16),
 	]:
+		if ucla35_mode and coach_button.text != "COMPLETAR":
+			coach_button.free()
+			continue
 		coach_button.custom_minimum_size = Vector2(0, 40)
 		coach_row.add_child(coach_button)
 	box.add_child(coach_row)
 
 	var type_row := HBoxContainer.new()
 	type_row.tooltip_text = "Cartas de compra por tipo, sem o Comandante." if _commander_mode() else "Cartas no deck por tipo, sem a Encarnação reservada."
-	for definition in [["unit", "Criaturas"], ["spell", "Feitiços"], ["artifact", "Artefatos"], ["enchantment", "Encantamentos"]]:
+	var types := [["unit", "Criaturas"], ["spell", "Feitiços"]]
+	if not ucla35_mode:
+		types.append_array([["artifact", "Artefatos"], ["enchantment", "Encantamentos"]])
+	else:
+		type_row.tooltip_text = "Cartas de compra, por tipo."
+	for definition in types:
 		var label := _lbl("", 15 if compact else 17, UITheme.TEXT_DIM)
 		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2007,11 +2063,32 @@ func _ask_assistant_focus() -> void:
 
 ## Shareable, versioned deck code (the compact format lives in DeckCode).
 func _make_deck_code() -> String:
+	if ucla35_mode:
+		return CODE_35 + Marshalls.utf8_to_base64(JSON.stringify({"name":_deck_name,"cards":_ids_35(_cards),"domains":_deck_domains}))
 	if _commander_mode():
 		return DeckCode.encode_commander(_deck_name, _commander, _cards, deck_format)
 	return DeckCode.encode(_deck_name.strip_edges(), _leader, _incarnation_id, _cards, _deck_domains)
 
 func _decode_deck_code(code: String) -> Dictionary:
+	if ucla35_mode:
+		var plain := code.strip_edges()
+		if not plain.begins_with(CODE_35) or plain.length() > 12000:
+			return {"error":"Este código não é de um deck UCLA 3.5."}
+		var decoded35: Variant = JSON.parse_string(Marshalls.base64_to_utf8(plain.trim_prefix(CODE_35)))
+		if not decoded35 is Dictionary or not decoded35.get("cards") is Array or not decoded35.get("domains") is Array:
+			return {"error":"Código de deck inválido."}
+		var cards := {}
+		for id in decoded35.cards:
+			if not id is String or not Local35.is_playable(id) or cards.has(id):
+				return {"error":"O código contém carta indisponível ou repetida."}
+			cards[id] = 1
+		var domains: Array = decoded35.domains
+		if domains.size() > 2 or _count_copies(cards) > Opening35.DECK_SIZE:
+			return {"error":"O formato aceita até 2 domínios e 15 cartas."}
+		for domain in domains:
+			if not domain is String or not DeckDB.domain_options().has(domain) or domains.count(domain) > 1:
+				return {"error":"Domínio inválido ou repetido."}
+		return {"deck":{"id":"","name":String(decoded35.get("name","Deck importado")),"cards":cards,"domains":domains}}
 	var decoded := DeckCode.decode(code)
 	if decoded.has("error"):
 		return decoded
@@ -2103,7 +2180,7 @@ func _open_import_code() -> void:
 	box.add_child(help)
 	var input := TextEdit.new()
 	input.custom_minimum_size = Vector2(620, 110)
-	input.placeholder_text = "CSA4.…"
+	input.placeholder_text = "UCLA35.…" if ucla35_mode else "CSA4.…"
 	box.add_child(input)
 	var actions := HBoxContainer.new()
 	actions.alignment = BoxContainer.ALIGNMENT_END
@@ -2209,7 +2286,7 @@ func _refresh_domain_pickers() -> void:
 	for child in _domain_picker_row.get_children():
 		_domain_picker_row.remove_child(child)
 		child.queue_free()
-	var fixed := DeckDB.fixed_domains(_leader)
+	var fixed := [] if ucla35_mode else DeckDB.fixed_domains(_leader)
 	for slot in DeckDB.DECK_DOMAIN_COUNT:
 		var selected := _deck_domains[slot] if slot < _deck_domains.size() else ""
 		var selector := OptionButton.new()
@@ -2240,7 +2317,7 @@ func _refresh_domain_pickers() -> void:
 			_select_deck_domain(slot, String(selector.get_item_metadata(index))))
 
 func _select_deck_domain(slot: int, domain: String) -> void:
-	if slot < DeckDB.fixed_domains(_leader).size() or slot > _deck_domains.size() or slot >= DeckDB.DECK_DOMAIN_COUNT:
+	if (not ucla35_mode and slot < DeckDB.fixed_domains(_leader).size()) or slot > _deck_domains.size() or slot >= DeckDB.DECK_DOMAIN_COUNT:
 		return
 	if domain == "":
 		if slot < _deck_domains.size():
@@ -2269,6 +2346,8 @@ func _build_meters() -> Control:
 			["domains", "Domínios", "Neutras entram em qualquer deck. As demais precisam compartilhar pelo menos um dos domínios declarados."
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]
+	if ucla35_mode:
+		rules = [["total","Cartas","15 cartas distintas."],["domains","Domínios","Um ou dois domínios; Neutras não ocupam domínio."]]
 	if _commander_mode():
 		var total_rule := "%d cartas de compra, além do Comandante." % DeckDB.commander_deck_size(deck_format)
 		if deck_format == DeckDB.COMMANDER_FORMAT:
@@ -2353,6 +2432,8 @@ func _draw_curve() -> void:
 # ---------------------------------------------------------------- editing
 
 func _copy_limit(card_id: String) -> int:
+	if ucla35_mode:
+		return 1
 	if _grand_commander_mode():
 		if DeckDB.is_provision(card_id):
 			return clampi(DeckDB.max_provisions(deck_format) - DeckDB.provision_count(_cards) + int(_cards.get(card_id, 0)), 0, DeckDB.max_provisions(deck_format))
@@ -2376,11 +2457,17 @@ func _commander_champion_cap_message() -> String:
 
 
 func _outside_deck_domain(card_id: String) -> bool:
+	if ucla35_mode:
+		var domains := CardDB.essences_of(CardDB.card(card_id))
+		return not domains.has("neutra") and not domains.any(func(domain): return domain in _deck_domains)
 	if _commander_mode():
 		return not _commander.is_empty() and not DeckDB.commander_card_fits(card_id, _commander, deck_format)
 	return DeckDB.is_outside_leader_domain(_leader, card_id, _cards, _deck_domains, _incarnation_id)
 
 func _add_card(card_id: String) -> void:
+	if ucla35_mode and (not Local35.is_playable(card_id) or _count_copies(_cards) >= Opening35.DECK_SIZE):
+		_toast("O deck já tem 15 cartas." if _count_copies(_cards) >= Opening35.DECK_SIZE else "Esta carta não está jogável neste formato.", WARN)
+		return
 	if DeckDB.is_provision(card_id) and not _grand_commander_mode():
 		return
 	if _commander_mode():
@@ -2451,10 +2538,11 @@ func _cards_changed(card_id: String) -> void:
 	_refresh_deck_panel()
 
 func _ask_clear() -> void:
-	var retained := "o Comandante fica" if _commander_mode() else "o Líder e a Encarnação ficam"
+	var retained := "os domínios ficam" if ucla35_mode else ("o Comandante fica" if _commander_mode() else "o Líder e a Encarnação ficam")
 	_confirm("Limpar o deck?", "Todas as cartas de compra serão removidas (%s)." % retained, "LIMPAR", func():
 		_cards.clear()
-		_ensure_incarnation()
+		if not ucla35_mode:
+			_ensure_incarnation()
 		_mark_dirty()
 		_render_cards()
 		_refresh_deck_panel())
@@ -2462,6 +2550,27 @@ func _ask_clear() -> void:
 ## "COMPLETAR": fills the rest of the deck following the plan chosen in the Deck Assistant (a balanced
 ## deck when the assistant is off). Only the missing cards are added; the cards already chosen stay.
 func _autofill_deck() -> void:
+	if ucla35_mode:
+		if _deck_domains.is_empty():
+			_toast("Escolha um domínio antes de completar.", WARN)
+			return
+		var candidates: Array = _pool.filter(func(id): return not _cards.has(id) and not _outside_deck_domain(id))
+		candidates.sort_custom(func(a, b):
+			var ca := CardDB.card(a)
+			var cb := CardDB.card(b)
+			var pa := absf(float(ca.get("cost", 0)) - 3.0) - float(ca.get("power", 0)) * 0.1
+			var pb := absf(float(cb.get("cost", 0)) - 3.0) - float(cb.get("power", 0)) * 0.1
+			return String(a) < String(b) if is_equal_approx(pa, pb) else pa < pb)
+		var missing := Opening35.DECK_SIZE - _count_copies(_cards)
+		var added := mini(maxi(0, missing), candidates.size())
+		for i in added:
+			_cards[candidates[i]] = 1
+		if added > 0:
+			_mark_dirty()
+			_render_cards()
+			_refresh_deck_panel()
+		_toast("%d cartas adicionadas." % added, GOOD if added == missing else WARN)
+		return
 	if _commander_mode():
 		_autofill_commander()
 		return
@@ -2522,12 +2631,29 @@ func _update_save_state() -> void:
 		_status_label.text = "Tudo salvo %s" % destination
 		_status_label.add_theme_color_override("font_color", GOOD)
 
+func _ids_35(cards: Dictionary) -> Array[String]:
+	var ids: Array[String] = []
+	for id in cards:
+		for i in int(cards[id]):
+			ids.append(String(id))
+	return ids
+
+func _classify_35(cards: Dictionary, domains: Array) -> Dictionary:
+	var errors := Opening35.validate_deck(_ids_35(cards), domains)
+	var status := "legal" if errors.is_empty() else "draft"
+	for issue in errors:
+		if not issue.begins_with("O deck de compra precisa") and not issue.begins_with("Escolha um ou dois"):
+			status = "illegal"
+	if _count_copies(cards) > Opening35.DECK_SIZE:
+		status = "illegal"
+	return {"status":status, "errors":errors}
+
 func _refresh_deck_panel() -> void:
 	if _list_box == null or not is_instance_valid(_list_box) or _view != "edit":
 		return
 	_refresh_catalog_if_changed()
-	var totals := _commander_totals() if _commander_mode() else DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains)
-	var domains := _commander_domains(_commander) if _commander_mode() else DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id)
+	var domains := _deck_domains if ucla35_mode else (_commander_domains(_commander) if _commander_mode() else DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id))
+	var totals := {"total":_count_copies(_cards),"required_total":Opening35.DECK_SIZE,"incompatible_copies":_ids_35(_cards).filter(_outside_deck_domain).size()} if ucla35_mode else (_commander_totals() if _commander_mode() else DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains))
 	var total: int = totals["total"]
 	var required: int = totals["required_total"]
 	_set_meter("total", total, required, GOOD if total == required else (WARN if total < required else BAD))
@@ -2542,7 +2668,7 @@ func _refresh_deck_panel() -> void:
 			var champions := DeckDB.commander_champion_count(_cards)
 			var champion_limit := DeckDB.COMMANDER_MAX_CHAMPION_COPIES
 			_set_meter("commander_champions", champions, champion_limit, BAD if champions > champion_limit else GOOD)
-	else:
+	elif not ucla35_mode:
 		var exempt: int = totals["elite_exempt"]
 		var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
 		_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
@@ -2569,12 +2695,14 @@ func _refresh_deck_panel() -> void:
 		if type_counts.has(card_type):
 			type_counts[card_type] += copies
 	for card_type in type_counts:
+		if not _type_labels.has(card_type):
+			continue
 		var entry: Dictionary = _type_labels[card_type]
 		(entry["label"] as Label).text = "%s: %d" % [entry["title"], type_counts[card_type]]
 	_curve.queue_redraw()
 
 	_refresh_incarnation_label()
-	var errors := _commander_errors({"format": deck_format, "commander": _commander, "cards": _cards}) if _commander_mode() else DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains)
+	var errors: Array[String] = _classify_35(_cards, _deck_domains).errors if ucla35_mode else (_commander_errors({"format": deck_format, "commander": _commander, "cards": _cards}) if _commander_mode() else DeckDB.validate_cards(_leader, _cards, _incarnation_id, _deck_domains))
 	_refresh_warnings(errors, totals)
 	_refresh_deck_cards_view(incarnation)
 	_update_save_state()
@@ -2586,7 +2714,7 @@ func _refresh_warnings(errors: Array[String], totals: Dictionary) -> void:
 	if errors.is_empty():
 		_warnings_box.add_child(_note("Deck legal: pronto para jogar.", GOOD, "LEGAL"))
 	for message in errors:
-		var size_problem := (_commander_mode() and _missing_commander_item(message)) or message.begins_with("deck tem ") or message.begins_with("o deck precisa de exatamente 1 Encarnação") or message == DeckDB.DECK_DOMAIN_REQUIRED
+		var size_problem := (_commander_mode() and _missing_commander_item(message)) or message.begins_with("deck tem ") or message.begins_with("o deck precisa de exatamente 1 Encarnação") or message == DeckDB.DECK_DOMAIN_REQUIRED or (ucla35_mode and (message.begins_with("O deck de compra precisa") or message.begins_with("Escolha um ou dois")))
 		_warnings_box.add_child(
 			_note(
 				_humanize(message),

@@ -68,7 +68,7 @@ static func saved_decks(path: String = SAVE_PATH) -> Dictionary:
 					featured = card
 					break
 		result[key] = {"label": label, "domains": domains, "domain_label": " / ".join(names),
-			"desc": "Deck local do UCLA 3.5.", "featured": featured, "cards": cards}
+			"desc": String(info.get("description", "Deck local do UCLA 3.5.")), "featured": featured, "cards": cards}
 	return result
 
 func open(stage_size: Vector2) -> Control:

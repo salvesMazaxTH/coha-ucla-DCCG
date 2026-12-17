@@ -47,6 +47,8 @@ const TRIBE_SCROLL_INSET := 8.0
 const COST_BUTTON_LAST := 6
 const SORT_OPTIONS := ["Nome", "Custo: menor primeiro", "Custo: maior primeiro", "Ataque: maior primeiro", "Vida: maior primeiro", "Tipo / nome"]
 
+const UCLA35_SORT_OPTIONS := ["Nome", "Custo: menor primeiro", "Custo: maior primeiro", "Poder: maior primeiro", "Poder: menor primeiro", "Tipo / nome"]
+var _ucla35 := false
 var query := ""
 var selected_costs: Dictionary = {} ## cost -> true; empty = any cost; COST_BUTTON_LAST means that cost or more
 var sort_option := 0
@@ -60,21 +62,24 @@ var _on_change := Callable()
 
 var _require_all_facet_choices := false
 
-func _init(include_provisions := true, require_all_facet_choices := false) -> void:
+func _init(include_provisions := true, require_all_facet_choices := false, pool: Variant = null) -> void:
 	_require_all_facet_choices = require_all_facet_choices
-	_build_facets(include_provisions)
+	_ucla35 = pool is Array
+	_build_facets(include_provisions, pool)
 
-func _build_facets(include_provisions: bool) -> void:
+func _build_facets(include_provisions: bool, pool: Variant = null) -> void:
 	for facet in FACETS:
 		facet_values[facet["id"]] = {}
-	for card_id in CardDB.data()["cards"]:
+	for card_id in (pool if _ucla35 else CardDB.data()["cards"].keys()):
 		if not DeckDB.is_card_visible(String(card_id)) or (not include_provisions and DeckDB.is_provision(card_id)):
 			continue
 		var cd: Dictionary = CardDB.card(card_id)
 		for facet in FACETS:
-			for value in values_for(cd, facet["id"]):
+			for value in _available_values(cd, facet["id"], String(card_id)):
 				facet_values[facet["id"]][value] = true
 	# Player-facing properties that are not literal values in card data.
+	if _ucla35:
+		return
 	facet_values["property"] = {"com habilidade ativada": true, "com Súbito": true, "Encarnação de Líder": true, "com efeito ao entrar": true, "com efeito ao morrer": true, "com efeito contínuo": true}
 
 ## The ids that pass every filter, in the chosen order. `pool` is the cards to look through.
@@ -98,7 +103,7 @@ func matches(card_id: String) -> bool:
 	for facet_id in selected:
 		var choices: Dictionary = selected[facet_id]
 		var require_all: bool = _require_all_facet_choices and facet_id != "rarity"
-		var card_values := values_for(cd, facet_id, card_id)
+		var card_values := _available_values(cd, facet_id, card_id)
 		var found := false
 		for choice in choices:
 			var has_choice := card_values.has(CardDB.canonical_rarity(String(choice)) if facet_id == "rarity" else choice)
@@ -111,6 +116,43 @@ func matches(card_id: String) -> bool:
 		if not require_all and not found:
 			return false
 	return true
+
+func _available_values(cd: Dictionary, id: String, card_id: String) -> Array:
+	if not _ucla35:
+		return values_for(cd, id, card_id)
+	if id == "subtype":
+		return []
+	if id == "property":
+		var props: Array = []
+		for pair in [["ucla35_activated","com habilidade ativada"],["ucla35_on_enter","com efeito ao entrar"],
+			["ucla35_on_move","com efeito ao mover"],["ucla35_rebirth","com efeito ao ser destruída"],["ucla35_on_destroyed","com efeito ao ser destruída"],["ucla35_uses_death_power","com efeito contínuo"],["ucla35_edge_power_bonus","com efeito contínuo"],["ucla35_turn_end","com efeito no fim do turno"]]:
+			if cd.has(pair[0]):
+				props.append(pair[1])
+		return props
+	if id == "action":
+		var actions: Array = []
+		if card_id in ["afogar", "julgamento_da_era_afogada"]:
+			actions.append("Remoção")
+		for category in _action_categories(cd):
+			if category in ["Dano","Remoção"]:
+				actions.append(category)
+		var move: String = cd.get("ucla35_on_move",{}).get("action","")
+		if move in ["claim_center_once","scout_power","lower_enemy_power_to_one","shield_ally"]:
+			actions.append("Fortalecimento" if move in ["claim_center_once","scout_power"] else ("Proteção" if move == "shield_ally" else "Redução de Poder"))
+		if move in ["fell_titans_once","damage_if_precontrolled"]:
+			actions.append("Remoção" if move == "fell_titans_once" else "Dano")
+		for effect: Dictionary in cd.get("ucla35_on_enter",[]):
+			match effect.get("action",""):
+				"summon_tiger": actions.append("Invocação")
+				"sweep_cheap_fields": actions.append("Remoção")
+				"damage_lone_enemy","damage_enemy_in_controlled_field","damage_enemy_reserve","fight_enemy_on_front": actions.append("Dano")
+				"draw_if_established": actions.append("Compra de cartas")
+				"power_if_opponent_leads","buff_lone_ally": actions.append("Fortalecimento")
+		return actions
+	return values_for(cd,id,card_id)
+
+func sort_labels() -> Array:
+	return UCLA35_SORT_OPTIONS if _ucla35 else SORT_OPTIONS
 
 static func search_text(card_id: String, cd: Dictionary) -> String:
 	var parts := [card_id, String(cd.get("name", "")), String(cd.get("text", "")), CardDB.essence_names(cd), CardDB.element_names(cd), CardDB.set_full_name(CardDB.set_number_of(cd))]
@@ -207,8 +249,8 @@ func sort_ids(ids: Array[String]) -> void:
 		match option:
 			1: return int(ca.get("cost", 0)) < int(cb.get("cost", 0)) or (int(ca.get("cost", 0)) == int(cb.get("cost", 0)) and String(ca["name"]).naturalnocasecmp_to(String(cb["name"])) < 0)
 			2: return int(ca.get("cost", 0)) > int(cb.get("cost", 0)) or (int(ca.get("cost", 0)) == int(cb.get("cost", 0)) and String(ca["name"]).naturalnocasecmp_to(String(cb["name"])) < 0)
-			3: return int(ca.get("atk", -1)) > int(cb.get("atk", -1))
-			4: return int(ca.get("hp", -1)) > int(cb.get("hp", -1))
+			3: return int(ca.get("power" if _ucla35 else "atk", -1)) > int(cb.get("power" if _ucla35 else "atk", -1))
+			4: return int(ca.get("power", 999)) < int(cb.get("power", 999)) if _ucla35 else int(ca.get("hp", -1)) > int(cb.get("hp", -1))
 			5: return String(ca.get("type", "")).naturalnocasecmp_to(String(cb.get("type", ""))) < 0 or (ca.get("type", "") == cb.get("type", "") and String(ca["name"]).naturalnocasecmp_to(String(cb["name"])) < 0)
 		return String(ca["name"]).naturalnocasecmp_to(String(cb["name"])) < 0)
 
@@ -241,7 +283,7 @@ func build_controls(box: Container, width: float, on_change: Callable) -> void:
 
 	box.add_child(_section("ORDENAR"))
 	var sort_values: Array = []
-	for index in SORT_OPTIONS.size():
+	for index in sort_labels().size():
 		sort_values.append(index)
 	box.add_child(_folding_list("sort", "Ordenar", sort_values, width, true))
 
@@ -315,7 +357,7 @@ func _folding_list(id: String, title: String, values: Array, width: float, singl
 		header.queue_redraw())
 	var group := ButtonGroup.new() if single_choice else null
 	for value in values:
-		var chip := _chip(SORT_OPTIONS[value] if single_choice else facet_label(id, String(value)))
+		var chip := _chip(sort_labels()[value] if single_choice else facet_label(id, String(value)))
 		if single_choice:
 			chip.button_group = group
 			chip.button_pressed = value == sort_option
@@ -470,7 +512,7 @@ func _refresh_facet_caption(id: String) -> void:
 	var entry: Dictionary = _facet_buttons[id]
 	var title: String = entry["title"]
 	if id == "sort":
-		title = SORT_OPTIONS[sort_option]
+		title = sort_labels()[sort_option]
 	else:
 		var count: int = (selected.get(id, {}) as Dictionary).size()
 		if count > 0:

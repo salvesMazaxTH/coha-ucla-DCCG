@@ -33,7 +33,7 @@ func run() -> void:
 	ck(button_in(host.layer,"HOT-SEAT") != null and button_in(host.layer,"MEUS DECKS") != null and button_in(host.layer,"ONLINE").disabled,"native home with local modes and explicit disabled online")
 	tap(host.layer,"MEUS DECKS")
 	await process_frame
-	ck(is_instance_valid(host._ucla35_builder),"Meus Decks opens actual local builder")
+	ck(is_instance_valid(host._ucla35_builder) and host._ucla35_builder.ucla35_mode and host._ucla35_builder._view == "list","Meus Decks opens original native builder in 3.5 mode")
 	if is_instance_valid(host._ucla35_builder):
 		host._ucla35_builder.closed.emit()
 		await process_frame

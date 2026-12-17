@@ -492,12 +492,10 @@ func _ucla35_deck_ids() -> Array[String]:
 	return ids
 
 func _ucla35_open_builder() -> void:
-	var script := load(UCLA35_BUILDER) as Script if ResourceLoader.exists(UCLA35_BUILDER) else null
-	if script == null or not script.can_instantiate():
-		menu_screens.show_menu()
-		show_toast("Editor local indisponível.")
-		return
-	_ucla35_builder = script.new().open(Vector2(stage_w, STAGE_H))
+	var builder := DeckBuilder.new()
+	builder.ucla35_mode = true
+	builder.size = Vector2(stage_w, STAGE_H)
+	_ucla35_builder = builder
 	_ucla35_builder.closed.connect(func():
 		_ucla35_builder = null
 		menu_screens.show_menu.call_deferred())
