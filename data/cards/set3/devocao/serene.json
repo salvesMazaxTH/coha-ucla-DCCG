@@ -8,11 +8,9 @@
   ],
   "essence": "devocao",
   "cost": 4,
-  "atk": 2,
-  "hp": 4,
   "keywords": [],
   "art": "devocao/serene.webp",
-  "text": "Ao Entrar: se o oponente controlar os dois campos de batalha, apronte outra criatura aliada na sua Retaguarda.\nAo Ativar (2) {instantaneo} (exaure esta criatura): neste turno, a primeira criatura aliada que um efeito inimigo destruiria sobrevive com 1 de Poder atual em vez disso.",
+  "text": "Ao Entrar: se o oponente controla todos os campos, apronte outro aliado na sua Retaguarda.\nAo Ativar (2) {instantaneo} (exaure): neste turno, o primeiro aliado que um efeito inimigo destruiria sobrevive com 1 de Poder atual.",
   "element": "luz",
   "power": 3,
   "ucla35_on_enter": [

@@ -68,6 +68,10 @@
       "name": "Ao Entrar",
       "text": "O efeito acontece quando a criatura entra em campo."
     },
+    "ucla35_on_spell_cast": {
+      "name": "Ao Jogar um Feitiço",
+      "text": "Dispara ao jogar um feitiço que satisfaz a condição da carta."
+    },
     "ucla35_on_move": {
       "name": "Ao Mover",
       "text": "Dispara depois de a criatura mudar de zona, por movimento próprio ou por um efeito. Entrar em jogo, renascer ou voltar à mão não conta."
@@ -442,7 +446,7 @@
     },
     "escudo": {
       "name": "Escudo",
-      "text": "Anula completamente a próxima instância de dano que receberia."
+      "text": "Bloqueia o próximo efeito hostil que afetaria esta criatura e se desfaz."
     },
     "escudo_magico": {
       "name": "Escudo Mágico",
@@ -508,11 +512,11 @@
     },
     "veneno": {
       "name": "Veneno",
-      "text": "Marcadores de Veneno: no fim do turno do controlador, cada marcador causa 2 de dano a esta criatura. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "Cada marcador de Veneno reduz o Poder atual em 1, sem causar dano. Remova 1 marcador após a checagem de controle do turno do controlador."
     },
     "sangramento": {
       "name": "Sangramento",
-      "text": "Marcadores de Sangramento: no fim do turno do controlador, cada marcador causa 2 de dano a esta criatura. Depois, remove todos os marcadores. Esse dano ignora Armadura, Escudo e Escudo Mágico; Indestrutível ainda o impede. Marcadores colocados durante o turno do próprio controlador só agem no fim do turno seguinte dele."
+      "text": "Cada marcador de Sangramento reduz o Poder atual em 1, sem causar dano. Remova 1 marcador após a checagem de controle do turno do controlador."
     },
     "armadura": {
       "name": "Armadura",

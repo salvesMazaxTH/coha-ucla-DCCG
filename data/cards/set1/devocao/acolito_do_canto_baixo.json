@@ -8,20 +8,9 @@
   "rarity": "uncommon",
   "essence": "devocao",
   "cost": 1,
-  "atk": 0,
-  "hp": 5,
-  "keywords": [
-    "provocacao"
-  ],
+  "keywords": [],
   "art": "devocao/acolito_do_canto_baixo.webp",
-  "text": "Ao Entrar: Conceda Armadura 1 a outra criatura aliada em uma coluna vizinha deste Local.",
+  "text": "",
   "flavor": "Ele canta tão baixinho que o hino só chega a quem está do lado.",
-  "power": 1,
-  "ucla35_on_enter": [
-    {
-      "action": "grant_armor",
-      "target": "adjacent_ally",
-      "amount": 1
-    }
-  ]
+  "power": 1
 }

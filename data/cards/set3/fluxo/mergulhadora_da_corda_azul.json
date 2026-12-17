@@ -8,11 +8,9 @@
     "humano"
   ],
   "cost": 2,
-  "atk": 2,
-  "hp": 2,
   "keywords": [],
   "art": "fluxo/mergulhadora_da_corda_azul.webp",
-  "text": "Ao Mover: se moveu de um campo para a Retaguarda, mova outro aliado do campo de origem para o primeiro espaço livre da sua Retaguarda.",
+  "text": "Ao Mover: se moveu de um campo para a Retaguarda, mova outro aliado de lá para a sua Retaguarda.",
   "power": 2,
   "ucla35_on_move": {
     "action": "rescue_ally"

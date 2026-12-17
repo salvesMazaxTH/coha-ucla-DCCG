@@ -9,11 +9,10 @@
   "essence": "devocao",
   "element": "luz",
   "cost": 1,
-  "atk": 1,
-  "hp": 1,
   "keywords": [],
   "art": "devocao/hospitaleira_do_alvorecer.webp",
-  "text": "Sem habilidade neste experimento.",
+  "text": "Condicional (1x por turno): quando outra criatura chegar aqui, escolha outro aliado daqui. Ele recebe +1 de Poder.",
+  "ucla35_on_field_arrival": {"action": "grant_field_ally_power", "amount": 1},
   "flavor": "Aqui ninguém precisa dizer de que lado lutou.",
   "power": 1
 }

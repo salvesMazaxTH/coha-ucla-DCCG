@@ -9,14 +9,12 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 3,
-  "atk": 2,
   "power": 3,
-  "hp": 2,
   "keywords": [
     "rompante"
   ],
   "art": "furia/kai.webp",
-  "text": "Rompante (2)\nAo Entrar: se você pagou o Rompante desta criatura, apronte outro aliado exaurido na sua Retaguarda.",
+  "text": "Rompante (2)\nAo Entrar: se pagou o Rompante, apronte outro aliado exaurido na Retaguarda.",
   "ucla35_on_enter": [
     { "action": "ready_exhausted_reserve_ally", "target": "exhausted_reserve_ally", "amount": 1 }
   ],

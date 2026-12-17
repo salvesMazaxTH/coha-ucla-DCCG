@@ -9,26 +9,12 @@
   "essence": "fluxo",
   "element": "agua",
   "cost": 2,
-  "atk": 1,
-  "hp": 2,
   "keywords": [
-    "escudo"
+    "escudo",
+    "mobilidade"
   ],
   "art": "fluxo/espirito_da_mare.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "heal_unit",
-      "target": "ally_unit",
-      "amount": 2
-    },
-    {
-      "trigger": "on_challenged",
-      "action": "heal_leader",
-      "target": "none",
-      "amount": 2
-    }
-  ],
-  "text": "Ao Entrar: você pode escolher uma criatura aliada; ela recupera 2 de Vida.\nAo Bloquear: seu Líder recupera 2 de Vida.",
-  "flavor": ""
+  "text": "",
+  "flavor": "",
+  "power": 1
 }

@@ -9,14 +9,12 @@
   ],
   "element": "luz",
   "cost": 6,
-  "atk": 4,
   "power": 5,
-  "hp": 7,
   "keywords": [
     "inabalavel"
   ],
   "art": "devocao/aldren_bastiao_dos_vivos.webp",
   "ucla35_damage_guard": true,
-  "text": "Constante: o primeiro dano que outro aliado no mesmo campo de batalha sofreria a cada turno é causado a Aldren em vez disso.",
+  "text": "Constante: a cada turno, o primeiro dano a outro aliado daqui é causado a Aldren.",
   "flavor": "A ponte caiu. Aldren ficou."
 }

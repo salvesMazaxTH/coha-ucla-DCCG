@@ -9,8 +9,6 @@
   "essence": "devocao",
   "element": "luz",
   "cost": 1,
-  "atk": 1,
-  "hp": 3,
   "keywords": [],
   "art": "devocao/vigia_do_primeiro_sino.webp",
   "text": "Ao Entrar: se o oponente controlar pelo menos um campo de batalha, esta criatura recebe +1 de Poder.",

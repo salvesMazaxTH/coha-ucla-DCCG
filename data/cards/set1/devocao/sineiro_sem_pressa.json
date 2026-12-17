@@ -8,11 +8,9 @@
   "rarity": "uncommon",
   "essence": "devocao",
   "cost": 2,
-  "atk": 0,
-  "hp": 7,
   "keywords": [],
   "art": "devocao/sineiro_sem_pressa.webp",
-  "text": "Ao Entrar: se houver outro aliado na sua Retaguarda e você controlar pelo menos um campo de batalha, compre 1 carta.",
+  "text": "Ao Entrar: se você controla um campo e tem outro aliado na Retaguarda, compre 1 carta.",
   "flavor": "O sino toca quando ele termina o café, nunca antes.",
   "power": 2,
   "ucla35_on_enter": [

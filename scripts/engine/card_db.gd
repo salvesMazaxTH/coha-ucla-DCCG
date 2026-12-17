@@ -16,7 +16,7 @@ const DECK_ACTIONS := ["summon_self"]
 const TYPES := ["unit", "spell", "artifact", "enchantment", "provision"]
 const SPEEDS := ["lento", "rapido", "instantaneo"]
 const DEFAULT_LEADER_HP := 25
-const RETIRED_UCLA35_KEYWORDS := ["voo", "regeneracao", "sobrepujanca"]
+const RETIRED_UCLA35_KEYWORDS := ["voo", "regeneracao", "sobrepujanca", "provocacao", "armadura"]
 
 
 ## Old identifiers are accepted only when reading persisted decks or deck codes.
@@ -104,7 +104,7 @@ static func _load() -> void:
 		}
 	_data["cards"] = { }
 	var retired_terms := RegEx.new()
-	retired_terms.compile("(?i)(?<![\\p{L}])(voo|regeneração|sobrepujança)(?![\\p{L}])")
+	retired_terms.compile("(?i)(?<![\\p{L}])(voo|regeneração|sobrepujança|provocação|armadura)(?![\\p{L}])")
 	for set_key in _data["sets"]:
 		var set_number := int(set_key)
 		for essence_id in _data["essences"]:
@@ -221,9 +221,14 @@ static func _validate_card(id: String, cd: Dictionary) -> void:
 	if type not in TYPES:
 		err.call("type desconhecido \"%s\"" % type)
 	if type == "unit":
-		for field in ["atk", "hp"]:
-			if not cd.has(field):
-				err.call("unidade sem \"%s\"" % field)
+		if cd.has("power"):
+			var raw_power: Variant = cd["power"]
+			if not (raw_power is int or raw_power is float) or float(raw_power) < 1.0 or float(raw_power) != floorf(float(raw_power)):
+				err.call("Poder base precisa ser um inteiro positivo")
+		else:
+			for field in ["atk", "hp"]:
+				if not cd.has(field):
+					err.call("unidade sem \"%s\"" % field)
 	for e in essences_of(cd):
 		if not _data["essences"].has(e):
 			err.call("essência desconhecida \"%s\"" % e)

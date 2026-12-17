@@ -8,8 +8,7 @@
   ],
   "essence": "natureza",
   "cost": 2,
-  "atk": 2,
-  "hp": 2,
+  "power": 2,
   "keywords": [
     "rompante"
   ],

@@ -6,11 +6,9 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 1,
-  "atk": 1,
-  "hp": 2,
   "keywords": [],
   "art": "furia/batedor_das_cinzas.webp",
-  "text": "Ao Mover: se moveu para um campo sem outros aliados, esta criatura recebe +1 de Poder até a checagem de controle deste turno.",
+  "text": "Ao Mover: se moveu para um campo sem outros aliados, esta criatura recebe +1 de Poder até o fim da rodada.",
   "flavor": "",
   "power": 1,
   "ucla35_on_move": {

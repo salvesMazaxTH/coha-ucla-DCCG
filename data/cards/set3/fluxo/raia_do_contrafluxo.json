@@ -8,11 +8,9 @@
     "fera"
   ],
   "cost": 3,
-  "atk": 2,
-  "hp": 3,
   "keywords": [],
   "art": "fluxo/raia_do_contrafluxo.webp",
-  "text": "Ao Jogar um Feitiço: uma vez por turno, se for Rápido ou Instantâneo no turno do oponente, a criatura inimiga diretamente à frente da Raia em um campo perde 1 de Poder atual (mínimo 1) até a checagem de controle.",
+  "text": "Ao Jogar um Feitiço (1x por turno): se for Rápido ou Instantâneo no turno do oponente, o inimigo à frente perde 1 de Poder até o fim da rodada (mín. 1).",
   "power": 2,
   "ucla35_on_spell_cast": {
     "action": "countercurrent",

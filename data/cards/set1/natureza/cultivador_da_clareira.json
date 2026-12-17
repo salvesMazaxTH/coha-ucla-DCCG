@@ -3,23 +3,22 @@
   "set": 1,
   "type": "unit",
   "rarity": "epic",
-  "tribe": ["humano", "druida"],
+  "tribe": [
+    "humano",
+    "druida"
+  ],
   "essence": "natureza",
   "cost": 2,
-  "atk": 2,
-  "hp": 3,
-  "keywords": ["vigilancia"],
+  "keywords": [],
   "art": "natureza/cultivador_da_clareira.webp",
-  "effects": [
+  "text": "Ao Entrar: escolha um aliado que esteja sozinho do seu lado em um campo. Ele recebe +2 de Poder até o fim da rodada.",
+  "flavor": "Ele mede a estação pela altura das folhas, não pelo sol.",
+  "power": 2,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_enter",
-      "action": "buff",
-      "target": "random_other_ally_unit",
-      "atk": 2,
-      "hp": 1,
-      "temp": true
+      "action": "buff_lone_ally",
+      "amount": 2,
+      "target": "lone_ally"
     }
-  ],
-  "text": "Ao Entrar: concede +2/+1 neste turno a outra criatura aliada aleatória.",
-  "flavor": "Ele mede a estação pela altura das folhas, não pelo sol."
+  ]
 }

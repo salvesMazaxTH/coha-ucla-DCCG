@@ -10,11 +10,9 @@
   "element": "gelo",
   "fx_from_element": true,
   "cost": 3,
-  "atk": 2,
-  "hp": 3,
   "keywords": [],
   "art": "fluxo/weyne.webp",
-  "text": "Ao Mover: se moveu para um campo de batalha, escolha uma criatura inimiga naquele campo com 2 ou 3 de Poder atual. O Poder atual dela passa a 1 até a checagem de controle deste turno.",
+  "text": "Ao Mover: se moveu para um campo, escolha um inimigo daqui com Poder atual 2 ou 3. O Poder atual dele passa a 1 até o fim da rodada.",
   "flavor": "Cada feitiço é um motivo pra bater mais forte.",
   "power": 2,
   "ucla35_on_move": {

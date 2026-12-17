@@ -81,7 +81,10 @@ func _build_subtitle() -> String:
 	var type := String(_card["type"])
 	var parts: Array = [KIND_NAMES.get(type, type)]
 	if type == "unit":
-		parts.append("%d/%d" % [int(_card["atk"]), int(_card["hp"])])
+		if _card.has("power"):
+			parts.append("Poder %d" % int(_card.power))
+		else:
+			parts.append("%d/%d" % [int(_card.get("atk", 0)), int(_card.get("hp", 0))])
 	parts.append(CardDB.essence_names(_card))
 	return " · ".join(parts)
 

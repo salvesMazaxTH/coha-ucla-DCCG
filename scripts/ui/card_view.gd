@@ -359,7 +359,7 @@ func _place_battlefield_stats() -> void:
 
 
 func _sync_battlefield_stats(cd: Dictionary) -> void:
-	if not battlefield_stats_only or face_down or fatigue > 0 or cd.get("type", "") != "unit":
+	if not battlefield_stats_only or face_down or fatigue > 0 or cd.get("type", "") != "unit" or cd.has("power"):
 		if is_instance_valid(_battlefield_stats):
 			_battlefield_stats.hide()
 		return
@@ -2033,6 +2033,9 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		else:
 			_gem("orb", Vector2(art.end.x - 9 * s, art.position.y - TOP_PLATE_HEIGHT * s / 2), 11 * s, COST_COL, str(cost), cost_col, s)
 	if cd["type"] == "unit":
+		if cd.has("power"):
+			_gem("diamond", Vector2(_face_size.x - 14.0 * s, _face_size.y - 15.0 * s), 13.5 * s, ATK_COL, str(int(cd.power)), Color.WHITE, s)
+			return
 		if battlefield_stats_only:
 			return # the live layer supplies the upright badge in both baked and live modes
 		var stats := _unit_face_stats(cd)

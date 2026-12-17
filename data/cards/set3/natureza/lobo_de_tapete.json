@@ -5,17 +5,14 @@
     "fera",
     "lobo"
   ],
-  "effects": [],
-  "text": "",
+  "text": "Constante: nas pontas de um campo, esta criatura tem +1 de Poder.",
   "name": "Lobo de Tapete",
   "essence": "natureza",
   "rarity": "uncommon",
   "cost": 1,
-  "atk": 1,
-  "hp": 2,
-  "keywords": [
-    "provocacao"
-  ],
+  "keywords": [],
   "flavor": "O guarda disse que era impossível passar. Não explicou que tinha dó de acordá-lo.",
-  "art": "natureza/lobo_de_tapete.webp"
+  "art": "natureza/lobo_de_tapete.webp",
+  "power": 1,
+  "ucla35_edge_power_bonus": 1
 }

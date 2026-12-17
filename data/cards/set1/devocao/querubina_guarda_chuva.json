@@ -3,28 +3,22 @@
   "set": 1,
   "type": "unit",
   "rarity": "uncommon",
-  "tribe": ["celestial"],
+  "tribe": [
+    "celestial"
+  ],
   "essence": "devocao",
   "element": "luz",
   "art": "devocao/querubina_guarda_chuva.webp",
   "cost": 3,
-  "atk": 2,
-  "hp": 3,
-  "keywords": ["prontidao"],
-  "effects": [
+  "keywords": [],
+  "text": "Ao Entrar: recue um aliado de um campo que o oponente controla.",
+  "flavor": "Não impede a chuva. Impede todo o resto.",
+  "power": 2,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_enter",
-      "action": "heal_leader",
-      "target": "own_leader",
-      "amount": 1
-    },
-    {
-      "trigger": "on_enter",
-      "action": "buff",
-      "target": "other_ally_unit",
-      "keywords": ["escudo"]
+      "action": "retreat_from_enemy_control",
+      "amount": 0,
+      "target": "ally_in_enemy_controlled_field"
     }
-  ],
-  "text": "Ao Entrar: seu Líder recupera 1 de Vida e você pode conceder Escudo a outra criatura aliada à sua escolha.",
-  "flavor": "Não impede a chuva. Impede todo o resto."
+  ]
 }

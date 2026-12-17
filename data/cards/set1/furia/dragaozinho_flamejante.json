@@ -9,13 +9,16 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 1,
-  "atk": 2,
-  "hp": 1,
-  "keywords": [
-    "voo"
-  ],
+  "keywords": [],
   "art": "furia/dragaozinho_flamejante.webp",
-  "effects": [],
-  "text": "",
-  "flavor": ""
+  "text": "Ao Entrar: cause 1 de dano a um inimigo que seja o único do oponente naquele campo.",
+  "flavor": "",
+  "power": 1,
+  "ucla35_on_enter": [
+    {
+      "action": "damage_lone_enemy",
+      "amount": 1,
+      "target": "lone_enemy"
+    }
+  ]
 }

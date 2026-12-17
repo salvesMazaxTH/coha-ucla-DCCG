@@ -8,25 +8,16 @@
   ],
   "essence": "furia",
   "cost": 7,
-  "atk": 6,
-  "hp": 5,
-  "keywords": [
-    "intimidacao",
-    "armadura:1",
-    "voo"
-  ],
+  "keywords": [],
   "art": "furia/scamarlate_violeta.webp",
-  "effects": [
+  "text": "Ao Entrar: escolha um inimigo em qualquer campo. Scamarlate luta com ele.",
+  "flavor": "Os goblins trouxeram três sacos. Iam precisar de pernas, não de sacos.",
+  "power": 6,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_enter",
-      "action": "damage",
-      "target": "all_enemy_units",
-      "unit_filter": {
-        "max_cost": 4
-      },
-      "amount": 4
+      "action": "fight_enemy_on_front",
+      "target": "enemy_on_front",
+      "amount": 0
     }
-  ],
-  "text": "Ao Entrar: causa 4 de dano a cada criatura inimiga de custo 4 ou menos.",
-  "flavor": "Os goblins trouxeram três sacos. Iam precisar de pernas, não de sacos."
+  ]
 }

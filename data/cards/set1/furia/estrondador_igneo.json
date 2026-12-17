@@ -9,8 +9,6 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 3,
-  "atk": 2,
-  "hp": 3,
   "keywords": [],
   "art": "furia/estrondador_igneo.webp",
   "text": "Ao Entrar: cause 1 de dano a uma criatura inimiga em um campo de batalha que o oponente controla.",

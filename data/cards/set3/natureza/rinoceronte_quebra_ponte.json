@@ -11,11 +11,9 @@
     "fera"
   ],
   "cost": 5,
-  "atk": 2,
-  "hp": 7,
   "keywords": [],
   "art": "natureza/rinoceronte_quebra_ponte.webp",
-  "text": "Ao Ativar (2) {lento} (exaure esta criatura): se estiver na coluna central de um campo de batalha, mova a criatura inimiga diretamente à frente para a Retaguarda do oponente.",
+  "text": "Ao Ativar (2) {lento} (exaure): se estiver no centro de um campo, mova o inimigo à frente para a Retaguarda dele.",
   "power": 4,
   "ucla35_activated": {
     "action": "push_opposite",

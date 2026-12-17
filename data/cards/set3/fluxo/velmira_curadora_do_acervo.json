@@ -8,21 +8,14 @@
   ],
   "essence": "fluxo",
   "cost": 4,
-  "atk": 2,
-  "hp": 4,
   "keywords": [],
   "art": "fluxo/velmira_curadora_do_acervo.webp",
-  "effects": [
-    {
-      "trigger": "on_turn_end",
-      "action": "grave_to_hand",
-      "target": "none",
-      "type": "unit",
-      "tribe": "vampiro",
-      "if": "cast_spell_this_turn",
-      "optional_pick": false
-    }
-  ],
-  "text": "No Fim do Seu Turno: se você conjurou um feitiço neste turno, devolve um Vampiro à sua escolha do seu cemitério à sua mão.",
-  "flavor": "Nenhum nome se perde enquanto alguém souber onde procurá-lo."
+  "text": "Ao Ativar (2) {lento} (exaure): se estiver no centro de um campo, devolva à mão a última criatura aliada destruída.",
+  "flavor": "Nenhum nome se perde enquanto alguém souber onde procurá-lo.",
+  "power": 3,
+  "ucla35_activated": {
+    "action": "recover_last_destroyed",
+    "cost": 2,
+    "speed": "lento"
+  }
 }

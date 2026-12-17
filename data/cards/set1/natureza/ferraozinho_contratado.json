@@ -9,14 +9,13 @@
   "essence": "natureza",
   "element": "veneno",
   "cost": 2,
-  "atk": 1,
-  "hp": 4,
-  "keywords": [
-    "toxico",
-    "toque_letal"
-  ],
+  "keywords": [],
   "art": "natureza/ferraozinho_contratado.webp",
   "effects": [],
-  "text": "",
-  "flavor": "Pago por picada. Não aceita gorjeta."
+  "text": "Ao Mover: se avançou para um campo, aplique 1 Veneno ao inimigo à frente. Ele não pode se mover por conta própria enquanto estiver envenenado.",
+  "flavor": "Pago por picada. Não aceita gorjeta.",
+  "power": 1,
+  "ucla35_on_move": {
+    "action": "sting_opposite"
+  }
 }

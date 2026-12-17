@@ -5,17 +5,11 @@
   "rarity": "uncommon",
   "essence": "fluxo",
   "element": "agua",
-  "cost": 5,
+  "cost": 6,
   "speed": "rapido",
   "art": "fluxo/afogar.webp",
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "destroy",
-      "target": "any_unit"
-    }
-  ],
-  "text": "Destrói uma criatura à sua escolha.",
+  "effects": [],
+  "text": "Destrua uma criatura em qualquer campo ou Retaguarda.",
   "flavor": "Respirar é um luxo que o mar empresta.",
-  "unreleased": true
+  "unreleased": false
 }

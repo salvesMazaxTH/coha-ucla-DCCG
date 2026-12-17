@@ -10,13 +10,11 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 4,
-  "atk": 4,
-  "hp": 3,
   "keywords": [
     "rompante"
   ],
   "art": "furia/ronan.webp",
-  "text": "Rompante (1)\nAo Mover: se moveu para um campo de batalha que você já controlava, cause 2 de dano a uma criatura inimiga naquele campo.",
+  "text": "Rompante (1)\nAo Mover: se moveu para um campo que você já controlava, cause 2 de dano a um inimigo daqui.",
   "flavor": [
     "Dragões, seitas, magos... será que dá pra eu só ter uma terça-feira normal?",
     "Eu tinha um plano: diploma, emprego, boleto pago. Aí veio o dragão.",

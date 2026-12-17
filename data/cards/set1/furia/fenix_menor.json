@@ -10,13 +10,11 @@
   "essence": "furia",
   "element": "fogo",
   "cost": 3,
-  "atk": 2,
-  "hp": 2,
   "keywords": [
     "mobilidade"
   ],
   "art": "furia/fenix_menor.webp",
-  "text": "Ao Ser Destruída (1x por partida): Recoloque esta carta no primeiro espaço livre da sua Retaguarda no início do seu próximo turno.",
+  "text": "Ao Ser Destruída (1x por partida): esta criatura retorna à sua Retaguarda no início do seu próximo turno.",
   "flavor": "",
   "power": 2,
   "ucla35_rebirth": true

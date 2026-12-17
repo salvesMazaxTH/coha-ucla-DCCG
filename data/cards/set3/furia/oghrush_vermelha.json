@@ -2,19 +2,8 @@
   "name": "Oghrüsh Vermelha",
   "rarity": "uncommon",
   "cost": 3,
-  "atk": 2,
-  "hp": 1,
   "keywords": [],
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "summon",
-      "target": "none",
-      "card": "filhote_de_oghrush",
-      "count": 2
-    }
-  ],
-  "text": "Ao Entrar: invoca duas cópias de Filhote de Oghrüsh (ficha 1/1).",
+  "text": "Ao Entrar: cause 1 de dano a um inimigo na Retaguarda do oponente.",
   "flavor": "Se ela fechou metade dos olhos, é porque os filhotes finalmente dormiram.",
   "set": 3,
   "type": "unit",
@@ -22,5 +11,13 @@
   "tribe": [
     "sarcopode"
   ],
-  "art": "furia/oghrush_vermelha.webp"
+  "art": "furia/oghrush_vermelha.webp",
+  "power": 2,
+  "ucla35_on_enter": [
+    {
+      "action": "damage_enemy_reserve",
+      "amount": 1,
+      "target": "enemy_reserve"
+    }
+  ]
 }
