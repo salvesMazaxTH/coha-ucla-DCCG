@@ -28,3 +28,5 @@
 - Apenas os dois flancos recebem efeitos rotativos. O Centro permanece neutro durante toda a partida. No 2º turno de quem começou revela-se a Esquerda; no 3º, a Direita. No início do 4º, um dos dois campos é escolhido aleatoriamente e recebe um terceiro efeito ainda inédito na partida. A troca acontece uma vez, sem mover criaturas e sem recalcular estrelas.
 - A tarja no meio de cada campo mostra o texto completo após a revelação. O placar mostra Poder dos dois lados; Terra de Ninguém desconta a unidade mais fraca somente durante a checagem.
 - Efeitos de eco não duplicam limites impressos de renascimento nem contam como nova entrada ou movimento. Custos de Pedágio se aplicam apenas a movimento normal. A Praça desconta o feitiço, nunca Repulsão.
+
+- A rotação sorteia três efeitos distintos de uma lista de 21. O Santuário impede destruição, não dano. A Trégua pula o próximo checkpoint de Estrela depois de revelada; a partida segue normalmente. O Ermo invoca um Tigre do Capim Alto por lado com vaga no início da rodada 5. O Espelho desempata pelo espaço mais à esquerda e escolhe antes de dobrar, evitando realimentação.
