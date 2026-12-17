@@ -1,0 +1,26 @@
+{
+  "name": "Ilva, Irmã dos Tigres",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "natureza",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 6,
+  "power": 1,
+  "keywords": [],
+  "art": "natureza/ilva_irma_dos_tigres.webp",
+  "text": "Ao Entrar: invoque um Tigre do Capim Alto num espaço aliado livre aleatório nos campos.",
+  "flavor": "Ela nunca precisou assobiar duas vezes.",
+  "ucla35_on_enter": [
+    {
+      "action": "summon_tiger",
+      "target": "no_choice",
+      "amount": 1
+    }
+  ],
+  "alternate_art": {
+    "vetorial": "natureza/ilva_irma_dos_tigres.svg"
+  }
+}

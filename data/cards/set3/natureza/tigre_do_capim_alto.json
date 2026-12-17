@@ -1,0 +1,20 @@
+{
+  "name": "Tigre do Capim Alto",
+  "set": 3,
+  "type": "unit",
+  "rarity": "common",
+  "essence": "natureza",
+  "tribe": [
+    "fera"
+  ],
+  "cost": 6,
+  "power": 6,
+  "keywords": [],
+  "art": "natureza/tigre_do_capim_alto.webp",
+  "text": "",
+  "undraftable": true,
+  "ucla35_summon_only": true,
+  "alternate_art": {
+    "vetorial": "natureza/tigre_do_capim_alto.svg"
+  }
+}
