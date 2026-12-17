@@ -6,7 +6,7 @@
       "fluxo"
     ],
     "domain_label": "Devoção / Fluxo",
-    "desc": "Reforce os dois campos com aliados de Devoção e Fluxo.",
+    "desc": "Reforce os campos com aliados de Devoção e Fluxo.",
     "featured": "istrava_voz_do_pacto",
     "cards": [
       "acolito_do_canto_baixo",
@@ -16,14 +16,14 @@
       "eliel_vigia_da_aurora",
       "espirito_da_mare",
       "mergulhadora_da_corda_azul",
-      "sentenca_do_badalo",
       "querubina_guarda_chuva",
-      "raia_do_contrafluxo",
       "weyne",
       "serene",
       "velmira_curadora_do_acervo",
       "istrava_voz_do_pacto",
-      "aldren_bastiao_dos_vivos"
+      "aldren_bastiao_dos_vivos",
+      "afogar",
+      "julgamento_da_era_afogada"
     ]
   },
   "brasa": {
