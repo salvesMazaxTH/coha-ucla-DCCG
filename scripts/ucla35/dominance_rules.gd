@@ -1,22 +1,24 @@
 extends RefCounted
 ## Pure rules for the two-front dominance experiment.
 const DamageRules := preload("res://scripts/ucla35/positional_combat.gd")
+const FieldModifiers := preload("res://scripts/ucla35/battlefield_modifiers.gd")
 const FRONT_COUNT := 2
 const RESERVE := 2
 const CAPACITY := 5
 const STARS_TO_WIN := 3
 
-static func totals(board: Dictionary) -> Array:
+static func totals(board: Dictionary, effects: Array = []) -> Array:
 	var result := [[0, 0], [0, 0]]
 	for slot: Vector3i in board:
 		if slot.y < 0 or slot.y >= FRONT_COUNT or slot.x not in [0, 1]:
 			continue
 		var unit: Dictionary = board[slot]
-		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) - int(unit.get("damage", 0)))
+		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) + FieldModifiers.power_bonus(board, slot, effects) - int(unit.get("damage", 0)))
 	return result
 
-static func settle(board: Dictionary, stars: Array, pending: int = -1) -> Dictionary:
-	var front_totals := totals(board)
+static func settle(board: Dictionary, stars: Array, pending: int = -1, effects: Array = []) -> Dictionary:
+	var front_totals := totals(board, effects)
+	FieldModifiers.ignore_lowest(front_totals, board, effects)
 	var counters := stars.duplicate()
 	var units := board.duplicate(true)
 	var winner := -1
@@ -56,19 +58,19 @@ static func settle(board: Dictionary, stars: Array, pending: int = -1) -> Dictio
 	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "pending": next_pending, "totals": front_totals}
 
 ## Direct deployment checks control before paying and before the incoming Power exists.
-static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: String) -> Array[int]:
+static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: String, effects: Array = []) -> Array[int]:
 	var zones: Array[int] = []
 	if seat not in [0, 1] or deploy_rule not in ["own_control", "enemy_control"]:
 		return zones
 	var control_side := seat if deploy_rule == "own_control" else 1 - seat
-	var score := totals(board)
+	var score := totals(board, effects)
 	for zone in FRONT_COUNT:
 		if score[zone][control_side] > score[zone][1 - control_side]:
 			zones.append(zone)
 	return zones
 
 
-static func move_targets(board: Dictionary, source: Vector3i) -> Array[Vector3i]:
+static func move_targets(board: Dictionary, source: Vector3i, effects: Array = []) -> Array[Vector3i]:
 	var options: Array[Vector3i] = []
 	if source.x not in [0, 1] or source.y < 0 or source.y > RESERVE or source.z < 0 or source.z >= CAPACITY or not board.has(source):
 		return options
@@ -79,7 +81,7 @@ static func move_targets(board: Dictionary, source: Vector3i) -> Array[Vector3i]
 	var zones := [0, 1] if source.y == RESERVE else [RESERVE]
 	var definition: Dictionary = unit.get("definition", {})
 	var keywords: Array = live.get("keywords", definition.get("keywords", []))
-	if source.y < FRONT_COUNT and "mobilidade" in keywords:
+	if source.y < FRONT_COUNT and ("mobilidade" in keywords or FieldModifiers.crossing_allowed(source, effects)):
 		zones.append(1 - source.y)
 	for zone: int in zones:
 		for column in CAPACITY:
@@ -88,8 +90,8 @@ static func move_targets(board: Dictionary, source: Vector3i) -> Array[Vector3i]
 				options.append(destination)
 	return options
 
-static func move_unit(board: Dictionary, source: Vector3i, target: Vector3i) -> bool:
-	if not move_targets(board, source).has(target):
+static func move_unit(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = []) -> bool:
+	if not move_targets(board, source, effects).has(target):
 		return false
 	var unit: Dictionary = board[source]
 	var live: Dictionary = unit.get("live", {})
@@ -129,7 +131,7 @@ static func damage_recipient(board: Dictionary, target: Vector3i) -> Vector3i:
 	return target
 
 
-static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false) -> Dictionary:
+static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0) -> Dictionary:
 	if amount <= 0 or not board.has(target):
 		return {"target": target, "damage": 0}
 	var recipient := damage_recipient(board, target)
@@ -139,9 +141,10 @@ static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int,
 	if _inabalavel(unit):
 		return {"target": recipient, "damage": 0}
 	var marked := DamageRules.deal_unit_damage(unit, amount)
-	if marked > 0 and int(unit.damage) >= int(unit.power):
+	var maximum := maxi(1, int(unit.power) + bonus)
+	if marked > 0 and int(unit.damage) >= maximum:
 		if protect_lethal:
-			var capped := maxi(0, int(unit.power) - 1)
+			var capped := maxi(0, maximum - 1)
 			marked = maxi(0, marked - (int(unit.damage) - capped))
 			unit.damage = capped
 			return {"target": recipient, "damage": marked, "saved": true}

@@ -10,3 +10,9 @@
 - Neste formato de cópia única, reduza ainda mais a frequência e os valores de dano por efeito; deixe destruição direta rara. Prefira perda de Poder até a checagem e deslocamento para a Retaguarda quando couber.
 - No texto, use imperativo para a ação do jogador e sujeito explícito para o que acontece com uma criatura. Bônus de Poder sem prazo dura enquanto ela estiver em jogo; bônus temporário declara quando acaba.
 - Pool do protótipo: cartas dos dois prebuilts, Fênix Menor, Julgamento da Era Afogada, Ronan e Cristal de Momentum (apenas extra de abertura). O restante do catálogo legado permanece com `unreleased: true` e não entra em decks deste formato. Ao revisar uma carta fora dos prebuilts, retire a marca quando estiver pronta para jogar.
+
+## Campos rotativos
+
+- Dois campos físicos, inicialmente sem efeito. No 2º turno de quem começou revela-se a Esquerda; no 3º, a Direita. No início do 4º, um dos dois campos é escolhido aleatoriamente e recebe um terceiro efeito ainda inédito na partida. A troca acontece uma vez, sem mover criaturas e sem recalcular estrelas.
+- A tarja no meio de cada campo mostra o texto completo após a revelação. O placar mostra Poder dos dois lados; Terra de Ninguém desconta a unidade mais fraca somente durante a checagem.
+- Efeitos de eco não duplicam limites impressos de renascimento nem contam como nova entrada ou movimento. Custos de Pedágio se aplicam apenas a movimento normal. A Praça desconta o feitiço, nunca Repulsão.

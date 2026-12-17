@@ -1,5 +1,6 @@
 extends "res://scripts/ui/card_view.gd"
 var card_data: Dictionary = {}
+var below_cost_badge := false
 
 func _ready() -> void:
 	resized.connect(queue_redraw)
@@ -31,4 +32,5 @@ func _draw() -> void:
 	if card_data.is_empty() or size.x <= 0.0:
 		return
 	var s := minf(size.x / 120.0, size.y / 170.0)
-	_kw_badges(Rect2(Vector2.ZERO, size), card_data, s, true)
+	var inset := 13.0 * s if below_cost_badge else 0.0
+	_kw_badges(Rect2(Vector2(0, inset), size - Vector2(0, inset)), card_data, s, true)

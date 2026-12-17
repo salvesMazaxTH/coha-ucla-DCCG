@@ -20,6 +20,8 @@ func _gui_input(event: InputEvent) -> void:
 
 func _ready() -> void:
 	_medals = KeywordMedals.new()
+	_medals.below_cost_badge = show_board_readiness
+	_medals.visible = not show_board_readiness
 	_medals.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_medals)
 	_medals.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -45,6 +47,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 		set_card("", 0, 0, false, "", false, "ESPAÇO %d" % (column + 1), "", true, false)
 	else:
 		var face := definition.duplicate()
+		face["board_power_only"] = show_board_readiness
 		var keywords: Array = face.get("keywords", [])
 		face["keywords"] = keywords.filter(func(k): return not CardDB.retired_ucla35_keyword(k))
 		if face.get("type", "") == "unit":
@@ -59,7 +62,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 			var printed := int(face.get("power", maxi(1, int(face.get("atk", power)))))
 			var maximum := int(live.get("maximum_power", power + damage_marked))
 			face["printed_power"] = printed
-			if live.has("maximum_power") and (damage_marked > 0 or maximum != printed or power != maximum):
+			if not show_board_readiness and live.has("maximum_power") and (damage_marked > 0 or maximum != printed or power != maximum):
 				_power_damage_badge.setup(damage_marked, maximum, power, printed)
 				_power_damage_badge.show()
 		set_card(String(face.get("name", "")), int(live.get("effective_cost", face.get("cost", 0))), power, true, face.rules_text,
@@ -70,7 +73,7 @@ func _show_readiness(has_card: bool, live: Dictionary) -> void:
 	var exhausted := has_card and bool(live.get("exhausted", false))
 	var sick := has_card and bool(live.get("summoning_sick", false))
 	pivot_offset = size * 0.5
-	rotation_degrees = 55.0 if exhausted else 0.0
+	rotation_degrees = 12.0 if exhausted else 0.0
 	# Keep the tilted silhouette inside its column without shifting its center.
-	scale = Vector2.ONE * (0.79 if size.x <= 90.0 else 0.72) if exhausted else Vector2.ONE
+	scale = Vector2.ONE * 0.89 if exhausted else Vector2.ONE
 	self_modulate = Color("#a0a4b1") if exhausted or sick else Color.WHITE

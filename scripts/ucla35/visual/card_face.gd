@@ -447,6 +447,7 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	var trim := Color(style["trim"])
 	var border := _bright_border_style(style)
 	var is_spell := String(definition.get("type", "")) == "spell"
+	var board_power_only := bool(definition.get("board_power_only", false)) and not is_spell
 	var r := Rect2(Vector2.ZERO, BASE)
 	for i in 5:
 		var shadow := r.grow(i * 2.2 + 1)
@@ -476,7 +477,8 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	for p in _art_window:
 		uvs.append((source.position + (p - art.position) / k) / ts)
 	draw_polygon(_art_window, PackedColorArray([Color.WHITE]), uvs, texture)
-	_draw_full_art_shading(art, 1)
+	if not board_power_only:
+		_draw_full_art_shading(art, 1)
 	var outline := Geometry2D.offset_polygon(_art_window, 0.5)[0]
 	draw_polyline(outline + PackedVector2Array([outline[0]]), Color(trim, 0.9), 1.2, true)
 	if domains.size() > 1 and not is_spell:
@@ -498,8 +500,14 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 		_draw_spell_frame_details(trim)
 		_draw_spell_seal(trim)
 	draw_set_transform(Vector2.ZERO)
-	_draw_full_art_name(title, size, trim)
 	var badge_scale := minf(sx, sy)
+	if board_power_only:
+		var current_color := corner_stat_color(power, int(definition.get("printed_power", power)), damage_marked > 0)
+		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, current_color)
+		if is_instance_valid(_gem_layer) and _gem_layer.visible:
+			call_deferred("_set_champion_gem_layer", false)
+		return
+	_draw_full_art_name(title, size, trim)
 	var printed_cost := int(definition.get("cost", cost))
 	var cost_color := corner_stat_color(cost, printed_cost, false, true)
 	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, LegacyPalette.MOMENTUM, str(cost), cost_color, badge_scale)
