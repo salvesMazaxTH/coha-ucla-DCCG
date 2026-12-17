@@ -1,0 +1,23 @@
+{
+  "name": "Néria, Guia do Vau",
+  "set": 3,
+  "type": "unit",
+  "rarity": "uncommon",
+  "essence": "fluxo",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 2,
+  "power": 1,
+  "keywords": [],
+  "art": "fluxo/neria_guia_do_vau.webp",
+  "text": "Ao Entrar: neste turno, você pode jogar sua próxima criatura direto num campo que você controla.",
+  "flavor": "A água esconde o caminho. Não o apaga.",
+  "ucla35_on_enter": [
+    {
+      "action": "grant_next_unit_own_field",
+      "target": "no_choice",
+      "amount": 1
+    }
+  ]
+}

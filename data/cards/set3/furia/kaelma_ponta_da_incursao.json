@@ -1,0 +1,22 @@
+{
+  "name": "Kaelma, Ponta da Incursão",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "furia",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 3,
+  "power": 2,
+  "keywords": [
+    "rompante"
+  ],
+  "ucla35_rush_cost": 1,
+  "art": "furia/kaelma_ponta_da_incursao.webp",
+  "text": "Rompante (1).\nAo Mover: para um campo que você não controlava, pode jogar sua próxima criatura direto aqui neste turno. Sacrifique-a após a checagem de fim da rodada.",
+  "flavor": "A passagem fica aberta até o último clarão.",
+  "ucla35_on_move": {
+    "action": "grant_incursion_deploy"
+  }
+}

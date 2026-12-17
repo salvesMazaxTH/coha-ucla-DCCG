@@ -5,20 +5,13 @@
   "rarity": "epic",
   "essence": "fluxo",
   "element": "agua",
-  "cost": 3,
+  "cost": 2,
   "speed": "instantaneo",
   "art": "fluxo/negacao_de_neraqa.webp",
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "counter",
-      "target": "enemy_stack",
-      "max_cost": 4,
-      "kicker_cost": 2,
-      "kicker_max_cost": 99
-    }
-  ],
-  "text": "Anula um feitiço, encantamento ou habilidade do oponente de custo (4) ou menor. Você pode pagar (2) a mais ao lançar para ignorar esse limite.",
+  "text": "Anule um feitiço ou uma habilidade ativada inimiga de custo até (4). Pague (3) a mais para ignorar o limite.",
   "flavor": "Nem a onda mais alta passa por quem Neraqa já decidiu.",
-  "unreleased": true
+  "ucla35_counter": {
+    "max_cost": 4,
+    "extra_cost": 3
+  }
 }

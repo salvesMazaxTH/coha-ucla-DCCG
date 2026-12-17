@@ -8,6 +8,7 @@ var _presented: Array = []
 signal context_inspected
 var separate_inspection := false
 var show_board_readiness := false
+var is_battlefield_slot := false
 
 func _gui_input(event: InputEvent) -> void:
 	if separate_inspection and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
@@ -48,6 +49,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 	else:
 		var face := definition.duplicate()
 		face["board_power_only"] = show_board_readiness
+		face["battlefield_power_scale"] = 1.25 if is_battlefield_slot else 1.0
 		face["visual_statuses"] = {"poison": int(live.get("poison", 0)), "bleeding": int(live.get("bleeding", 0))}
 		var keywords: Array = face.get("keywords", [])
 		face["keywords"] = keywords.filter(func(k): return not CardDB.retired_ucla35_keyword(k))

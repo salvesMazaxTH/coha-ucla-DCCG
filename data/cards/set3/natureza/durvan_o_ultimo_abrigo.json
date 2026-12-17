@@ -1,0 +1,17 @@
+{
+  "name": "Durvan, o Último Abrigo",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "natureza",
+  "tribe": [
+    "demihumano"
+  ],
+  "cost": 4,
+  "power": 4,
+  "keywords": [],
+  "art": "natureza/durvan_o_ultimo_abrigo.webp",
+  "text": "Constante: criaturas na mesma zona que Durvan não podem ser destruídas.",
+  "flavor": "Aqui dentro, nenhuma bandeira vale mais que uma vida.",
+  "ucla35_zone_indestructible": true
+}

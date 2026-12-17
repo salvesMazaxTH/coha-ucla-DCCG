@@ -2,21 +2,16 @@
   "name": "Arauto Repeteco",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
-  "rarity": "epic",
+  "rarity": "mythic",
   "essence": "neutra",
-  "cost": 5,
-  "atk": 5,
-  "hp": 3,
-  "keywords": [],
-  "art": "neutra/arauto_repeteco.webp",
-  "effects": [
-    {
-      "trigger": "constante",
-      "action": "double_enter"
-    }
+  "tribe": [
+    "humano"
   ],
+  "cost": 6,
+  "power": 3,
+  "keywords": [],
+  "art": "neutra/arauto_repeteco_ucla35.webp",
   "text": "Constante: os Ao Entrar das suas outras criaturas ativam duas vezes.",
-  "flavor": "Anuncia tudo duas vezes. Ninguém sabe se é eco ou teimosia.",
-  "unreleased": true
+  "flavor": "Ao primeiro chamado, a cidade escuta. Ao segundo, responde.",
+  "ucla35_double_ally_enter": true
 }

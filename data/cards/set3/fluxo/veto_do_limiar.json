@@ -7,15 +7,7 @@
   "cost": 5,
   "speed": "instantaneo",
   "art": "fluxo/veto_do_limiar.webp",
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "arm_entry_interdiction",
-      "target": "none",
-      "max_cost": 6
-    }
-  ],
-  "text": "Até o início do seu próximo turno, anula a próxima invocação ou o próximo Ao Entrar de uma criatura inimiga de custo (6) ou menor. Se anular a invocação, a criatura vai direto ao cemitério.",
+  "text": "Até seu próximo turno, anule a próxima entrada ou o próximo Ao Entrar de uma criatura inimiga de custo até (6).",
   "flavor": "Ele deu o último passo três vezes. Em nenhuma delas chegou.",
-  "unreleased": true
+  "ucla35_entry_veto": 6
 }

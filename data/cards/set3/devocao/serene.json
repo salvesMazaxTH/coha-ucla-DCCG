@@ -10,19 +10,13 @@
   "cost": 4,
   "keywords": [],
   "art": "devocao/serene.webp",
-  "text": "Ao Entrar: se o oponente controla todos os campos, apronte outro aliado na sua Retaguarda.\nAo Ativar (2) {instantaneo} (exaure): neste turno, o primeiro aliado que um efeito inimigo destruiria sobrevive com 1 de Poder atual.",
+  "text": "Constante: seus aliados na mesma zona que Serene não podem ser destruídos.\nAo Ativar {instantaneo} (sacrifique esta Constante): neste turno, a próxima aliada que seria destruída sobrevive com 1 de Poder.",
   "element": "luz",
   "power": 3,
-  "ucla35_on_enter": [
-    {
-      "action": "ready_ally_if_enemy_controls_both",
-      "target": "unready_reserve_ally",
-      "amount": 1
-    }
-  ],
   "ucla35_activated": {
-    "action": "survival_ward",
-    "cost": 2,
+    "action": "serene_sacrifice",
+    "cost": 0,
     "speed": "instantaneo"
-  }
+  },
+  "ucla35_ally_indestructible": true
 }

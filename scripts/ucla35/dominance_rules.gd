@@ -8,13 +8,17 @@ const CAPACITY := FieldModifiers.CAPACITY
 const CHECKPOINT_ROUNDS := [3, 5, 7, 9, 11]
 const STARS_TO_WIN := 3
 
-static func totals(board: Dictionary, effects: Array = []) -> Array:
+static func totals(board: Dictionary, effects: Array = [], multiplied := true) -> Array:
 	var result := [[0, 0], [0, 0], [0, 0]]
 	for slot: Vector3i in board:
 		if slot.y >= FRONT_COUNT or not FieldModifiers._valid_slot(slot):
 			continue
 		var unit: Dictionary = board[slot]
 		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) + FieldModifiers.power_bonus(board, slot, effects) - FieldModifiers.status_penalty(unit) - int(unit.get("damage", 0)))
+	if multiplied:
+		for zone in FRONT_COUNT:
+			for seat in 2:
+				result[zone][seat] *= FieldModifiers.total_multiplier(board, zone, seat)
 	return result
 
 static func next_checkpoint(turn: int, skipped: Array = []) -> int:
@@ -32,6 +36,7 @@ static func fields_controlled(front_totals: Array) -> Array[int]:
 
 static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = []) -> Dictionary:
 	var front_totals := totals(board, effects)
+	var raw_totals := totals(board, effects, false)
 	var counters := stars.duplicate()
 	var units := board.duplicate(true)
 	var winner := -1
@@ -41,6 +46,7 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS and round_number not in skipped
 	if checkpoint:
 		FieldModifiers.ignore_lowest(front_totals, board, effects)
+		FieldModifiers.ignore_lowest(raw_totals, board, effects, false)
 		var fronts_won := fields_controlled(front_totals)
 		if fronts_won[0] != fronts_won[1]:
 			scorer = 0 if fronts_won[0] > fronts_won[1] else 1
@@ -68,10 +74,12 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 		if live.has("turn_power_adjustment"):
 			unit["power"] = int(unit.power) - int(live.turn_power_adjustment)
 			live.erase("turn_power_adjustment")
+		if round_ends:
+			live.erase("constant_suppressed")
 		if round_ends and live.has("temporary_power"):
 			unit["power"] = int(unit.power) - int(live.temporary_power)
 			live.erase("temporary_power")
-	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "checkpoint": checkpoint, "totals": front_totals}
+	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "checkpoint": checkpoint, "totals": front_totals, "raw_totals":raw_totals}
 
 ## Direct deployment checks control before paying and before the incoming Power exists.
 static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: String, effects: Array = []) -> Array[int]:
@@ -146,7 +154,7 @@ static func damage_recipient(board: Dictionary, target: Vector3i) -> Vector3i:
 		if guard == target or not board.has(guard):
 			continue
 		var unit: Dictionary = board[guard]
-		if bool(unit.get("definition", {}).get("ucla35_damage_guard", false)) and not bool(unit.get("live", {}).get("damage_guard_used", false)):
+		if bool(FieldModifiers.constant_value(unit, "ucla35_damage_guard")) and not bool(unit.get("live", {}).get("damage_guard_used", false)):
 			return guard
 	return target
 

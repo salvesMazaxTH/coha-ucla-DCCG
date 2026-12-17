@@ -503,7 +503,9 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	var badge_scale := minf(sx, sy)
 	if board_power_only:
 		var current_color := corner_stat_color(power, int(definition.get("printed_power", power)), damage_marked > 0)
-		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, current_color)
+		var field_scale := float(definition.get("battlefield_power_scale", 1.0))
+		var inset := 13.65 * badge_scale * (field_scale - 1.0)
+		draw_power_badge(self, Vector2(106 * sx - inset, 14 * sy + inset), 13.65 * badge_scale * field_scale, power, current_color)
 		_draw_ucla1_dot_badges(definition.get("visual_statuses", {}), true)
 		if is_instance_valid(_gem_layer) and _gem_layer.visible:
 			call_deferred("_set_champion_gem_layer", false)

@@ -1,0 +1,17 @@
+{
+  "name": "Basílio, Regente das Bandeiras",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "devocao",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 6,
+  "power": 3,
+  "keywords": [],
+  "art": "devocao/basilio_regente_das_bandeiras.webp",
+  "text": "Constante: dobre o Poder total do seu lado neste campo.",
+  "flavor": "A segunda fileira já vinha no primeiro chamado.",
+  "ucla35_double_field_total": true
+}

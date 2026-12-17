@@ -1,0 +1,24 @@
+{
+  "name": "Sarga, Quebra-Pórticos",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "furia",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 5,
+  "power": 3,
+  "keywords": [],
+  "art": "furia/sarga_quebra_porticos.webp",
+  "text": "Pode ser jogada num campo que o oponente controla.\nAo Entrar: se jogada direto num campo, cause 3 de dano a um inimigo aqui.",
+  "flavor": "Ela bate uma vez. O portão responde no chão.",
+  "ucla35_direct_deploy": "enemy_control",
+  "ucla35_on_enter": [
+    {
+      "action": "damage_enemy_on_entry_field",
+      "target": "enemy_here_on_direct_play",
+      "amount": 3
+    }
+  ]
+}

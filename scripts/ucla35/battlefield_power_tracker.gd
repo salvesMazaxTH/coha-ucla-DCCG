@@ -7,6 +7,8 @@ const PAPER := Color("#fff4df")
 const DEFAULT_LABELS := ["J1", "J2"]
 
 var _scores := [0, 0]
+var _raw_scores := [0, 0]
+var _multipliers := [1, 1]
 var _labels := DEFAULT_LABELS.duplicate()
 var _lead := -1
 var _initialized := false
@@ -30,12 +32,14 @@ func _ready() -> void:
 	resized.connect(queue_redraw)
 	queue_redraw()
 
-func set_scorepoints(scores: Array, labels: Array, scored: bool = false) -> void:
+func set_scorepoints(scores: Array, labels: Array, scored: bool = false, raw: Array = [], multipliers: Array = []) -> void:
 	var next := [0, 0]
 	for seat in 2:
 		if seat < scores.size():
 			next[seat] = maxi(0, int(scores[seat]))
 		_labels[seat] = String(labels[seat]).to_upper() if seat < labels.size() else DEFAULT_LABELS[seat]
+		_raw_scores[seat] = maxi(0, int(raw[seat])) if seat < raw.size() else next[seat]
+		_multipliers[seat] = int(multipliers[seat]) if seat < multipliers.size() else 1
 	_lead = -1
 	if next[0] != next[1]:
 		_lead = 0 if next[0] > next[1] else 1
@@ -101,8 +105,13 @@ func _draw() -> void:
 		_gradient(glass, soft if seat == 0 else wash, wash if seat == 0 else soft)
 		var number_x := inner + (-38.0 if seat == 0 else 38.0)
 		var text_x := (number_x + outer) * 0.5
-		_center_text(_name_font, _labels[seat], text_x, middle.y, 13, tint.lerp(PAPER, 0.22))
-		_digits(_scores[seat], number_x, middle.y - 1, tint.lerp(PAPER, 0.64 if leading else 0.34))
+		var boosted: bool = _multipliers[seat] > 1
+		if boosted:
+			_center_text(_name_font, _labels[seat], text_x, middle.y - 7, 11, tint.lerp(PAPER, 0.22))
+			_center_text(_name_font, "BASE %d" % _raw_scores[seat], text_x, middle.y + 7, 11, tint.lerp(PAPER, 0.5))
+		else:
+			_center_text(_name_font, _labels[seat], text_x, middle.y, 13, tint.lerp(PAPER, 0.22))
+		_digits(_scores[seat], number_x, middle.y - 1, GOLD.lightened(0.20) if boosted else tint.lerp(PAPER, 0.64 if leading else 0.34))
 		var bar_y := size.y - 5.0
 		draw_line(Vector2(outer, bar_y), Vector2(inner, bar_y), Color(tint, 0.24), 1.0, true)
 		# A short inner segment gives a shape cue for the leader without relying on color.

@@ -6,6 +6,7 @@ var stack: Array[Dictionary] = []
 var combat_requested := false
 var combat_running := false
 var _passed_on_stack := false
+var _last_sid := 0
 
 func reset(seat: int) -> void:
 	active = seat
@@ -30,15 +31,38 @@ func can_cast(seat: int, speed: String) -> bool:
 func play(seat: int, speed: String, item: Dictionary) -> bool:
 	if not can_cast(seat, speed):
 		return false
-	stack.append(item.duplicate(true))
+	_push_item(item)
 	holder = 1 - seat
 	_passed_on_stack = false
 	return true
 
 func queue_trigger(item: Dictionary) -> void:
-	stack.append(item.duplicate(true))
+	_push_item(item)
 	holder = active
 	_passed_on_stack = false
+
+func _push_item(item: Dictionary) -> void:
+	_last_sid += 1
+	var entry := item.duplicate(true)
+	entry["sid"] = _last_sid
+	stack.append(entry)
+
+func stack_item(sid: int) -> Dictionary:
+	for item: Dictionary in stack:
+		if int(item.get("sid", -1)) == sid:
+			return item
+	return {}
+
+func remove_stack_item(sid: int) -> Dictionary:
+	for i in stack.size():
+		if int(stack[i].get("sid", -1)) != sid:
+			continue
+		var item: Dictionary = stack.pop_at(i)
+		if stack.is_empty():
+			holder = -1 if combat_requested or combat_running else active
+			_passed_on_stack = false
+		return item
+	return {}
 
 func request_combat() -> bool:
 	if combat_requested or combat_running or not stack.is_empty():

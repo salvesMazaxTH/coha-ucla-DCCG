@@ -26,14 +26,48 @@ static func count_on_side(board: Dictionary, seat: int, zone: int) -> int:
 		count += int(board.has(Vector3i(seat, zone, column)))
 	return count
 
-static func is_protected(slot: Vector3i, effects: Array) -> bool:
-	return _effect(slot.y, effects) == "sanctuary"
+static func is_protected(slot: Vector3i, effects: Array, board: Dictionary = {}) -> bool:
+	if not _valid_slot(slot):
+		return false
+	if _effect(slot.y, effects) == "sanctuary":
+		return true
+	for seat in 2:
+		if slot.y == RESERVE and seat != slot.x:
+			continue
+		for col in zone_capacity(slot.y):
+			var source: Dictionary = board.get(Vector3i(seat,slot.y,col), {})
+			if constant_value(source, "ucla35_zone_indestructible") or (seat == slot.x and constant_value(source, "ucla35_ally_indestructible")):
+				return true
+	return false
+
+static func total_multiplier(board: Dictionary, zone: int, seat: int) -> int:
+	if zone not in range(FRONT_COUNT):
+		return 1
+	for col in zone_capacity(zone):
+		if constant_value(board.get(Vector3i(seat,zone,col), {}), "ucla35_double_field_total"):
+			return 2
+	return 1
 
 static func move_trigger_blocked(origin: Vector3i, destination: Vector3i, effects: Array) -> bool:
 	return _effect(destination.y, effects) == "silence_move" or (destination.y == RESERVE and _effect(origin.y, effects) == "silence_move")
 
+# Only explicit UCLA 3.5 continuous rules are transferable. Keywords and
+# battlefield rules are not part of the printed Constante.
+const CONSTANT_KEYS := ["ucla35_edge_power_bonus", "ucla35_damage_guard", "ucla35_uses_death_power", "ucla35_double_ally_enter", "ucla35_double_field_total", "ucla35_ally_indestructible", "ucla35_zone_indestructible"]
+
+static func constant_value(unit: Dictionary, key: String, fallback: Variant = false) -> Variant:
+	var live: Dictionary = unit.get("live", {})
+	if bool(live.get("constant_suppressed", false)):
+		return fallback
+	var stolen: Dictionary = live.get("stolen_constant", {})
+	if stolen.has(key):
+		return stolen[key]
+	if live.get("lost_constant", "") == key or live.get("sacrificed_constant", "") == key:
+		return fallback
+	return unit.get("definition", {}).get(key, fallback)
+
 static func _inherent_bonus(unit: Dictionary, slot: Vector3i) -> int:
-	return int(unit.get("definition", {}).get("ucla35_edge_power_bonus", 0)) if slot.y < FRONT_COUNT and _edge(slot) else 0
+	return int(constant_value(unit, "ucla35_edge_power_bonus", 0)) if slot.y < FRONT_COUNT and _edge(slot) else 0
 
 static func _power_before_local_effect(unit: Dictionary, slot: Vector3i) -> int:
 	return maxi(0, int(unit.get("power", 0)) + _inherent_bonus(unit, slot) - int(unit.get("damage", 0)) - status_penalty(unit))
@@ -78,7 +112,7 @@ static func status_penalty(unit: Dictionary) -> int:
 	var live: Dictionary = unit.get("live", {})
 	return maxi(0, int(live.get("poison", 0))) + maxi(0, int(live.get("bleeding", 0)))
 
-static func ignore_lowest(totals: Array, board: Dictionary, effects: Array) -> void:
+static func ignore_lowest(totals: Array, board: Dictionary, effects: Array, multiplied := true) -> void:
 	for zone in FRONT_COUNT:
 		if _effect(zone, effects) != "ignore_lowest":
 			continue
@@ -93,7 +127,7 @@ static func ignore_lowest(totals: Array, board: Dictionary, effects: Array) -> v
 				if weakest == -1 or current < weakest:
 					weakest = current
 			if weakest >= 0:
-				totals[zone][seat] -= weakest
+				totals[zone][seat] -= weakest * (total_multiplier(board, zone, seat) if multiplied else 1)
 
 static func crossing_allowed(source: Vector3i, effects: Array) -> bool:
 	return _valid_slot(source) and _effect(source.y, effects) == "one_way_bridge"

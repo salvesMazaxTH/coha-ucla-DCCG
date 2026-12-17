@@ -1,0 +1,19 @@
+{
+  "name": "Tércio, Calador de Ecos",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "fluxo",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 4,
+  "power": 3,
+  "keywords": [],
+  "art": "fluxo/tercio_calador_de_ecos.webp",
+  "text": "Ao Mover (1x em jogo): se moveu para um campo, desative as Constantes das criaturas daqui até o fim da rodada.",
+  "flavor": "Quando Tércio ergueu a mão, até o bronze se calou.",
+  "ucla35_on_move": {
+    "action": "suppress_constants_once"
+  }
+}
