@@ -1,9 +1,26 @@
 # Fila de cartas do UCLA 3.5
 
-Ideias em espera, na ordem abaixo. Nenhuma está pronta para entrar na pool.
+## Primeiro lote
 
-1. **Entrada direta com recompensa.** Criatura com efeito forte que só dispara se for jogada diretamente da mão em um campo de batalha. Mover ou invocar não vale.
-2. **Abrir caminho.** Ao Entrar, permite jogar a próxima criatura da mão neste turno diretamente em um campo de batalha que você controla.
-3. **Investida temporária.** Ao Mover para um campo que você não controlava, permite jogar a próxima criatura da mão neste turno diretamente naquele campo. A criatura jogada assim é sacrificada no fim da rodada.
-4. **Roubo de Constante.** Criatura lendária de custo (3) que rouba um efeito Constante de uma criatura inimiga escolhida aleatoriamente. Alcance e detalhes do roubo ainda por definir.
-5. **Arauto Repeteco.** Possível Campeão ou Mítica com Constante que faz seus efeitos Ao Entrar ativarem duas vezes. Se for o Arauto, promover a raridade e dar a ele uma nova ilustração épica, exclusiva do UCLA 3.5.
+1. **Sarga, Quebra-Pórticos.** Só dispara a recompensa quando jogada da mão direto num campo.
+2. **Néria, Guia do Vau.** Ao Entrar, libera a próxima criatura da mão neste turno num campo que você controla.
+
+## Segundo lote
+
+3. **Kaelma, Ponta da Incursão.** Ao Mover para um campo que você não controlava, permite jogar a próxima criatura da mão neste turno diretamente naquele campo. Se jogar ali, sacrifique-a após a checagem de fim da rodada, mesmo se tiver mudado de zona em jogo.
+4. **Nesra, Ladra de Juramentos.** Ao Entrar, rouba uma Constante de um inimigo aleatório nos campos. O alvo perde a Constante, e Nesra a ganha; habilidades ativadas, gatilhos e palavras-chave não são roubados. As alterações duram enquanto as criaturas afetadas permanecerem em jogo. Escudo bloqueia o roubo. Custo (4). Ao Mover para um campo, pode trocar sua Constante com a de um inimigo nos campos.
+
+## Terceiro lote
+
+5. **Arauto Repeteco.** Mítica Neutra (6), Poder 3; repete o Ao Entrar das outras criaturas aliadas, inclusive a partir da Retaguarda. Dois Arautos não empilham.
+6. **Tércio, Calador de Ecos.** Épica Fluxo (4), Poder 3. Ao Mover para um campo, uma vez por permanência em jogo, desativa até o fim da rodada as Constantes das criaturas que estão ali. Escudo bloqueia a aplicação hostil.
+## Quarto lote
+
+7. **Basílio, Regente das Bandeiras.** Mítica Devoção (6), Poder 3. Dobra o total do seu lado no campo em que está, para comparação, controle e Estrela. O placar continua exibindo a base e destaca o total efetivo. Não dobra o Poder individual.
+8. **Durvan, o Último Abrigo.** Épica Natureza (4), Poder 4. Impede destruição na zona em que está: ambos os lados num campo, ou apenas a própria Retaguarda. Criaturas com dano letal sobrevivem com Poder atual 0.
+9. **Pira-Mundo (7).** Feitiço Lento de Fúria. Escolha 2 de dano a todas as criaturas numa Retaguarda ou 3 a todas num campo. Mantém a arte original.
+10. **Serene (4), Poder 3.** Sua Constante impede destruição dos seus aliados na mesma zona, incluindo ela mesma. Sem Ao Entrar. Como custo de uma ativada instantânea, pode perder a Constante: até o fim do turno, a próxima aliada que seria destruída em qualquer zona sobrevive com 1 de Poder. Mover não devolve a Constante; sair de jogo e voltar reinicia a carta.
+
+## Próximas artes
+
+Três homens, depois dois demi-humanos machos, e então voltar a criar personagens femininas. Diferenciar estrutura e traços do rosto, tom de pele, cabelo e silhueta: evitar repetir a mesma combinação. Os três homens foram Arauto, Tércio e Basílio. Durvan é o primeiro demi-humano macho; falta o segundo.
