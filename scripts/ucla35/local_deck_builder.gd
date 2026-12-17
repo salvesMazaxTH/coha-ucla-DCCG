@@ -5,7 +5,7 @@ signal closed
 const OpeningMatch := preload("res://scripts/ucla35/opening_match.gd")
 const SAVE_PATH := "user://ucla35_decks.json"
 const ID_PREFIX := "ucla35:user:"
-const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "julgamento_da_era_afogada"]
+const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "julgamento_da_era_afogada", "afogar"]
 
 var _storage_path := SAVE_PATH
 var _records: Dictionary = {}

@@ -108,6 +108,13 @@ func _take_draws(seat: int, amount: int) -> int:
 		player.hand.append(player.deck.pop_back())
 	return count
 
+func add_to_hand(seat: int, id: String) -> bool:
+	if seat < 0 or seat >= _players.size() or id.is_empty() or _players[seat].hand.size() >= HAND_LIMIT:
+		return false
+	_players[seat].hand.append(id)
+	changed.emit(snapshot())
+	return true
+
 func remove_from_hand(seat: int, index: int) -> void:
 	_players[seat].hand.remove_at(index)
 	changed.emit(snapshot())

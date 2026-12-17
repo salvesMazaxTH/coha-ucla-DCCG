@@ -185,8 +185,8 @@ static func armor_of(unit: Dictionary) -> int:
 
 
 ## Armadura absorbs damage before Poder is marked. Spent points do not reset after combat.
-static func deal_unit_damage(unit: Dictionary, incoming: int) -> int:
-	if incoming > 0 and bool(unit.get("live", {}).get("shield", false)):
+static func deal_unit_damage(unit: Dictionary, incoming: int, shield_applies := true) -> int:
+	if shield_applies and incoming > 0 and bool(unit.get("live", {}).get("shield", false)):
 		unit.live["shield"] = false
 		return 0
 	var absorbed := mini(armor_of(unit), incoming)

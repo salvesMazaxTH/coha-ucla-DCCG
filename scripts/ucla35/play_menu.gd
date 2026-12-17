@@ -112,7 +112,7 @@ func _build_home() -> void:
 	tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_home.add_child(tint)
 	_label(_home, "UCLA 3.5", Rect2(0, 224, SIZE.x, 100), UI.GOLD_LIGHT, 100, "title_bold", true)
-	_label(_home, "Controle os dois campos. Conquiste três estrelas.", Rect2(0, 352, SIZE.x, 52), UI.TEXT, 30, "body", true)
+	_label(_home, "Controle mais campos nos checkpoints. Conquiste três estrelas.", Rect2(0, 352, SIZE.x, 52), UI.TEXT, 30, "body", true)
 	_play = _button(_home, "JOGAR", Rect2(555, 468, 330, 76), _show_picker)
 
 func _build_picker() -> void:

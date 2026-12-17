@@ -5,7 +5,12 @@ const RED := Color("#ff9d8e")
 const GOLD := Color("#ffd342")
 var _stars := [0, 0]
 var _scored := -1
-var _pending := -1
+var _at_stake := -1
+var _pulse_tween: Tween
+var _pulse := 0.0:
+	set(value):
+		_pulse = value
+		queue_redraw()
 var _gain: Tween
 var _progress := 1.0:
 	set(value):
@@ -17,8 +22,7 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(430, 56)
 	resized.connect(queue_redraw)
 
-func set_stars(values: Array, scored: int = -1, pending: int = -1) -> void:
-	_pending = pending
+func set_stars(values: Array, scored: int = -1) -> void:
 	for seat in 2:
 		_stars[seat] = clampi(int(values[seat]), 0, 3) if seat < values.size() else 0
 	if scored in [0, 1] and _stars[scored] > 0 and is_inside_tree():
@@ -31,6 +35,18 @@ func set_stars(values: Array, scored: int = -1, pending: int = -1) -> void:
 	elif _scored in [0, 1] and _stars[_scored] == 0:
 		_scored = -1
 	queue_redraw()
+
+func set_at_stake(seat: int) -> void:
+	if seat == _at_stake:
+		return
+	_at_stake = seat
+	if is_instance_valid(_pulse_tween):
+		_pulse_tween.kill()
+	_pulse = 0.0
+	if seat >= 0 and is_inside_tree() and DisplayServer.get_name() != "headless":
+		_pulse_tween = create_tween().set_loops()
+		_pulse_tween.tween_property(self, "_pulse", 1.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_pulse_tween.tween_property(self, "_pulse", 0.0, 0.8).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 func _star(center: Vector2, radius: float, angle: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
@@ -58,7 +74,7 @@ func _draw() -> void:
 		for pip in 3:
 			var center := Vector2(team_x + (pip - 1) * 44, middle.y)
 			var filled: bool = pip < _stars[seat]
-			var pending: bool = seat == _pending and pip == _stars[seat]
+			var stake: bool = seat == _at_stake and pip == _stars[seat]
 			var factor := 1.0
 			var rotation := 0.0
 			if seat == _scored and pip == _stars[seat] - 1:
@@ -70,12 +86,12 @@ func _draw() -> void:
 					rotation = lerpf(0.17, 0.0, (_progress - 0.6) / 0.4)
 			if filled:
 				draw_colored_polygon(_star(center, 20.0 * factor, rotation), Color(GOLD, 0.22))
-			if pending:
-				draw_arc(center, 20.0, -PI / 2.0, PI * 1.5, 32, Color(GOLD, 0.43), 1.3, true)
+			if stake:
+				draw_colored_polygon(_star(center, 20.0, 0.0), Color("#8c8058", 0.12 + 0.15 * _pulse))
 			var points := _star(center, 15.5 * factor, rotation)
-			draw_colored_polygon(points, GOLD if filled else (Color("#362b1e") if pending else Color("#5b6072")))
+			draw_colored_polygon(points, GOLD if filled else (Color("#8c8058", lerpf(0.5, 0.85, _pulse)) if stake else Color("#5b6072")))
 			var outline := points.duplicate()
 			outline.append(points[0])
-			draw_polyline(outline, Color("#fff2bb") if filled else (GOLD if pending else Color(accent, 0.58)), 1.6 if pending else 1.1, true)
+			draw_polyline(outline, Color("#fff2bb") if filled else (Color(0.75, 0.78, 0.85, 0.55) if stake else Color(accent, 0.58)), 1.1, true)
 			if filled:
 				draw_colored_polygon(_star(center + Vector2(0, -2.0 * factor), 8.0 * factor, rotation), Color(1.0, 0.94, 0.68, 0.18))

@@ -1,61 +1,77 @@
 extends RefCounted
-## Pure rules for the two-front dominance experiment.
-const DamageRules := preload("res://scripts/ucla35/positional_combat.gd")
+## Pure rules for the three-field checkpoint experiment.
 const FieldModifiers := preload("res://scripts/ucla35/battlefield_modifiers.gd")
-const FRONT_COUNT := 2
-const RESERVE := 2
-const CAPACITY := 5
+const FRONT_COUNT := FieldModifiers.FRONT_COUNT
+const MIDDLE_FIELD := FieldModifiers.MIDDLE_FIELD
+const RESERVE := FieldModifiers.RESERVE
+const CAPACITY := FieldModifiers.CAPACITY
+const CHECKPOINT_ROUNDS := [3, 5, 7, 9, 11]
 const STARS_TO_WIN := 3
 
 static func totals(board: Dictionary, effects: Array = []) -> Array:
-	var result := [[0, 0], [0, 0]]
+	var result := [[0, 0], [0, 0], [0, 0]]
 	for slot: Vector3i in board:
-		if slot.y < 0 or slot.y >= FRONT_COUNT or slot.x not in [0, 1]:
+		if slot.y >= FRONT_COUNT or not FieldModifiers._valid_slot(slot):
 			continue
 		var unit: Dictionary = board[slot]
-		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) + FieldModifiers.power_bonus(board, slot, effects) - int(unit.get("damage", 0)))
+		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) + FieldModifiers.power_bonus(board, slot, effects) - FieldModifiers.status_penalty(unit) - int(unit.get("damage", 0)))
 	return result
 
-static func settle(board: Dictionary, stars: Array, pending: int = -1, effects: Array = []) -> Dictionary:
+static func next_checkpoint(turn: int) -> int:
+	for checkpoint: int in CHECKPOINT_ROUNDS:
+		if turn <= checkpoint * 2:
+			return checkpoint
+	return 0
+
+static func fields_controlled(front_totals: Array) -> Array[int]:
+	var count: Array[int] = [0, 0]
+	for field: Array in front_totals:
+		if field[0] != field[1]:
+			count[0 if field[0] > field[1] else 1] += 1
+	return count
+
+static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1) -> Dictionary:
 	var front_totals := totals(board, effects)
-	FieldModifiers.ignore_lowest(front_totals, board, effects)
 	var counters := stars.duplicate()
 	var units := board.duplicate(true)
 	var winner := -1
 	var scorer := -1
-	var next_pending := -1
-	for side in 2:
-		if int(counters[side]) >= STARS_TO_WIN:
-			winner = side
-			break
-	if winner == -1:
-		var fronts_won := [0, 0]
-		for totals: Array in front_totals:
-			if totals[0] > totals[1]:
-				fronts_won[0] += 1
-			elif totals[1] > totals[0]:
-				fronts_won[1] += 1
-		# An existing claim needs just one front. A new claim needs both.
-		if pending in [0, 1] and fronts_won[pending] >= 1:
-			scorer = pending
+	var round_ends := turn >= 2 and turn % 2 == 0
+	var round_number := (turn >> 1) if round_ends else 0
+	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS
+	if checkpoint:
+		FieldModifiers.ignore_lowest(front_totals, board, effects)
+		var fronts_won := fields_controlled(front_totals)
+		if fronts_won[0] != fronts_won[1]:
+			scorer = 0 if fronts_won[0] > fronts_won[1] else 1
 			counters[scorer] += 1
-			if int(counters[scorer]) >= STARS_TO_WIN:
-				winner = scorer
-		else:
-			for side in 2:
-				if fronts_won[side] == FRONT_COUNT:
-					next_pending = side
-					break
-	for unit: Dictionary in units.values():
+		if scorer >= 0 and int(counters[scorer]) >= STARS_TO_WIN:
+			winner = scorer
+		elif round_number == CHECKPOINT_ROUNDS.back():
+			winner = 2 if counters[0] == counters[1] else (0 if counters[0] > counters[1] else 1)
+	for slot: Vector3i in units:
+		var unit: Dictionary = units[slot]
 		unit["damage"] = 0
 		var live: Dictionary = unit.get("live", {})
 		live.erase("damage_guard_used")
 		live.erase("ally_enter_trigger_used")
 		live.erase("spell_cast_trigger_used")
-		if live.has("temporary_power"):
-			unit["power"] = maxi(1, int(unit.power) - int(live.temporary_power))
+		if slot.x == active_seat:
+			for status: String in ["poison", "bleeding"]:
+				var left := int(live.get(status, 0)) - 1
+				if left > 0:
+					live[status] = left
+				else:
+					live.erase(status)
+			if not live.has("poison"):
+				live.erase("poison_move_lock")
+		if live.has("turn_power_adjustment"):
+			unit["power"] = int(unit.power) - int(live.turn_power_adjustment)
+			live.erase("turn_power_adjustment")
+		if round_ends and live.has("temporary_power"):
+			unit["power"] = int(unit.power) - int(live.temporary_power)
 			live.erase("temporary_power")
-	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "pending": next_pending, "totals": front_totals}
+	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "checkpoint": checkpoint, "totals": front_totals}
 
 ## Direct deployment checks control before paying and before the incoming Power exists.
 static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: String, effects: Array = []) -> Array[int]:
@@ -72,19 +88,23 @@ static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: Stri
 
 static func move_targets(board: Dictionary, source: Vector3i, effects: Array = []) -> Array[Vector3i]:
 	var options: Array[Vector3i] = []
-	if source.x not in [0, 1] or source.y < 0 or source.y > RESERVE or source.z < 0 or source.z >= CAPACITY or not board.has(source):
+	if not FieldModifiers._valid_slot(source) or not board.has(source):
 		return options
 	var unit: Dictionary = board[source]
 	var live: Dictionary = unit.get("live", {})
+	if bool(live.get("poison_move_lock", false)) and int(live.get("poison", 0)) > 0:
+		return options
 	if bool(live.get("summoning_sick", false)) or bool(live.get("exhausted", false)):
 		return options
-	var zones := [0, 1] if source.y == RESERVE else [RESERVE]
+	var zones := range(FRONT_COUNT) if source.y == RESERVE else [RESERVE]
 	var definition: Dictionary = unit.get("definition", {})
 	var keywords: Array = live.get("keywords", definition.get("keywords", []))
 	if source.y < FRONT_COUNT and ("mobilidade" in keywords or FieldModifiers.crossing_allowed(source, effects)):
-		zones.append(1 - source.y)
+		for other_zone in FRONT_COUNT:
+			if other_zone != source.y:
+				zones.append(other_zone)
 	for zone: int in zones:
-		for column in CAPACITY:
+		for column in FieldModifiers.zone_capacity(zone):
 			var destination := Vector3i(source.x, zone, column)
 			if not board.has(destination):
 				options.append(destination)
@@ -105,7 +125,7 @@ static func move_unit(board: Dictionary, source: Vector3i, target: Vector3i, eff
 static func move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i) -> bool:
 	if not board.has(source) or board.has(target) or target.x != source.x or target.y == source.y:
 		return false
-	if target.y < 0 or target.y > RESERVE or target.z < 0 or target.z >= CAPACITY:
+	if not FieldModifiers._valid_slot(target):
 		return false
 	board[target] = board[source]
 	board.erase(source)
@@ -121,7 +141,7 @@ static func _inabalavel(unit: Dictionary) -> bool:
 static func damage_recipient(board: Dictionary, target: Vector3i) -> Vector3i:
 	if target.y >= FRONT_COUNT or not board.has(target) or _inabalavel(board[target]):
 		return target
-	for col in CAPACITY:
+	for col in FieldModifiers.zone_capacity(target.y):
 		var guard := Vector3i(target.x, target.y, col)
 		if guard == target or not board.has(guard):
 			continue
@@ -131,7 +151,16 @@ static func damage_recipient(board: Dictionary, target: Vector3i) -> Vector3i:
 	return target
 
 
-static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0) -> Dictionary:
+## A shield cancels one hostile application to its bearer, not the entire effect.
+static func consume_effect_shield(unit: Dictionary, hostile: bool) -> bool:
+	var live: Dictionary = unit.get("live", {})
+	if not hostile or not bool(live.get("shield", false)):
+		return false
+	live["shield"] = false
+	return true
+
+
+static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0, hostile := true) -> Dictionary:
 	if amount <= 0 or not board.has(target):
 		return {"target": target, "damage": 0}
 	var recipient := damage_recipient(board, target)
@@ -140,10 +169,18 @@ static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int,
 		unit.live["damage_guard_used"] = true
 	if _inabalavel(unit):
 		return {"target": recipient, "damage": 0}
-	var marked := DamageRules.deal_unit_damage(unit, amount)
-	var maximum := maxi(1, int(unit.power) + bonus)
+	if consume_effect_shield(unit, hostile):
+		return {"target": recipient, "damage": 0, "shielded": true}
+	var marked := amount
+	unit["damage"] = int(unit.get("damage", 0)) + marked
+	var raw_max := int(unit.power) + bonus - FieldModifiers.status_penalty(unit)
+	var maximum := maxi(0, raw_max)
 	if marked > 0 and int(unit.damage) >= maximum:
 		if protect_lethal:
+			if raw_max < 1:
+				var increase := 1 - raw_max
+				unit.power += increase
+				unit.live["turn_power_adjustment"] = int(unit.live.get("turn_power_adjustment", 0)) + increase
 			var capped := maxi(0, maximum - 1)
 			marked = maxi(0, marked - (int(unit.damage) - capped))
 			unit.damage = capped
