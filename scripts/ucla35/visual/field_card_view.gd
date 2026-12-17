@@ -304,6 +304,7 @@ func _update_shield_dome() -> void:
 		return
 	if not is_instance_valid(_shield_dome):
 		_shield_dome = ColorRect.new()
+		_shield_dome.name = "ShieldDome"
 		_shield_dome.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_shield_dome.z_index = 4
 		var material := ShaderMaterial.new()
@@ -323,7 +324,7 @@ func _update_shield_dome() -> void:
 	shader_material.set_shader_parameter("plain_on", 1.0 if _plain_shield_active else 0.0)
 	shader_material.set_shader_parameter("spell_on", 1.0 if _magic_shield_active else 0.0)
 	shader_material.set_shader_parameter("supreme_on", 0.0)
-	shader_material.set_shader_parameter("detail", 1.0)
+	shader_material.set_shader_parameter("detail", 1.0 if GraphicsQuality.effect_detail >= 0.7 else 0.0)
 	_shield_dome.show()
 
 func set_safeguard_veil(active: bool) -> void:

@@ -504,6 +504,7 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	if board_power_only:
 		var current_color := corner_stat_color(power, int(definition.get("printed_power", power)), damage_marked > 0)
 		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, current_color)
+		_draw_ucla1_dot_badges(definition.get("visual_statuses", {}), true)
 		if is_instance_valid(_gem_layer) and _gem_layer.visible:
 			call_deferred("_set_champion_gem_layer", false)
 		return
@@ -532,6 +533,7 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	if frozen:
 		_draw_frost_shell(r, 10.0)
 	draw_set_transform(Vector2.ZERO)
+	_draw_ucla1_dot_badges(definition.get("visual_statuses", {}), false)
 	_draw_keyword_tags(definition, sx, sy)
 	if is_spell:
 		var type_font := UITheme.font("heavy")
@@ -589,19 +591,29 @@ func _draw_spell_frame_details(trim: Color) -> void:
 ## Status medallions hanging off the right edge, in UCLA Card 2's order and look: Queimadura (flame),
 ## Veneno and Sangramento (drops). Queimadura does not stack, so its number is the damage of its next
 ## tick (`burning_damage`, filled by the arena from the engine rule); 0 still shows the medallion.
+## Use the UCLA 1 status-column renderer in actual card pixels, including its numeral ink,
+## enlargement, and right-edge overhang. Arena faces and inspect faces use their original sizes.
+func _draw_ucla1_dot_badges(statuses: Dictionary, compact: bool) -> void:
+	if int(statuses.get("poison", 0)) <= 0 and int(statuses.get("bleeding", 0)) <= 0:
+		return
+	var metrics := ucla1_dot_metrics(size, compact)
+	CardView.draw_status_column(self, {"veneno": int(statuses.get("poison", 0)), "sangramento": int(statuses.get("bleeding", 0))},
+		metrics.right_edge, metrics.top, metrics.bottom, metrics.radii, metrics.scale, 0.0, 0.5, 1.0, not compact, compact)
+
+static func ucla1_dot_metrics(card_size: Vector2, compact: bool) -> Dictionary:
+	var s := card_size.x / CardView.BASE.x
+	var art_border := CardView.FULL_ART_BORDER * s
+	var radii := [22.0 * s, 18.0 * s, 14.0 * s] if compact else [10.0 * s * CardView.DOT_BADGE_ENLARGEMENT, 13.5 * s, 10.0 * s]
+	return {"right_edge": card_size.x, "top": art_border + 22.0 * s, "bottom": card_size.y - art_border, "radii": radii, "scale": s}
+
 func _draw_status_medallions(statuses: Dictionary) -> void:
 	var entries: Array = []
 	if bool(statuses.get("frozen", false)):
 		entries.append(["frozen", 0, FROST_DEEP, Color("#0c2f4d")])
 	if bool(statuses.get("burning", false)):
 		entries.append(["burning", maxi(0, int(statuses.get("burning_damage", 0))), Color("#ff7043"), Color("#7d2114")])
-	for entry in [["poison", Color("#86d95b"), Color("#241332")], ["bleeding", Color("#e8484a"), Color("#5d1723")]]:
-		var stacks := int(statuses.get(entry[0], 0))
-		if stacks > 0:
-			entries.append([entry[0], stacks, entry[1], entry[2]])
 	for index in entries.size():
 		var status_id: String = entries[index][0]
-		var amount: int = entries[index][1]
 		var col: Color = entries[index][2]
 		var deep: Color = entries[index][3]
 		var center := Vector2(116, 36 + index * 25)
@@ -616,18 +628,7 @@ func _draw_status_medallions(statuses: Dictionary) -> void:
 			continue
 		if status_id == "burning":
 			_draw_flame(center, radius)
-		else:
-			_draw_drop(center, radius, col.lightened(0.2) if status_id == "poison" else Color("#ff3348"), deep)
-		var font := UITheme.font("heavy")
-		var label := str(amount)
-		var font_size := int(radius * (1.12 if amount < 10 else 0.88))
-		var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		var pos := center + Vector2(-width / 2.0, radius * 0.46)
-		draw_string_outline(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 2, Color(col.lightened(0.7), 0.95))
-		draw_string(font, pos, label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color("#120a18"))
 
-## The art of a frozen unit sealed in ice: a deep blue veil, rime on top, ice piling up at the bottom
-## with crystals standing on it, and a big snowflake in the middle.
 func _draw_frost(art: Rect2) -> void:
 	var grow := frost_grow
 	draw_colored_polygon(_art_window, Color(FROST_DEEP, 0.42 * grow))

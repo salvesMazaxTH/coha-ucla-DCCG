@@ -48,6 +48,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 	else:
 		var face := definition.duplicate()
 		face["board_power_only"] = show_board_readiness
+		face["visual_statuses"] = {"poison": int(live.get("poison", 0)), "bleeding": int(live.get("bleeding", 0))}
 		var keywords: Array = face.get("keywords", [])
 		face["keywords"] = keywords.filter(func(k): return not CardDB.retired_ucla35_keyword(k))
 		if face.get("type", "") == "unit":
@@ -67,6 +68,8 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 				_power_damage_badge.show()
 		set_card(String(face.get("name", "")), int(live.get("effective_cost", face.get("cost", 0))), power, true, face.rules_text,
 			false, "", "", true, true, art_path, face)
+	# Use the live shield, not the printed keyword: spent shields stay off and granted ones show.
+	set_protection_shields(show_board_readiness and not definition.is_empty() and bool(live.get("shield", false)), false)
 	_medals.present(definition, live)
 
 func _show_readiness(has_card: bool, live: Dictionary) -> void:

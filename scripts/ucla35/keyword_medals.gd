@@ -12,13 +12,17 @@ func present(d: Dictionary, live: Dictionary) -> void:
 		var parts := String(item).to_lower().split(":", false, 1)
 		if not parts.is_empty() and not CardDB.retired_ucla35_keyword(parts[0]) and not clean_keywords.has(parts[0]):
 			clean_keywords.append(parts[0])
+	if clean_keywords.has("escudo_magico"):
+		clean_keywords.erase("escudo_magico")
+		if not clean_keywords.has("escudo"):
+			clean_keywords.append("escudo")
 	if live.has("shield"):
 		clean_keywords.erase("escudo")
 		if bool(live.shield):
 			clean_keywords.append("escudo")
 	card_data["keywords"] = clean_keywords
 	inst = {"damage": 0, "keywords": clean_keywords, "rapidez": int(live.get("rapidez", d.get("rapidez", 0))),
-		"armor_total": int(live.get("armor_total", d.get("armor", 0))), "repulsao_total": int(live.get("repulsao_total", d.get("repulsao_level", 1)))}
+		"repulsao_total": int(live.get("repulsao_total", d.get("repulsao_level", 1)))}
 	for item in live.get("keywords", d.get("keywords", [])):
 		var parts := String(item).to_lower().split(":", false, 1)
 		if parts.size() == 2 and parts[0] in ["rapidez", "repulsao"]:
