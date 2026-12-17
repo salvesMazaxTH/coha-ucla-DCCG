@@ -1,0 +1,21 @@
+{
+  "name": "Marco Andante",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "neutra",
+  "tribe": [],
+  "cost": 4,
+  "power": 1,
+  "keywords": [],
+  "art": "neutra/marco_andante.webp",
+  "text": "Ao Mover (1x em jogo): ao chegar ao Centro, esta criatura recebe +4 de Poder. Ela conserva esse bônus ao voltar à mão ou ao deck.",
+  "flavor": "Os mapas não erram. É o marco que muda de lugar.",
+  "ucla35_on_move": {
+    "action": "claim_center_once",
+    "amount": 4
+  },
+  "alternate_art": {
+    "vetorial": "neutra/marco_andante.svg"
+  }
+}

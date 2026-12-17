@@ -5,6 +5,8 @@ const IDS: Array[String] = [
 	"arrival_echo", "move_echo", "death_echo", "free_retreat",
 	"one_way_bridge", "edge_toll", "center_neighbors", "ready_edges",
 	"ignore_lowest", "first_damage_reduce", "spell_discount", "exactly_two",
+	"sanctuary", "first_arrival_destroy", "silence_move", "double_strongest",
+	"small_company", "packed_ranks", "first_full_draw", "star_truce", "tiger_grove",
 ]
 const CATALOG := {
 	"arrival_echo": {"name": "Portão da Segunda Chegada", "text": "Quando uma criatura se move para cá, dispare o Ao Entrar dela. Jogar a criatura direto aqui não dispara duas vezes."},
@@ -19,6 +21,15 @@ const CATALOG := {
 	"first_damage_reduce": {"name": "Muralha de Vidro", "text": "O primeiro dano que uma criatura de cada lado sofreria aqui a cada turno é reduzido em 1. Isso não impede destruição direta."},
 	"spell_discount": {"name": "Praça do Alarde", "text": "Mirar uma criatura inimiga aqui com um feitiço reduz em (1) o custo do feitiço, até (0). Repulsão não é reduzida."},
 	"exactly_two": {"name": "Refúgio dos Poucos", "text": "Se você tiver exatamente duas criaturas aqui, cada uma recebe +1 de Poder."},
+	"sanctuary": {"name":"Santuário do Último Fôlego", "text":"Criaturas daqui não podem ser destruídas."},
+	"first_arrival_destroy": {"name":"Fenda da Primeira Queda", "text":"Para cada jogador, destrua a primeira criatura que se mover para cá."},
+	"silence_move": {"name":"Pátio do Silêncio", "text":"Habilidades Ao Mover não disparam aqui."},
+	"double_strongest": {"name":"Espelho dos Colossos", "text":"Em cada lado, dobre o Poder da criatura de maior Poder daqui. Em empate, vale a mais à esquerda."},
+	"small_company": {"name":"Trincheira dos Poucos", "text":"Se você tiver até duas criaturas aqui, cada uma recebe +3 de Poder."},
+	"packed_ranks": {"name":"Muralha Ombro a Ombro", "text":"Se o seu lado estiver cheio, suas criaturas daqui recebem +1 de Poder."},
+	"first_full_draw": {"name":"Arquibancada da Lotação", "text":"O primeiro jogador a encher seu lado aqui compra 2 cartas."},
+	"star_truce": {"name":"Trégua das Estrelas", "text":"Pule o primeiro checkpoint de Estrela após a revelação deste campo."},
+	"tiger_grove": {"name":"Ermo do Capim Alto", "text":"No início da rodada 5, invoque um Tigre para cada jogador com vaga aqui."},
 }
 const RNG_SALT := 0x424154544c454631
 

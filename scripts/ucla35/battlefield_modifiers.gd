@@ -20,11 +20,29 @@ static func _valid_slot(slot: Vector3i) -> bool:
 static func _edge(slot: Vector3i) -> bool:
 	return slot.z == 0 or slot.z == zone_capacity(slot.y) - 1
 
+static func count_on_side(board: Dictionary, seat: int, zone: int) -> int:
+	var count := 0
+	for column in zone_capacity(zone):
+		count += int(board.has(Vector3i(seat, zone, column)))
+	return count
+
+static func is_protected(slot: Vector3i, effects: Array) -> bool:
+	return _effect(slot.y, effects) == "sanctuary"
+
+static func move_trigger_blocked(origin: Vector3i, destination: Vector3i, effects: Array) -> bool:
+	return _effect(destination.y, effects) == "silence_move" or (destination.y == RESERVE and _effect(origin.y, effects) == "silence_move")
+
+static func _inherent_bonus(unit: Dictionary, slot: Vector3i) -> int:
+	return int(unit.get("definition", {}).get("ucla35_edge_power_bonus", 0)) if slot.y < FRONT_COUNT and _edge(slot) else 0
+
+static func _power_before_local_effect(unit: Dictionary, slot: Vector3i) -> int:
+	return maxi(0, int(unit.get("power", 0)) + _inherent_bonus(unit, slot) - int(unit.get("damage", 0)) - status_penalty(unit))
+
 static func power_bonus(board: Dictionary, slot: Vector3i, effects: Array) -> int:
 	if not _valid_slot(slot) or not board.has(slot):
 		return 0
 	var unit: Dictionary = board[slot]
-	var inherent := int(unit.get("definition", {}).get("ucla35_edge_power_bonus", 0)) if slot.y < FRONT_COUNT and _edge(slot) else 0
+	var inherent := _inherent_bonus(unit, slot)
 	match _effect(slot.y, effects):
 		"center_neighbors":
 			if slot.z == CENTER:
@@ -34,11 +52,26 @@ static func power_bonus(board: Dictionary, slot: Vector3i, effects: Array) -> in
 			if _edge(slot) and not bool(live.get("summoning_sick", false)) and not bool(live.get("exhausted", false)):
 				return inherent + 1
 		"exactly_two":
-			var allies := 0
-			for column in zone_capacity(slot.y):
-				allies += int(board.has(Vector3i(slot.x, slot.y, column)))
-			if allies == 2:
+			if count_on_side(board, slot.x, slot.y) == 2:
 				return inherent + 1
+		"small_company":
+			if count_on_side(board, slot.x, slot.y) <= 2:
+				return inherent + 3
+		"packed_ranks":
+			if count_on_side(board, slot.x, slot.y) == zone_capacity(slot.y):
+				return inherent + 1
+		"double_strongest":
+			var current := _power_before_local_effect(unit, slot)
+			if current <= 0:
+				return inherent
+			for column in zone_capacity(slot.y):
+				var other := Vector3i(slot.x, slot.y, column)
+				if other == slot or not board.has(other):
+					continue
+				var competing := _power_before_local_effect(board[other], other)
+				if competing > current or (competing == current and column < slot.z):
+					return inherent
+			return inherent + current
 	return inherent
 
 static func status_penalty(unit: Dictionary) -> int:

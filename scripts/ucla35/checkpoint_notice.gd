@@ -3,14 +3,17 @@ extends ColorRect
 const UI := preload("res://scripts/ucla35/visual/theme.gd")
 const Rules := preload("res://scripts/ucla35/dominance_rules.gd")
 const ACTIVE_TEXT := "★  CHECKPOINT DE ESTRELA  ★"
+const SKIPPED_TEXT := "TRÉGUA: CHECKPOINT PULADO"
 const UPCOMING_TEXT := "CHECKPOINT DE ESTRELA NA PRÓXIMA RODADA"
 const AMBER := Color("#e8a269")
 
-static func notice_kind(turn: int) -> String:
+static func notice_kind(turn: int, skipped: Array = []) -> String:
 	if turn <= 1 or turn % 2 == 0:
 		return ""
 	var round_number := (turn + 1) >> 1
-	var next_round := Rules.next_checkpoint(turn)
+	if round_number in skipped:
+		return "skipped"
+	var next_round := Rules.next_checkpoint(turn, skipped)
 	if next_round == round_number:
 		return "active"
 	if next_round == round_number + 1:
@@ -33,7 +36,7 @@ func set_notice(stage_size: Vector2, turn: int, kind: String) -> void:
 	var title := _line("RODADA %d" % ((turn + 1) >> 1), 28, 58, 42, UI.GOLD_LIGHT)
 	title.name = "Round"
 	panel.add_child(title)
-	var message := _line(ACTIVE_TEXT if active else UPCOMING_TEXT, 108, 42, 22, UI.GOLD if active else AMBER)
+	var message := _line(ACTIVE_TEXT if active else (SKIPPED_TEXT if kind == "skipped" else UPCOMING_TEXT), 108, 42, 22, UI.GOLD if active else AMBER)
 	message.name = "Message"
 	panel.add_child(message)
 

@@ -17,9 +17,9 @@ static func totals(board: Dictionary, effects: Array = []) -> Array:
 		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) + FieldModifiers.power_bonus(board, slot, effects) - FieldModifiers.status_penalty(unit) - int(unit.get("damage", 0)))
 	return result
 
-static func next_checkpoint(turn: int) -> int:
+static func next_checkpoint(turn: int, skipped: Array = []) -> int:
 	for checkpoint: int in CHECKPOINT_ROUNDS:
-		if turn <= checkpoint * 2:
+		if turn <= checkpoint * 2 and checkpoint not in skipped:
 			return checkpoint
 	return 0
 
@@ -30,7 +30,7 @@ static func fields_controlled(front_totals: Array) -> Array[int]:
 			count[0 if field[0] > field[1] else 1] += 1
 	return count
 
-static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1) -> Dictionary:
+static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = []) -> Dictionary:
 	var front_totals := totals(board, effects)
 	var counters := stars.duplicate()
 	var units := board.duplicate(true)
@@ -38,7 +38,7 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 	var scorer := -1
 	var round_ends := turn >= 2 and turn % 2 == 0
 	var round_number := (turn >> 1) if round_ends else 0
-	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS
+	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS and round_number not in skipped
 	if checkpoint:
 		FieldModifiers.ignore_lowest(front_totals, board, effects)
 		var fronts_won := fields_controlled(front_totals)
@@ -160,7 +160,7 @@ static func consume_effect_shield(unit: Dictionary, hostile: bool) -> bool:
 	return true
 
 
-static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0, hostile := true) -> Dictionary:
+static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0, hostile := true, permit_destroy := true) -> Dictionary:
 	if amount <= 0 or not board.has(target):
 		return {"target": target, "damage": 0}
 	var recipient := damage_recipient(board, target)
@@ -175,7 +175,7 @@ static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int,
 	unit["damage"] = int(unit.get("damage", 0)) + marked
 	var raw_max := int(unit.power) + bonus - FieldModifiers.status_penalty(unit)
 	var maximum := maxi(0, raw_max)
-	if marked > 0 and int(unit.damage) >= maximum:
+	if permit_destroy and marked > 0 and int(unit.damage) >= maximum:
 		if protect_lethal:
 			if raw_max < 1:
 				var increase := 1 - raw_max

@@ -14,7 +14,7 @@ func _initialize() -> void:
 	var replay := Rotation.new()
 	var seen_effects := {}
 	var seen_sides := {}
-	check(Rotation.IDS.size() == 12, "The initial pool has twelve effects")
+	check(Rotation.IDS.size() == 21, "The rotation pool has 21 effects")
 	check(state.advance(0, 2) == -1, "Uninitialized state cannot reveal")
 	for seed in range(-8, 56):
 		for first: int in [0, 1]:
@@ -46,7 +46,7 @@ func _initialize() -> void:
 		var effect := Rotation.info(id)
 		check(not String(effect.get("name", "")).is_empty() and not String(effect.get("text", "")).is_empty(), "All effects have display data: " + id)
 	check(Rotation.info("unknown").is_empty(), "Unknown effects have no display data")
-	check(seen_sides.size() == 2 and seen_effects.size() == 12, "Sampled seeds reach both sides and the whole catalog")
+	check(seen_sides.size() == 2 and seen_effects.size() == Rotation.IDS.size(), "Sampled seeds reach both sides and the whole catalog")
 	if failures == 0:
-		print("PASS: battlefield rotation (12 definitions, 128 matches)")
+		print("PASS: battlefield rotation (21 definitions, 128 matches)")
 	quit(1 if failures > 0 else 0)

@@ -25,12 +25,12 @@ func run() -> void:
 		view.size = screen
 		view._layout()
 		var frame := bounds(hand)
-		var avatar := bounds(view._life[0])
+		var hud := bounds(view._star_board)
 		var ok := true
 		for card in hand._cards:
 			var full := bounds(card)
 			var visible := frame.intersection(full)
-			ok = ok and visible.size.y > 0 and visible.size.y < full.size.y and not visible.intersects(avatar)
+			ok = ok and visible.size.y > 0 and visible.size.y < full.size.y and not visible.intersects(hud)
 			for slot in view._slots.values():
 				ok = ok and not visible.intersects(bounds(slot))
 		ck(ok, "resting fan is buried and clear of HUD and field at %s" % screen)

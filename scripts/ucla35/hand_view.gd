@@ -18,6 +18,7 @@ const HAND_LIMIT := 6
 var interaction_enabled := true
 var _cards: Array[Control] = []
 var _ids: Array = []
+var _power_bonuses: Dictionary = {}
 var _resting: Array[Dictionary] = []
 var _hover := -1
 var _motion: Tween
@@ -29,15 +30,16 @@ func enable_power_preview() -> void:
 	_preview_power = true
 	var current := _ids.duplicate()
 	_ids.clear()
-	show_hand(current)
+	show_hand(current, _power_bonuses)
 
-func show_hand(card_ids: Array) -> void:
-	if _ids == card_ids:
+func show_hand(card_ids: Array, power_bonuses: Dictionary = {}) -> void:
+	if _ids == card_ids and _power_bonuses == power_bonuses:
 		return
 	if is_instance_valid(_motion):
 		_motion.kill()
 	_hover = -1
 	_ids = card_ids.duplicate()
+	_power_bonuses = power_bonuses.duplicate()
 	var count := mini(HAND_LIMIT, _ids.size())
 	while _cards.size() > count:
 		var old: Control = _cards.pop_back()
@@ -68,7 +70,9 @@ func show_hand(card_ids: Array) -> void:
 				definition["power"] = maxi(1, int(definition.get("atk", 1)))
 			else:
 				definition["hide_unassigned_power"] = true
-		card.present(definition, int(definition.get("power", 0)), index)
+		var bonus := int(_power_bonuses.get(id, 0))
+		var power := int(definition.get("power", 0)) + bonus
+		card.present(definition, power, index, {"maximum_power": power} if bonus > 0 else {})
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

@@ -2,24 +2,20 @@
   "name": "David, Ruína dos Titãs",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "mythic",
   "essence": "neutra",
   "cost": 5,
-  "atk": 6,
-  "hp": 4,
   "keywords": [],
   "art": "neutra/david_ruina_dos_titas.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "destroy",
-      "target": "strongest_enemy_units",
-      "count": 4,
-      "min_atk": 7
-    }
-  ],
-  "text": "Ao Entrar: destrói até 4 criaturas inimigas com 7 de Ataque ou mais (as de maior Ataque primeiro).",
+  "text": "Ao Mover (1x em jogo): ao chegar a um campo, destrua até 2 inimigos daqui com Poder 6+, dos mais fortes para os mais fracos.",
   "flavor": "Pedra pequena, pontaria grande. O resto foi consequência.",
-  "unreleased": true
+  "power": 4,
+  "ucla35_on_move": {
+    "action": "fell_titans_once",
+    "minimum": 6,
+    "limit": 2
+  }
 }

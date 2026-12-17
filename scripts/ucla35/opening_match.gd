@@ -115,6 +115,17 @@ func add_to_hand(seat: int, id: String) -> bool:
 	changed.emit(snapshot())
 	return true
 
+func return_to_deck(seat: int, id: String, on_top: bool) -> bool:
+	if seat < 0 or seat >= _players.size() or id.is_empty():
+		return false
+	var pile: Array = _players[seat]["deck"]
+	if on_top:
+		pile.append(id)
+	else:
+		pile.push_front(id)
+	changed.emit(snapshot())
+	return true
+
 func remove_from_hand(seat: int, index: int) -> void:
 	_players[seat].hand.remove_at(index)
 	changed.emit(snapshot())
