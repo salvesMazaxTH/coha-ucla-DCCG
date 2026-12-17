@@ -18,7 +18,7 @@ func run() -> void:
 		view._opening._players[1].hand = []
 		view._show_opening(view._opening.snapshot())
 		view.enable_local_play()
-		var reserve := Vector3i(0,2,0)
+		var reserve := Vector3i(0,3,0)
 		var target := Vector3i(0,0,0)
 		var foe := Vector3i(1,0,0)
 		var other := Vector3i(1,1,0)

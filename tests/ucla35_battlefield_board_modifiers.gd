@@ -22,7 +22,7 @@ func board(effects: Array, hand := []) -> Control:
 	view._field_rotation.active_effects.assign(effects)
 	return view
 
-func put(view: Control, slot: Vector3i, power: int, flags := {}, id := "lobo_de_tapete") -> void:
+func put(view: Control, slot: Vector3i, power: int, flags := {}, id := "sineiro_sem_pressa") -> void:
 	var live := {"summoning_sick": false, "owner": slot.x}
 	live.merge(flags, true)
 	view.set_card_at(slot.x, slot.y, slot.z, CardDB.card(id), power, live)
@@ -41,8 +41,8 @@ func run() -> void:
 	var r2 := Vector3i(0,1,2)
 	var a0 := Vector3i(1,0,0)
 	var a1 := Vector3i(1,0,1)
-	var reserve := Vector3i(0,2,0)
-	var reserve2 := Vector3i(0,2,1)
+	var reserve := Vector3i(0,3,0)
+	var reserve2 := Vector3i(0,3,1)
 
 	var move := board(["one_way_bridge","edge_toll"])
 	put(move,l2,2)
@@ -93,8 +93,9 @@ func run() -> void:
 	put(scoring,r0,3)
 	scoring._update_dominance_hud()
 	ck(scoring._slots[l2].card_power==5, "scoring omission does not modify the creature")
+	scoring._opening._turn = 6
 	await scoring.end_turn()
-	ck(scoring._pending_star==-1 and scoring._combat_board[l2].power==5, "ignore-lowest breaks the two-front claim without removing any unit")
+	ck(scoring._stars==[0,0] and scoring._combat_board[l2].power==5, "ignore-lowest prevents a star on the checkpoint without removing any unit")
 	scoring.queue_free()
 	await process_frame
 

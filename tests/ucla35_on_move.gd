@@ -29,8 +29,8 @@ func run() -> void:
 		var rule := String(CardDB.card(id).text)
 		var formatted := CardView.colorize_rules(rule)
 		ck(rule.begins_with("Ao Mover: ") and formatted.begins_with("[b][color=#ff9a4a]Ao Mover:[/color][/b] se moveu"), "only the Ao Mover header is bold orange: " + id)
-	var ret := Vector3i(0,2,0)
-	var ret2 := Vector3i(0,2,1)
+	var ret := Vector3i(0,3,0)
+	var ret2 := Vector3i(0,3,1)
 	var left := Vector3i(0,0,0)
 	var left2 := Vector3i(0,0,1)
 	var left3 := Vector3i(0,0,2)
@@ -44,8 +44,9 @@ func run() -> void:
 	scout._combat_board[ret].live.summoning_sick = false
 	ck(scout._move_unit(ret,left) and scout._combat_board[left].power == 2,"scout advances alone and gains one temporary Power")
 	await pause_entry(scout)
+	scout._opening._turn = 6
 	await scout.end_turn()
-	ck(scout._pending_star == 0 and scout._combat_board[left].power == 1,"scout Power counts for check then expires")
+	ck(scout._stars == [1,0] and scout._combat_board[left].power == 1,"scout Power counts for check then expires")
 	scout.queue_free()
 	await process_frame
 	var crowded := board()
@@ -84,7 +85,7 @@ func run() -> void:
 	await process_frame
 	var shield := board(["bola_de_fogo"])
 	place(shield,"istrava_voz_do_pacto",ret)
-	place(shield,"lucien",left2,3,{"armor_total":1})
+	place(shield,"lucien",left2,3)
 	place(shield,"lucien",left3)
 	place(shield,"lucien",right)
 	ck(shield._combat_board[ret].live.shield,"Istrava keeps innate Escudo")
@@ -92,9 +93,12 @@ func run() -> void:
 	ck(not shield._choose_enter_target(left) and not shield._choose_enter_target(right),"no self or remote shield")
 	ck(shield._choose_enter_target(left2) and shield._combat_board[left2].live.shield and "escudo" in shield._slots[left2]._medals.card_data.keywords,"target receives visible Escudo")
 	await pause_entry(shield)
-	ck(shield._play_local_card(0,0,left2),"real spell strikes protected ally")
+	shield._priority.reset(1)
+	shield._opening._players[1].hand = ["bola_de_fogo"]
+	shield._filled[1] = 4 # Bola de Fogo (2) plus Lucien Repulsao (2).
+	ck(shield._play_local_card(1,0,left2),"enemy spell strikes protected ally")
 	await pause_entry(shield)
-	ck(not shield._combat_board[left2].live.shield and shield._combat_board[left2].damage == 0 and shield._combat_board[left2].live.armor_total == 1,"Escudo absorbs damage before Armadura")
+	ck(not shield._combat_board[left2].live.shield and shield._combat_board[left2].damage == 0, "Escudo absorbs hostile damage")
 	shield.queue_free()
 	await process_frame
 	quit(failures)

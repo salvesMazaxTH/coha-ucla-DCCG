@@ -60,7 +60,7 @@ func run() -> void:
 	view._on_local_release(cervo, Vector2.ZERO, false)
 	check(view._rush_button.visible and not view._rush_button.disabled, "seat two can opt in to its own Rompante payment")
 	view._rush_button.button_pressed = true
-	var reserve := Vector3i(1, 2, 0)
+	var reserve := Vector3i(1, 3, 0)
 	var front := Vector3i(1, 1, 1)
 	view._on_board_inspected(reserve.x, reserve.y, reserve.z)
 	check(view._combat_board.has(reserve) and not view._combat_board.get(reserve, {}).get("live", {}).get("summoning_sick", true) and view._filled[1] == 1, "seat two spends 2+1, entering its reserve ready")

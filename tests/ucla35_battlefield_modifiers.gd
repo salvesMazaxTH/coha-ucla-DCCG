@@ -7,7 +7,7 @@ func _initialize() -> void:
 	var right := Vector3i(0,0,3)
 	var edge := Vector3i(0,0,0)
 	var enemy := Vector3i(1,0,0)
-	var reserve := Vector3i(0,2,0)
+	var reserve := Vector3i(0,3,0)
 	var board := {center:unit(3),left:unit(2),right:unit(2),edge:unit(2),enemy:unit(5,4),reserve:unit(8)}
 	ck(Mods.power_bonus(board,center,["center_neighbors",""])==2, "center counts two adjacent allies")
 	ck(Mods.power_bonus(board,left,["center_neighbors",""])==0, "noncentral allies gain nothing")

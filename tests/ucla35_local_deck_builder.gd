@@ -25,6 +25,7 @@ func _run() -> void:
 	_check(editor._pool.item_count >= 15, "Playable filtered pool is incomplete.")
 	_check(not Editor.is_playable("cristal_de_momentum"), "Momentum Crystal cannot be drafted.")
 	_check(not Editor.is_playable("lucien"), "Unreleased card cannot be drafted.")
+	_check(Editor.is_playable("afogar") and Editor.is_playable("ilva_irma_dos_tigres") and not Editor.is_playable("tigre_do_capim_alto"), "Editor includes approved cards, not the summoned Tiger.")
 	editor._name.text = "Teste 3.5"
 	editor._cards.assign(original.cards)
 	editor._save_deck()

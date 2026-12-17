@@ -19,7 +19,7 @@ func run() -> void:
 	var destruction := String(CardDB.data().triggers["on_death"].name)
 	ck(destruction.begins_with("Ao Ser Destru") and String(phoenix.text).begins_with(destruction),"card and glossary use the same destruction wording")
 	var field := Vector3i(1,1,3)
-	var reserve := Vector3i(1,2,0)
+	var reserve := Vector3i(1,3,0)
 	view.set_card_at(field.x,field.y,field.z,phoenix,1,{"damage":1,"owner":1})
 	ck(phoenix.cost == 3 and phoenix.power == 2 and phoenix.keywords == ["mobilidade"], "Phoenix printed stats and sole mechanic keyword")
 	ck(view._play_local_card(0,0,field), "real lethal Fireball applied to Phoenix")
@@ -34,7 +34,7 @@ func run() -> void:
 	view._combat_board.erase(reserve)
 	view._record_combat_deaths(before,view._combat_board)
 	ck(view._pending_rebirth[1].is_empty(), "second death never queues another rebirth")
-	ck(not view.set_card_at(1,2,4,CardDB.card("fenix_menor_ficha"),1), "legacy tokens cannot enter the active 3.5 match")
+	ck(not view.set_card_at(1,3,4,CardDB.card("fenix_menor_ficha"),1), "legacy tokens cannot enter the active 3.5 match")
 	view.queue_free()
 	await process_frame
 	quit(failures)

@@ -21,7 +21,7 @@ func board(hand: Array, seat := 0) -> Control:
 func run() -> void:
 	var raia := CardDB.card("raia_do_contrafluxo")
 	var rhino := CardDB.card("rinoceronte_quebra_ponte")
-	var dummy := CardDB.card("lobo_de_tapete")
+	var dummy := CardDB.card("sineiro_sem_pressa")
 	ck(raia.cost==3 and raia.power==2 and rhino.cost==5 and rhino.power==4, "positional card data")
 	var a := board(["bola_de_fogo"],1)
 	a.set_card_at(0,0,2,raia,2)
@@ -35,7 +35,7 @@ func run() -> void:
 	ck(a._combat_board[opposite].power==2 and a._combat_board[opposite].damage==0 and a._combat_board[Vector3i(1,0,1)].power==2 and a._combat_board[elsewhere].damage==1,"Raia weakens only opposite creature independently of spell target")
 	a._queue_reactive_spell_cast(0)
 	ck(a._combat_board[opposite].power==2 and a._priority.stack.is_empty(),"second quick cast cannot trigger again")
-	var after: Dictionary = Rules.settle(a._combat_board,[0,0])
+	var after: Dictionary = Rules.settle(a._combat_board,[0,0],6)
 	ck(after.board[opposite].power==3 and not after.board[Vector3i(0,0,2)].live.has("spell_cast_trigger_used"),"Raia modifier and trigger lock clear after checking")
 	a.queue_free()
 	await process_frame
@@ -48,7 +48,7 @@ func run() -> void:
 	await process_frame
 	var c := board([])
 	var center := Vector3i(0,0,2)
-	var retreat := Vector3i(1,2,0)
+	var retreat := Vector3i(1,3,0)
 	c.set_card_at(0,0,0,rhino,4,{"summoning_sick":false})
 	c.set_card_at(1,0,0,dummy,3)
 	ck(not c._activate_local_ability(0,"push_opposite"),"Rinoceronte is inactive off center")
@@ -63,7 +63,7 @@ func run() -> void:
 	while c._animating_entry>0:
 		await process_frame
 	for col in 5:
-		c.set_card_at(1,2,col,dummy,2)
+		c.set_card_at(1,3,col,dummy,2)
 	c._combat_board[center].live.erase("exhausted")
 	c.set_card_at(1,0,2,dummy,3)
 	ck(not c._activate_local_ability(0,"push_opposite") and c._filled[0]==6, "cannot activate against full enemy Reserve")

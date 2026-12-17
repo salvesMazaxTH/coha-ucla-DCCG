@@ -32,11 +32,12 @@ func run() -> void:
 	await process_frame
 	var front := Vector3i(0,0,0)
 	var other := Vector3i(0,1,4)
-	var reserve := Vector3i(0,2,0)
-	var reserve2 := Vector3i(0,2,1)
+	var center := Vector3i(0,2,1)
+	var reserve := Vector3i(0,3,0)
+	var reserve2 := Vector3i(0,3,1)
 	var enemy := Vector3i(1,1,3)
-	var sheltered := Vector3i(1,2,4)
-	ck(view._slots.size() == 30 and view._life.is_empty() and view._canvas.find_child("GraveyardPile*",true,false) == null, "two fronts, two private reserves, 30 slots, no grave or avatar")
+	var sheltered := Vector3i(1,3,4)
+	ck(view._slots.size() == 34 and view._life.is_empty() and view._canvas.find_child("GraveyardPile*",true,false) == null, "three fronts, two private reserves, 34 slots, no grave or avatar")
 	ck(view._legal_targets(0,0).size() == 5 and not view._play_local_card(0,0,front), "creatures only deploy in own reserve")
 	view._filled[0] = 8
 	view._max_orbs[0] = 8
@@ -48,7 +49,7 @@ func run() -> void:
 	ck(view._combat_board.has(reserve) and view._filled[0] == 5 and not view._combat_board[reserve].live.summoning_sick, "click deploys and pays 2+1 to enter ready")
 	await pause_entry(view)
 	click_slot(view,reserve)
-	ck(view._slots[front].highlighted and view._slots[other].highlighted, "ready reserve creature offers both fronts")
+	ck(view._slots[front].highlighted and view._slots[other].highlighted and view._slots[center].highlighted and not view._slots.has(Vector3i(0,2,2)), "reserve creature can move into either of two center slots")
 	click_slot(view,front)
 	ck(not view._combat_board.has(reserve) and view._combat_board.has(front) and view._combat_board[front].live.exhausted, "default move preserves creature and exhausts")
 	await pause_entry(view)
@@ -66,13 +67,15 @@ func run() -> void:
 	await pause_entry(view)
 	ck(view._combat_board[enemy].damage == 1 and view._field_totals[1][1].text.ends_with("2"),"score shows current Power after spell")
 	view._stars = [2,0]
+	view._opening._turn = 5
 	await view.end_turn()
-	ck(view._stars == [2,0] and view._pending_star == 0 and view._star_board._pending == 0 and not view._pending_star_label.text.is_empty() and view._winner == -1, "first check visibly marks pending and does not win")
-	ck(view._combat_board[enemy].damage == 0, "damage cleans after first check too")
+	ck(view._stars == [2,0] and view._winner == -1 and view._checkpoint_label.text.contains("CHECKPOINT DE ESTRELA"), "starter cannot score before the end of both turns")
+	ck(view._combat_board[enemy].damage == 0, "damage still cleans at the end of non-scoring turns")
 	view.set_card_at(enemy.x,enemy.y,enemy.z,CardDB.card("sineiro_sem_pressa"),4,{"summoning_sick":false})
+	view.set_card_at(center.x,center.y,center.z,CardDB.card("sineiro_sem_pressa"),1)
 	await view.end_turn()
-	ck(view._stars == [3,0] and view._winner == 0 and view._field_totals[1][1].text.ends_with("4"), "holding only the left field confirms the third star")
-	ck(is_instance_valid(view._game_over_overlay) and view._star_board._pending == -1,"confirmed third star opens victory and clears pending")
+	ck(view._stars == [3,0] and view._winner == 0 and view._field_totals[1][1].text.ends_with("4"), "center breaks a flank tie for the third star")
+	ck(is_instance_valid(view._game_over_overlay),"third star opens victory")
 	view.queue_free()
 	await process_frame
 	var sentence := board(["sentenca_do_badalo"])
@@ -94,7 +97,7 @@ func run() -> void:
 	ck(flood._legal_targets(0,0).is_empty(), "Julgamento is unavailable at seven Momentum")
 	flood._filled[0] = 8
 	flood._max_orbs[0] = 8
-	flood._pending_star = 0
+	flood.set_card_at(center.x,center.y,center.z,CardDB.card("sineiro_sem_pressa"),3)
 	flood._selection = 0
 	flood._update_aim_arrow(Vector2(100,100))
 	ck(not is_instance_valid(flood._aim_arrow), "Julgamento needs no target arrow")
@@ -106,8 +109,9 @@ func run() -> void:
 	ck(flood._filled[0] == 0 and flood._combat_board.size() == 2 and flood._combat_board.has(reserve) and flood._combat_board.has(sheltered), "costs eight; both fields destroyed through armor; both reserves intact")
 	if DisplayServer.get_name() != "headless":
 		ck(flood.fx_casts != null and flood.fx_casts.is_area("julgamento_da_era_afogada","on_play"), "restored original water area cast")
+	flood._opening._turn = 6
 	await flood.end_turn()
-	ck(flood._stars == [0,0] and flood._pending_star == -1,"empty fronts cancel the pending star at check")
+	ck(flood._stars == [0,0],"empty fields do not score at a checkpoint")
 	flood.queue_free()
 	await process_frame
 	var catalog: Dictionary = CardDB.data()

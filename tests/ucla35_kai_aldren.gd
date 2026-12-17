@@ -21,14 +21,14 @@ func run() -> void:
 		view._opening._players[1].hand = []
 		view._show_opening(view._opening.snapshot())
 		view.enable_local_play()
-		var reserve := Vector3i(0,2,0)
-		var ally := Vector3i(0,2,1)
-		var ally2 := Vector3i(0,2,3)
-		var sick := Vector3i(0,2,2)
+		var reserve := Vector3i(0,3,0)
+		var ally := Vector3i(0,3,1)
+		var ally2 := Vector3i(0,3,3)
+		var sick := Vector3i(0,3,2)
 		var field := Vector3i(0,0,1)
-		view.set_card_at(0,2,1,CardDB.card("lobo_de_tapete"),2,{"exhausted":true,"summoning_sick":false})
-		view.set_card_at(0,2,2,CardDB.card("cervo_musgoso"),2,{"summoning_sick":true})
-		view.set_card_at(0,2,3,CardDB.card("estrondador_igneo"),3,{"exhausted":true,"summoning_sick":false})
+		view.set_card_at(0,3,1,CardDB.card("lobo_de_tapete"),2,{"exhausted":true,"summoning_sick":false})
+		view.set_card_at(0,3,2,CardDB.card("cervo_musgoso"),2,{"summoning_sick":true})
+		view.set_card_at(0,3,3,CardDB.card("estrondador_igneo"),3,{"exhausted":true,"summoning_sick":false})
 		view.set_card_at(0,0,1,CardDB.card("batedor_das_cinzas"),1,{"exhausted":true,"summoning_sick":false})
 		view._filled[0] = 5
 		view._selection = 0

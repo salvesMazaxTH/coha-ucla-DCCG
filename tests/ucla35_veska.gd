@@ -24,25 +24,25 @@ func run() -> void:
 	var watcher := Vector3i(0,0,0)
 	var ally := Vector3i(0,0,1)
 	var other := Vector3i(0,1,0)
-	var reserve := Vector3i(0,2,0)
+	var reserve := Vector3i(0,3,0)
 	view.set_card_at(0,0,0,veska,5,{"summoning_sick":false})
 	view.set_card_at(0,0,1,CardDB.card("cervo_musgoso"),2)
 	view.set_card_at(0,1,0,CardDB.card("cervo_musgoso"),2)
 	ck(view._slots[watcher]._medals.inst.repulsao_total == 3, "battlefield badge displays 3")
 	view._apply_local_card({"id":"cervo_musgoso","target":reserve,"seat":0})
 	ck(view._combat_board[watcher].power == 5, "nontribal ally does not trigger")
-	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(1,2,0),"seat":1})
+	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(1,3,0),"seat":1})
 	ck(view._combat_board[watcher].power == 5, "enemy Wolf does not trigger")
 	view._opening._players[0].hand = ["lobo_de_tapete"]
 	view._filled[0] = 6
-	ck(view._play_local_card(0,0,Vector3i(0,2,1)), "Wolf played into Reserve through real stack")
-	ck(view._combat_board[watcher].power == 6 and view._combat_board[ally].power == 3 and view._combat_board[other].power == 2 and view._combat_board[Vector3i(0,2,1)].live.get("temporary_power",0)==0, "Veska and allies in her field only gain Power")
-	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(0,2,2),"seat":0})
+	ck(view._play_local_card(0,0,Vector3i(0,3,1)), "Wolf played into Reserve through real stack")
+	ck(view._combat_board[watcher].power == 6 and view._combat_board[ally].power == 3 and view._combat_board[other].power == 2 and view._combat_board[Vector3i(0,3,1)].live.get("temporary_power",0)==0, "Veska and allies in her field only gain Power")
+	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(0,3,2),"seat":0})
 	ck(view._combat_board[watcher].power == 6, "second Wolf cannot retrigger that turn")
-	var after: Dictionary = Rules.settle(view._combat_board,[0,0])
+	var after: Dictionary = Rules.settle(view._combat_board,[0,0],6)
 	ck(after.totals[0][0] == 9 and after.board[watcher].power == 5 and not after.board[watcher].live.has("ally_enter_trigger_used"), "buff counts then clears and re-arms")
 	view._combat_board = after.board
-	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(0,2,3),"seat":0})
+	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(0,3,3),"seat":0})
 	ck(view._combat_board[watcher].power == 6, "next turn may trigger again")
 	view.queue_free()
 	await process_frame
@@ -62,10 +62,10 @@ func run() -> void:
 	var ronan := Vector3i(0,0,1)
 	fight.set_card_at(0,0,1,CardDB.card("ronan"),3)
 	fight._filled[0] = 2
-	fight._queue_on_move(Vector3i(0,2,0),ronan,true)
+	fight._queue_on_move(Vector3i(0,3,0),ronan,true)
 	ck(fight._filled[0] == 2 and fight._combat_board[guarded].damage == 1, "targeted trigger cannot aim at Veska with 2")
 	fight._filled[0] = 3
-	fight._queue_on_move(Vector3i(0,2,0),ronan,true)
+	fight._queue_on_move(Vector3i(0,3,0),ronan,true)
 	ck(fight._filled[0] == 0 and fight._combat_board[guarded].damage == 3, "targeted trigger pays 3 once")
 	fight._opening._players[0].hand = ["julgamento_da_era_afogada"]
 	fight._filled[0] = 8

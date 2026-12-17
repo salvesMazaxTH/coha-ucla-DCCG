@@ -71,7 +71,7 @@ func run() -> void:
 		view.set_momentum(1, [true, false])
 		view.set_card_at(0, 1, 1, CardDB.card("aldren_bastiao_dos_vivos"), 5, {"summoning_sick": false})
 		view.set_card_at(1, 0, 1, CardDB.card("vael"), 3, {"summoning_sick": false})
-		view.set_card_at(0, 2, 2, CardDB.card("lucien"), 4, {"summoning_sick": false})
+		view.set_card_at(0, 3, 2, CardDB.card("lucien"), 4, {"summoning_sick": false})
 		hand._set_hover(3,false)
 		for frame in 4:
 			await process_frame

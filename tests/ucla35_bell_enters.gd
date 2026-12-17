@@ -21,7 +21,7 @@ func place(view: Control, side: int, zone: int, spot: int, power: int) -> void:
 func run() -> void:
 	var watch := "vigia_do_primeiro_sino"
 	var bell := "sineiro_sem_pressa"
-	var reserve := Vector3i(0,2,0)
+	var reserve := Vector3i(0,3,0)
 	for mode in 3:
 		var view := board(watch)
 		if mode != 0:

@@ -37,13 +37,14 @@ func wait_play(view: Control) -> void:
 func run() -> void:
 	var schedule := board([], 1, true)
 	ck(schedule._opening.snapshot().turn == 1 and schedule._field_rotation.active_effects == ["", ""], "turn 1 starts with both effects hidden")
-	ck(schedule._field_location_views.size() == 2 and not schedule._field_location_views[0]._revealed and not schedule._field_location_views[1]._revealed, "both public locations start unrevealed")
+	ck(schedule._field_location_views.size() == 3 and not schedule._field_location_views[0]._revealed and not schedule._field_location_views[1]._revealed, "both public locations start unrevealed")
 	var previously: Array[String] = []
 	var swap: Array[String] = []
 	for turn in range(2, 9):
 		await schedule.end_turn()
 		var ids: Array[String] = schedule._field_rotation.active_effects.duplicate()
 		ck(schedule._opening.snapshot().turn == turn, "normal end turn reaches global turn %d" % turn)
+		ck(schedule._field_effect(2).is_empty() and schedule._field_location_views[2].get_node("LocationTitle").text == "CENTRO", "center remains neutral through global turn %d" % turn)
 		match turn:
 			2:
 				ck(ids == ["", ""], "neither effect is public during the other player's first turn")
@@ -70,20 +71,20 @@ func run() -> void:
 
 	var left := Vector3i(0, 0, 0)
 	var left2 := Vector3i(0, 0, 1)
-	var ret := Vector3i(0, 2, 0)
-	var ret2 := Vector3i(0, 2, 1)
+	var ret := Vector3i(0, 3, 0)
+	var ret2 := Vector3i(0, 3, 1)
 	var retreat := board([], 0, true)
 	retreat._field_rotation.active_effects.assign(["free_retreat", ""])
-	place(retreat, "lobo_de_tapete", left, 2)
-	place(retreat, "lobo_de_tapete", left2, 2)
+	place(retreat, "sineiro_sem_pressa", left, 2)
+	place(retreat, "sineiro_sem_pressa", left2, 2)
 	ck(retreat._move_unit(left, ret) and not slot_live(retreat, ret).get("exhausted", false), "first ordinary retreat does not exhaust")
 	await wait_play(retreat)
 	ck(retreat._move_unit(left2, ret2) and slot_live(retreat, ret2).get("exhausted", false), "second retreat this turn exhausts normally")
 	await wait_play(retreat)
 	var enemy_left := Vector3i(1, 0, 1)
-	var enemy_ret := Vector3i(1, 2, 0)
+	var enemy_ret := Vector3i(1, 3, 0)
 	await retreat.end_turn()
-	place(retreat, "lobo_de_tapete", enemy_left, 2)
+	place(retreat, "sineiro_sem_pressa", enemy_left, 2)
 	ck(retreat._move_unit(enemy_left, enemy_ret) and not slot_live(retreat, enemy_ret).get("exhausted", false), "other player can use a fresh free retreat")
 	retreat.queue_free()
 	await process_frame
@@ -91,7 +92,7 @@ func run() -> void:
 	var enemy_right := Vector3i(1, 1, 0)
 	var arrival := board(["vigia_do_primeiro_sino"])
 	arrival._field_rotation.active_effects.assign(["arrival_echo", ""])
-	place(arrival, "lobo_de_tapete", enemy_right, 3)
+	place(arrival, "sineiro_sem_pressa", enemy_right, 3)
 	ck(arrival._play_local_card(0, 0, ret), "Vigia is played into reserve normally")
 	ck(arrival._combat_board[ret].power == 2, "initial cast triggers Ao Entrar exactly once")
 	await wait_play(arrival)
@@ -110,7 +111,7 @@ func run() -> void:
 
 	var deaths := board(["bola_de_fogo"])
 	deaths._field_rotation.active_effects.assign(["death_echo", ""])
-	place(deaths, "lobo_de_tapete", enemy_left, 1, {"ucla35_on_destroyed": {"action": "draw", "amount": 1}})
+	place(deaths, "sineiro_sem_pressa", enemy_left, 1, {"ucla35_on_destroyed": {"action": "draw", "amount": 1}})
 	var hand_size: int = deaths._opening.snapshot().players[1].hand.size()
 	ck(deaths._play_local_card(0, 0, enemy_left) and not deaths._combat_board.has(enemy_left), "lethal spell destroys the test creature in Velorio")
 	ck(deaths._opening.snapshot().players[1].hand.size() == hand_size + 2, "death effect actually resolves two draws")

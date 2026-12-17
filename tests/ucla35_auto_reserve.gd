@@ -21,13 +21,13 @@ func board(hand: Array, momentum: int) -> Control:
 func desk_point(v: Control, p: Vector2) -> Vector2:
 	return v._canvas.get_global_transform_with_canvas() * p
 func run() -> void:
-	var first := Vector3i(0,2,0)
-	var second := Vector3i(0,2,1)
+	var first := Vector3i(0,3,0)
+	var second := Vector3i(0,3,1)
 	var unit := CardDB.card("lobo_de_tapete")
 	var v := board(["lobo_de_tapete","lobo_de_tapete"],8)
-	v.set_card_at(0,2,0,unit,2)
+	v.set_card_at(0,3,0,unit,2)
 	v._hand_view.card_dragged.emit(0,desk_point(v,Vector2(726,508)))
-	ck(v._slots[second].highlighted and not v._slots[Vector3i(0,2,2)].highlighted, "drag highlights one automatic reserve slot")
+	ck(v._slots[second].highlighted and not v._slots[Vector3i(0,3,2)].highlighted, "drag highlights one automatic reserve slot")
 	v._hand_view.card_released.emit(0,desk_point(v,Vector2(726,1085)),true)
 	ck(not v._combat_board.has(second) and v._filled[0]==8, "release outside sensitive area does not play")
 	v._hand_view.card_dragged.emit(0,desk_point(v,Vector2(726,508)))
@@ -36,7 +36,7 @@ func run() -> void:
 	while v._animating_entry > 0:
 		await process_frame
 	v._hand_view.card_released.emit(0,Vector2.ZERO,false)
-	ck(v._combat_board.has(Vector3i(0,2,2)) and v._local_hand(0).is_empty(), "hand click plays ordinary creature directly too")
+	ck(v._combat_board.has(Vector3i(0,3,2)) and v._local_hand(0).is_empty(), "hand click plays ordinary creature directly too")
 	v.queue_free()
 	await process_frame
 	for pay: bool in [true,false]:
@@ -55,7 +55,7 @@ func run() -> void:
 	await process_frame
 	var full := board(["lobo_de_tapete"],8)
 	for col in 5:
-		full.set_card_at(0,2,col,unit,2)
+		full.set_card_at(0,3,col,unit,2)
 	full._hand_view.card_released.emit(0,desk_point(full,Vector2(726,508)),true)
 	ck(full._combat_board.size()==5 and full._filled[0]==8 and full._local_hand(0).size()==1, "full reserve never spends Momentum or loses card")
 	full.queue_free()
