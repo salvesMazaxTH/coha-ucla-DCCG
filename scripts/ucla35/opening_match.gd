@@ -1,21 +1,58 @@
 extends RefCounted
 ## Only deck legality and the opening/normal draw cadence. Combat and resource accrual are separate.
 signal changed(snapshot: Dictionary)
-const DECK_SIZE := 15
+const DECK_SIZE := 20
+const ELITE_LIMIT := 12
 const STARTING_HAND := 3
 const HAND_LIMIT := 6
 const CRYSTAL := "cristal_de_momentum"
 const UNSUPPORTED_DRAW_CARDS := ["hora_extra_compulsoria"]
+const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "lanca_das_mares", "contracorrente", "picada_surpresa", "ponto_final_sem_virgula", "julgamento_da_era_afogada", "afogar", "negacao_de_neraqa", "veto_do_limiar", "pacto_de_mortalha", "oferenda_ao_vazio"]
 const STARTING_LIFE := 20
 var _players: Array[Dictionary] = []
 var _first := 0
 var _active := -1
 var _turn := 0
 
+static func is_playable(id: String) -> bool:
+	var catalog: Dictionary = CardDB.data()["cards"]
+	if not catalog.has(id):
+		return false
+	var d: Dictionary = catalog[id]
+	for flag in ["unreleased", "undraftable", "token", "transform_only"]:
+		if bool(d.get(flag, false)):
+			return false
+	return id != CRYSTAL and not id in UNSUPPORTED_DRAW_CARDS and (d.get("type") == "unit" or id in PLAYABLE_SPELLS)
+
+static func copy_limit(id: String) -> int:
+	return 1 if CardDB.data()["cards"].get(id, {}).get("rarity") == "champion" else 2
+
+static func is_elite(id: String) -> bool:
+	return CardDB.data()["cards"].get(id, {}).get("rarity") in ["mythic", "champion"]
+
+static func elite_count(ids: Array) -> int:
+	var total := 0
+	for id in ids:
+		if is_elite(String(id)):
+			total += 1
+	return total
+
+static func validate_quantities(ids: Array) -> Array[String]:
+	var errors: Array[String] = []
+	var counts := {}
+	for value in ids:
+		var id := String(value)
+		counts[id] = int(counts.get(id, 0)) + 1
+		if counts[id] == copy_limit(id) + 1:
+			errors.append("Limite de %d por carta: %s." % [copy_limit(id), id])
+	if elite_count(ids) > ELITE_LIMIT:
+		errors.append("Limite de %d Elite(s) (Míticas e Campeãs)." % ELITE_LIMIT)
+	return errors
+
 static func validate_deck(ids: Array, selected_domains: Array) -> Array[String]:
 	var errors: Array[String] = []
 	if ids.size() != DECK_SIZE:
-		errors.append("O deck de compra precisa ter exatamente 15 cartas.")
+		errors.append("O deck de compra precisa ter exatamente %d cartas." % DECK_SIZE)
 	if selected_domains.is_empty() or selected_domains.size() > 2:
 		errors.append("Escolha um ou dois domínios.")
 	var seen_domains := {}
@@ -25,13 +62,9 @@ static func validate_deck(ids: Array, selected_domains: Array) -> Array[String]:
 			errors.append("Domínio inválido ou repetido: %s." % domain)
 		seen_domains[domain] = true
 	var catalog: Dictionary = CardDB.data()["cards"]
-	var seen := {}
+	errors.append_array(validate_quantities(ids))
 	for value in ids:
 		var id := String(value)
-		if seen.has(id):
-			errors.append("Não pode repetir cartas: %s." % id)
-			continue
-		seen[id] = true
 		if not catalog.has(id):
 			errors.append("Carta inexistente: %s." % id)
 			continue
@@ -39,7 +72,7 @@ static func validate_deck(ids: Array, selected_domains: Array) -> Array[String]:
 		if bool(d.get("unreleased", false)):
 			errors.append("Carta não lançada no UCLA 3.5: %s." % id)
 			continue
-		if id == CRYSTAL or id in UNSUPPORTED_DRAW_CARDS or d.get("token", false) or d.get("undraftable", false) or d.get("transform_only", false):
+		if not is_playable(id):
 			errors.append("Carta fora do deck de compra: %s." % id)
 			continue
 		var domains := CardDB.essences_of(d)
@@ -107,6 +140,18 @@ func _take_draws(seat: int, amount: int) -> int:
 	for i in count:
 		player.hand.append(player.deck.pop_back())
 	return count
+
+## Remove actual top cards without drawing, discarding from hand or inflicting fatigue.
+func mill(seat: int, amount: int = 1) -> Array[String]:
+	var cards: Array[String] = []
+	if seat < 0 or seat >= _players.size() or amount <= 0:
+		return cards
+	var pile: Array = _players[seat].deck
+	for i in mini(amount, pile.size()):
+		cards.append(String(pile.pop_back()))
+	if not cards.is_empty():
+		changed.emit(snapshot())
+	return cards
 
 func add_to_hand(seat: int, id: String) -> bool:
 	if seat < 0 or seat >= _players.size() or id.is_empty() or _players[seat].hand.size() >= HAND_LIMIT:

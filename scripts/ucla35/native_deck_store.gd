@@ -1,5 +1,6 @@
 extends DeckStore
 ## One Supabase identity, a 3.5-only table. Guests keep using their native 3.5 file.
+const Opening := preload("res://scripts/ucla35/opening_match.gd")
 const Local := preload("res://scripts/ucla35/local_deck_builder.gd")
 const TABLE := "/rest/v1/decks_ucla35"
 const CLOUD_PREFIX := "ucla35:cloud:"
@@ -180,11 +181,16 @@ func _pack(deck_name: String, cards: Dictionary, description: String, selection:
 		checked[domain] = true
 	var list_ids: Array[String] = []
 	for id in cards:
-		if not Local.is_playable(String(id)) or cards[id] != 1:
-			return {"error":"O deck só pode conter uma cópia de cada carta jogável."}
-		list_ids.append(String(id))
-	if name_text.is_empty() or list_ids.size() > 15:
-		return {"error":"Dê um nome e use no máximo 15 cartas."}
+		var copies: Variant = cards[id]
+		if not Local.is_playable(String(id)) or (not copies is int and not copies is float) or copies < 1 or copies > Opening.copy_limit(String(id)) or int(copies) != copies:
+			return {"error":"Carta indisponível ou quantidade acima do limite."}
+		for i in int(copies):
+			list_ids.append(String(id))
+	if name_text.is_empty() or list_ids.size() > Opening.DECK_SIZE:
+		return {"error":"Dê um nome e use no máximo %d cartas." % Opening.DECK_SIZE}
+	var issues := Opening.validate_quantities(list_ids)
+	if not issues.is_empty():
+		return {"error":issues[0]}
 	var content := {"cards":list_ids,"domains":domains.duplicate(),"description":description.left(MAX_DESCRIPTION)}
 	if list_ids.has(featured):
 		content.featured = featured

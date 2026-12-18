@@ -5,7 +5,7 @@ signal closed
 const OpeningMatch := preload("res://scripts/ucla35/opening_match.gd")
 const SAVE_PATH := "user://ucla35_decks.json"
 const ID_PREFIX := "ucla35:user:"
-const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "julgamento_da_era_afogada", "afogar", "negacao_de_neraqa", "veto_do_limiar", "pacto_de_mortalha", "oferenda_ao_vazio"]
+const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "lanca_das_mares", "contracorrente", "picada_surpresa", "ponto_final_sem_virgula", "julgamento_da_era_afogada", "afogar", "negacao_de_neraqa", "veto_do_limiar", "pacto_de_mortalha", "oferenda_ao_vazio"]
 
 var _storage_path := SAVE_PATH
 var _records: Dictionary = {}
@@ -24,14 +24,7 @@ var _save: Button
 var _dirty := false
 
 static func is_playable(id: String) -> bool:
-	var catalog: Dictionary = CardDB.data()["cards"]
-	if not catalog.has(id):
-		return false
-	var d: Dictionary = catalog[id]
-	for flag in ["unreleased", "undraftable", "token", "transform_only"]:
-		if bool(d.get(flag, false)):
-			return false
-	return id != OpeningMatch.CRYSTAL and not id in OpeningMatch.UNSUPPORTED_DRAW_CARDS and (d.get("type") == "unit" or id in PLAYABLE_SPELLS)
+	return OpeningMatch.is_playable(id)
 
 static func _read_records(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -215,7 +208,7 @@ func _new_deck() -> void:
 	_set_domain(_domain_a, "")
 	_set_domain(_domain_b, "")
 	_saved.deselect_all()
-	_status.text = "Escolha um ou dois domínios e adicione 15 cartas diferentes."
+	_status.text = "Escolha um ou dois domínios e adicione 20 cartas; até 2 por carta (1 por Campeã) e até 12 Elites."
 	_dirty = false
 	_refresh_cards()
 
@@ -276,7 +269,7 @@ func _refresh_cards() -> void:
 		keys.sort_custom(func(a, b): return _card_name(a).nocasecmp_to(_card_name(b)) < 0)
 		for key: Variant in keys:
 			var id := str(key)
-			if not id in _cards and is_playable(id) and _matches(id, domains):
+			if _cards.count(id) < OpeningMatch.copy_limit(id) and (not OpeningMatch.is_elite(id) or OpeningMatch.elite_count(_cards) < OpeningMatch.ELITE_LIMIT) and is_playable(id) and _matches(id, domains):
 				_add_row(_pool, id)
 	for id in _cards:
 		_add_row(_chosen, id)

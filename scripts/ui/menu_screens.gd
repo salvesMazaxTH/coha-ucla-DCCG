@@ -796,7 +796,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 				gallery_sections.append({"id": section_id, "title": "DECKS PRÉ-PRONTOS", "ids": prebuilt_ids})
 			else:
 				gallery_sections.append({"id": section_id, "title": "MEUS DECKS", "ids": player_ids,
-					"hint": "Monte um deck local de 15 cartas no menu Meus Decks."})
+					"hint": "Monte um deck local de 20 cartas no menu Meus Decks."})
 			continue
 		if commander_mode and section_id == DeckDB.SECTION_LEADERS:
 			if choosing_ai_deck and not hub_hotseat:

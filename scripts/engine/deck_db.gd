@@ -243,7 +243,7 @@ static func register_ucla35_deck(id: String, data: Dictionary, prebuilt: bool) -
 		_custom_ids.append(id)
 	var copies := {}
 	for card_id in data.get("cards", []):
-		copies[card_id] = 1
+		copies[card_id] = int(copies.get(card_id, 0)) + 1
 	_custom_decks[id] = {"name": data.get("label", ""), "description": data.get("desc", ""),
 		"leader": CardDB.LEADERLESS_ID, "incarnation_id": "", "format": "ucla35", "prebuilt": prebuilt,
 		"cards": sorted_cards(copies), "draw_cards": data.get("cards", []),

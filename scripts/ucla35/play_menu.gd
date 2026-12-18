@@ -118,7 +118,7 @@ func _build_home() -> void:
 func _build_picker() -> void:
 	_button(_picker, "VOLTAR", Rect2(42, 36, 150, 52), _show_home)
 	_label(_picker, "Escolha seu deck", Rect2(0, 48, SIZE.x, 66), UI.GOLD_LIGHT, 52, "title_bold", true)
-	_label(_picker, "Partida local • 15 cartas distintas • sem comandante", Rect2(0, 124, SIZE.x, 35), UI.TEXT_DIM, 26, "body", true)
+	_label(_picker, "Partida local • 20 cartas • sem comandante", Rect2(0, 124, SIZE.x, 35), UI.TEXT_DIM, 26, "body", true)
 	for i in IDS.size():
 		var d: Dictionary = PREBUILTS.data[IDS[i]]
 		var panel := Panel.new()

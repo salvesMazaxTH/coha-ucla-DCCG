@@ -1150,7 +1150,7 @@ func _build_banner() -> Control:
 		texts.add_child(_lbl("Modo convidado", 20, WARN))
 		texts.add_child(
 			_lbl(("Seus decks ficam salvos só neste dispositivo. Entre com Google para guardá-los na nuvem (e trazer "
-				+ "os que já criou).") if not ucla35_mode else "15 cartas distintas, até dois domínios. Entre com Google para usar os 24 espaços do UCLA 3.5 na nuvem.", 16, UITheme.TEXT_DIM, "body"),
+				+ "os que já criou).") if not ucla35_mode else "20 cartas, até duas cópias por carta (uma por Campeã), até 12 Elites e dois domínios. Entre com Google para usar os 24 espaços do UCLA 3.5 na nuvem.", 16, UITheme.TEXT_DIM, "body"),
 		)
 		if auth != null and auth.is_session_checked():
 			row.add_child(_btn("ENTRAR COM GOOGLE", func():
@@ -2089,12 +2089,15 @@ func _decode_deck_code(code: String) -> Dictionary:
 			return {"error":"Código de deck inválido."}
 		var cards := {}
 		for id in decoded35.cards:
-			if not id is String or not Local35.is_playable(id) or cards.has(id):
-				return {"error":"O código contém carta indisponível ou repetida."}
-			cards[id] = 1
+			if not id is String or not Local35.is_playable(id):
+				return {"error":"O código contém carta indisponível."}
+			cards[id] = int(cards.get(id, 0)) + 1
+		var issues := Opening35.validate_quantities(_ids_35(cards))
+		if not issues.is_empty():
+			return {"error":issues[0]}
 		var domains: Array = decoded35.domains
 		if domains.size() > 2 or _count_copies(cards) > Opening35.DECK_SIZE:
-			return {"error":"O formato aceita até 2 domínios e 15 cartas."}
+			return {"error":"O formato aceita até 2 domínios e 20 cartas."}
 		for domain in domains:
 			if not domain is String or not DeckDB.domain_options().has(domain) or domains.count(domain) > 1:
 				return {"error":"Domínio inválido ou repetido."}
@@ -2357,7 +2360,7 @@ func _build_meters() -> Control:
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]
 	if ucla35_mode:
-		rules = [["total","Cartas","15 cartas distintas."],["domains","Domínios","Um ou dois domínios; Neutras não ocupam domínio."]]
+		rules = [["total","Cartas","20 cartas; até 2 por carta (1 por Campeã) e até 12 Elites (Míticas e Campeãs)."],["domains","Domínios","Um ou dois domínios; Neutras não ocupam domínio."],["elite","Elites","Até 12 cópias somadas de Míticas e Campeãs."]]
 	if _commander_mode():
 		var total_rule := "%d cartas de compra, além do Comandante." % DeckDB.commander_deck_size(deck_format)
 		if deck_format == DeckDB.COMMANDER_FORMAT:
@@ -2443,7 +2446,7 @@ func _draw_curve() -> void:
 
 func _copy_limit(card_id: String) -> int:
 	if ucla35_mode:
-		return 1
+		return Opening35.copy_limit(card_id)
 	if _grand_commander_mode():
 		if DeckDB.is_provision(card_id):
 			return clampi(DeckDB.max_provisions(deck_format) - DeckDB.provision_count(_cards) + int(_cards.get(card_id, 0)), 0, DeckDB.max_provisions(deck_format))
@@ -2475,8 +2478,11 @@ func _outside_deck_domain(card_id: String) -> bool:
 	return DeckDB.is_outside_leader_domain(_leader, card_id, _cards, _deck_domains, _incarnation_id)
 
 func _add_card(card_id: String) -> void:
+	if ucla35_mode and Opening35.is_elite(card_id) and Opening35.elite_count(_ids_35(_cards)) >= Opening35.ELITE_LIMIT:
+		_toast("Limite de 12 Elites (Míticas e Campeãs).", WARN)
+		return
 	if ucla35_mode and (not Local35.is_playable(card_id) or _count_copies(_cards) >= Opening35.DECK_SIZE):
-		_toast("O deck já tem 15 cartas." if _count_copies(_cards) >= Opening35.DECK_SIZE else "Esta carta não está jogável neste formato.", WARN)
+		_toast("O deck já tem 20 cartas." if _count_copies(_cards) >= Opening35.DECK_SIZE else "Esta carta não está jogável neste formato.", WARN)
 		return
 	if DeckDB.is_provision(card_id) and not _grand_commander_mode():
 		return
@@ -2564,7 +2570,7 @@ func _autofill_deck() -> void:
 		if _deck_domains.is_empty():
 			_toast("Escolha um domínio antes de completar.", WARN)
 			return
-		var candidates: Array = _pool.filter(func(id): return not _cards.has(id) and not _outside_deck_domain(id))
+		var candidates: Array = _pool.filter(func(id): return not _outside_deck_domain(id))
 		candidates.sort_custom(func(a, b):
 			var ca := CardDB.card(a)
 			var cb := CardDB.card(b)
@@ -2572,9 +2578,21 @@ func _autofill_deck() -> void:
 			var pb := absf(float(cb.get("cost", 0)) - 3.0) - float(cb.get("power", 0)) * 0.1
 			return String(a) < String(b) if is_equal_approx(pa, pb) else pa < pb)
 		var missing := Opening35.DECK_SIZE - _count_copies(_cards)
-		var added := mini(maxi(0, missing), candidates.size())
-		for i in added:
-			_cards[candidates[i]] = 1
+		var added := 0
+		var elites := Opening35.elite_count(_ids_35(_cards))
+		for copy_number in [1, 2]:
+			for id in candidates:
+				if added >= missing:
+					break
+				var count := int(_cards.get(id, 0))
+				if count >= mini(copy_number, Opening35.copy_limit(id)):
+					continue
+				var elite := Opening35.is_elite(id)
+				if elite and elites >= Opening35.ELITE_LIMIT:
+					continue
+				_cards[id] = count + 1
+				added += 1
+				elites += int(elite)
 		if added > 0:
 			_mark_dirty()
 			_render_cards()
@@ -2678,7 +2696,10 @@ func _refresh_deck_panel() -> void:
 			var champions := DeckDB.commander_champion_count(_cards)
 			var champion_limit := DeckDB.COMMANDER_MAX_CHAMPION_COPIES
 			_set_meter("commander_champions", champions, champion_limit, BAD if champions > champion_limit else GOOD)
-	elif not ucla35_mode:
+	elif ucla35_mode:
+		var elites := Opening35.elite_count(_ids_35(_cards))
+		_set_meter("elite", elites, Opening35.ELITE_LIMIT, BAD if elites > Opening35.ELITE_LIMIT else GOOD)
+	else:
 		var exempt: int = totals["elite_exempt"]
 		var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
 		_set_meter("elite", totals["elite"], DeckDB.MAX_ELITE_CARDS, GOOD if totals["elite"] <= DeckDB.MAX_ELITE_CARDS else BAD, elite_caption)
