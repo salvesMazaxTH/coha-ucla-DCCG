@@ -31,7 +31,7 @@ func _initialize() -> void:
 	ck(Rules.settle({}, [2, 1], 24).winner == 0 and Rules.settle({}, [1, 1], 24).winner == 2, "last checkpoint resolves lead or match draw")
 	for turn in range(1, 26):
 		ck(Rules.settle({}, [0, 0], turn).checkpoint == (turn in [8, 12, 16, 20, 24]), "checkpoint cadence: %d" % turn)
-	ck(Rules.move_targets(position, reserve).size() == 10, "reserve can enter any field except occupied slots")
+	ck(Rules.move_targets(position, reserve).size() == 11, "reserve can enter any field except occupied slots")
 	ck(not Rules.move_unit(position, left, Vector3i(0, 1, 3)) and not Rules.move_unit(position, left, Vector3i(1, 3, 0)), "no front-to-front or enemy reserve move")
 	position[left].live = {"summoning_sick": true}
 	ck(Rules.move_targets(position, left).is_empty(), "sick creature cannot move")
@@ -44,5 +44,5 @@ func _initialize() -> void:
 	var mobile := {left: {"power": 3, "definition": {"keywords": ["mobilidade"]}}, reserve: {"power": 1}}
 	ck(Rules.move_targets(mobile, left).has(right) and Rules.move_targets(mobile, left).has(Vector3i(0,3,0)), "Mobilidade adds the other field without losing retreat")
 	ck(Rules.move_unit(mobile, left, right) and mobile[right].live.exhausted and Rules.move_targets(mobile,right).is_empty(), "Mobilidade exhausts; no double move")
-	ck(not Rules.move_by_effect(mobile, right, Vector3i(0, Rules.MIDDLE_FIELD, 2)), "forced movement cannot create a third center slot")
+	ck(not Rules.move_by_effect(mobile, right, Vector3i(0, Rules.MIDDLE_FIELD, 3)), "forced movement cannot create a fourth center slot")
 	quit(failed)

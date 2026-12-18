@@ -56,17 +56,17 @@ func run() -> void:
 	ck(fight._repulsion_tax(0,guarded) == 3 and fight._repulsion_tax(0,own) == 0, "only enemy targets incur surcharge")
 	ck(fight._legal_targets(0,0).has(own) and not fight._legal_targets(0,0).has(guarded) and not fight._play_local_card(0,0,guarded), "4 Momentum is not enough for Fireball against enemy Veska")
 	fight._temp_orbs[0] = 1
-	ck(fight._play_local_card(0,0,guarded) and fight._filled[0] == 0 and fight._temp_orbs[0] == 0 and fight._combat_board[guarded].damage == 1, "Fireball pays 2 + 3 and resolves")
+	ck(fight._play_local_card(0,0,guarded) and fight._filled[0] == 0 and fight._temp_orbs[0] == 0 and fight._combat_board[guarded].damage == 2, "Fireball pays 2 + 3 and resolves")
 	while fight._animating_entry > 0:
 		await process_frame
 	var ronan := Vector3i(0,0,1)
 	fight.set_card_at(0,0,1,CardDB.card("ronan"),3)
 	fight._filled[0] = 2
 	fight._queue_on_move(Vector3i(0,3,0),ronan,true)
-	ck(fight._filled[0] == 2 and fight._combat_board[guarded].damage == 1, "targeted trigger cannot aim at Veska with 2")
+	ck(fight._filled[0] == 2 and fight._combat_board[guarded].damage == 2, "targeted trigger cannot aim at Veska with 2")
 	fight._filled[0] = 3
 	fight._queue_on_move(Vector3i(0,3,0),ronan,true)
-	ck(fight._filled[0] == 0 and fight._combat_board[guarded].damage == 3, "targeted trigger pays 3 once")
+	ck(fight._filled[0] == 0 and fight._combat_board[guarded].damage == 4, "targeted trigger pays 3 once")
 	fight._opening._players[0].hand = ["julgamento_da_era_afogada"]
 	fight._filled[0] = 8
 	ck(fight._play_local_card(0,0,-1) and fight._filled[0] == 0 and not fight._combat_board.has(guarded), "untargeted flood bypasses repulsion")

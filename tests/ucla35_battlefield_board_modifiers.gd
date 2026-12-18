@@ -119,7 +119,7 @@ func run() -> void:
 	spells._filled[0] = 3
 	ck(not spells._legal_targets(0,0).has(a0), "spell discount does not remove Repulsao surcharge")
 	spells._filled[0] = 4
-	ck(spells._legal_targets(0,0).has(a0) and spells._play_local_card(0,0,a0) and spells._filled[0]==0 and spells._combat_board[a0].damage==1, "enemy spell pays discounted base plus full Repulsao")
+	ck(spells._legal_targets(0,0).has(a0) and spells._play_local_card(0,0,a0) and spells._filled[0]==0 and spells._combat_board[a0].damage==2, "enemy spell pays discounted base plus full Repulsao")
 	spells.queue_free()
 	await process_frame
 	quit(failures)

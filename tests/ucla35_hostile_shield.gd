@@ -39,7 +39,7 @@ func run() -> void:
 	ck(v._play_local_card(0,0,enemy) and not v._combat_board[enemy].live.shield and v._combat_board[enemy].damage == 0, "hostile Fireball spends shield without damage")
 	while v._animating_entry > 0:
 		await process_frame
-	ck(v._play_local_card(0,0,ally) and v._combat_board[ally].live.shield and v._combat_board[ally].damage == 1, "friendly Fireball bypasses shield without spending it")
+	ck(v._play_local_card(0,0,ally) and v._combat_board[ally].live.shield and v._combat_board[ally].damage == 2, "friendly Fireball bypasses shield without spending it")
 	v.free()
 	var r := board()
 	place(r, ally, 4, false, "rinoceronte_quebra_ponte")
@@ -55,8 +55,8 @@ func run() -> void:
 	place(f, other, 2)
 	place(f, reserve, 2, true)
 	f._survival_wards[1] = true
-	ck(f._play_local_card(0,0,-1) and f._combat_board.has(enemy) and f._combat_board[enemy].power == 3 and not f._combat_board[enemy].live.shield, "enemy shield blocks area destruction")
-	ck(not f._combat_board.has(ally) and f._combat_board.has(other) and f._current_power(f._combat_board,other)==1 and not f._survival_wards[1], "friendly shield does not save; enemy ward saves the next unit")
+	ck(f._play_local_card(0,0,-1) and f._combat_board.has(enemy) and f._current_power(f._combat_board,enemy) == 1 and f._combat_board[enemy].live.shield, "Julgamento bypasses enemy shield; the ward, not the shield, saves that unit")
+	ck(not f._combat_board.has(ally) and not f._combat_board.has(other) and not f._survival_wards[1], "Julgamento destroys both sides; the ward saves exactly one")
 	ck(f._combat_board.has(reserve) and f._combat_board[reserve].live.shield, "unaffected reserve keeps shield")
 	f.free()
 	var a := board(1,[FIRE])
@@ -64,7 +64,7 @@ func run() -> void:
 	place(a, enemy, 3, true)
 	place(a, other, 3)
 	a._priority.request_combat()
-	ck(a._play_local_card(0,0,other) and a._combat_board[enemy].power==3 and not a._combat_board[enemy].live.shield and a._combat_board[other].damage==1, "Raia power loss breaks shield only on the opposite unit")
+	ck(a._play_local_card(0,0,other) and a._combat_board[enemy].power==3 and not a._combat_board[enemy].live.shield and a._combat_board[other].damage==2, "Raia power loss breaks shield only on the opposite unit")
 	a.free()
 	await process_frame
 	quit(failures)

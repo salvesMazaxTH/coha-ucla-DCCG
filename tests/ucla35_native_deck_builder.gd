@@ -32,7 +32,7 @@ func run() -> void:
 	builder._open_editor({"id":"","name":"Fixture 3.5","cards":{},"domains":["devocao","fluxo"]})
 	await process_frame
 	check(builder._view == "edit" and is_instance_valid(builder._card_flow) and is_instance_valid(builder._deck_grid), "native catalog, list and grid are in use")
-	check(not builder._meters.has("inc") and not builder._meters.has("elite") and builder._meters.has("total"), "only compatible construction meters")
+	check(not builder._meters.has("inc") and builder._meters.has("elite") and builder._meters.has("total"), "only compatible construction meters")
 	check(builder.catalog.sort_labels()[3].begins_with("Poder") and not builder.catalog.sort_labels().any(func(v): return v.begins_with("Ataque") or v.begins_with("Vida")), "sort uses Power instead of Attack and Life")
 	check(not builder.catalog.facet_values.property.has("Encarnação de Líder") and builder._pool.has("ilva_irma_dos_tigres") and not builder._pool.has("tigre_do_capim_alto"), "only relevant filters and released playable cards")
 	for id: String in ["negacao_de_neraqa", "veto_do_limiar"]:
@@ -42,7 +42,7 @@ func run() -> void:
 	var first: String = Decks.data.farol.cards[0]
 	builder._add_card(first)
 	builder._add_card("sentenca_do_badalo")
-	check(builder._cards.size() == 15 and builder._cards[first] == 1 and builder._classify_35(builder._cards,builder._deck_domains).status == "legal", "unique cards, 15 slots and legal deck count")
+	check(builder._count_copies(builder._cards) == 20 and builder._cards[first] == 2 and builder._classify_35(builder._cards,builder._deck_domains).status == "legal", "two copies, 20 slots and legal deck count")
 	builder._set_deck_grid_mode(true)
 	await process_frame
 	check(builder._deck_grid.visible and not builder._list_box.visible, "native deck grid switches from the original list")
@@ -58,8 +58,12 @@ func run() -> void:
 	var tags: Array = aldren._panel_lines(CardDB.card(aldren_id))
 	check(tags.any(func(line): return line.any(func(seg): return seg[0] == "Constante")), "Aldren prints Constante on builder card face")
 	var face_tags: Array[Dictionary] = preload("res://scripts/ucla35/visual/card_ability_tags.gd").collect(CardDB.card(aldren_id))
-	check(face_tags.any(func(tag): return tag.text == "Constante") and CardOverlay.describe(aldren_id, {}, -1, "", 0).contains("Esta criatura não recebe dano."), "native in-match face and glossary give Aldren the correct label and definition")
+	check(face_tags.any(func(tag): return tag.text == "Constante") and CardOverlay.describe(aldren_id, {}, -1, "", 0).contains("Esta criatura só recebe dano em duelos"), "native in-match face and glossary give Aldren the correct label and definition")
 	aldren_tile.free()
+	var old_cards: Array = Decks.data.farol.cards.slice(0, 15)
+	var legacy := "UCLA35." + Marshalls.utf8_to_base64(JSON.stringify({"name":"Antigo","cards":old_cards,"domains":["devocao","fluxo"]}))
+	var imported: Dictionary = builder._decode_deck_code(legacy)
+	check(imported.has("deck") and builder._classify_35(imported.deck.cards,imported.deck.domains).status == "draft", "old 15-card codes remain editable drafts")
 	var code: String = builder._make_deck_code()
 	var roundtrip: Dictionary = builder._decode_deck_code(code)
 	check(code.begins_with("UCLA35.") and roundtrip.get("deck",{}).get("cards",{}) == builder._cards and builder._decode_deck_code("CSA4.xxx").has("error"), "isolated format code round-trips and rejects UCLA 1 codes")

@@ -29,7 +29,7 @@ func run() -> void:
 		var deck: Dictionary = Prebuilts.data[ids[i]]
 		var rival: Dictionary = Prebuilts.data[ids[1 - i]]
 		ck(deck.domains == (["devocao", "fluxo"] if i == 0 else ["furia", "natureza"]), "correct domains " + ids[i])
-		ck(deck.cards.size() == 15 and Opening.validate_deck(deck.cards, deck.domains).is_empty(), "15 legal distinct cards " + ids[i])
+		ck(deck.cards.size() == 20 and Opening.validate_deck(deck.cards, deck.domains).is_empty(), "20 legal cards " + ids[i])
 		menu._deck_buttons[i].pressed.emit()
 		ck(is_instance_valid(menu._board) and not menu._menu.visible, "deck button opens real board " + ids[i])
 		if not is_instance_valid(menu._board):

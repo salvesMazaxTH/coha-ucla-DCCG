@@ -19,7 +19,7 @@ func run() -> void:
 	root.add_child(table)
 	var farol: Dictionary = Decks.data.farol
 	var brasa: Dictionary = Decks.data.brasa
-	ck(farol.cards.size() == 15 and "afogar" in farol.cards and "julgamento_da_era_afogada" in farol.cards and "sentenca_do_badalo" not in farol.cards and "raia_do_contrafluxo" not in farol.cards, "updated exact 15-card prebuilt")
+	ck(farol.cards.size() == 20 and "afogar" in farol.cards and "julgamento_da_era_afogada" in farol.cards and "sentenca_do_badalo" not in farol.cards and "raia_do_contrafluxo" not in farol.cards, "updated exact 20-card prebuilt")
 	ck(table.start_match(farol.cards, farol.domains, brasa.cards, brasa.domains, 0, 17).is_empty(), "new prebuilt loads through the real match entry point")
 	table._opening._players[0].hand = ["afogar"]
 	table._opening._players[1].hand = []

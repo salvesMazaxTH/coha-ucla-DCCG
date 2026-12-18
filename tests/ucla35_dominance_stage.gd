@@ -65,7 +65,7 @@ func run() -> void:
 	ck(view._field_totals[1][0].text.ends_with("3") and view._field_totals[1][1].text.ends_with("3"),"right totals differ before spell")
 	ck(view._play_local_card(0,0,enemy),"Fireball cast through the stack")
 	await pause_entry(view)
-	ck(view._combat_board[enemy].damage == 1 and view._field_totals[1][1].text.ends_with("2"),"score shows current Power after spell")
+	ck(view._combat_board[enemy].damage == 2 and view._field_totals[1][1].text.ends_with("1"),"score shows current Power after spell")
 	view._stars = [2,0]
 	view._opening._turn = 7
 	await view.end_turn()
@@ -84,7 +84,7 @@ func run() -> void:
 	ck(sentence._card_cost("sentenca_do_badalo") == 2 and sentence._card_speed("sentenca_do_badalo") == "lento" and sentence._card_speed("bola_de_fogo") == "rapido", "speeds and cost retained")
 	ck(not sentence._legal_targets(0,0).has(front) and sentence._play_local_card(0,0,enemy), "Sentenca still targets enemy only")
 	await pause_entry(sentence)
-	ck(not sentence._combat_board.has(enemy) and sentence._combat_board.has(front), "Sentenca deals exactly enough to remove a Power 1 enemy")
+	ck(not sentence._combat_board.has(enemy) and sentence._combat_board.has(front), "Sentenca removes the Power 1 enemy")
 	sentence.queue_free()
 	await process_frame
 	var flood := board(["julgamento_da_era_afogada"])

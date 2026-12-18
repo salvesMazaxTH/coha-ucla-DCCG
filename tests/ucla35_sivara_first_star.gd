@@ -84,5 +84,5 @@ func run() -> void:
 
 	var left := {ALLY:{"power":2}}
 	var result := Rules.settle(left,[1,1],24,[],-1,[],[0])
-	ck(result.stars == [1,1] and result.winner == 2, "round 12 still resolves a tie on the existing scoreboard if the leader is star-blocked")
+	ck(result.stars == [1,1] and result.winner == 0 and result.tiebreak_power == [2,0], "round 12 uses Power if the leader is star-blocked and stars tie")
 	quit(failures)

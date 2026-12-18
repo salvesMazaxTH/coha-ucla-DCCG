@@ -33,20 +33,22 @@ func setup(hand: Array) -> Control:
 	return table
 func run() -> void:
 	var v := setup([])
-	ck(v._marta_button.visible, "Marta is usable even with no Momentum or when just placed")
-	v._marta_button.pressed.emit()
+	ck(v._slots[SOURCE].ability_glow, "Marta is usable even with no Momentum or when just placed")
+	v._inspect_slot(SOURCE)
+	v._card_overlay.get_node("ActivateInspectedCreature").pressed.emit()
 	ck(v._picking_marta_sacrifice() and v._slots[ALLY].highlighted and not v._slots[REMOTE].highlighted and not v._slots[ENEMY].highlighted and not v._slots[SOURCE].highlighted, "only other allies in Marta's current zone are offered")
 	ck(not v._choose_enter_target(REMOTE) and not v._choose_enter_target(ENEMY) and not v._choose_enter_target(SOURCE), "chooser rejects opposing, remote and self targets")
 	ck(v._finish_enter_choice() and v._combat_board.has(ALLY) and v._combat_board[SOURCE].power == 3, "cancel spends and changes nothing")
-	v._marta_button.pressed.emit()
+	v._inspect_slot(SOURCE)
+	v._card_overlay.get_node("ActivateInspectedCreature").pressed.emit()
 	ck(v._choose_enter_target(ALLY), "payment works through the control used by board clicks")
 	ck(not v._combat_board.has(ALLY) and "sineiro_sem_pressa" in v._graveyards[0] and v._combat_board[SOURCE].power == 4 and v._filled[0] == 0 and not v._combat_board[SOURCE].live.get("exhausted", false), "sacrifice ignores the ally's Shield; permanent buff costs no Momentum or exhaustion")
 	ck(v._local_ability_source(0,USE).x < 0, "Marta cannot use another ally in a neighboring zone")
 	v.free()
 	v = setup(["negacao_de_neraqa"])
 	v._online_authority = true
-	ck(not Online.apply_action(v,1,{"a":"activate","ability":USE}), "server disallows off-turn opponent activation")
-	ck(Online.apply_action(v,0,{"a":"activate","ability":USE}), "server accepts Marta's online request")
+	ck(not Online.apply_action(v,1,{"a":"activate","ability":USE,"source":[0,0,0]}), "server disallows off-turn opponent activation")
+	ck(Online.apply_action(v,0,{"a":"activate","ability":USE,"source":[0,0,0]}), "server accepts Marta's online request")
 	ck(not Online.apply_action(v,0,{"a":"choose","target":[0,1,0]}) and Online.apply_action(v,0,{"a":"choose","target":[0,0,1]}), "server validates phase and same-zone sacrifice")
 	ck(not v._combat_board.has(ALLY) and v._combat_board[SOURCE].power == 3 and v._priority.offered_seat() == 1, "sacrifice is paid before the opponent can respond")
 	var sid: int = v._priority.stack.back().sid

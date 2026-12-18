@@ -32,7 +32,7 @@ func run() -> void:
 	var opposite := Vector3i(1,0,2)
 	var elsewhere := Vector3i(1,1,2)
 	ck(a._play_local_card(0,0,elsewhere), "fast spell in opponent end window")
-	ck(a._combat_board[opposite].power==2 and a._combat_board[opposite].damage==0 and a._combat_board[Vector3i(1,0,1)].power==2 and a._combat_board[elsewhere].damage==1,"Raia weakens only opposite creature independently of spell target")
+	ck(a._combat_board[opposite].power==2 and a._combat_board[opposite].damage==0 and a._combat_board[Vector3i(1,0,1)].power==2 and a._combat_board[elsewhere].damage==2,"Raia weakens only opposite creature independently of spell target")
 	a._queue_reactive_spell_cast(0)
 	ck(a._combat_board[opposite].power==2 and a._priority.stack.is_empty(),"second quick cast cannot trigger again")
 	var after: Dictionary = Rules.settle(a._combat_board,[0,0],8)

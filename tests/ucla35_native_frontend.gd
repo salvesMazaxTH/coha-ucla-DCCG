@@ -26,11 +26,11 @@ func run() -> void:
 	root.add_child(host)
 	await process_frame
 	ck(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/ucla35_frontend.tscn","native home is the project entrypoint")
-	ck(button_in(host.layer,"ENTRAR COMO CONVIDADO") != null and host.ucla35_frontend and host.net == null,"native offline guest entry and no old server connection")
+	ck(button_in(host.layer,"ENTRAR COMO CONVIDADO") != null and host.ucla35_frontend and is_instance_valid(host.net),"native guest entry and multiplayer client available")
 	if not tap(host.layer,"ENTRAR COMO CONVIDADO"):
 		quit(1); return
 	await process_frame
-	ck(button_in(host.layer,"HOT-SEAT") != null and button_in(host.layer,"MEUS DECKS") != null and button_in(host.layer,"ONLINE").disabled,"native home with local modes and explicit disabled online")
+	ck(button_in(host.layer,"HOT-SEAT") != null and button_in(host.layer,"MEUS DECKS") != null and button_in(host.layer,"ONLINE") != null and not button_in(host.layer,"ONLINE").disabled,"native home exposes local and online modes")
 	tap(host.layer,"MEUS DECKS")
 	await process_frame
 	ck(is_instance_valid(host._ucla35_builder) and host._ucla35_builder.ucla35_mode and host._ucla35_builder._view == "list","Meus Decks opens original native builder in 3.5 mode")
@@ -42,7 +42,7 @@ func run() -> void:
 	ck(host.menu_screens.sel_deck == "ucla35:prebuilt:farol" and host.menu_screens._hub_tiles.size() >= 2 and host.hub_scroll is ScrollContainer,"original showcase and grid for the 3.5 decks")
 	host.menu_screens._open_decklist(host.menu_screens.sel_deck)
 	await process_frame
-	ck(is_instance_valid(host.decklist_view) and host.decklist_view._counts_line().begins_with("15 "),"original decklist shows 15 actual cards without Leader")
+	ck(is_instance_valid(host.decklist_view) and host.decklist_view._counts_line().begins_with("20 "),"original decklist shows 20 actual cards without Leader")
 	host.decklist_view.card_chosen.emit("istrava_voz_do_pacto")
 	await process_frame
 	ck(is_instance_valid(host._ucla35_catalog_overlay),"decklist card opens actual 3.5 inspection")

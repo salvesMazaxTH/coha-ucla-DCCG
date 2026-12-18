@@ -57,7 +57,7 @@ func run() -> void:
 	v.set_card_at(0,0,0,filler,2)
 	v.set_card_at(1,0,0,filler,2)
 	v._priority.reset(1)
-	ck(v.play_priority_card(1,"rapido",{"id":"afogar","seat":1,"target":ally}) and v._priority.offered_seat()==0 and v._activation_button.visible, "instant sacrifice is offered before hostile destruction")
+	ck(v.play_priority_card(1,"rapido",{"id":"afogar","seat":1,"target":ally}) and v._priority.offered_seat()==0 and v._available_slot_ability(res) == "serene_sacrifice", "instant sacrifice is offered before hostile destruction")
 	ck(v._activate_local_ability(0,"serene_sacrifice") and v._filled[0]==2 and not v._combat_board[res].live.get("exhausted",false), "the Constant is the only activation cost")
 	ck(v._combat_board.has(ally) and v._current_power(v._combat_board,ally)==1 and not v._serene_ward[0], "the next ally is saved at one in a different zone")
 	v._destroy_from_local_effect(1,partner)

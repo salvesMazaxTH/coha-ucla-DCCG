@@ -45,7 +45,7 @@ func run() -> void:
 	check(view._hand_view._ids == ["bola_de_fogo", "cervo_musgoso"] and view._hand_view._playable == [0], "seat two can use only legal response, not a slow creature")
 	view._on_local_release(0, Vector2.ZERO, false)
 	view._on_board_inspected(foe.x, foe.y, foe.z)
-	check(view._local_hand(1) == ["cervo_musgoso"] and view._combat_board[foe].damage == 1, "seat two casts from its real hand")
+	check(view._local_hand(1) == ["cervo_musgoso"] and view._combat_board[foe].damage == 2, "seat two casts from its real hand")
 	await wait_entry(view)
 	for frame in 600:
 		if view._priority.active == 1:
