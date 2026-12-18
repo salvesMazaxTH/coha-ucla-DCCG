@@ -5,7 +5,8 @@ config_version=5
 [application]
 
 config/name="UCLA 3.5"
-config/version="0.40"
+config/version="0.1"
+config/ucla35_android_version_code=42
 run/main_scene="res://scenes/ucla35_frontend.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icon.png"
@@ -19,6 +20,7 @@ SupabaseAuth="*res://scripts/net/supabase_auth.gd"
 [ucla35]
 
 local_only=true
+account_enabled=true
 
 [audio]
 

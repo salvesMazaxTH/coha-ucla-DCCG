@@ -36,6 +36,11 @@ public final class UclaUpdater extends GodotPlugin {
     public String getPluginName() { return "UclaUpdater"; }
 
     @UsedByGodot
+    public String takeOAuthCallback() {
+        return Ucla35OAuthCallbackActivity.takePendingCallback();
+    }
+
+    @UsedByGodot
     public boolean hasInstallPermission() {
         Activity activity = getActivity();
         return activity != null && canInstall(activity);

@@ -20,12 +20,20 @@ if (-not (Test-Path -LiteralPath $versionPath) -or ([IO.File]::ReadAllText($vers
 [IO.File]::WriteAllText((Join-Path $target '.gdignore'), '')
 $dest = Join-Path $target 'src\main\java\com\godot\game\UclaUpdater.java'
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'android\UclaUpdater.java') -Destination $dest -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'android\Ucla35OAuthCallbackActivity.java') -Destination (Join-Path $target 'src\main\java\com\godot\game\Ucla35OAuthCallbackActivity.java') -Force
 $manifest = Join-Path $target 'src\main\AndroidManifest.xml'
 [xml]$xml = Get-Content -LiteralPath $manifest -Raw
 $ns = 'http://schemas.android.com/apk/res/android'
 $pluginName = 'org.godotengine.plugin.v2.UclaUpdater'
 $app = $xml.DocumentElement.SelectSingleNode('application')
-if (-not ($app.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] -and $_.Name -eq 'meta-data' -and $_.GetAttribute('name',$ns) -eq $pluginName })) {
+# The local updater deliberately uses the 3.5-only HTTP listener on the home network.
+[void]$app.SetAttribute('usesCleartextTraffic', $ns, 'true')
+$updaterNodes = @($app.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] -and $_.LocalName -eq 'meta-data' -and $_.GetAttribute('name',$ns) -eq $pluginName })
+# Normalize an existing generated template as well as a fresh export.
+for ($i = 1; $i -lt $updaterNodes.Count; $i++) {
+    [void]$app.RemoveChild($updaterNodes[$i])
+}
+if ($updaterNodes.Count -eq 0) {
     $meta = $xml.CreateElement('meta-data')
     $name = $xml.CreateAttribute('android','name',$ns)
     $name.Value = $pluginName
@@ -34,8 +42,23 @@ if (-not ($app.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] -and $
     $meta.Attributes.Append($name) | Out-Null
     $meta.Attributes.Append($value) | Out-Null
     $app.AppendChild($meta) | Out-Null
-    $xml.Save($manifest)
 }
+$oauthClass = 'com.godot.game.Ucla35OAuthCallbackActivity'
+if (-not ($app.ChildNodes | Where-Object { $_ -is [System.Xml.XmlElement] -and $_.LocalName -eq 'activity' -and $_.GetAttribute('name',$ns) -eq $oauthClass })) {
+    $fragment = $xml.CreateDocumentFragment()
+    $fragment.InnerXml = @'
+<activity xmlns:android="http://schemas.android.com/apk/res/android" android:name="com.godot.game.Ucla35OAuthCallbackActivity" android:exported="true" android:noHistory="true" android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay">
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data android:scheme="com.csa.ucla35" android:host="auth" android:path="/callback" />
+  </intent-filter>
+</activity>
+'@
+    [void]$app.AppendChild($fragment)
+}
+$xml.Save($manifest)
 
 # Do not keep a Gradle daemon holding the Godot console's output handles on Windows.
 $properties = Join-Path $target 'gradle.properties'

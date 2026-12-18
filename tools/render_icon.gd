@@ -1,10 +1,12 @@
 ## Draws the default card back very large and saves the square app icons.
-## Usage: Godot --path . -s tools/render_icon.gd   (needs a window: no --headless)
+## Usage: Godot --path . -s tools/render_icon.gd -- --window-only   (requires graphics)
 extends SceneTree
 
 const SCALE := 16.0
 
 func _initialize() -> void:
+	if "--window-only" in OS.get_cmdline_user_args():
+		root.mode = Window.MODE_MINIMIZED
 	await process_frame
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i((CardView.BASE * SCALE).round())
@@ -25,7 +27,10 @@ func _initialize() -> void:
 	var top_left := Vector2i((whole.get_width() - side) / 2, (whole.get_height() - side) / 2)
 	var square := whole.get_region(Rect2i(top_left, Vector2i(side, side)))
 	square.resize(1024, 1024, Image.INTERPOLATE_LANCZOS)
-	square.save_png("res://icon.png")
+	var saved := square.save_png("res://icon.png")
+	if saved != OK or "--window-only" in OS.get_cmdline_user_args():
+		quit(int(saved))
+		return
 	# Android adaptive icon: the launcher cuts the outer third, so the crest shrinks into the safe middle
 	# and fades out at its edges into a plain background of the same ink
 	var foreground := square.duplicate()
@@ -40,6 +45,6 @@ func _initialize() -> void:
 	adaptive.blend_rect(foreground, Rect2i(0, 0, 300, 300), Vector2i(66, 66))
 	adaptive.save_png("res://assets/ui/icon_adaptive_foreground.png")
 	var background := Image.create(432, 432, false, Image.FORMAT_RGBA8)
-	background.fill(Color("#17122e"))
+	background.fill(CardView.BACK_FIELD)
 	background.save_png("res://assets/ui/icon_adaptive_background.png")
 	quit()

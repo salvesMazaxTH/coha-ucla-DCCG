@@ -5,7 +5,10 @@ extends Control
 const APK := "user://ucla_update.apk"
 const PART := "user://ucla_update.part"
 const RECORD := "user://ucla_update.json"
-const PACKAGE := "com.csa.cardgame"
+const PACKAGE := "com.csa.ucla35"
+const UPDATE_HOST := "192.168.0.200"
+const UPDATE_PORT := 8071
+const DOWNLOAD_PATH := "/ucla35.apk"
 const MAX_APK_BYTES := 805306368
 const MIME := "application/vnd.android.package-archive"
 const METADATA_TIMEOUT := 10.0
@@ -26,6 +29,9 @@ var _last_bytes := 0
 var _last_byte_ms := 0
 
 static func _running_code() -> int:
+	var explicit_code := int(ProjectSettings.get_setting("application/config/ucla35_android_version_code", 0))
+	if explicit_code > 0:
+		return explicit_code
 	var version := String(ProjectSettings.get_setting("application/config/version", ""))
 	return _version_code(version)
 
@@ -79,7 +85,18 @@ static func validated_manifest(raw: Variant) -> Dictionary:
 	for digit in digest:
 		if not "0123456789abcdef".contains(digit):
 			return {}
-	return {"package": PACKAGE, "version_code": int(code), "version": version, "bytes": int(bytes), "sha256": digest}
+	var record := {"package": PACKAGE, "version_code": int(code), "version": version, "bytes": int(bytes), "sha256": digest}
+	if raw.has("display_version"):
+		if not raw.display_version is String:
+			return {}
+		var label := String(raw.display_version)
+		if label.length() > 7 or _version_code(label) <= 0:
+			return {}
+		record["display_version"] = label
+	return record
+
+static func display_version(record: Dictionary) -> String:
+	return String(record.get("display_version", record.get("version", "")))
 
 func open(host_node, endpoint := "") -> void:
 	_host = host_node
@@ -105,7 +122,7 @@ func open(host_node, endpoint := "") -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 18)
 	pad.add_child(column)
-	column.add_child(_host.make_label("ATUALIZAÇÃO DO UCLA", 38, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
+	column.add_child(_host.make_label("ATUALIZAÇÃO DO UCLA 3.5", 38, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold"))
 	_status = _host.make_label("", 23, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, "body")
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size = Vector2(0, 72)
@@ -132,12 +149,8 @@ func open(host_node, endpoint := "") -> void:
 	_check.call_deferred()
 
 func _server_base() -> String:
-	# The match proxy and APK server run on the same PC, but on different ports.
-	var hostname := NetClient.server_address().strip_edges().get_slice(":", 0)
-	for ch in hostname:
-		if not "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-".contains(ch):
-			return ""
-	return "" if hostname.is_empty() else "http://%s:8070" % hostname
+	# Updates come from the dedicated LAN server, regardless of matchmaking settings.
+	return "http://%s:%d" % [UPDATE_HOST, UPDATE_PORT]
 
 func _show_state(stage: String, detail: String, primary := "", close := "FECHAR", can_close := true) -> void:
 	_stage = stage
@@ -170,7 +183,7 @@ func _offline(detail: String) -> void:
 	var cached := _read_record()
 	if int(cached.get("version_code", 0)) > _running_code() and _length(APK) == int(cached.get("bytes", 0)):
 		_release = cached
-		_show_state("ready", "A versão %s que você já baixou está pronta. O Android vai pedir sua confirmação." % cached.version, "ABRIR INSTALADOR")
+		_show_state("ready", "A versão %s que você já baixou está pronta. O Android vai pedir sua confirmação." % display_version(cached), "ABRIR INSTALADOR")
 	else:
 		_show_state("retry", detail, "TENTAR DE NOVO")
 
@@ -199,9 +212,9 @@ func _manifest_received(result: int, code: int, _headers: PackedStringArray, bod
 		_show_state("current", "Você já tem a versão mais recente disponível no PC.")
 		return
 	if _read_record() == _release and _length(APK) == int(_release.bytes):
-		_show_state("ready", "A versão %s está pronta. Seus decks e configurações ficam no aparelho." % _release.version, "ABRIR INSTALADOR")
+		_show_state("ready", "A versão %s está pronta. Seus decks e configurações ficam no aparelho." % display_version(_release), "ABRIR INSTALADOR")
 		return
-	_show_state("available", "Versão %s disponível · %.0f MB\nO arquivo fica no app, não na sua pasta Downloads." % [_release.version, float(_release.bytes) / 1000000.0], "BAIXAR E INSTALAR")
+	_show_state("available", "Versão %s disponível · %.0f MB\nO arquivo fica no app, não na sua pasta Downloads." % [display_version(_release), float(_release.bytes) / 1000000.0], "BAIXAR E INSTALAR")
 
 func _act() -> void:
 	match _stage:
@@ -224,10 +237,10 @@ func _download() -> void:
 	_last_byte_ms = Time.get_ticks_msec()
 	_progress.max_value = int(_release.bytes)
 	_progress.value = 0
-	_show_state("downloading", "Iniciando o download da versão %s…" % _release.version, "", "CANCELAR")
+	_show_state("downloading", "Iniciando o download da versão %s…" % display_version(_release), "", "CANCELAR")
 	var req := _new_request(1800.0, int(_release.bytes), PART)
 	req.request_completed.connect(_apk_received)
-	if req.request(_base + "/csa.apk?sha256=" + String(_release.sha256)) != OK:
+	if req.request(_base + DOWNLOAD_PATH + "?sha256=" + String(_release.sha256)) != OK:
 		_download_error("Não consegui iniciar o download.")
 		return
 	_ticker.start()
@@ -270,7 +283,7 @@ func _tick() -> void:
 			_download_error("O download parou de receber dados. Confira se o PC está ligado e tente de novo.")
 			return
 		_progress.value = count
-		_status.text = "Baixando %s · %d%%\n%.1f de %.1f MB" % [_release.version, int(100.0 * count / _progress.max_value), count / 1000000.0, _progress.max_value / 1000000.0]
+		_status.text = "Baixando %s · %d%%\n%.1f de %.1f MB" % [display_version(_release), int(100.0 * count / _progress.max_value), count / 1000000.0, _progress.max_value / 1000000.0]
 	elif _stage == "verifying" and _hash_thread.is_started() and not _hash_thread.is_alive():
 		_ticker.stop()
 		if String(_hash_thread.wait_to_finish()).to_lower() != String(_release.sha256):
@@ -283,7 +296,7 @@ func _tick() -> void:
 		if file != null:
 			file.store_string(JSON.stringify(_release))
 			file.close()
-		_show_state("ready", "Versão %s pronta. Confirme a instalação na tela do Android." % _release.version, "ABRIR INSTALADOR")
+		_show_state("ready", "Versão %s pronta. Confirme a instalação na tela do Android." % display_version(_release), "ABRIR INSTALADOR")
 
 		if OS.has_feature("android"):
 			_install()
@@ -296,7 +309,7 @@ func _android_bridge() -> Object:
 func _open_permission_settings() -> void:
 	var bridge := _android_bridge()
 	if bridge == null:
-		_show_state("permission", "Esta versão não tem o instalador nativo do UCLA.", "TENTAR NOVAMENTE")
+		_show_state("permission", "Esta versão não tem o instalador nativo do UCLA 3.5.", "TENTAR NOVAMENTE")
 		return
 	bridge.openInstallSettings()
 	_ticker.start()
@@ -304,13 +317,13 @@ func _open_permission_settings() -> void:
 func _install() -> void:
 	var bridge := _android_bridge()
 	if bridge == null:
-		_show_state("ready", "Esta versão não tem o instalador nativo do UCLA. O download continua salvo.", "TENTAR NOVAMENTE")
+		_show_state("ready", "Esta versão não tem o instalador nativo do UCLA 3.5. O download continua salvo.", "TENTAR NOVAMENTE")
 		return
 	if _length(APK) != int(_release.bytes) or int(_release.version_code) <= _running_code():
 		_show_state("retry", "O arquivo não está mais pronto. Verifique a atualização novamente.", "VERIFICAR")
 		return
 	if not bridge.hasInstallPermission():
-		_show_state("permission", "O Android pede permissão uma vez para o UCLA instalar a própria atualização. Abra as Configurações, permita para o UCLA e volte.", "ABRIR CONFIGURAÇÕES")
+		_show_state("permission", "O Android pede permissão uma vez para o UCLA 3.5 instalar a própria atualização. Abra as Configurações, permita para o UCLA 3.5 e volte.", "ABRIR CONFIGURAÇÕES")
 		return
 	_show_state("opening", "Validando o pacote com o Android e abrindo o instalador…", "", "AGUARDE", false)
 	_last_byte_ms = Time.get_ticks_msec()
@@ -330,7 +343,7 @@ func _poll_android_install() -> void:
 			_show_state("ready", "Permissão liberada. Abra o instalador para concluir a atualização.", "ABRIR INSTALADOR")
 		elif result == "settings_failed":
 			_ticker.stop()
-			_show_state("permission", "Não consegui abrir as Configurações. Em Instalar apps desconhecidos, permita apenas para o UCLA.", "ABRIR CONFIGURAÇÕES")
+			_show_state("permission", "Não consegui abrir as Configurações. Em Instalar apps desconhecidos, permita apenas para o UCLA 3.5.", "ABRIR CONFIGURAÇÕES")
 		return
 	if result == "checking" and Time.get_ticks_msec() - _last_byte_ms <= 30000:
 		return
@@ -339,13 +352,13 @@ func _poll_android_install() -> void:
 		"launched":
 			_show_state("install_open", "Confirme a atualização na tela do Android. Se fechar o instalador, você pode reabri-lo sem baixar.", "REABRIR INSTALADOR")
 		"permission":
-			_show_state("permission", "O Android ainda não permite que o UCLA instale a atualização.", "ABRIR CONFIGURAÇÕES")
+			_show_state("permission", "O Android ainda não permite que o UCLA 3.5 instale a atualização.", "ABRIR CONFIGURAÇÕES")
 		"signature":
-			_show_state("ready", "A assinatura não bate com o UCLA instalado. Nada foi instalado.", "TENTAR NOVAMENTE")
+			_show_state("ready", "A assinatura não bate com o UCLA 3.5 instalado. Nada foi instalado.", "TENTAR NOVAMENTE")
 		"archive":
 			_remove(APK)
 			_remove(RECORD)
-			_show_state("retry", "O arquivo não é a versão esperada do UCLA. Nada foi instalado.", "VERIFICAR DE NOVO")
+			_show_state("retry", "O arquivo não é a versão esperada do UCLA 3.5. Nada foi instalado.", "VERIFICAR DE NOVO")
 		"provider", "private_file":
 			_show_state("ready", "O Android não conseguiu abrir o arquivo privado. O download continua salvo.", "TENTAR NOVAMENTE")
 		"no_installer":
