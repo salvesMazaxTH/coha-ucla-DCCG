@@ -1,5 +1,5 @@
 extends SceneTree
-## Run against tools/serve_apk.js on a fixture (any nonempty file called csa.apk),
+## Run against tools/serve_apk.js on a fixture (any nonempty file called ucla35.apk),
 ## with a generated manifest whose version is newer than project.godot.
 
 var failures := 0
@@ -22,11 +22,16 @@ func _run() -> void:
 		push_error("Pass the fixture server URL after --.")
 		quit(1)
 		return
+	# A live release can be tested by simulating an older installed version.
+	var simulated_install := OS.get_environment("UCLA35_TEST_UPDATE_FROM")
+	if not simulated_install.is_empty():
+		ProjectSettings.set_setting("application/config/version", simulated_install)
+		ProjectSettings.set_setting("application/config/ucla35_android_version_code", 0)
 	var updater = load("res://scripts/ui/android_updater.gd")
 	var auth := root.get_node_or_null("SupabaseAuth")
 	if auth:
 		auth.set_process(false)
-	var board = load("res://scenes/main.tscn").instantiate()
+	var board = load("res://scenes/ucla35_frontend.tscn").instantiate()
 	root.add_child(board)
 	await process_frame
 	updater.prune_cache()
@@ -40,12 +45,12 @@ func _run() -> void:
 		return
 	var record: Dictionary = dlg._release.duplicate()
 	check(updater.validated_manifest(record) == record, "manifest has package, version, bytes and digest")
-	for change in [{"package": "com.other"}, {"version": "nonsense"}, {"bytes": -1}, {"sha256": 42}, {"version_code": 1.5}]:
+	for change in [{"package": "com.csa.cardgame"}, {"package": "com.other"}, {"version": "nonsense"}, {"bytes": -1}, {"sha256": 42}, {"version_code": 1.5}]:
 		var invalid := record.duplicate()
 		invalid.merge(change, true)
 		check(updater.validated_manifest(invalid).is_empty(), "rejects " + str(change))
 	dlg._primary.pressed.emit()
-	await until(dlg, ["ready", "retry", "download_retry"])
+	await until(dlg, ["ready", "retry", "download_retry"], 120000)
 	check(dlg._stage == "ready", "downloads, checks SHA-256, and offers the Android installer")
 	check(FileAccess.file_exists(updater.APK) and not FileAccess.file_exists(updater.PART), "single private verified file; no partial remains")
 	dlg.queue_free()
@@ -59,6 +64,8 @@ func _run() -> void:
 	dlg._download()
 	await until(dlg, ["retry", "ready", "download_retry"])
 	check(dlg._stage == "retry" and not FileAccess.file_exists(updater.PART), "stale version response cleans up and offers a metadata refresh")
+	updater._remove(updater.APK)
+	updater._remove(updater.RECORD)
 	board.queue_free()
 	await process_frame
 	quit(1 if failures else 0)

@@ -14,23 +14,23 @@ func _initialize() -> void:
 	var enemy := Vector3i(1, 1, 0)
 	var position := {left: {"power": 2}, right: {"power": 5}, enemy: {"power": 6, "damage": 2}, reserve: {"power": 30}}
 	var center := Vector3i(0, Rules.MIDDLE_FIELD, 0)
-	var first := Rules.settle(position, [2, 0], 5)
-	ck(not first.checkpoint and first.scorer == -1 and first.stars == [2, 0], "first player finishing round three cannot score yet")
-	var outcome := Rules.settle(position, [2, 0], 6)
+	var first := Rules.settle(position, [2, 0], 7)
+	ck(not first.checkpoint and first.scorer == -1 and first.stars == [2, 0], "first player finishing round four cannot score yet")
+	var outcome := Rules.settle(position, [2, 0], 8)
 	ck(outcome.totals == [[2, 0], [5, 4], [0, 0]], "use current Power and exclude reserve")
 	ck(outcome.scorer == 0 and outcome.winner == 0 and outcome.stars == [3, 0], "third star wins")
 	ck(outcome.board[enemy].damage == 0 and position[enemy].damage == 2, "clean only after scoring without mutating input")
-	ck(Rules.settle(outcome.board, [0, 0], 6).scorer == -1 and Rules.settle({}, [0, 0], 6).scorer == -1, "split fields and empty ties do not score")
+	ck(Rules.settle(outcome.board, [0, 0], 8).scorer == -1 and Rules.settle({}, [0, 0], 8).scorer == -1, "split fields and empty ties do not score")
 	var center_break: Dictionary = outcome.board.duplicate()
 	center_break[center] = {"power": 1}
-	ck(Rules.settle(center_break, [0, 0], 6).scorer == 0, "center breaks a split flank tie")
-	ck(Rules.settle({left: {"power": 2}}, [0, 0], 6).scorer == 0, "one field against no others scores")
+	ck(Rules.settle(center_break, [0, 0], 8).scorer == 0, "center breaks a split flank tie")
+	ck(Rules.settle({left: {"power": 2}}, [0, 0], 8).scorer == 0, "one field against no others scores")
 	var red := {Vector3i(1, 0, 0): {"power": 2}, enemy: {"power": 3}}
-	ck(Rules.settle(red, [0, 1], 10).stars == [0, 2], "either seat can score")
-	ck(Rules.settle(red, [0, 1], 8).stars == [0, 1], "non-checkpoint round cannot score")
-	ck(Rules.settle({}, [2, 1], 22).winner == 0 and Rules.settle({}, [1, 1], 22).winner == 2, "last checkpoint resolves lead or match draw")
-	for turn in range(1, 23):
-		ck(Rules.settle({}, [0, 0], turn).checkpoint == (turn in [6, 10, 14, 18, 22]), "checkpoint cadence: %d" % turn)
+	ck(Rules.settle(red, [0, 1], 12).stars == [0, 2], "either seat can score")
+	ck(Rules.settle(red, [0, 1], 6).stars == [0, 1], "non-checkpoint round cannot score")
+	ck(Rules.settle({}, [2, 1], 24).winner == 0 and Rules.settle({}, [1, 1], 24).winner == 2, "last checkpoint resolves lead or match draw")
+	for turn in range(1, 26):
+		ck(Rules.settle({}, [0, 0], turn).checkpoint == (turn in [8, 12, 16, 20, 24]), "checkpoint cadence: %d" % turn)
 	ck(Rules.move_targets(position, reserve).size() == 10, "reserve can enter any field except occupied slots")
 	ck(not Rules.move_unit(position, left, Vector3i(0, 1, 3)) and not Rules.move_unit(position, left, Vector3i(1, 3, 0)), "no front-to-front or enemy reserve move")
 	position[left].live = {"summoning_sick": true}

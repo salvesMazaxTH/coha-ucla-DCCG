@@ -58,11 +58,10 @@ func run() -> void:
 	view._filled[1] = 4
 	var cervo: int = view._local_hand(1).find("cervo_musgoso")
 	view._on_local_release(cervo, Vector2.ZERO, false)
-	check(view._rush_button.visible and not view._rush_button.disabled, "seat two can opt in to its own Rompante payment")
-	view._rush_button.button_pressed = true
+	check(view._play_prompt == "rush" and is_instance_valid(view._card_overlay), "seat two gets its own native Rompante overlay")
 	var reserve := Vector3i(1, 3, 0)
 	var front := Vector3i(1, 1, 1)
-	view._on_board_inspected(reserve.x, reserve.y, reserve.z)
+	view._card_overlay.find_child("ActivateEffect",true,false).pressed.emit()
 	check(view._combat_board.has(reserve) and not view._combat_board.get(reserve, {}).get("live", {}).get("summoning_sick", true) and view._filled[1] == 1, "seat two spends 2+1, entering its reserve ready")
 	await wait_entry(view)
 	view._on_board_inspected(reserve.x, reserve.y, reserve.z)

@@ -42,15 +42,19 @@ func run() -> void:
 	for pay: bool in [true,false]:
 		var r := board(["cervo_musgoso"],3)
 		r._hand_view.card_released.emit(0,desk_point(r,Vector2(680,450)),true)
-		ck(r._confirm_reserve_button.visible and r._rush_button.visible and r._filled[0]==3, "funded Rush shows toggle and confirm before payment")
-		r._rush_button.button_pressed=pay
-		r._confirm_reserve_button.pressed.emit()
+		var accept: Button = r._card_overlay.find_child("ActivateEffect",true,false)
+		var normal: Button = r._card_overlay.find_child("SkipEffect",true,false)
+		ck(accept.text == "Rompante (1) - Pagar (1)" and normal.text == "Jogar normalmente" and r._card_overlay.find_child("OptionalSourceCard",true,false) != null and r._filled[0]==3, "native portrait overlay shows both choices before payment")
+		if pay:
+			accept.pressed.emit()
+		else:
+			normal.pressed.emit()
 		ck(r._combat_board.has(first) and r._filled[0]==(0 if pay else 1) and bool(r._combat_board[first].live.summoning_sick)!=pay, "confirm places first free and honors Rush choice")
 		r.queue_free()
 		await process_frame
 	var no_rush := board(["cervo_musgoso"],2)
 	no_rush._hand_view.card_released.emit(0,Vector2.ZERO,false)
-	ck(no_rush._combat_board.has(first) and no_rush._filled[0]==0 and not no_rush._confirm_reserve_button.visible, "unaffordable Rush does not add a prompt")
+	ck(no_rush._combat_board.has(first) and no_rush._filled[0]==0 and not is_instance_valid(no_rush._card_overlay), "unaffordable Rush does not add a prompt")
 	no_rush.queue_free()
 	await process_frame
 	var full := board(["lobo_de_tapete"],8)

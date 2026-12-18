@@ -18,7 +18,7 @@ func run() -> void:
 		ck(table.start_match(deck.cards, deck.domains, deck.cards, deck.domains, starting_seat, 29).is_empty(), "prebuilt is playable")
 		table.enable_local_play(true)
 		table._opening._active = 0
-		table._opening._turn = 5 if starting_seat == 0 else 6
+		table._opening._turn = 7 if starting_seat == 0 else 8
 		table._priority.reset(0)
 		table._field_rotation.active_effects.assign(["", ""])
 		var reserve := Vector3i(0, Rules.RESERVE, 0)
@@ -41,8 +41,8 @@ func run() -> void:
 		await process_frame
 	var slot := Vector3i(0,0,0)
 	var piece := {slot: {"power":1, "damage":0, "live":{"temporary_power":-1,"turn_power_adjustment":-3}}}
-	var half := Rules.settle(piece, [0, 0], 7)
+	var half := Rules.settle(piece, [0, 0], 9)
 	ck(half.board[slot].power == 4 and half.board[slot].live.temporary_power == -1 and not half.board[slot].live.has("turn_power_adjustment"), "Serene rescue ends at turn boundary while round modifiers persist")
-	var end := Rules.settle(half.board, [0, 0], 8)
+	var end := Rules.settle(half.board, [0, 0], 10)
 	ck(end.board[slot].power == 5 and not end.board[slot].live.has("temporary_power"), "round modifiers reset even without a scoring checkpoint")
 	quit(failures)

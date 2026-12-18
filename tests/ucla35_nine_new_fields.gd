@@ -99,16 +99,16 @@ func run() -> void:
 	v = make("")
 	v._field_rotation._effect_order.assign(["star_truce","ready_edges","spell_discount"])
 	unit(v,l,3)
-	for turn in range(1,7):
+	for turn in range(1,9):
 		await v.end_turn()
-	ck(v._skipped_star_rounds == [3] and v._stars == [0,0] and Notice.notice_kind(5,[3]) == "skipped", "Truce from normal reveal skips round 3 and shows an explicit overlay")
-	v._opening._turn = 10
+	ck(v._skipped_star_rounds == [4] and v._stars == [0,0] and Notice.notice_kind(7,[4]) == "skipped", "Truce from normal reveal skips round 4 and shows an explicit overlay")
+	v._opening._turn = 12
 	await v.end_turn()
 	ck(v._stars == [1,0],"next checkpoint still scores")
 	v._field_rotation.active_effects[0] = "star_truce"
 	v._skipped_star_rounds.clear()
 	v._field_revealed(0,7)
-	ck(v._skipped_star_rounds == [5],"Truce revealed by the round 4 swap skips round 5")
+	ck(v._skipped_star_rounds == [4],"Truce revealed by the round 4 swap still skips the checkpoint at the end of round 4")
 	v.free()
 	v = make("tiger_grove")
 	for col in 4:

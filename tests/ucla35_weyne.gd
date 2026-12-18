@@ -51,7 +51,7 @@ func run() -> void:
 	unit.power += 1
 	unit.live.temporary_power += 1
 	ck(unit.power - unit.damage == 2, "later Power buffs still apply")
-	var result := Rules.settle(view._combat_board,[0,0],6)
+	var result := Rules.settle(view._combat_board,[0,0],8)
 	var restored: Dictionary = result.board[injured]
 	ck(result.totals[0][1] == initial - 1 and restored.power == 5 and restored.damage == 0 and not restored.live.has("temporary_power"), "check sees updated Power, then restores")
 	var out_of_range := Vector3i(1,0,2)

@@ -93,7 +93,7 @@ func run() -> void:
 	put(scoring,r0,3)
 	scoring._update_dominance_hud()
 	ck(scoring._slots[l2].card_power==5, "scoring omission does not modify the creature")
-	scoring._opening._turn = 6
+	scoring._opening._turn = 8
 	await scoring.end_turn()
 	ck(scoring._stars==[0,0] and scoring._combat_board[l2].power==5, "ignore-lowest prevents a star on the checkpoint without removing any unit")
 	scoring.queue_free()

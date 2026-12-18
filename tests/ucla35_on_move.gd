@@ -65,6 +65,7 @@ func run() -> void:
 	ck(rescue._choose_enter_target(left2) and rescue._combat_board.has(ret2) and not rescue._combat_board.has(left2),"chosen ally moves to the first empty reserve slot")
 	ck(rescue._combat_board[ret2].live.exhausted and rescue._combat_board[ret2].damage == 1 and rescue._combat_board.has(left3),"rescue preserves readiness and marked damage and moves only one")
 	ck(is_equal_approx(rescue._slots[ret2].rotation_degrees,12.0) and rescue._slots[left2].rotation_degrees == 0.0 and rescue._slots[ret2].self_modulate != Color.WHITE, "exhausted card is tilted and muted, empty slot upright")
+	ck(is_equal_approx(float(rescue._slots[ret2].card_definition.board_art_brightness), 1.0), "exhaustion alone keeps the original portrait brightness")
 	await pause_entry(rescue)
 	rescue.queue_free()
 	await process_frame
@@ -78,8 +79,10 @@ func run() -> void:
 	await pause_entry(ready_rescue)
 	place(ready_rescue,"lucien",left2,3,{"summoning_sick":true})
 	ck(ready_rescue._slots[left2].rotation_degrees == 0.0 and ready_rescue._slots[left2].self_modulate != Color.WHITE, "summoning sickness dims without tilt")
+	ck(is_equal_approx(float(ready_rescue._slots[left2].card_definition.board_art_brightness), 0.65), "sickness darkens the portrait another 35 percent")
 	await ready_rescue.end_turn()
 	await ready_rescue.end_turn()
+	ck(is_equal_approx(float(ready_rescue._slots[left2].card_definition.board_art_brightness), 1.0), "portrait brightness returns when summoning sickness ends")
 	ck(ready_rescue._slots[right].rotation_degrees == 0.0 and ready_rescue._slots[right].self_modulate == Color.WHITE, "next own turn resets tilt and tint")
 	ready_rescue.queue_free()
 	await process_frame

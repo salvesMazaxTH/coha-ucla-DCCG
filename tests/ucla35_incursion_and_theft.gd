@@ -40,7 +40,7 @@ func settle(v: Control) -> void:
 		await create_timer(0.05).timeout
 func run() -> void:
 	var v := fixture([PLAIN])
-	v._opening._turn = 5
+	v._opening._turn = 7
 	plant(v,REAR,KAELMA,2,{"summoning_sick":false})
 	plant(v,ENEMY,PLAIN,4)
 	plant(v,RIGHT,PLAIN,3)
@@ -49,7 +49,7 @@ func run() -> void:
 	await settle(v)
 	var target := Vector3i(0,0,1)
 	ck(v._legal_targets(0,0).has(target) and not v._legal_targets(0,0).has(CENTER), "permit allows only its own lane plus reserve")
-	ck(v._play_local_card(0,0,target) and v._incursion_zone(0) == -1 and v._combat_board[target].live.incursion_sacrifice_round == 3, "next unit enters and gets the sacrifice marker")
+	ck(v._play_local_card(0,0,target) and v._incursion_zone(0) == -1 and v._combat_board[target].live.incursion_sacrifice_round == 4, "next unit enters and gets the sacrifice marker")
 	# Make the temporary unit the deciding Power in the actual checkpoint.
 	v._combat_board[target].power = 4
 	v._combat_board[target].live["shield"] = true
@@ -93,16 +93,25 @@ func run() -> void:
 	ck(v._play_local_card(0,0,REAR) and bool(Fields.constant_value(v._combat_board[REAR],"ucla35_damage_guard")) and not bool(Fields.constant_value(v._combat_board[ENEMY],"ucla35_damage_guard")), "Aldren loses only his continuous redirect, not his keyword")
 	ck("inabalavel" in v._combat_board[ENEMY].definition.keywords and "inabalavel" not in v._combat_board[REAR].definition.keywords, "keywords never cross with the stolen effect")
 	v.free()
-	var swap_target := Vector3i(1,1,0)
+	var offsite_donor := Vector3i(1,1,0)
+	var swap_target := Vector3i(1,Rules.MIDDLE_FIELD,0)
 	v = fixture([NESRA])
 	plant(v,ENEMY,LOBO,1)
 	v._destroyed_printed_power = 7
 	ck(CardDB.card(NESRA).cost == 4 and v._play_local_card(0,0,REAR), "Nesra costs 4 and still steals on entry")
-	plant(v,swap_target,"jeff",1)
+	plant(v,offsite_donor,"jeff",1)
 	await settle(v)
 	v._combat_board[REAR].live["summoning_sick"] = false
+	ck(v._move_unit(REAR,CENTER) and not v._optional_constant_swap(), "a Constant in another field never opens the swap prompt")
+	await settle(v)
+	v._combat_board[CENTER].live["exhausted"] = false
+	ck(v._move_unit(CENTER,REAR), "Nesra can return to reserve and advance again")
+	await settle(v)
+	v._combat_board[REAR].live["exhausted"] = false
+	plant(v,swap_target,"jeff",1)
 	ck(v._move_unit(REAR,CENTER) and v._optional_constant_swap(), "one eligible target still presents a real optional choice")
-	ck(v._affordable_effect_candidates(v._pending_enter_target) == [swap_target], "only enemies with a Constant are shown, including other fields")
+	ck(v._affordable_effect_candidates(v._pending_enter_target) == [swap_target], "only enemies with a Constant in the destination field are shown")
+	ck(not v._choose_enter_target(offsite_donor), "manual selection also rejects an enemy in another field")
 	await settle(v)
 	ck(not v._combat_button.disabled, "skip button enabled after the move animation")
 	v._combat_button_pressed()
@@ -114,5 +123,42 @@ func run() -> void:
 	ck(v._move_unit(REAR,CENTER) and v._choose_enter_target(swap_target), "choose an eligible enemy to exchange actual Constant effects")
 	ck(v._current_power(v._combat_board,CENTER) == 7 and v._current_power(v._combat_board,swap_target) == 2, "death tally and edge effect transfer in opposite directions")
 	ck(v._combat_board[swap_target].live.has("lost_constant"), "Jeff keeps the printed effect disabled while he holds a different one")
+	v.free()
+	var captain := "capita_bone_de_lado"
+	v = fixture([captain])
+	var a := LEFT
+	var b := LEFT + Vector3i(0,0,1)
+	var c := LEFT + Vector3i(0,0,2)
+	plant(v,a,PLAIN,2)
+	plant(v,b,PLAIN,4)
+	plant(v,c,PLAIN,3)
+	plant(v,RIGHT,PLAIN,7)
+	plant(v,ENEMY,PLAIN,3)
+	ck(CardDB.card(captain).rarity == "epic" and CardDB.card(captain).power == 2 and v._play_local_card(0,0,REAR), "Captain is a legal 3-cost epic and triggers from reserve")
+	await settle(v)
+	ck(v._choose_enter_target(a) and not v._choose_enter_target(a) and not v._choose_enter_target(RIGHT) and not v._choose_enter_target(ENEMY), "first choice locks the field and excludes itself and enemies")
+	ck(v._choose_enter_target(b) and v._pending_enter_target.is_empty(), "second distinct allied target commits the effect")
+	await settle(v)
+	ck(v._combat_board[a].power == 3 and v._combat_board[b].power == 5 and v._combat_board[c].power == 3 and not v._combat_board[a].live.has("temporary_power"), "only the two chosen allies gain permanent power")
+	ck(Rules.move_by_effect(v._combat_board,a,Vector3i(0,Rules.RESERVE,1)) and v._combat_board[Vector3i(0,Rules.RESERVE,1)].power == 3, "permanent power stays on the ally when it retreats")
+	v.free()
+	v = fixture([captain])
+	plant(v,a,PLAIN,2)
+	plant(v,b,PLAIN,4)
+	ck(v._play_local_card(0,0,REAR), "Captain can be played a second time in a separate fixture")
+	await settle(v)
+	ck(v._choose_enter_target(a) and v._finish_enter_choice(), "confirming with only one target is allowed")
+	ck(v._combat_board[a].power == 3 and v._combat_board[b].power == 4, "confirmation with one target buffs only that ally")
+	v.free()
+	var maressa := "maressa_regente_do_brado"
+	v = fixture([maressa])
+	for col in 5:
+		plant(v,Vector3i(0,0,col),PLAIN,2)
+	plant(v,RIGHT,PLAIN,3)
+	plant(v,ENEMY,PLAIN,5)
+	ck(CardDB.card(maressa).cost == 6 and CardDB.card(maressa).power == 3 and v._play_local_card(0,0,REAR), "Maressa enters from hand")
+	await settle(v)
+	ck(not v._choose_enter_target(ENEMY) and not v._choose_enter_target(REAR) and v._choose_enter_target(a), "clicking an allied creature chooses its battlefield, never reserve or an enemy")
+	ck(Rules.totals(v._combat_board)[0] == [20,5] and v._combat_board[RIGHT].power == 3 and v._combat_board[REAR].power == 3, "Maressa grants +10 across five allies and affects no other zone or enemy")
 	v.free()
 	quit(failures)

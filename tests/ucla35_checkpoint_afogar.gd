@@ -29,7 +29,7 @@ func run() -> void:
 	var left := Vector3i(1, 0, 0)
 	var right := Vector3i(0, 1, 0)
 	var reserve := Vector3i(1, Rules.RESERVE, 4)
-	ck(place(table, central, 2) and place(table, central_enemy, 3) and not place(table, Vector3i(0, Rules.MIDDLE_FIELD, 2), 8), "center accepts only columns 1 and 2")
+	ck(place(table, central, 2) and place(table, central_enemy, 3) and not place(table, Vector3i(0, Rules.MIDDLE_FIELD, 3), 8), "center rejects a fourth column")
 	place(table, left, 1)
 	place(table, right, 1)
 	place(table, reserve, 4, {"shield":true})
@@ -37,13 +37,13 @@ func run() -> void:
 	ck(table._legal_targets(0, 0).is_empty(), "Afogar unavailable at 5")
 	table._filled[0] = 6
 	ck(table._legal_targets(0, 0).has(reserve) and table._legal_targets(0, 0).has(central_enemy), "Afogar targets rear or center")
-	table._opening._turn = 6
+	table._opening._turn = 8
 	table._opening._active = 1
 	table._priority.reset(1)
 	ck(table.request_combat() and table._priority.offered_seat() == 0 and table._stars == [0, 0], "second player's end turn offers response before the checkpoint")
 	ck(table._play_local_card(0, 0, central_enemy) and table._filled[0] == 0, "Afogar is playable for exactly 6 from response window")
 	for frame in 180:
-		if table._opening.snapshot().turn == 7:
+		if table._opening.snapshot().turn == 9:
 			break
 		await process_frame
 	ck(not table._combat_board.has(central_enemy) and table._stars == [1, 0], "response flips center and wins checkpoint through real stack")

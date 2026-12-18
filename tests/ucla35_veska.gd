@@ -39,7 +39,7 @@ func run() -> void:
 	ck(view._combat_board[watcher].power == 6 and view._combat_board[ally].power == 3 and view._combat_board[other].power == 2 and view._combat_board[Vector3i(0,3,1)].live.get("temporary_power",0)==0, "Veska and allies in her field only gain Power")
 	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(0,3,2),"seat":0})
 	ck(view._combat_board[watcher].power == 6, "second Wolf cannot retrigger that turn")
-	var after: Dictionary = Rules.settle(view._combat_board,[0,0],6)
+	var after: Dictionary = Rules.settle(view._combat_board,[0,0],8)
 	ck(after.totals[0][0] == 9 and after.board[watcher].power == 5 and not after.board[watcher].live.has("ally_enter_trigger_used"), "buff counts then clears and re-arms")
 	view._combat_board = after.board
 	view._apply_local_card({"id":"lobo_de_tapete","target":Vector3i(0,3,3),"seat":0})

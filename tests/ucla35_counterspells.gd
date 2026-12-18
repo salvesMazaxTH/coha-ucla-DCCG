@@ -30,16 +30,38 @@ func put(v: Control, where: Vector3i, id: String, power: int) -> void:
 	v.set_card_at(where.x,where.y,where.z,CardDB.card(id),power)
 func run() -> void:
 	var v := game([UNIT],[VETO])
-	ck(v._play_local_card(0,0,REAR) and v._priority.offered_seat() == 1, "Veto can respond to a creature card on the stack")
-	ck(v._play_local_card(1,0,-1) and not v._combat_board.has(REAR), "Veto counters the entry before landing")
-	ck(v._graveyards[0] == [UNIT] and v._destroyed_printed_power == 0 and v._entry_veto[1] == 0, "cancelled creature goes to grave but was never destroyed; consumes the trap")
+	var prompts: Array[int] = []
+	v.response_offered.connect(func(seat: int, _occupied: bool): prompts.append(seat))
+	ck(v._play_local_card(0,0,REAR) and v._combat_board.has(REAR) and prompts.is_empty(), "opposing Veto cannot respond to the creature cast")
 	v.free()
 	v=game([NERIA],[VETO])
-	# Place the creature without paying for a card play to isolate its Ao Entrar.
-	put(v,REAR,NERIA,1)
-	v._queue_on_enter(NERIA,REAR,CardDB.card(NERIA).ucla35_on_enter)
-	ck(v._priority.offered_seat() == 1 and v._combat_board.has(REAR), "Veto can respond to the standalone Ao Entrar")
-	ck(v._play_local_card(1,0,-1) and v._combat_board.has(REAR) and not v._has_next_unit_deploy(0), "ETB is countered and the creature stays")
+	put(v,LEFT,"serene",3)
+	prompts = []
+	v.response_offered.connect(func(seat: int, _occupied: bool): prompts.append(seat))
+	ck(v._play_local_card(0,0,REAR) and v._combat_board.has(REAR) and v._has_next_unit_deploy(0) and prompts.is_empty(), "neither Serene nor opposing Veto can respond to an ETB")
+	v.free()
+	v=game([VETO],[UNIT])
+	ck(v._play_local_card(0,0,-1), "Veto can arm during its owner's main turn")
+	await v.end_turn()
+	while v._animating_entry > 0:
+		await process_frame
+	var opp_rear := Vector3i(1,Rules.RESERVE,0)
+	ck(v._play_local_card(1,0,opp_rear) and not v._combat_board.has(opp_rear), "armed Veto still counters the enemy's next eligible entry")
+	ck(v._graveyards[1] == [UNIT] and v._destroyed_printed_power == 0 and v._entry_veto[0] == 0, "cancelled creature goes to grave without being destroyed")
+	v.free()
+	v=game([],[VETO])
+	ck(v.request_combat() and v._priority.offered_seat() == 1 and v._priority.stack.is_empty(), "inactive gets one free empty-stack window before turn ends")
+	ck(v._play_local_card(1,0,-1), "Veto arms during the inactive player's free end-window")
+	for i in 30:
+		if v._priority.active == 1:
+			break
+		await process_frame
+	ck(v._priority.active == 1 and v._entry_veto[1] == 6, "Veto armed from the end-window survives its owner's upcoming turn")
+	await v.end_turn()
+	while v._animating_entry > 0:
+		await process_frame
+	v._opening._players[0].hand = [UNIT]
+	ck(v._entry_veto[1] == 6 and v._play_local_card(0,0,REAR) and not v._combat_board.has(REAR) and v._entry_veto[1] == 0, "end-window Veto survives to stop the next opposing turn's creature")
 	v.free()
 	v=game([VETO],[])
 	ck(v._play_local_card(0,0,-1) and v._entry_veto[0] == 6, "Veto can arm proactively on an empty stack")
@@ -75,5 +97,21 @@ func run() -> void:
 	ck(v.play_priority_card(0,"instantaneo",{"seat":0,"id":"serene","activated_action":"survival_ward","paid_cost":2,"source":LEFT}), "activated ability goes to stack")
 	sid = int(v._priority.stack.back().sid)
 	ck(v._play_local_card(1,0,sid) and not v._survival_wards[0] and v._graveyards[0].is_empty(), "counters activated ability, not its source card")
+	v.free()
+	v=game([NERIA],[])
+	put(v,LEFT,"serene",3)
+	ck(v._local_ability_source(0,"serene_sacrifice") == LEFT, "Serene is a genuinely legal instant ability before the cast")
+	prompts = []
+	v.response_offered.connect(func(seat: int, _occupied: bool): prompts.append(seat))
+	ck(v._play_local_card(0,0,REAR) and v._combat_board.has(REAR), "own summon lands without a meaningless self-pass")
+	ck(prompts.is_empty() and v._priority.stack.is_empty() and v._has_next_unit_deploy(0), "own Ao Entrar resolves with no self-pass even when Serene could respond")
+	ck(v._local_ability_source(0,"serene_sacrifice") == LEFT, "Serene remains usable again after own ETB finishes")
+	v.free()
+	v=game(["bola_de_fogo"],[NEG])
+	put(v,LEFT,"serene",3)
+	put(v,ENEMY,UNIT,3)
+	ck(v._play_local_card(0,0,ENEMY) and v._priority.offered_seat() == 1,"the opposing player keeps a response to a real spell")
+	sid = int(v._priority.stack.back().sid)
+	ck(v._play_local_card(1,0,sid) and v._priority.offered_seat() == 0 and v._local_ability_source(0,"serene_sacrifice") == LEFT, "summoner may answer an actual opposing reaction with Serene")
 	v.free()
 	quit(failures)

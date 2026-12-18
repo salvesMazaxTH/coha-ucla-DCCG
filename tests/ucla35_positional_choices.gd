@@ -35,7 +35,7 @@ func run() -> void:
 	ck(a._combat_board[opposite].power==2 and a._combat_board[opposite].damage==0 and a._combat_board[Vector3i(1,0,1)].power==2 and a._combat_board[elsewhere].damage==1,"Raia weakens only opposite creature independently of spell target")
 	a._queue_reactive_spell_cast(0)
 	ck(a._combat_board[opposite].power==2 and a._priority.stack.is_empty(),"second quick cast cannot trigger again")
-	var after: Dictionary = Rules.settle(a._combat_board,[0,0],6)
+	var after: Dictionary = Rules.settle(a._combat_board,[0,0],8)
 	ck(after.board[opposite].power==3 and not after.board[Vector3i(0,0,2)].live.has("spell_cast_trigger_used"),"Raia modifier and trigger lock clear after checking")
 	a.queue_free()
 	await process_frame

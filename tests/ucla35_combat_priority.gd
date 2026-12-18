@@ -23,7 +23,7 @@ func run() -> void:
 		ck(p.offered_seat() == -1 and p.begin_combat_if_ready(), "combat resumes without second empty prompt")
 		ck(p.offered_seat() == -1 and not p.can_cast(other, "Instantâneo"), "no empty window during combat")
 		p.queue_trigger({"id": "trigger"})
-		ck(p.offered_seat() == first and p.can_cast(first, "Instantâneo") and not p.can_cast(first, "Rápido"), "respond to a combat trigger")
+		ck(p.offered_seat() == first and not p.can_cast(first, "Instantâneo") and not p.can_cast(first, "Rápido"), "automatic triggers offer no cast priority")
 		p.pass_priority(first)
 		ck(p.pass_priority(other).item.id == "trigger" and p.offered_seat() == -1, "continue combat without another empty pass")
 		p.finish_combat(other)
