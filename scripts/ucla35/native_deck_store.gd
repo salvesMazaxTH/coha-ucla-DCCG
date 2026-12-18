@@ -1,16 +1,142 @@
 extends DeckStore
-## Adapter for the original builder. Reads and writes the existing 3.5 local file, never cloud.
+## One Supabase identity, a 3.5-only table. Guests keep using their native 3.5 file.
 const Local := preload("res://scripts/ucla35/local_deck_builder.gd")
+const TABLE := "/rest/v1/decks_ucla35"
+const CLOUD_PREFIX := "ucla35:cloud:"
+const COLUMNS := "id,name,content,created_at,updated_at"
+const MAX_DESCRIPTION := 2000
+const DOMAINS := ["furia","fluxo","tormenta","devocao","natureza","montanha","trevas"]
+
+var cloud_status := "guest"
+var cloud_error := ""
+var _last_fetch := -30001
+var _owner := ""
+var _generation := 0
+var _rows: Array[Dictionary] = []
+
 func _ready() -> void:
-	pass
+	var auth := _auth()
+	if allow_cloud and auth != null:
+		auth.state_changed.connect(_on_auth35)
+		_on_auth35(auth.state)
+
 func _exit_tree() -> void:
-	pass
+	var auth := _auth()
+	if auth != null and auth.state_changed.is_connected(_on_auth35):
+		auth.state_changed.disconnect(_on_auth35)
+
 func is_cloud() -> bool:
-	return false
+	var auth := _auth()
+	return allow_cloud and auth != null and auth.is_signed_in()
+
 func account_name() -> String:
-	return ""
+	return super.account_name() if is_cloud() else ""
+
 func list() -> Array[Dictionary]:
-	return local_decks()
+	return _rows.duplicate(true) if is_cloud() else local_decks()
+
+func _identity() -> String:
+	return String(_auth().state.get("user",{}).get("id","")) if is_cloud() else ""
+
+func _on_auth35(_state: Dictionary) -> void:
+	var owner := _identity()
+	if owner == _owner:
+		return
+	_owner = owner
+	_generation += 1
+	_rows.clear()
+	busy = false
+	cloud_error = ""
+	_last_fetch = -30001
+	cloud_status = "guest" if owner.is_empty() else "loading"
+	changed.emit()
+	if not owner.is_empty():
+		refresh_cloud.call_deferred()
+
+func refresh_if_stale() -> void:
+	if is_cloud() and not busy and Time.get_ticks_msec() - _last_fetch > 30000:
+		_last_fetch = Time.get_ticks_msec()
+		refresh_cloud.call_deferred()
+
+func refresh_cloud() -> void:
+	if not is_cloud() or busy:
+		return
+	busy = true
+	cloud_error = ""
+	cloud_status = "loading"
+	_last_fetch = Time.get_ticks_msec()
+	changed.emit()
+	var generation := _generation
+	var response := await _request_35(HTTPClient.METHOD_GET,TABLE+"?select="+COLUMNS+"&order=created_at.desc")
+	if generation != _generation:
+		return
+	busy = false
+	if not bool(response.get("ok",false)) or not response.get("data") is Array:
+		cloud_status = "error"
+		cloud_error = String(response.get("error","Não consegui carregar seus decks do UCLA 3.5."))
+		changed.emit()
+		return
+	_rows.clear()
+	for row: Variant in response.data:
+		var entry := _cloud_entry(row)
+		if not entry.is_empty():
+			_rows.append(entry)
+	cloud_status = "ready"
+	changed.emit()
+
+func _request_35(method: HTTPClient.Method, path: String, payload := {}) -> Dictionary:
+	var auth := _auth()
+	if auth == null or not is_cloud():
+		return {"ok":false,"error":"Entre com Google para usar seus decks da conta."}
+	var token: String = auth.match_access_token()
+	if token.is_empty():
+		return {"ok":false,"error":"Sessão indisponível. Entre com Google novamente."}
+	var config: Dictionary = auth.get_script().get_script_constant_map()
+	var base := String(config.get("PROJECT_URL",""))
+	var key := String(config.get("PUBLISHABLE_KEY",""))
+	if not base.begins_with("https://") or key.is_empty() or not path.begins_with(TABLE):
+		return {"ok":false,"error":"Servidor de decks 3.5 não configurado."}
+	var request := HTTPRequest.new()
+	request.timeout = OPERATION_TIMEOUT
+	request.body_size_limit = 512 * 1024
+	add_child(request)
+	var headers := PackedStringArray(["apikey: "+key,"Authorization: Bearer "+token,"Accept: application/json"])
+	if method in [HTTPClient.METHOD_POST,HTTPClient.METHOD_PATCH]:
+		headers.append("Content-Type: application/json")
+		headers.append("Prefer: return=representation")
+	elif method == HTTPClient.METHOD_DELETE:
+		headers.append("Prefer: return=representation")
+	if request.request(base+path,headers,method,JSON.stringify(payload) if method in [HTTPClient.METHOD_POST,HTTPClient.METHOD_PATCH] else "") != OK:
+		request.queue_free()
+		return {"ok":false,"error":"Não foi possível conectar ao servidor de decks 3.5."}
+	var answer: Array = await request.request_completed
+	request.queue_free()
+	var status := int(answer[1])
+	var body: PackedByteArray = answer[3]
+	var data: Variant = JSON.parse_string(body.get_string_from_utf8()) if not body.is_empty() else null
+	if int(answer[0]) == HTTPRequest.RESULT_SUCCESS and status >= 200 and status < 300:
+		return {"ok":true,"data":data}
+	var error := "Não foi possível acessar seus decks do UCLA 3.5."
+	if data is Dictionary:
+		var detail := String(data.get("message",""))
+		if detail.contains(DECK_LIMIT_ERROR) or detail.contains("decks_ucla35_owner_slot"):
+			error = "Limite de %d decks do UCLA 3.5 nesta conta." % deck_limit()
+		elif data.get("code") in ["PGRST205","42P01"]:
+			error = "A tabela de decks do UCLA 3.5 ainda não foi instalada no Supabase."
+	elif status == 401:
+		error = "Sua sessão expirou. Entre com Google novamente."
+	return {"ok":false,"error":error}
+
+func _cloud_entry(row: Variant) -> Dictionary:
+	if not row is Dictionary or not row.get("content") is Dictionary or String(row.get("id","")).is_empty():
+		return {}
+	var c: Dictionary = row.content
+	if not c.get("cards") is Array or not c.get("domains") is Array:
+		return {}
+	return _entry(CLOUD_PREFIX+String(row.id),{"label":row.name,"description":c.get("description",""),
+		"cards":c.cards,"domains":c.domains,"featured":c.get("featured",""),"updated_at":row.get("updated_at",""),
+		"created_at":row.get("created_at","")},true)
+
 func local_decks() -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var records := Local._read_records(local_path)
@@ -24,12 +150,13 @@ func local_decks() -> Array[Dictionary]:
 	result.sort_custom(func(a: Dictionary,b: Dictionary) -> bool:
 		return String(a.updated_at) > String(b.updated_at) if a.updated_at != b.updated_at else String(a.name).naturalnocasecmp_to(String(b.name)) < 0)
 	return result
-func _entry(id: String, data: Dictionary) -> Dictionary:
+
+func _entry(id: String, data: Dictionary, cloud := false) -> Dictionary:
 	var cards := {}
+	# Keep old/out-of-rotation IDs visible so users can repair their draft instead of losing it.
 	for raw in data.get("cards", []):
-		var key := String(raw)
-		if CardDB.data().cards.has(key):
-			cards[key] = int(cards.get(key, 0)) + 1
+		if raw is String:
+			cards[raw] = int(cards.get(raw, 0)) + 1
 	var featured := String(data.get("featured", ""))
 	if not cards.has(featured):
 		featured = String(cards.keys()[0]) if not cards.is_empty() else ""
@@ -39,39 +166,118 @@ func _entry(id: String, data: Dictionary) -> Dictionary:
 				break
 	return {"id":id,"name":String(data.get("label", "Deck sem nome")),"description":String(data.get("description", "")),
 		"leader":"","incarnation_id":"","cards":cards,"domains":data.get("domains", []).duplicate(),"featured":featured,
-		"updated_at":String(data.get("updated_at", "")),"problems":[],"cloud":false}
-func save_deck(deck_id: String, deck_name: String, _leader: String, cards: Dictionary, description := "", _incarnation_id := "", selection: Variant = null) -> void:
-	var records := Local._read_records(local_path)
-	var creates := deck_id.is_empty()
-	if creates and records.size() >= deck_limit():
-		failed.emit("Limite de decks locais atingido.")
-		return
-	if not creates and (not deck_id.begins_with(Local.ID_PREFIX) or not records.has(deck_id)):
-		failed.emit("Este deck local não existe mais.")
-		return
+		"updated_at":String(data.get("updated_at", "")),"created_at":String(data.get("created_at","")),"problems":[],"cloud":cloud}
+
+func _pack(deck_name: String, cards: Dictionary, description: String, selection: Variant, featured := "") -> Dictionary:
 	var name_text := deck_name.strip_edges().left(MAX_NAME)
 	var domains: Array = selection if selection is Array else []
+	var checked := {}
+	if domains.size() > 2:
+		return {"error":"Escolha no máximo dois domínios."}
+	for domain in domains:
+		if domain not in DOMAINS or checked.has(domain):
+			return {"error":"Os domínios precisam ser válidos e distintos."}
+		checked[domain] = true
 	var list_ids: Array[String] = []
 	for id in cards:
 		if not Local.is_playable(String(id)) or cards[id] != 1:
-			failed.emit("O deck só pode conter uma cópia de cada carta jogável.")
-			return
+			return {"error":"O deck só pode conter uma cópia de cada carta jogável."}
 		list_ids.append(String(id))
 	if name_text.is_empty() or list_ids.size() > 15:
-		failed.emit("Dê um nome e use no máximo 15 cartas.")
+		return {"error":"Dê um nome e use no máximo 15 cartas."}
+	var content := {"cards":list_ids,"domains":domains.duplicate(),"description":description.left(MAX_DESCRIPTION)}
+	if list_ids.has(featured):
+		content.featured = featured
+	return {"name":name_text,"content":content}
+
+func save_deck(deck_id: String, deck_name: String, _leader: String, cards: Dictionary, description := "", _incarnation_id := "", selection: Variant = null) -> void:
+	var old := list().filter(func(entry): return entry.id == deck_id)
+	var item := _pack(deck_name,cards,description,selection,String(old[0].featured) if not old.is_empty() else "")
+	if item.has("error"):
+		failed.emit(item.error)
 		return
-	var id := Local.ID_PREFIX + Crypto.new().generate_random_bytes(16).hex_encode() if creates else deck_id
-	var data := {"label":name_text,"description":description,"cards":list_ids,"domains":domains.duplicate(),"updated_at":Time.get_datetime_string_from_system(true)}
-	var previous: Dictionary = records.get(id, {})
-	if list_ids.has(previous.get("featured", "")):
-		data["featured"] = previous.featured
+	if is_cloud():
+		if not _can_write_cloud():
+			return
+		var generation := _generation
+		busy = true
+		var result := await _save_cloud(deck_id,item)
+		if generation != _generation:
+			failed.emit("A conta mudou; confira o destino antes de salvar novamente.")
+			return
+		busy = false
+		if result.has("error"):
+			failed.emit(result.error)
+		else:
+			saved.emit(result)
+		changed.emit()
+		return
+	var records := Local._read_records(local_path)
+	if deck_id.is_empty() and records.size() >= deck_limit():
+		failed.emit("Limite de decks locais atingido.")
+		return
+	if not deck_id.is_empty() and (not deck_id.begins_with(Local.ID_PREFIX) or not records.has(deck_id)):
+		failed.emit("Este deck local não existe mais.")
+		return
+	var id := Local.ID_PREFIX + Crypto.new().generate_random_bytes(16).hex_encode() if deck_id.is_empty() else deck_id
+	var data: Dictionary = item.content
+	data["label"] = item.name
+	data["updated_at"] = Time.get_datetime_string_from_system(true)
 	records[id] = data
 	if not _write_records(records):
 		failed.emit("Não foi possível guardar o deck neste dispositivo.")
 		return
 	saved.emit(_entry(id, data))
 	changed.emit()
+
+func _can_write_cloud() -> bool:
+	if busy or cloud_status != "ready":
+		failed.emit("A lista do UCLA 3.5 não está sincronizada. Atualize a lista antes de salvar.")
+		return false
+	return true
+
+func _save_cloud(id: String, item: Dictionary) -> Dictionary:
+	if not id.is_empty() and (not id.begins_with(CLOUD_PREFIX) or not _rows.any(func(row): return row.id == id)):
+		return {"error":"Este deck não pertence à lista desta conta."}
+	if id.is_empty() and _rows.size() >= deck_limit():
+		return {"error":"Limite de %d decks do UCLA 3.5 nesta conta." % deck_limit()}
+	var generation := _generation
+	var path := TABLE+"?select="+COLUMNS
+	if not id.is_empty():
+		path += "&id=eq."+id.trim_prefix(CLOUD_PREFIX).uri_encode()
+	var response := await _request_35(HTTPClient.METHOD_POST if id.is_empty() else HTTPClient.METHOD_PATCH,path,item)
+	if generation != _generation:
+		return {"error":"A conta mudou durante a gravação."}
+	var data: Variant = response.get("data")
+	if not response.get("ok",false):
+		return {"error":response.error}
+	if not data is Array or data.size() != 1:
+		return {"error":"O servidor não confirmou a gravação."}
+	var entry := _cloud_entry(data[0])
+	if entry.is_empty():
+		return {"error":"O servidor devolveu um deck inválido."}
+	_rows = _rows.filter(func(row): return row.id != entry.id)
+	_rows.append(entry)
+	_rows.sort_custom(func(a,b): return a.created_at > b.created_at)
+	return entry
+
 func delete_deck(id: String) -> void:
+	if is_cloud():
+		if not _can_write_cloud() or not id.begins_with(CLOUD_PREFIX) or not _rows.any(func(row): return row.id == id):
+			return
+		busy = true
+		var generation := _generation
+		var response := await _request_35(HTTPClient.METHOD_DELETE,TABLE+"?id=eq."+id.trim_prefix(CLOUD_PREFIX).uri_encode()+"&select=id")
+		if generation != _generation:
+			return
+		busy = false
+		if not response.get("ok",false) or not response.get("data") is Array or response.data.size() != 1:
+			failed.emit(String(response.get("error","O servidor não confirmou a exclusão.")))
+			return
+		_rows = _rows.filter(func(row): return row.id != id)
+		deleted.emit(id)
+		changed.emit()
+		return
 	var records := Local._read_records(local_path)
 	if not id.begins_with(Local.ID_PREFIX) or not records.erase(id):
 		return
@@ -80,6 +286,30 @@ func delete_deck(id: String) -> void:
 		return
 	deleted.emit(id)
 	changed.emit()
+
+func import_local_decks() -> void:
+	if not is_cloud() or not _can_write_cloud():
+		return
+	busy = true
+	var generation := _generation
+	var added := 0
+	var unsuccessful := 0
+	for deck in local_decks():
+		if _rows.any(func(row): return row.name == deck.name and row.cards == deck.cards and row.domains == deck.domains and row.description == deck.description):
+			continue
+		var item := _pack(deck.name,deck.cards,deck.description,deck.domains,deck.featured)
+		if not item.has("error"):
+			item = await _save_cloud("",item)
+		if generation != _generation:
+			return
+		if item.has("error"):
+			unsuccessful += 1
+		else:
+			added += 1
+	busy = false
+	import_finished.emit(added,unsuccessful)
+	changed.emit()
+
 func _write_records(records: Dictionary) -> bool:
 	var temp := local_path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)

@@ -9,9 +9,10 @@ const BannedRibbonScript = preload("res://scripts/ui/banned_ribbon.gd")
 const Local35 := preload("res://scripts/ucla35/local_deck_builder.gd")
 const Store35 := preload("res://scripts/ucla35/native_deck_store.gd")
 const Opening35 := preload("res://scripts/ucla35/opening_match.gd")
-const Decks35 := preload("res://data/ucla35/prebuilts.json")
 const CODE_35 := "UCLA35."
 var ucla35_mode := false
+var ucla35_store: DeckStore
+var _editing35_owner := ""
 ## The in-game deck builder: "MEUS DECKS". It lists the player's decks (kept by DeckStore: Supabase while
 ## signed in, this device otherwise), and edits one in a three-column screen built from the card gallery:
 ## filters | card catalog | the deck being built, with the engine's own rules (DeckDB) shown live.
@@ -162,13 +163,13 @@ func _ready() -> void:
 				_pool.append(id)
 		elif DeckDB.is_card_visible(id) and (DeckDB.is_deckable(id) or CardDB.is_leader_card(id)):
 			_pool.append(id)
-	store = Store35.new() if ucla35_mode else DeckStore.new()
-	if ucla35_mode:
+	store = ucla35_store if ucla35_mode and is_instance_valid(ucla35_store) else (Store35.new() if ucla35_mode else DeckStore.new())
+	if ucla35_mode and store != ucla35_store:
 		store.local_path = Local35.SAVE_PATH
 		store.use_web_storage = false
-		store.allow_cloud = false
-	store.deck_format = deck_format
-	store.name = "DeckStore"
+	if store != ucla35_store:
+		store.deck_format = deck_format
+		store.name = "DeckStore"
 	if local_deck_path != "":
 		store.local_path = local_deck_path
 		store.commander_local_path = local_deck_path
@@ -176,7 +177,8 @@ func _ready() -> void:
 		store.small_grand_commander_local_path = local_deck_path
 		store.use_web_storage = false
 		store.allow_cloud = false # a test file means a test: never touch the signed-in account
-	add_child(store)
+	if store.get_parent() == null:
+		add_child(store)
 	store.changed.connect(_on_store_changed)
 	store.saved.connect(_on_saved)
 	store.failed.connect(_on_failed)
@@ -829,7 +831,13 @@ func _inspect(card_id: String) -> void:
 		if event is InputEventMouseButton and event.pressed:
 			_close_inspect())
 	add_child(_inspect_overlay) # outside the zoomed stage: the big card already sizes itself to the screen
-	CardOverlay.build(_inspect_overlay, size.x, card_id, {}, -1, "", 0, {}, _commander_mode())
+	var face_builder := Callable()
+	if ucla35_mode:
+		face_builder = func(card_scale: float) -> CardView:
+			var face := CardView.new().setup(card_id, {}, card_scale)
+			face.ucla35_stat_badges = true
+			return face
+	CardOverlay.build(_inspect_overlay, size.x, card_id, {}, -1, "", 0, {}, _commander_mode(), true, face_builder)
 
 func _close_inspect() -> void:
 	if _inspect_overlay == null:
@@ -1095,13 +1103,24 @@ static func _format_tab_tooltip(format: String, title: String, meta: String, act
 
 func _signature() -> String:
 	var parts: Array[String] = [str(store.is_cloud()), store.account_name(), str(store.local_decks().size())]
+	if ucla35_mode:
+		parts.append(String(store.get("cloud_status")))
 	for deck in store.list():
 		parts.append("%s@%s" % [deck["id"], deck["updated_at"]])
 	return "|".join(parts)
 
 func _build_banner() -> Control:
-	if ucla35_mode:
-		return _note("Neste dispositivo: 15 cartas diferentes, com um ou dois domínios.", INFO, "UCLA 3.5")
+	if ucla35_mode and store.is_cloud():
+		var status := String(store.get("cloud_status"))
+		if status == "loading":
+			return _note("Carregando apenas os decks do UCLA 3.5.", INFO, "Conta Google")
+		if status == "error":
+			var row := HBoxContainer.new()
+			var note := _note(String(store.get("cloud_error"))+" Seus decks locais não foram alterados.",WARN,"Conta Google")
+			note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(note)
+			row.add_child(_btn("TENTAR DE NOVO",func(): store.call("refresh_cloud"),false))
+			return row
 	var cloud := store.is_cloud()
 	var accent := GOOD if cloud else WARN
 	var panel := PanelContainer.new()
@@ -1120,10 +1139,10 @@ func _build_banner() -> Control:
 	var auth := get_node_or_null("/root/SupabaseAuth")
 	if cloud:
 		texts.add_child(_lbl("Conta Google: %s" % store.account_name(), 20, GOOD))
-		texts.add_child(_lbl("Seus decks ficam salvos na nuvem e acompanham você em qualquer aparelho.", 16, UITheme.TEXT_DIM, "body"))
+		texts.add_child(_lbl("24 espaços exclusivos do UCLA 3.5. Seus decks do UCLA 1 não aparecem aqui." if ucla35_mode else "Seus decks ficam salvos na nuvem e acompanham você em qualquer aparelho.", 16, UITheme.TEXT_DIM, "body"))
 		var local_count := store.local_decks().size()
 		if local_count > 0:
-			var import := _btn("IMPORTAR %d DECK%s DESTE DISPOSITIVO" % [local_count, "" if local_count == 1 else "S"], func():
+			var import := _btn(("%s %d DECK%s DESTE DISPOSITIVO" % ["COPIAR" if ucla35_mode else "IMPORTAR", local_count, "" if local_count == 1 else "S"]), func():
 				_toast("Importando seus decks para a conta…", INFO)
 				store.import_local_decks(), true)
 			row.add_child(import)
@@ -1131,7 +1150,7 @@ func _build_banner() -> Control:
 		texts.add_child(_lbl("Modo convidado", 20, WARN))
 		texts.add_child(
 			_lbl(("Seus decks ficam salvos só neste dispositivo. Entre com Google para guardá-los na nuvem (e trazer "
-				+ "os que já criou)."), 16, UITheme.TEXT_DIM, "body"),
+				+ "os que já criou).") if not ucla35_mode else "15 cartas distintas, até dois domínios. Entre com Google para usar os 24 espaços do UCLA 3.5 na nuvem.", 16, UITheme.TEXT_DIM, "body"),
 		)
 		if auth != null and auth.is_session_checked():
 			row.add_child(_btn("ENTRAR COM GOOGLE", func():
@@ -1291,32 +1310,12 @@ func _new_deck_tile() -> Control:
 			_new_deck())
 	return tile
 
-func _new_deck_35() -> void:
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size.x = minf(620.0, _stage.size.x - 100.0)
-	var options := VBoxContainer.new()
-	options.add_theme_constant_override("separation", 10)
-	panel.add_child(options)
-	options.add_child(_lbl("NOVO DECK", 26, UITheme.GOLD_LIGHT, "title_bold"))
-	options.add_child(_btn("COMEÇAR DO ZERO", func():
-		_close_modal()
-		_open_editor({"id":"","name":"Novo deck","cards":{},"domains":[]})))
-	for key: String in ["farol","brasa"]:
-		var template: Dictionary = Decks35.data[key]
-		options.add_child(_btn("USAR " + String(template.label).to_upper(), func():
-			_close_modal()
-			var cards := {}
-			for id: String in template.cards:
-				cards[id] = 1
-			_open_editor({"id":"","name":"Meu " + String(template.label),"cards":cards,"domains":template.domains}, true)))
-	_open_modal(panel)
-
 func _new_deck() -> void:
 	if store.is_full():
 		_toast("Limite de %d decks atingido. Exclua algum para criar outro." % store.deck_limit(), WARN)
 		return
 	if ucla35_mode:
-		_new_deck_35()
+		_open_editor({"id":"","name":"Novo deck","cards":{},"domains":[]})
 		return
 	if _commander_mode():
 		_open_editor({"id": "", "name": "Novo deck", "commander": "", "cards": {}})
@@ -1372,6 +1371,11 @@ func _ask_delete(deck: Dictionary) -> void:
 # ================================================================ store events
 
 func _on_store_changed() -> void:
+	if ucla35_mode and _view == "edit" and _editing35_owner != String(store.call("_identity")):
+		_saving = false
+		_show_list()
+		_toast("A conta mudou. A lista anterior foi fechada.",WARN)
+		return
 	if _view == "list":
 		if _signature() != _list_signature and _modal == null:
 			_show_list()
@@ -1439,6 +1443,8 @@ func _open_editor(deck: Dictionary, start_dirty := false) -> void:
 	_dirty = start_dirty
 	_saving = false
 	_editing_cloud = store.is_cloud()
+	if ucla35_mode:
+		_editing35_owner = String(store.call("_identity"))
 	_load_notes.clear()
 	_assistant_enabled = false
 	_assistant_profile = ""
@@ -1645,6 +1651,7 @@ func _card_tile(card_id: String) -> Control:
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(cell_w, CardView.BASE.y * card_scale + button_height + 8.0)
 	var card := CardView.new().setup(card_id, {}, card_scale)
+	card.ucla35_stat_badges = ucla35_mode
 	card.commander_rules = _commander_mode()
 	card.set_process(false)
 	card.tooltip_text = "%s\n%s" % [CardDB.card(card_id)["name"], card_id]
@@ -1717,7 +1724,10 @@ func _refresh_tile(card_id: String) -> void:
 	(tile["badge"] as Control).tooltip_text = "Uma cópia reservada como Comandante" if reserved else ""
 	var badge := tile["badge"] as Control
 	badge.reset_size()
-	badge.position = Vector2(float(tile["cell_w"]) - badge.size.x - 4.0, 4.0)
+	var badge_y := 4.0
+	if ucla35_mode:
+		badge_y = CardView.BASE.y * _tile_scale - badge.size.y - 5.0
+	badge.position = Vector2(float(tile["cell_w"]) - badge.size.x - 4.0, badge_y)
 	var counter := tile["counter"] as Label
 	counter.text = "%d/%d" % [shown_copies, shown_limit]
 	counter.add_theme_color_override("font_color", UITheme.GOLD_LIGHT if copies >= limit else UITheme.TEXT)
@@ -1826,7 +1836,7 @@ func _build_deck_panel() -> Control:
 	list_scroll.add_child(projections)
 	projections.add_child(_list_box)
 	_deck_grid = DeckCardGridScript.new()
-	_deck_grid.setup(_deck_panel_width() - 58.0, _commander_mode())
+	_deck_grid.setup(_deck_panel_width() - 58.0, _commander_mode(), true, ucla35_mode)
 	_deck_grid.inspect_requested.connect(_inspect)
 	_deck_grid.add_requested.connect(_add_card)
 	_deck_grid.remove_requested.connect(_remove_card)

@@ -12,9 +12,10 @@ const BACK_OFFSET := 4
 var _scale := 1.0
 var _commander_rules := false
 var _editable := true
+var _ucla35_stat_badges := false
 var _tiles := {}
 
-func setup(width: float, commander_rules: bool, editable := true) -> void:
+func setup(width: float, commander_rules: bool, editable := true, ucla35_stat_badges := false) -> void:
 	name = &"DeckCardGrid"
 	columns = COLUMNS
 	add_theme_constant_override("h_separation", GAP)
@@ -23,6 +24,7 @@ func setup(width: float, commander_rules: bool, editable := true) -> void:
 	_scale = floorf((width - GAP * (COLUMNS - 1)) / COLUMNS - BACK_OFFSET * 2) / CardView.BASE.x
 	_commander_rules = commander_rules
 	_editable = editable
+	_ucla35_stat_badges = ucla35_stat_badges
 
 
 func show_deck(cards: Dictionary, reserved: String, can_add := Callable(), can_remove := Callable()) -> void:
@@ -68,6 +70,7 @@ func _make_tile(card_id: String) -> Dictionary:
 	var back_two := _back(tile, face, BACK_OFFSET * 2)
 	var back_one := _back(tile, face, BACK_OFFSET)
 	var card := CardView.new().setup(card_id, {}, _scale)
+	card.ucla35_stat_badges = _ucla35_stat_badges
 	card.commander_rules = _commander_rules
 	card.set_process(false)
 	if _editable:

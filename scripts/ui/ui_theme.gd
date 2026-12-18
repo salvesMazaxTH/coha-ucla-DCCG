@@ -11,6 +11,8 @@ const TEXT := Color("#ece6d6")
 const TEXT_DIM := Color(0.93, 0.9, 0.84, 0.55)
 const HP := Color("#e8484a")
 const MOMENTUM := Color("#f5c518")
+const UCLA35_BUTTON_ICE := Color("#a8d7f6")
+const UCLA35_BUTTON_INK := Color("#0f2339")
 
 static var _fonts := {}
 
@@ -95,6 +97,8 @@ static func make() -> Theme:
 		Color("#c99a3a"), GOLD_LIGHT, Color("#e2b453"), Color.WHITE, Color("#9c7428"), Color("#1a1206"), Color("#1a1206"))
 	t.set_font("font", "PrimaryButton", font("title_bold"))
 	t.set_font_size("font_size", "PrimaryButton", 17)
+	if is_ucla35_theme():
+		apply_ucla35_button_palette(t)
 
 	t.set_stylebox("panel", "Panel", panel())
 	t.set_stylebox("panel", "PanelContainer", panel())
@@ -128,3 +132,23 @@ static func _button_styles(t: Theme, type: String, bg: Color, rim: Color, bg_hov
 	t.set_color("font_pressed_color", type, fg)
 	t.set_color("font_focus_color", type, fg)
 	t.set_color("font_disabled_color", type, Color(0.6, 0.6, 0.6, 0.45))
+
+static func is_ucla35_theme() -> bool:
+	return bool(ProjectSettings.get_setting("ucla35/local_only", false))
+
+## Button chrome for UCLA 3.5; gameplay accents like gold Momentum stay untouched.
+static func apply_ucla35_button_palette(t: Theme) -> void:
+	_button_styles(t, "Button", Color("#162338"), Color("#50769c"),
+		Color("#203b58"), Color("#a1d0f6"), Color("#101c2f"), Color("#e0efff"), Color.WHITE)
+	_button_styles(t, "PrimaryButton", UCLA35_BUTTON_ICE, Color("#dcf1ff"),
+		Color("#c3e9ff"), Color("#f2faff"), Color("#79aed5"), UCLA35_BUTTON_INK, UCLA35_BUTTON_INK)
+	for type in ["Button", "PrimaryButton"]:
+		var hover := t.get_stylebox("hover", type) as StyleBoxFlat
+		hover.shadow_color = Color("#62b8f0", 0.32)
+		t.set_stylebox("hover_pressed", type, t.get_stylebox("pressed", type))
+		var off := t.get_stylebox("disabled", type) as StyleBoxFlat
+		off.bg_color = Color("#202a38")
+		off.border_color = Color("#526276")
+		t.set_color("font_disabled_color", type, Color("#9faec0"))
+		t.set_color("font_hover_pressed_color", type, t.get_color("font_pressed_color", type))
+		t.set_stylebox("focus", type, box(Color.TRANSPARENT, 7, Color("#d8efff"), 2))

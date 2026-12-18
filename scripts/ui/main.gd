@@ -6,13 +6,18 @@ extends Control
 const UCLA35_BOARD := preload("res://scenes/ucla35_board.tscn")
 const UCLA35_OPENING := preload("res://scripts/ucla35/opening_match.gd")
 const UCLA35_PREBUILTS := preload("res://data/ucla35/prebuilts.json")
-const UCLA35_BUILDER := "res://scripts/ucla35/local_deck_builder.gd"
+const UCLA35_LOCAL_DECKS := preload("res://scripts/ucla35/local_deck_builder.gd")
+const UCLA35_DECK_STORE := preload("res://scripts/ucla35/native_deck_store.gd")
+var _ucla35_deck_store: DeckStore
 var _ucla35_board: Control
 var _ucla35_builder: Control
 var _ucla35_catalog_overlay: Control
 var _ucla35_deck_pair: Array[String] = []
 var _ucla35_series: RefCounted
 var _ucla35_vs_ai := true
+const ONLINE35 := preload("res://scripts/ucla35/online_wire.gd")
+var _ucla35_online_game := -1
+var _ucla35_online_series: Dictionary = {}
 
 const CommanderWordingScript = preload("res://scripts/ui/commander_wording.gd")
 const ProvocationWarningScript = preload("res://scripts/ui/provocation_warning.gd")
@@ -335,14 +340,22 @@ func _ready() -> void:
 	_settle_timer.one_shot = true
 	_settle_timer.timeout.connect(_on_table_settled)
 	add_child(_settle_timer)
-	if ucla35_frontend:
-		menu_screens.show_menu()
-		return
 	net = NetClient.new()
+	net.ucla35 = ucla35_frontend
+	if ucla35_frontend:
+		net.match_format = ONLINE35.FORMAT
 	add_child(net)
 	net.message.connect(_on_net)
 	net.link_changed.connect(_on_link)
 	SupabaseAuth.state_changed.connect(menu_screens.on_supabase_auth_state_changed)
+	if ucla35_frontend:
+		_ucla35_deck_store = UCLA35_DECK_STORE.new()
+		_ucla35_deck_store.name = "UCLA35DeckStore"
+		_ucla35_deck_store.local_path = UCLA35_LOCAL_DECKS.SAVE_PATH
+		add_child(_ucla35_deck_store)
+		_ucla35_deck_store.changed.connect(menu_screens._on_player_decks_changed)
+		menu_screens.show_menu()
+		return
 	menu_screens.show_menu()
 	_load_scenario()
 
@@ -480,20 +493,27 @@ func _ucla35_deck_ids() -> Array[String]:
 		var id := "ucla35:prebuilt:" + String(key)
 		DeckDB.register_ucla35_deck(id, UCLA35_PREBUILTS.data[key], true)
 		ids.append(id)
-	var local_editor := load(UCLA35_BUILDER) as Script if ResourceLoader.exists(UCLA35_BUILDER) else null
-	if local_editor != null and local_editor.can_instantiate():
-		var saved: Dictionary = local_editor.saved_decks()
-		for id: String in saved:
-			var d: Dictionary = saved[id]
-			if not UCLA35_OPENING.validate_deck(d.get("cards", []), d.get("domains", [])).is_empty():
-				continue
-			DeckDB.register_ucla35_deck(id, d, false)
-			ids.append(id)
+	if not is_instance_valid(_ucla35_deck_store):
+		return ids
+	_ucla35_deck_store.call("refresh_if_stale")
+	for row: Dictionary in _ucla35_deck_store.list():
+		var cards: Array = row.cards.keys()
+		if row.cards.values().any(func(count): return count != 1) or not cards.all(UCLA35_LOCAL_DECKS.is_playable) or not UCLA35_OPENING.validate_deck(cards,row.domains).is_empty():
+			continue
+		var names := PackedStringArray()
+		for domain in row.domains:
+			names.append(String(CardDB.essence(domain).get("name",domain)))
+		var id := String(row.id)
+		DeckDB.register_ucla35_deck(id,{"label":row.name,"domains":row.domains,"domain_label":" / ".join(names),"desc":row.description,"featured":row.featured,"cards":cards},false)
+		ids.append(id)
 	return ids
 
 func _ucla35_open_builder() -> void:
 	var builder := DeckBuilder.new()
 	builder.ucla35_mode = true
+	builder.ucla35_store = _ucla35_deck_store
+	if is_instance_valid(_ucla35_deck_store):
+		_ucla35_deck_store.call("refresh_if_stale")
 	builder.size = Vector2(stage_w, STAGE_H)
 	_ucla35_builder = builder
 	_ucla35_builder.closed.connect(func():
@@ -564,6 +584,141 @@ func _ucla35_start_round(first_seat: int) -> void:
 	board._canvas.add_child(fullscreen)
 	Sfx.play("card_shuffle")
 	Music.play_match()
+
+func _handle_online35(m: Dictionary) -> bool:
+	match m.get("t", ""):
+		"room":
+			# Do not reopen the waiting screen over a still-visible board on a reconnect.
+			if is_instance_valid(_ucla35_board):
+				net.want_resume = true
+				net.remember()
+				return true
+			return false
+		"start35", "state35":
+			var state := ONLINE35.decode(String(m.get("payload","")))
+			if state.is_empty():
+				return true
+			var game := int(state.series.get("game",0))
+			if not is_instance_valid(_ucla35_board) or game != _ucla35_online_game:
+				if is_instance_valid(_ucla35_board):
+					remove_child(_ucla35_board)
+					_ucla35_board.queue_free()
+				clear_table()
+				var board := UCLA35_BOARD.instantiate()
+				board.name = "UCLA35OnlineMatch"
+				add_child(board)
+				_ucla35_board = board
+				_ucla35_online_game = game
+				board._local_play = true
+				board._online_sender = net.send
+				board._hand_view.enable_power_preview()
+				board.position = -position
+				board.size = get_viewport().get_visible_rect().size
+				board.leave_after_result.connect(_ucla35_online_result)
+				var leave := make_button("CONCEDER", _ucla35_online_concede)
+				leave.position = Vector2(48, 952)
+				leave.size = Vector2(196, 48)
+				board._canvas.add_child(leave)
+				layer.hide()
+				bg.hide()
+				if is_instance_valid(motes):
+					motes.hide()
+				Music.play_match()
+			online = true
+			_ucla35_online_series = state.series
+			_ucla35_board._online_link = net.up
+			_ucla35_board.set_online_snapshot(state)
+			if not bool(state.rival_connected):
+				show_toast("Oponente desconectado.")
+			_ucla35_sync_online_result.call_deferred()
+			return true
+		"reject":
+			if is_instance_valid(_ucla35_board):
+				_ucla35_board.set_online_link(net.up)
+			show_toast("Ação inválida.")
+			return true
+		"error":
+			if is_instance_valid(_ucla35_board) and online:
+				net.forget()
+				net.disconnect_server()
+				online = false
+				_ucla35_leave_board(true)
+				menu_screens.show_online(String(m.get("msg","Erro.")))
+				return true
+	return false
+
+func _ucla35_sync_online_result() -> void:
+	if not is_instance_valid(_ucla35_board) or _ucla35_online_series.is_empty():
+		return
+	for _attempt in 30:
+		if not is_instance_valid(_ucla35_board) or _ucla35_board._winner < 0:
+			return
+		var overlay: Control = _ucla35_board._game_over_overlay
+		if is_instance_valid(overlay):
+			var button := overlay.find_child("ReturnFromResult",true,false) as Button
+			if button == null:
+				return
+			var score: Array = _ucla35_online_series.get("score",[0,0])
+			button.tooltip_text = "Série %d × %d" % [int(score[net.seat]),int(score[1-net.seat])]
+			var panel := button.get_parent()
+			var series_label := panel.get_node_or_null("OnlineSeriesScore") as Label
+			if series_label == null:
+				series_label = make_label("",20,UITheme.GOLD_LIGHT,HORIZONTAL_ALIGNMENT_CENTER,"bold")
+				series_label.name = "OnlineSeriesScore"
+				panel.add_child(series_label)
+				panel.move_child(series_label,button.get_index())
+			series_label.text = button.tooltip_text
+			var retire := panel.get_node_or_null("RetireOnlineSeries") as Button
+			if int(_ucla35_online_series.get("winner",-1)) < 0:
+				if retire == null:
+					retire = make_button("ABANDONAR SÉRIE",func():
+						if net.up:
+							net.send({"t":"series_retire","game":_ucla35_online_game}))
+					retire.name = "RetireOnlineSeries"
+					retire.custom_minimum_size.y = 46
+					panel.add_child(retire)
+				retire.disabled = not net.up
+			elif retire != null:
+				retire.queue_free()
+			if int(_ucla35_online_series.get("winner",-1)) < 0:
+				var ready: Array = _ucla35_online_series.get("ready",[false,false])
+				var submitted := bool(ready[net.seat])
+				button.text = "AGUARDANDO OPONENTE" if submitted else "PRÓXIMA PARTIDA"
+				button.disabled = submitted or not net.up
+			else:
+				button.text = "VOLTAR AO MENU"
+				button.disabled = false
+			return
+		await get_tree().create_timer(0.06).timeout
+
+func _ucla35_online_concede() -> void:
+	if not is_instance_valid(_ucla35_board) or _ucla35_board._winner >= 0:
+		return
+	var ask := ConfirmationDialog.new()
+	ask.title = "Conceder partida"
+	ask.dialog_text = "Quer conceder esta partida?"
+	ask.ok_button_text = "Conceder"
+	ask.cancel_button_text = "Voltar"
+	_ucla35_board.add_child(ask)
+	ask.confirmed.connect(func():
+		if is_instance_valid(_ucla35_board):
+			_ucla35_board._submit_online("concede")
+		ask.queue_free())
+	ask.canceled.connect(ask.queue_free)
+	ask.popup_centered()
+
+func _ucla35_online_result() -> void:
+	if not _ucla35_online_series.is_empty() and int(_ucla35_online_series.get("winner",-1)) < 0:
+		if net.up:
+			net.send({"t":"series_ready","game":_ucla35_online_game})
+		return
+	net.send({"t":"leave35"})
+	net.forget()
+	net.disconnect_server()
+	online = false
+	_ucla35_online_game = -1
+	_ucla35_online_series = {}
+	_ucla35_leave_board(true)
 
 func _ucla35_round_finished(winner: int) -> void:
 	if winner < 0 or _ucla35_series == null:
@@ -677,6 +832,11 @@ func deck_art_files(deck_ids: Array, own_seat := 0) -> Array:
 
 
 func _on_link(up: bool) -> void:
+	if ucla35_frontend:
+		if online and is_instance_valid(_ucla35_board):
+			_ucla35_board.set_online_link(false)
+			show_toast("Reconectando à partida." if up else "Conexão perdida. Reconectando.")
+		return
 	if not online or g == null:
 		return
 	if up:
@@ -713,6 +873,8 @@ func _on_net(m: Dictionary) -> void:
 	if dev_mode_enabled:
 		net.disconnect_server()
 		online = false
+		return
+	if ucla35_frontend and _handle_online35(m):
 		return
 	match m.get("t", ""):
 		"room":
@@ -7093,7 +7255,7 @@ func _sound_icon_button(button_size: float) -> Button:
 	icon.position = Vector2(button_size / 2.0, button_size / 2.0)
 	var draw_speaker := func():
 		var sound_on := Sfx.is_enabled()
-		var color: Color = UITheme.GOLD_LIGHT if sound_on else Color(UITheme.TEXT, 0.5)
+		var color: Color = (UITheme.UCLA35_BUTTON_ICE if ucla35_frontend else UITheme.GOLD_LIGHT) if sound_on else Color(UITheme.TEXT, 0.5)
 		icon.draw_colored_polygon(
 			PackedVector2Array([Vector2(-10, -4), Vector2(-5, -4), Vector2(1, -9), Vector2(1, 9), Vector2(-5, 4), Vector2(-10, 4)]),
 			color,
@@ -7154,7 +7316,7 @@ func make_volume_slider(control_size: Vector2, for_music := false) -> Control:
 
 
 ## An on/off button shown as a sliding switch instead of the words "LIGADO"/"desligado":
-## gold track with the knob on the right when on, dark track with the knob on the left when off.
+## Light track with the knob on the right when on, dark track with the knob on the left when off.
 func make_toggle_button(title: String, is_on: bool, on_press: Callable) -> Button:
 	var button := Button.new()
 	button.pressed.connect(Sfx.play.bind("ui_toggle"))
@@ -7182,9 +7344,9 @@ func make_toggle_button(title: String, is_on: bool, on_press: Callable) -> Butto
 	switch_area.draw.connect(
 		func():
 			var track := UITheme.box(
-				Color(UITheme.GOLD, 0.95) if is_on else Color(0.1, 0.09, 0.14, 0.95),
+				(Color(UITheme.UCLA35_BUTTON_ICE, 0.95) if ucla35_frontend else Color(UITheme.GOLD, 0.95)) if is_on else Color("#172238") if ucla35_frontend else Color(0.1, 0.09, 0.14, 0.95),
 				13,
-				UITheme.GOLD_LIGHT if is_on else Color(UITheme.TEXT, 0.35),
+				(Color("#dcf1ff") if ucla35_frontend else UITheme.GOLD_LIGHT) if is_on else Color("#526a86") if ucla35_frontend else Color(UITheme.TEXT, 0.35),
 				2,
 			)
 			switch_area.draw_style_box(track, Rect2(Vector2.ZERO, switch_size))
@@ -7193,7 +7355,7 @@ func make_toggle_button(title: String, is_on: bool, on_press: Callable) -> Butto
 			switch_area.draw_circle(
 				Vector2(knob_x, switch_size.y / 2.0),
 				knob_radius,
-				UITheme.INK if is_on else Color(UITheme.TEXT, 0.55),
+				(UITheme.UCLA35_BUTTON_INK if ucla35_frontend else UITheme.INK) if is_on else Color(UITheme.TEXT, 0.55),
 			),
 	)
 	button.add_child(switch_area)

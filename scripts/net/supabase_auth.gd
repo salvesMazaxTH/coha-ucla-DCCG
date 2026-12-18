@@ -23,8 +23,16 @@ var _last_action_id := 0
 var _bridge_started := false
 var _desktop_auth: SupabaseDesktopAuth
 
+func is_ucla35_account() -> bool:
+	return bool(ProjectSettings.get_setting("ucla35/local_only", false))
+
+func can_sign_in() -> bool:
+	if not is_ucla35_account():
+		return true
+	return bool(ProjectSettings.get_setting("ucla35/account_enabled", false)) and not OS.has_feature("web") and DisplayServer.get_name() != "headless"
+
 func _ready() -> void:
-	if bool(ProjectSettings.get_setting("ucla35/local_only", false)):
+	if is_ucla35_account() and not can_sign_in():
 		state.session_checked = true
 		return
 	if not OS.has_feature("web"):
@@ -42,7 +50,7 @@ func _ready() -> void:
 func _start_desktop_auth() -> void:
 	_desktop_auth = SupabaseDesktopAuth.new()
 	_desktop_auth.name = "DesktopAuth"
-	_desktop_auth.setup(PROJECT_URL, PUBLISHABLE_KEY)
+	_desktop_auth.setup(PROJECT_URL, PUBLISHABLE_KEY, is_ucla35_account())
 	_desktop_auth.state_updated.connect(_apply_new_state)
 	add_child(_desktop_auth)
 	state = _desktop_auth.state.duplicate(true)
@@ -110,6 +118,8 @@ func is_session_checked() -> bool:
 	return bool(state.get("session_checked", false))
 
 func sign_in_with_google() -> void:
+	if not can_sign_in():
+		return
 	if _desktop_auth:
 		_desktop_auth.sign_in_with_google()
 	else:
@@ -128,6 +138,8 @@ func refresh_account_data() -> void:
 		_call_bridge("refreshAccountData", [])
 
 func refresh_deck_stats() -> void:
+	if is_ucla35_account():
+		return
 	if _desktop_auth:
 		_desktop_auth.refresh_deck_stats()
 	else:
@@ -135,24 +147,32 @@ func refresh_deck_stats() -> void:
 
 ## Fills state.match_history (and state.history_status) for the profile screen.
 func load_match_history() -> void:
+	if is_ucla35_account():
+		return
 	if _desktop_auth:
 		_desktop_auth.load_match_history()
 	else:
 		_call_bridge("loadMatchHistory", [])
 
 func save_deck(deck_id: String, deck_name: String, content: Dictionary, format := "standard") -> void:
+	if is_ucla35_account():
+		return
 	if _desktop_auth:
 		_desktop_auth.save_deck(deck_id, deck_name, content, format)
 	else:
 		_call_bridge("saveDeck", [deck_id, deck_name, content, format])
 
 func delete_deck(deck_id: String, format := "standard") -> void:
+	if is_ucla35_account():
+		return
 	if _desktop_auth:
 		_desktop_auth.delete_deck(deck_id, format)
 	else:
 		_call_bridge("deleteDeck", [deck_id, format])
 
 func update_profile(username: String, display_name: String) -> void:
+	if is_ucla35_account():
+		return
 	if _desktop_auth:
 		_desktop_auth.update_profile(username, display_name)
 	else:

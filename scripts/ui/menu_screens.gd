@@ -128,8 +128,12 @@ func show_menu() -> void:
 		sm.set_shader_parameter("panel_size", tr.size)
 		tr.material = sm
 		host.layer.add_child(tr)
-	var title: Label = host.make_label("UCLA", 120, UITheme.GOLD_LIGHT, HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 14)
-	title.add_theme_color_override("font_shadow_color", Color(UITheme.GOLD, 0.35))
+	var title_ink: Color = CardView.BACK_LETTER_INK if host.ucla35_frontend else UITheme.GOLD_LIGHT
+	var title: Label = host.make_label("UCLA 3.5" if host.ucla35_frontend else "UCLA", 120, title_ink, HORIZONTAL_ALIGNMENT_CENTER, "title_bold", 14)
+	if host.ucla35_frontend:
+		# Keep the icon's exact navy fills, with a blue-white edge so the wordmark stays legible on dark art.
+		title.add_theme_color_override("font_outline_color", Color("#bed4f0"))
+	title.add_theme_color_override("font_shadow_color", Color(CardView.BACK_LETTER_RIM if host.ucla35_frontend else UITheme.GOLD, 0.62 if host.ucla35_frontend else 0.35))
 	title.add_theme_constant_override("shadow_outline_size", 22)
 	title.add_theme_constant_override("shadow_offset_x", 0)
 	title.add_theme_constant_override("shadow_offset_y", 0)
@@ -140,24 +144,26 @@ func show_menu() -> void:
 	var full_name: Label = host.make_label(
 		"ULTIMATE CLASH OF LEGENDS OF ATECRA",
 		24,
-		Color(UITheme.GOLD, 0.85),
+		title_ink if host.ucla35_frontend else Color(UITheme.GOLD, 0.85),
 		HORIZONTAL_ALIGNMENT_CENTER,
 		"title",
-		6,
+		3 if host.ucla35_frontend else 6,
 	)
+	if host.ucla35_frontend:
+		full_name.add_theme_color_override("font_outline_color", Color("#c4d9f1"))
 	full_name.position = Vector2(0, 284)
 	full_name.size = Vector2(host.stage_w, 34)
 	host.layer.add_child(full_name)
 	host.layer.add_child(ornament(Vector2(host.stage_w / 2.0, 340), 260))
 	host.menu_screen_showing = true
 	# a session restored from an earlier visit skips the entry screen
-	if not host.ucla35_frontend and SupabaseAuth.is_signed_in():
+	if SupabaseAuth.is_signed_in():
 		_entered_menu = true
 	if _entered_menu:
 		_add_menu_mode_buttons()
 	else:
 		_add_entry_buttons()
-	if OS.has_feature("android") and not host.ucla35_frontend:
+	if OS.has_feature("android"):
 		if not _updater_pruned:
 			_updater_pruned = true
 			preload("res://scripts/ui/android_updater.gd").prune_cache()
@@ -307,15 +313,15 @@ func _add_entry_buttons() -> void:
 	column.position = Vector2(host.stage_w / 2.0 - 210, 410)
 	column.custom_minimum_size = Vector2(420, 0)
 	host.layer.add_child(column)
-	if not host.ucla35_frontend and not SupabaseAuth.is_session_checked():
+	if not SupabaseAuth.is_session_checked():
 		# still looking for a saved session: no buttons yet, so they don't flash and vanish
 		column.add_child(host.make_label("Verificando sua conta…", 18, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 		return
 	var google := _google_sign_in_button()
-	google.disabled = host.ucla35_frontend
-	google.tooltip_text = "O protótipo 3.5 não usa conta ou servidor." if host.ucla35_frontend else ""
+	google.disabled = not SupabaseAuth.can_sign_in()
+	google.tooltip_text = "Entre pelo aplicativo para usar sua conta." if google.disabled else ""
 	column.add_child(google)
-	var account_hint := "Conta online indisponível no protótipo local" if host.ucla35_frontend else "Salva seu perfil e seus decks na nuvem"
+	var account_hint := "Use sua conta do UCLA. Os decks do 3.5 ficam separados." if host.ucla35_frontend else "Salva seu perfil e seus decks na nuvem"
 	column.add_child(host.make_label(account_hint, 14, UITheme.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER, "body"))
 	var guest_button: Button = host.make_button(
 		"ENTRAR COMO CONVIDADO",
@@ -448,9 +454,6 @@ func _add_menu_mode_buttons() -> void:
 		var b: Button = host.make_button(opt[0], opt[2], opt[3])
 		b.custom_minimum_size = Vector2(420, 58)
 		b.tooltip_text = opt[1]
-		if host.ucla35_frontend and opt[0] == "ONLINE":
-			b.disabled = true
-			b.tooltip_text = "Online não está ligado ao motor do 3.5."
 		box.add_child(b)
 		var sub: Label = host.make_label(opt[1], MENU_SUBTITLE_FONT_SIZE, MENU_SUBTITLE_COLOR, HORIZONTAL_ALIGNMENT_CENTER, "body")
 		# the longer hint (hot-seat) wraps instead of pushing the column wider than the buttons
@@ -469,8 +472,9 @@ func _add_menu_mode_buttons() -> void:
 	host.layer.add_child(profile_button)
 	_update_account_button()
 	if host.ucla35_frontend:
-		account_button.disabled = true
-		account_button.tooltip_text = "As partidas e os decks do 3.5 ficam locais."
+		account_button.disabled = not SupabaseAuth.can_sign_in() and not SupabaseAuth.is_signed_in()
+		profile_button.disabled = true
+		profile_button.tooltip_text = "Estatísticas de conta ainda não disponíveis no UCLA 3.5."
 
 
 func _on_account_button_pressed() -> void:
@@ -515,14 +519,14 @@ func on_supabase_auth_state_changed(auth_state: Dictionary) -> void:
 
 func _update_account_button() -> void:
 	if is_instance_valid(profile_button):
-		profile_button.visible = SupabaseAuth.is_signed_in()
+		profile_button.visible = SupabaseAuth.is_signed_in() and not host.ucla35_frontend
 	if not SupabaseAuth.is_signed_in():
 		close_profile()
 	if not is_instance_valid(account_button):
 		return
 	if SupabaseAuth.is_signed_in():
 		var profile: Dictionary = SupabaseAuth.state.get("profile", { })
-		var username := String(profile.get("username", "CONTA CONECTADA"))
+		var username := String(profile.get("username", String(SupabaseAuth.state.get("user", {}).get("metadata", {}).get("full_name", "CONTA CONECTADA"))))
 		account_button.text = "SAIR DA CONTA · %s" % username.to_upper()
 		account_button.tooltip_text = "Sessão Google ativa. Toque para sair."
 	else:
@@ -693,7 +697,7 @@ func _deck_portrait_data(deck: Dictionary) -> Dictionary:
 ## AI's deck (ai = true) or create a room / go on to join one by code (online).
 ## `choosing_ai_deck` is the AI mode's second step: the same grid, but the pick is the AI's deck.
 func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
-	if (host.dev_mode_enabled or host.ucla35_frontend) and not ai:
+	if host.dev_mode_enabled and not ai:
 		host.show_toast("Modo de desenvolvimento: partidas online desativadas.")
 		return
 	host.reset_animation_state()
@@ -701,7 +705,10 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	host.table.visible = false
 	host.set_background_tints(Color("#3f7bd9"), Color("#e0572b"), 1.6)
 	_hub_args = [ai, msg, choosing_ai_deck]
-	refresh_hub_stats_if_due()
+	if host.ucla35_frontend:
+		hub_format = "ucla35"
+	else:
+		refresh_hub_stats_if_due()
 	var commander_mode := DeckDB.is_commander_format(hub_format)
 	var ids: Array[String] = []
 	if host.ucla35_frontend:
@@ -1816,9 +1823,12 @@ func _add_hub_section_title(
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	button.add_theme_font_override("font", UITheme.font("title_bold" if macro else "bold"))
 	button.add_theme_font_size_override("font_size", 22 if macro else 18)
-	button.add_theme_color_override("font_color", UITheme.GOLD_LIGHT if macro else UITheme.TEXT)
-	button.add_theme_color_override("font_hover_color", UITheme.GOLD_LIGHT)
-	var normal := UITheme.box(Color("#171a27") if macro else Color("#1a222f"), 6, Color(UITheme.GOLD, 0.55 if macro else 0.3), 1)
+	var accent := UITheme.UCLA35_BUTTON_ICE if host.ucla35_frontend else UITheme.GOLD_LIGHT
+	var rim := Color("#668bb3") if host.ucla35_frontend else UITheme.GOLD
+	var fill := Color("#17273e") if host.ucla35_frontend else (Color("#171a27") if macro else Color("#1a222f"))
+	button.add_theme_color_override("font_color", accent if macro else UITheme.TEXT)
+	button.add_theme_color_override("font_hover_color", accent)
+	var normal := UITheme.box(fill, 6, Color(rim, 0.55 if macro else 0.3), 1)
 	normal.set_border_width_all(0)
 	if macro:
 		normal.border_width_bottom = 2
@@ -1830,14 +1840,14 @@ func _add_hub_section_title(
 	var arrow_size := 16.0 if macro else 14.0
 	normal.content_margin_left = 10.0 + arrow_size + 10.0
 	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#292538" if macro else "#252f3d")
+	hover.bg_color = Color("#25405c") if host.ucla35_frontend else Color("#292538" if macro else "#252f3d")
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", hover)
 	button.pressed.connect(Sfx.play.bind("ui_click"))
 	button.pressed.connect(_toggle_hub_section.bind(key, scroll, ai, msg, choosing_ai_deck))
 	var arrow_kind = HubGlyphIconScript.Kind.ARROW_RIGHT if collapsed else HubGlyphIconScript.Kind.ARROW_DOWN
-	var arrow := HubGlyphIconScript.make(arrow_kind, arrow_size, UITheme.GOLD_LIGHT if macro else UITheme.TEXT)
+	var arrow := HubGlyphIconScript.make(arrow_kind, arrow_size, accent if macro else UITheme.TEXT)
 	arrow.position = Vector2(10.0, (button.size.y - arrow_size) * 0.5)
 	button.add_child(arrow)
 	content.add_child(button)
@@ -1914,8 +1924,8 @@ func _show_server_address() -> void:
 		)
 	)
 	var address_edit := LineEdit.new()
-	address_edit.text = NetClient.server_address()
-	address_edit.placeholder_text = NetClient.DEFAULT_SERVER_ADDRESS
+	address_edit.text = NetClient.server_address(host.ucla35_frontend)
+	address_edit.placeholder_text = NetClient.default_address(host.ucla35_frontend)
 	address_edit.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	address_edit.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
 	address_edit.add_theme_font_size_override("font_size", 34)
@@ -1925,10 +1935,10 @@ func _show_server_address() -> void:
 		"SALVAR",
 		func() -> void:
 			var address := address_edit.text.strip_edges()
-			NetClient.save_server_address(address if address != "" else NetClient.DEFAULT_SERVER_ADDRESS)
+			NetClient.save_server_address(address if address != "" else NetClient.default_address(host.ucla35_frontend), host.ucla35_frontend)
 			if host.net != null:
 				host.net.disconnect_server()
-			show_online("Servidor: %s" % NetClient.server_address()),
+			show_online("Servidor: %s" % NetClient.server_address(host.ucla35_frontend)),
 		true,
 	)
 	save.custom_minimum_size = Vector2(600, 64)
@@ -2115,6 +2125,8 @@ func show_wait(text: String, show_code := "") -> void:
 	var c: Button = host.make_button(
 		"Cancelar",
 		func():
+			if host.ucla35_frontend and host.net.up and not host.net.code.is_empty():
+				host.net.send({"t":"leave35"})
 			host.net.forget()
 			if host.net != null:
 				host.net.disconnect_server()

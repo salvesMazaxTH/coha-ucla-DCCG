@@ -15,6 +15,11 @@ signal state_updated(new_state: Dictionary)
 const CALLBACK_PORT := 54321
 const CALLBACK_PATH := "/auth/callback"
 const SESSION_FILE := "user://supabase_session.dat"
+const UCLA35_SESSION_FILE := "user://ucla35_supabase_session.dat"
+const UCLA35_CALLBACK_PORT := 54323
+const UCLA35_CALLBACK_PATH := "/auth/ucla35/callback"
+const UCLA35_ANDROID_REDIRECT := "com.csa.ucla35://auth/callback"
+const UCLA35_ANDROID_PKCE_FILE := "user://ucla35_oauth_pending.dat"
 ## How long the little callback server waits for the browser before giving up (seconds).
 const LOGIN_WAIT_LIMIT := 300.0
 ## Refresh the access token this many seconds before it expires.
@@ -43,17 +48,40 @@ var _callback_connection: StreamPeerTCP
 var _callback_request_text := ""
 var _code_verifier := ""
 var _seconds_waiting_for_browser := 0.0
+var _android_oauth_deadline := 0.0
+var _android_oauth_poll_elapsed := 0.0
+var _ucla35_account := false
 var _refreshing := false
 var _refresh_retry_at := 0.0
 var _session_generation := 0
 var _stats_refreshing := false
 
-func setup(url: String, key: String) -> void:
+func setup(url: String, key: String, ucla35_account := false) -> void:
 	project_url = url
 	publishable_key = key
+	_ucla35_account = ucla35_account
+
+func _session_file() -> String:
+	return UCLA35_SESSION_FILE if _ucla35_account else SESSION_FILE
+
+func _callback_port() -> int:
+	return UCLA35_CALLBACK_PORT if _ucla35_account else CALLBACK_PORT
+
+func _callback_path() -> String:
+	return UCLA35_CALLBACK_PATH if _ucla35_account else CALLBACK_PATH
+
+func _redirect_url(android: bool) -> String:
+	if _ucla35_account and android:
+		return UCLA35_ANDROID_REDIRECT
+	return "http://127.0.0.1:%d%s" % [_callback_port(), _callback_path()]
+
+func _android_oauth() -> bool:
+	return _ucla35_account and OS.has_feature("android")
 
 ## Called once at startup: restores the session saved by an earlier login, if any.
 func restore_saved_session() -> void:
+	if _android_oauth():
+		_restore_android_oauth()
 	var saved := _load_session_file()
 	if not saved.is_empty():
 		_session = saved
@@ -68,6 +96,12 @@ func restore_saved_session() -> void:
 
 func _process(delta: float) -> void:
 	_keep_session_fresh()
+	if _android_oauth():
+		_android_oauth_poll_elapsed += delta
+		if _android_oauth_poll_elapsed >= 0.25:
+			_android_oauth_poll_elapsed = 0.0
+			_poll_android_oauth()
+		return
 	if _callback_server == null:
 		return
 	_seconds_waiting_for_browser += delta
@@ -84,6 +118,9 @@ func _process(delta: float) -> void:
 	_callback_connection.poll()
 	var byte_count := _callback_connection.get_available_bytes()
 	if byte_count > 0:
+		if _callback_request_text.length() + byte_count > 8192:
+			_answer_browser(404, "", "")
+			return
 		_callback_request_text += _callback_connection.get_utf8_string(byte_count)
 	if _callback_request_text.contains("\r\n\r\n"):
 		_handle_browser_request()
@@ -94,30 +131,105 @@ func _process(delta: float) -> void:
 
 func sign_in_with_google() -> void:
 	_stop_callback_server()
+	_session_generation += 1
+	_code_verifier = ""
 	state.error = ""
-	_callback_server = TCPServer.new()
-	if _callback_server.listen(CALLBACK_PORT, "127.0.0.1") != OK:
-		_callback_server = null
-		state.error = "A porta %d está ocupada; feche outros jogos abertos e tente de novo." % CALLBACK_PORT
+	var android := _android_oauth()
+	if android:
+		_clear_android_oauth()
+		if not Engine.has_singleton("UclaUpdater") or not Engine.get_singleton("UclaUpdater").has_method("takeOAuthCallback"):
+			state.error = "Atualize o UCLA 3.5 para entrar com Google no Android."
+			_publish()
+			return
+		Engine.get_singleton("UclaUpdater").takeOAuthCallback()
+	else:
+		_callback_server = TCPServer.new()
+		if _callback_server.listen(_callback_port(), "127.0.0.1") != OK:
+			_callback_server = null
+			state.error = "A porta %d está ocupada; feche outra instância do jogo e tente de novo." % _callback_port()
+			_publish()
+			return
+	_seconds_waiting_for_browser = 0.0
+	_code_verifier = _base64_url(Crypto.new().generate_random_bytes(48))
+	if android and not _save_android_oauth():
+		_code_verifier = ""
+		state.error = "Não foi possível preparar o login. Tente abrir o jogo novamente."
 		_publish()
 		return
-	_seconds_waiting_for_browser = 0.0
-	# PKCE: a random secret stays in the game; only its SHA-256 fingerprint goes to the browser
-	_code_verifier = _base64_url(Crypto.new().generate_random_bytes(48))
-	var code_challenge := _base64_url(_code_verifier.sha256_buffer())
-	var redirect_url := "http://127.0.0.1:%d%s" % [CALLBACK_PORT, CALLBACK_PATH]
-	var login_url := "%s/auth/v1/authorize?provider=google&redirect_to=%s&code_challenge=%s&code_challenge_method=s256" % [
-		project_url, redirect_url.uri_encode(), code_challenge]
-	OS.shell_open(login_url)
+	var login_url := _login_url(_redirect_url(android), _code_verifier)
+	if OS.shell_open(login_url) != OK:
+		_stop_callback_server()
+		_code_verifier = ""
+		if android:
+			_clear_android_oauth()
+		state.error = "Não consegui abrir o navegador para entrar com Google."
+		_publish()
+
+func _login_url(redirect_url: String, verifier: String) -> String:
+	return "%s/auth/v1/authorize?provider=google&redirect_to=%s&code_challenge=%s&code_challenge_method=s256" % [
+		project_url, redirect_url.uri_encode(), _base64_url(verifier.sha256_buffer())]
+
+func _save_android_oauth() -> bool:
+	_android_oauth_deadline = Time.get_unix_time_from_system() + LOGIN_WAIT_LIMIT
+	var file := FileAccess.open_encrypted_with_pass(UCLA35_ANDROID_PKCE_FILE, FileAccess.WRITE, _session_file_password())
+	if not file:
+		return false
+	file.store_string(JSON.stringify({"verifier": _code_verifier, "deadline": _android_oauth_deadline}))
+	var ok := file.get_error() == OK
+	file.close()
+	return ok
+
+func _restore_android_oauth() -> void:
+	var file := FileAccess.open_encrypted_with_pass(UCLA35_ANDROID_PKCE_FILE, FileAccess.READ, _session_file_password())
+	if not file:
+		return
+	var pending: Variant = JSON.parse_string(file.get_as_text())
+	file.close()
+	if pending is Dictionary and String(pending.get("verifier", "")).length() == 64:
+		var deadline := float(pending.get("deadline", 0))
+		if deadline > Time.get_unix_time_from_system() and deadline <= Time.get_unix_time_from_system() + LOGIN_WAIT_LIMIT:
+			_code_verifier = String(pending.verifier)
+			_android_oauth_deadline = deadline
+			return
+	_clear_android_oauth()
+
+func _clear_android_oauth() -> void:
+	_android_oauth_deadline = 0.0
+	if FileAccess.file_exists(UCLA35_ANDROID_PKCE_FILE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(UCLA35_ANDROID_PKCE_FILE))
+
+func _poll_android_oauth() -> void:
+	if _android_oauth_deadline <= 0.0 or not Engine.has_singleton("UclaUpdater"):
+		return
+	var bridge := Engine.get_singleton("UclaUpdater")
+	if not bridge.has_method("takeOAuthCallback"):
+		return
+	if _android_oauth_deadline <= Time.get_unix_time_from_system():
+		_code_verifier = ""
+		_clear_android_oauth()
+		state.error = "O login pelo navegador demorou demais. Tente de novo."
+		_publish()
+		return
+	var data := _android_callback_query(String(bridge.takeOAuthCallback()))
+	if not data.is_empty():
+		_finish_oauth_query(data)
+
+static func _android_callback_query(raw: String) -> Dictionary:
+	if raw.length() > 4096 or not raw.begins_with(UCLA35_ANDROID_REDIRECT + "?") or raw.contains("#"):
+		return {}
+	return _parse_query(raw.substr(UCLA35_ANDROID_REDIRECT.length() + 1))
 
 func sign_out() -> void:
 	_stop_callback_server()
+	_code_verifier = ""
+	if _android_oauth():
+		_clear_android_oauth()
 	_session_generation += 1
 	# Start the request while its token is still available, but clear local state
 	# synchronously so a refresh already in flight cannot restore the login.
 	if _session.has("access_token"):
-		_send(HTTPClient.METHOD_POST, "/auth/v1/logout")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
+		_send(HTTPClient.METHOD_POST, "/auth/v1/logout?scope=local" if _ucla35_account else "/auth/v1/logout")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(_session_file()))
 	_clear_session_state("")
 
 func _clear_session_state(error: String, preserve_session := false) -> void:
@@ -142,30 +254,36 @@ func _clear_session_state(error: String, preserve_session := false) -> void:
 func _handle_browser_request() -> void:
 	var request_target := _callback_request_text.get_slice("\r\n", 0).get_slice(" ", 1)
 	var request_path := request_target.get_slice("?", 0)
-	if request_path != CALLBACK_PATH:
+	if request_path != _callback_path():
 		_answer_browser(404, "", "")
 		return
 	var query := _parse_query(request_target.get_slice("?", 1) if request_target.contains("?") else "")
-	if not query.has("code"):
-		var reason := String(query.get("error_description", query.get("error", "login cancelado")))
-		_answer_browser(200, "Não foi possível entrar", "Motivo: %s. Volte ao jogo e tente de novo." % reason)
-		_stop_callback_server()
-		state.error = "Login Google falhou: %s" % reason
-		_publish()
-		return
-	_answer_browser(200, "Login concluído!", "Pode fechar esta aba e voltar ao Duelo de Cartas.")
+	_answer_browser(200, "Resposta recebida", "Pode fechar esta aba e voltar ao jogo para concluir o login.")
 	_stop_callback_server()
 	DisplayServer.window_move_to_foreground()
-	_exchange_code_for_session(String(query["code"]))
+	_finish_oauth_query(query)
 
-func _exchange_code_for_session(auth_code: String) -> void:
+func _finish_oauth_query(query: Dictionary) -> void:
+	if _code_verifier.is_empty():
+		return
+	var verifier := _code_verifier
+	_code_verifier = ""
+	if _android_oauth():
+		_clear_android_oauth()
+	var code := String(query.get("code", ""))
+	if code.is_empty() or code.length() > 512 or query.has("error"):
+		state.error = "Login Google cancelado ou não autorizado. Tente de novo."
+		_publish()
+		return
+	_exchange_code_for_session(code, verifier)
+
+func _exchange_code_for_session(auth_code: String, verifier: String) -> void:
 	_session_generation += 1
 	var generation := _session_generation
 	var response := await _send(HTTPClient.METHOD_POST, "/auth/v1/token?grant_type=pkce",
-		{"auth_code": auth_code, "code_verifier": _code_verifier})
+		{"auth_code": auth_code, "code_verifier": verifier})
 	if generation != _session_generation:
 		return
-	_code_verifier = ""
 	if not response.ok:
 		state.error = "Login Google falhou: %s" % response.error
 		_publish()
@@ -229,12 +347,12 @@ func _refresh_session() -> bool:
 		return false
 	_refreshing = true
 	var lock := TCPServer.new()
-	if lock.listen(REFRESH_LOCK_PORT, "127.0.0.1") != OK:
+	if lock.listen(REFRESH_LOCK_PORT + (2 if _ucla35_account else 0), "127.0.0.1") != OK:
 		_refreshing = false
 		_refresh_retry_at = Time.get_unix_time_from_system() + 2.0
 		return false
 	var saved := _load_session_file()
-	if saved.is_empty() and not FileAccess.file_exists(SESSION_FILE):
+	if saved.is_empty() and not FileAccess.file_exists(_session_file()):
 		lock.stop()
 		_refreshing = false
 		_clear_session_state("")
@@ -267,7 +385,7 @@ func _refresh_session() -> bool:
 	var latest := _load_session_file()
 	var latest_user: Dictionary = latest.get("user", {})
 	var active_user: Dictionary = _session.get("user", {})
-	if latest.is_empty() and not FileAccess.file_exists(SESSION_FILE):
+	if latest.is_empty() and not FileAccess.file_exists(_session_file()):
 		lock.stop()
 		_clear_session_state("")
 		return false
@@ -294,7 +412,7 @@ func _refresh_session() -> bool:
 			lock.stop()
 			return true
 	if _refresh_rejected(response) and not latest.is_empty() and String(latest.get("refresh_token", "")) == refresh_token:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_session_file()))
 		lock.stop()
 		_clear_session_state("Sua sessão expirou. Entre com Google novamente.")
 		return false
@@ -343,21 +461,21 @@ func _session_file_password() -> String:
 	return machine_id if not machine_id.is_empty() else "csa-duelo-de-cartas"
 
 func _save_session_file() -> void:
-	var temporary := "%s.%d.tmp" % [SESSION_FILE, OS.get_process_id()]
+	var temporary := "%s.%d.tmp" % [_session_file(), OS.get_process_id()]
 	var file := FileAccess.open_encrypted_with_pass(temporary, FileAccess.WRITE, _session_file_password())
 	if file:
 		file.store_string(JSON.stringify(_session))
 		var write_error := file.get_error()
 		file.close()
-		if write_error == OK and DirAccess.rename_absolute(temporary, SESSION_FILE) == OK:
+		if write_error == OK and DirAccess.rename_absolute(temporary, _session_file()) == OK:
 			return
 		DirAccess.remove_absolute(temporary)
 	push_warning("Não foi possível salvar a sessão do UCLA neste dispositivo.")
 
 func _load_session_file() -> Dictionary:
-	if not FileAccess.file_exists(SESSION_FILE):
+	if not FileAccess.file_exists(_session_file()):
 		return {}
-	var file := FileAccess.open_encrypted_with_pass(SESSION_FILE, FileAccess.READ, _session_file_password())
+	var file := FileAccess.open_encrypted_with_pass(_session_file(), FileAccess.READ, _session_file_password())
 	if file == null:
 		return {}
 	var parsed = JSON.parse_string(file.get_as_text())
@@ -369,6 +487,14 @@ func refresh_account_data() -> void:
 	if not state.signed_in:
 		return
 	var user_id := String(state.user.get("id", ""))
+	if _ucla35_account:
+		var generation := _session_generation
+		var profile := await _send(HTTPClient.METHOD_GET, "/rest/v1/profiles?select=id,username,display_name&id=eq.%s" % user_id.uri_encode(),
+			null, ["Accept: application/vnd.pgrst.object+json"])
+		if generation == _session_generation and state.signed_in and String(state.user.get("id", "")) == user_id and profile.ok and profile.data is Dictionary:
+			state.profile = profile.data
+			_publish()
+		return
 	var decks_revision := _decks_revision
 	var commander_revision := _commander_revision
 	var grand_commander_revision := _grand_commander_revision
@@ -417,7 +543,7 @@ func refresh_account_data() -> void:
 
 ## Periodic hub refresh: do not redraw the gallery unless the statistics actually changed.
 func refresh_deck_stats() -> void:
-	if not state.signed_in or _stats_refreshing:
+	if _ucla35_account or not state.signed_in or _stats_refreshing:
 		return
 	_stats_refreshing = true
 	var user_id := String(state.user.get("id", ""))
@@ -530,8 +656,10 @@ func _finish_action(kind: String, data, error_message: String, format := "standa
 ## One HTTP call to Supabase. Returns {ok, status, data, error}; status 0 means no connection.
 func _send(method: HTTPClient.Method, path: String, body = null, extra_headers: Array = []) -> Dictionary:
 	var request := HTTPRequest.new()
-	if path.begins_with("/auth/v1/token?grant_type=refresh_token"):
+	if _ucla35_account or path.begins_with("/auth/v1/token?grant_type=refresh_token"):
 		request.timeout = 12.0
+	if _ucla35_account:
+		request.max_redirects = 0
 	add_child(request)
 	var headers := PackedStringArray(["apikey: " + publishable_key, "Content-Type: application/json"])
 	if _session.has("access_token") and not path.begins_with("/auth/v1/token"):
@@ -560,7 +688,7 @@ func _error_text(data, status_code: int) -> String:
 				return String(data[field])
 	return "Erro %d no servidor de contas." % status_code
 
-func _parse_query(query_text: String) -> Dictionary:
+static func _parse_query(query_text: String) -> Dictionary:
 	var values := {}
 	for pair in query_text.split("&", false):
 		var name := pair.get_slice("=", 0).uri_decode()

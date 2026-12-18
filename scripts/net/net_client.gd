@@ -12,6 +12,11 @@ const DESKTOP_URL := "ws://127.0.0.1:8061"
 const SERVER_FILE := "user://net_server.cfg"
 ## The PC on the home Wi-Fi that runs atualizar_e_servir (IP:port of tools/serve_web.js).
 const DEFAULT_SERVER_ADDRESS := "192.168.0.200:8060"
+const UCLA35_SERVER_ADDRESS := "192.168.0.200:8062"
+const UCLA35_DESKTOP_URL := "ws://127.0.0.1:8063"
+const UCLA35_SESSION_FILE := "user://ucla35_net_session.cfg"
+const UCLA35_SERVER_FILE := "user://ucla35_net_server.cfg"
+var ucla35 := false
 
 var ws: WebSocketPeer
 var up := false
@@ -24,36 +29,40 @@ var want_resume := false ## re-send "resume" whenever the link comes back
 var _retry_at := 0.0
 var _outbox: Array = []
 
-static func url() -> String:
+static func default_address(is_35 := false) -> String:
+	return UCLA35_SERVER_ADDRESS if is_35 else DEFAULT_SERVER_ADDRESS
+
+static func url(is_35 := false) -> String:
 	if OS.has_feature("web"):
 		var host = JavaScriptBridge.eval("window.location.host")
 		var secure = JavaScriptBridge.eval("window.location.protocol === 'https:'")
-		return ("wss://" if secure else "ws://") + String(host) + "/ws"
+		return ("wss://" if secure else "ws://") + String(host) + ("/ws35" if is_35 else "/ws")
 	if OS.has_feature("android"):
-		return "wss://" + server_address() + "/ws"
-	return DESKTOP_URL
+		return "wss://" + server_address(is_35) + ("/ws35" if is_35 else "/ws")
+	return UCLA35_DESKTOP_URL if is_35 else DESKTOP_URL
 
 ## Android only: the PC address typed in the SERVIDOR screen.
-static func server_address() -> String:
+static func server_address(is_35 := false) -> String:
 	var config := ConfigFile.new()
-	if config.load(SERVER_FILE) != OK:
-		return DEFAULT_SERVER_ADDRESS
-	return String(config.get_value("server", "address", DEFAULT_SERVER_ADDRESS))
+	if config.load(UCLA35_SERVER_FILE if is_35 else SERVER_FILE) != OK:
+		return default_address(is_35)
+	return String(config.get_value("server", "address", default_address(is_35)))
 
-static func save_server_address(address: String) -> void:
+static func save_server_address(address: String, is_35 := false) -> void:
 	var config := ConfigFile.new()
 	config.set_value("server", "address", address.strip_edges())
-	config.save(SERVER_FILE)
+	config.save(UCLA35_SERVER_FILE if is_35 else SERVER_FILE)
 
 func connect_server() -> void:
 	ws = WebSocketPeer.new()
 	if OS.has_feature("web"):
-		ws.connect_to_url(url())
+		ws.connect_to_url(url(ucla35))
 	else:
 		# the home PC uses a self-made certificate, which no authority signs
-		ws.connect_to_url(url(), TLSOptions.client_unsafe())
+		ws.connect_to_url(url(ucla35), TLSOptions.client_unsafe())
 
 func disconnect_server() -> void:
+	_outbox.clear()
 	want_resume = false
 	if ws:
 		ws.close()
@@ -74,6 +83,8 @@ static func deck_payload(deck_id: String) -> Variant:
 	if not DeckDB.has(deck_id):
 		return deck_id
 	var deck: Dictionary = DeckDB.get_deck(deck_id)
+	if deck.get("format") == "ucla35":
+		return {"cards":deck.draw_cards,"domains":deck.domains}
 	if DeckDB.is_commander_format(deck.get("format", "")):
 		return {"format": deck["format"], "name": deck["name"], "description": deck.get("description", ""),
 			"commander": deck["commander"], "cards": deck["cards"]}
@@ -110,25 +121,25 @@ func _account_credentials() -> Dictionary:
 func resume() -> void:
 	requested_series = false
 	want_resume = true
-	send({"t": "resume", "code": code, "token": token, "version": game_version()})
+	send({"t": "resume", "code": code, "token": token, "version": game_version(), "format":match_format})
 
 func remember() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("s", "code", code)
 	cf.set_value("s", "token", token)
 	cf.set_value("s", "format", match_format)
-	cf.save(SESSION_FILE)
+	cf.save(UCLA35_SESSION_FILE if ucla35 else SESSION_FILE)
 
 func forget() -> void:
 	code = ""
 	token = ""
 	want_resume = false
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(SESSION_FILE))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(UCLA35_SESSION_FILE if ucla35 else SESSION_FILE))
 
 ## Loads a stored session; true if there is one.
 func load_session() -> bool:
 	var cf := ConfigFile.new()
-	if cf.load(SESSION_FILE) != OK:
+	if cf.load(UCLA35_SESSION_FILE if ucla35 else SESSION_FILE) != OK:
 		return false
 	code = cf.get_value("s", "code", "")
 	token = cf.get_value("s", "token", "")
@@ -148,8 +159,8 @@ func _process(_d: float) -> void:
 		WebSocketPeer.STATE_OPEN:
 			if not up:
 				_set_up(true)
-				if want_resume and code != "":
-					ws.send_text(JSON.stringify({"t": "resume", "code": code, "token": token, "version": game_version()}))
+				if want_resume and code != "" and not _outbox.any(func(m): return m.get("t") == "resume"):
+					ws.send_text(JSON.stringify({"t": "resume", "code": code, "token": token, "version": game_version(), "format":match_format}))
 				for m in _outbox:
 					ws.send_text(JSON.stringify(m))
 				_outbox.clear()
@@ -165,3 +176,6 @@ func _process(_d: float) -> void:
 					connect_server()
 			else:
 				ws = null
+				if ucla35 and not _outbox.is_empty():
+					_outbox.clear()
+					message.emit({"t":"error","msg":"Não foi possível conectar ao servidor do UCLA 3.5."})
