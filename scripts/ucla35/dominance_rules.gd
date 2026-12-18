@@ -53,6 +53,15 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 	var round_ends := turn >= 2 and turn % 2 == 0
 	var round_number := (turn >> 1) if round_ends else 0
 	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS and round_number not in skipped
+	var final_round: bool = round_number == CHECKPOINT_ROUNDS.back()
+	# The tie-break uses the full effective battlefield totals. Control-only
+	# rules such as Terra de Ninguem do not exclude a creature from this sum.
+	var tiebreak_power: Array = []
+	var end_power := [0, 0]
+	if final_round:
+		for field: Array in front_totals:
+			end_power[0] += int(field[0])
+			end_power[1] += int(field[1])
 	if checkpoint:
 		FieldModifiers.ignore_lowest(front_totals, board, effects)
 		FieldModifiers.ignore_lowest(raw_totals, board, effects, false)
@@ -62,8 +71,12 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 			counters[scorer] += 1
 		if scorer >= 0 and int(counters[scorer]) >= STARS_TO_WIN:
 			winner = scorer
-		elif round_number == CHECKPOINT_ROUNDS.back():
-			winner = 2 if counters[0] == counters[1] else (0 if counters[0] > counters[1] else 1)
+	if final_round and winner < 0:
+		if counters[0] != counters[1]:
+			winner = 0 if counters[0] > counters[1] else 1
+		else:
+			tiebreak_power = end_power
+			winner = 2 if end_power[0] == end_power[1] else (0 if end_power[0] > end_power[1] else 1)
 	for slot: Vector3i in units:
 		var unit: Dictionary = units[slot]
 		unit["damage"] = 0
@@ -88,7 +101,7 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 		if round_ends and live.has("temporary_power"):
 			unit["power"] = int(unit.power) - int(live.temporary_power)
 			live.erase("temporary_power")
-	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "checkpoint": checkpoint, "totals": front_totals, "raw_totals":raw_totals}
+	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "checkpoint": checkpoint, "totals": front_totals, "raw_totals":raw_totals, "tiebreak_power":tiebreak_power}
 
 ## Direct deployment checks control before paying and before the incoming Power exists.
 static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: String, effects: Array = []) -> Array[int]:
@@ -151,14 +164,14 @@ static func move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i
 	return true
 
 
-## Damage here always comes from effects: UCLA 3.5 has no combat damage.
+## Inabalável prevents damage outside duels, including ordinary spell and ability damage.
 static func _inabalavel(unit: Dictionary) -> bool:
 	var definition: Dictionary = unit.get("definition", {})
 	return unit.get("live", {}).get("keywords", definition.get("keywords", [])).has("inabalavel")
 
 
-static func damage_recipient(board: Dictionary, target: Vector3i) -> Vector3i:
-	if target.y >= FRONT_COUNT or not board.has(target) or _inabalavel(board[target]):
+static func damage_recipient(board: Dictionary, target: Vector3i, duel := false) -> Vector3i:
+	if duel or target.y >= FRONT_COUNT or not board.has(target) or _inabalavel(board[target]):
 		return target
 	for col in FieldModifiers.zone_capacity(target.y):
 		var guard := Vector3i(target.x, target.y, col)
@@ -170,7 +183,7 @@ static func damage_recipient(board: Dictionary, target: Vector3i) -> Vector3i:
 	return target
 
 
-## A shield cancels one hostile application to its bearer, not the entire effect.
+## A shield cancels one hostile non-area application, including a duel strike.
 static func consume_effect_shield(unit: Dictionary, hostile: bool) -> bool:
 	var live: Dictionary = unit.get("live", {})
 	if not hostile or not bool(live.get("shield", false)):
@@ -179,16 +192,16 @@ static func consume_effect_shield(unit: Dictionary, hostile: bool) -> bool:
 	return true
 
 
-static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0, hostile := true, permit_destroy := true) -> Dictionary:
+static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int, protect_lethal := false, bonus := 0, hostile := true, permit_destroy := true, duel := false, area := false) -> Dictionary:
 	if amount <= 0 or not board.has(target):
 		return {"target": target, "damage": 0}
-	var recipient := damage_recipient(board, target)
+	var recipient := damage_recipient(board, target, duel)
 	var unit: Dictionary = board[recipient]
 	if recipient != target:
 		unit.live["damage_guard_used"] = true
-	if _inabalavel(unit):
+	if not duel and _inabalavel(unit):
 		return {"target": recipient, "damage": 0}
-	if consume_effect_shield(unit, hostile):
+	if not area and consume_effect_shield(unit, hostile):
 		return {"target": recipient, "damage": 0, "shielded": true}
 	var marked := amount
 	unit["damage"] = int(unit.get("damage", 0)) + marked

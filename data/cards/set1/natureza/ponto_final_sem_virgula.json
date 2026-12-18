@@ -11,7 +11,7 @@
   "effects": [
     {
       "trigger": "on_play",
-      "action": "banish",
+      "action": "destroy",
       "target": "enemy_unit",
       "requires_markers": {
         "dot": "veneno",
@@ -19,7 +19,7 @@
       }
     }
   ],
-  "text": "Bane uma criatura inimiga à sua escolha com 3 ou mais marcadores de Veneno.",
+  "text": "Destrua um inimigo com 3+ de Veneno em qualquer zona.",
   "flavor": "Sem pausa, sem apelação.",
-  "unreleased": true
+  "ucla35_required_poison": 3
 }

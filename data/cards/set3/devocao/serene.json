@@ -10,7 +10,7 @@
   "cost": 4,
   "keywords": [],
   "art": "devocao/serene.webp",
-  "text": "Constante: seus aliados na mesma zona que Serene não podem ser destruídos.\nAo Ativar {instantaneo} (sacrifique esta Constante): neste turno, a próxima aliada que seria destruída sobrevive com 1 de Poder.",
+  "text": "Constante: Seus aliados aqui não podem ser destruídos fora de duelos ou Lutas.\nAo Ativar {instantaneo} (sacrifique esta Constante): neste turno, a próxima aliada que seria destruída sobrevive com 1 de Poder.",
   "element": "luz",
   "power": 3,
   "ucla35_activated": {

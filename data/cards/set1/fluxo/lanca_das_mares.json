@@ -13,10 +13,9 @@
       "trigger": "on_play",
       "action": "damage",
       "target": "any_unit",
-      "amount": 3
+      "amount": 1
     }
   ],
-  "text": "Causa 3 de dano a uma criatura à sua escolha.",
-  "flavor": "O mar também sabe furar.",
-  "unreleased": true
+  "text": "Cause 1 de dano a uma criatura em qualquer campo.",
+  "flavor": "O mar também sabe furar."
 }

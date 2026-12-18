@@ -22,7 +22,7 @@
   "art": "natureza/nicanor_lobo.webp",
   "transform_only": true,
   "effects": [],
-  "text": "Na Sua Manutenção: volta à forma humana se não for Lua Cheia.\n(Lua Cheia: o menor total de orbes permanentes entre os jogadores é um múltiplo positivo de 3.)",
+  "text": "No Início do Seu Turno: volta à forma humana se não for Lua Cheia.\n(Lua Cheia: o menor total de orbes permanentes entre os jogadores é um múltiplo positivo de 3.)",
   "moon_form": {
     "other": "nicanor"
   },

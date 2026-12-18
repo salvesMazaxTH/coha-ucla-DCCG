@@ -2,16 +2,15 @@
   "name": "Cruzada Pé-de-Chumbo",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "uncommon",
   "essence": "devocao",
   "art": "devocao/cruzada_pe_de_chumbo.webp",
   "cost": 3,
-  "atk": 3,
-  "hp": 3,
-  "keywords": ["provocacao"],
-  "effects": [],
+  "keywords": [],
   "text": "",
   "flavor": "Não corre, não recua e nunca perdeu o endereço do inimigo.",
-  "unreleased": true
+  "power": 4
 }

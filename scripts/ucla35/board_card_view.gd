@@ -10,6 +10,21 @@ var separate_inspection := false
 var show_board_readiness := false
 var is_battlefield_slot := false
 
+var ability_glow := false:
+	set(value):
+		if ability_glow != value:
+			ability_glow = value
+			queue_redraw()
+
+func _draw() -> void:
+	super._draw()
+	if not ability_glow:
+		return
+	# UCLA 1's activation color and four soft graduated edge bands.
+	var purple := Color("#c07bff")
+	for index in range(4, 0, -1):
+		draw_style_box(UI.box(Color.TRANSPARENT, 9, Color(purple, 0.12 + (4 - index) * 0.16), 2), Rect2(Vector2.ZERO, size).grow(index * 2.0))
+
 func _gui_input(event: InputEvent) -> void:
 	if separate_inspection and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		if event.pressed and occupied:

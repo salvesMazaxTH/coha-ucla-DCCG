@@ -47,8 +47,8 @@ static func _ally_protection_slot(slot: Vector3i, board: Dictionary) -> Vector3i
 			return source
 	return Vector3i(-1,-1,-1)
 
-static func is_protected(slot: Vector3i, effects: Array, board: Dictionary = {}) -> bool:
-	return _valid_slot(slot) and (_universal_protection(slot, effects, board) or _ally_protection_slot(slot, board).x >= 0)
+static func is_protected(slot: Vector3i, effects: Array, board: Dictionary = {}, duel := false) -> bool:
+	return _valid_slot(slot) and (_universal_protection(slot, effects, board) or (not duel and _ally_protection_slot(slot, board).x >= 0))
 
 ## Credit only a real source of the ally-only aura, never a field rule or universal protector.
 static func ally_prevention_source(slot: Vector3i, effects: Array, board: Dictionary) -> Vector3i:

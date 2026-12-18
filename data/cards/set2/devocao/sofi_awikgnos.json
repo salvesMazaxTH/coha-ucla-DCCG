@@ -27,6 +27,6 @@
       "action": "sofi_forecast", "target": "none"
     }
   ],
-  "text": "Ao Entrar: Você olha a mão do oponente e a carta do topo de cada deck.\nNa Manutenção do Oponente: Entre uma criatura morrer e um Líder sofrer dano, você prevê em segredo o que acontece primeiro, ou se nenhum dos dois acontece neste turno. No fim do turno, revele sua previsão. Se acertar, compre 2 cartas.",
+  "text": "Ao Entrar: Você olha a mão do oponente e a carta do topo de cada deck.\nNo Início do Turno do Oponente: Entre uma criatura morrer e um Líder sofrer dano, você prevê em segredo o que acontece primeiro, ou se nenhum dos dois acontece neste turno. No fim do turno, revele sua previsão. Se acertar, compre 2 cartas.",
   "unreleased": true
 }

@@ -17,7 +17,7 @@
       "amount": 2
     }
   ],
-  "text": "Dá 2 marcadores de Veneno a uma criatura inimiga à sua escolha.",
+  "text": "Dê 2 de Veneno a um inimigo em qualquer zona.",
   "flavor": "Ai. Mas só um pouquinho.",
-  "unreleased": true
+  "ucla35_poison_amount": 2
 }

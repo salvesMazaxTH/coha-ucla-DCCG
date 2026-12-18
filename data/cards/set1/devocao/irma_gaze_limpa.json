@@ -2,25 +2,23 @@
   "name": "Irmã Gaze-Limpa",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "uncommon",
   "essence": "devocao",
   "element": "luz",
   "art": "devocao/irma_gaze_limpa.webp",
   "cost": 4,
-  "atk": 2,
-  "hp": 5,
   "keywords": [],
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "heal_unit",
-      "target": "all_ally_units",
-      "amount": 2,
-      "cleanse": true
-    }
-  ],
-  "text": "Ao Entrar: todas as suas criaturas recuperam 2 de Vida e são purificadas (perdem Veneno, Queimadura e Sangramento).",
+  "text": "Ao Entrar: remova Veneno e Sangramento dos outros aliados daqui.",
   "flavor": "Cheira a álcool e a sermão, e funciona com os dois.",
-  "unreleased": true
+  "power": 3,
+  "ucla35_on_enter": [
+    {
+      "action": "cleanse_allies_here",
+      "target": "no_choice",
+      "amount": 0
+    }
+  ]
 }

@@ -124,7 +124,7 @@ func _available_values(cd: Dictionary, id: String, card_id: String) -> Array:
 		return []
 	if id == "property":
 		var props: Array = []
-		for pair in [["ucla35_activated","com habilidade ativada"],["ucla35_on_enter","com efeito ao entrar"],
+		for pair in [["ucla35_activated","com habilidade ativada"],["ucla35_on_enter","com efeito ao entrar"],["ucla35_on_field_arrival","com efeito ao entrar"],
 			["ucla35_on_move","com efeito ao mover"],["ucla35_rebirth","com efeito ao ser destruída"],["ucla35_on_destroyed","com efeito ao ser destruída"],["ucla35_on_ally_destroyed","com efeito ao ser destruído um aliado"],["ucla35_uses_death_power","com efeito contínuo"],["ucla35_edge_power_bonus","com efeito contínuo"],["ucla35_turn_end","com efeito no fim do turno"]]:
 			if cd.has(pair[0]):
 				props.append(pair[1])
@@ -135,6 +135,10 @@ func _available_values(cd: Dictionary, id: String, card_id: String) -> Array:
 			actions.append("Remoção")
 		if card_id in ["negacao_de_neraqa", "veto_do_limiar", "oferenda_ao_vazio"]:
 			actions.append("Anulação")
+		if cd.get("ucla35_on_field_arrival",{}).get("action") == "draw_on_enemy_arrival":
+			actions.append("Compra de cartas")
+		if cd.get("ucla35_activated",{}).get("action") == "naelthos_renewal":
+			actions.append_array(["Proteção","Fortalecimento"])
 		if cd.get("ucla35_on_ally_destroyed", {}).get("action") == "summon_skeleton":
 			actions.append("Invocação")
 		if cd.get("ucla35_on_destroyed", {}).get("action") == "revive_random_field":

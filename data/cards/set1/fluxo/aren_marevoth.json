@@ -7,17 +7,10 @@
   "essence": "fluxo",
   "element": "agua",
   "cost": 5,
-  "atk": 5,
-  "hp": 6,
-  "keywords": [
-    "escudo",
-    "sobrepujanca"
-  ],
+  "power": 4,
+  "keywords": ["escudo"],
   "art": "fluxo/aren_marevoth.webp",
-  "effects": [
-    {"trigger": "on_challenge", "action": "draw", "target": "own_leader", "amount": 1}
-  ],
-  "text": "Ao Ser Bloqueada: você compra 1 carta.",
-  "flavor": "Transfigurado pelas profundezas abissais.",
-  "unreleased": true
+  "ucla35_on_field_arrival": {"action":"draw_on_enemy_arrival","amount":1,"enemy_only":true},
+  "text": "Ao Entrar um Inimigo (1x por turno): se entrou neste campo, compre 1 carta.",
+  "flavor": "Transfigurado pelas profundezas abissais."
 }

@@ -497,8 +497,11 @@ func _ucla35_deck_ids() -> Array[String]:
 		return ids
 	_ucla35_deck_store.call("refresh_if_stale")
 	for row: Dictionary in _ucla35_deck_store.list():
-		var cards: Array = row.cards.keys()
-		if row.cards.values().any(func(count): return count != 1) or not cards.all(UCLA35_LOCAL_DECKS.is_playable) or not UCLA35_OPENING.validate_deck(cards,row.domains).is_empty():
+		var cards: Array[String] = []
+		for card_id in row.cards:
+			for i in int(row.cards[card_id]):
+				cards.append(String(card_id))
+		if not UCLA35_OPENING.validate_deck(cards,row.domains).is_empty():
 			continue
 		var names := PackedStringArray()
 		for domain in row.domains:
@@ -4362,7 +4365,7 @@ func _render_side() -> void:
 	var ph_t: String = phase_names.get(g.phase, g.phase)
 	if g.phase == "main":
 		ph_t = {
-			"upkeep": "Manutenção",
+			"upkeep": "Início do turno",
 			"draw": "Compra",
 			"main1": "Fase Principal 1",
 			"main2": "Fase Principal 2",
@@ -5214,8 +5217,8 @@ func _hint() -> String:
 		match g.step:
 			"upkeep":
 				if viewer == g.active:
-					return "Manutenção: só você tem prioridade. Jogue um Instantâneo ou passe para a compra."
-				return "Manutenção do oponente: você só recebe prioridade se houver algo na pilha."
+					return "Início do seu turno: só você tem prioridade. Jogue um Instantâneo ou passe para a compra."
+				return "Início do turno do oponente: você só recebe prioridade se houver algo na pilha."
 			"draw":
 				if viewer == g.active:
 					return "Compra: só você tem prioridade. Jogue um Instantâneo ou passe para a Fase Principal 1."

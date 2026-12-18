@@ -13,10 +13,13 @@
       "trigger": "on_play",
       "action": "counter_unless_pay",
       "target": "enemy_stack",
-      "pay": 2
+      "pay": 2,
+      "text": "Anule um feitiço ou habilidade ativada inimiga na Pilha, a menos que o oponente pague (2)."
     }
   ],
-  "text": "Anula um feitiço, habilidade ou efeito inimigo na pilha, a menos que o controlador dele pague 2 orbes de Momentum.",
+  "text": "Anule um feitiço ou habilidade ativada inimiga na Pilha, a menos que o oponente pague (2).",
   "flavor": "",
-  "unreleased": true
+  "ucla35_counter": {
+    "unless_pay": 2
+  }
 }

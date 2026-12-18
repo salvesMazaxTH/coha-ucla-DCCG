@@ -15,6 +15,6 @@
   ],
   "art": "devocao/aldren_bastiao_dos_vivos.webp",
   "ucla35_damage_guard": true,
-  "text": "Constante: a cada turno, o primeiro dano a outro aliado daqui é causado a Aldren.",
+  "text": "Constante: a cada turno, o primeiro dano fora de duelo a outro aliado daqui é causado a Aldren.",
   "flavor": "A ponte caiu. Aldren ficou."
 }

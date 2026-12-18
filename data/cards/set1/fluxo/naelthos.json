@@ -3,50 +3,16 @@
   "set": 1,
   "type": "unit",
   "rarity": "champion",
-  "tribe": [
-    "merfolk"
-  ],
+  "tribe": ["merfolk"],
   "essence": "fluxo",
   "element": "agua",
   "cost": 5,
-  "atk": 4,
-  "hp": 7,
-  "keywords": [
-    "provocacao",
-    "regeneracao"
-  ],
+  "power": 5,
   "art": "fluxo/naelthos.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "heal_leader",
-      "target": "own_leader",
-      "amount": 3
-    }
+  "ucla35_on_enter": [
+    {"action":"ready_exhausted_reserve_ally","target":"unready_reserve_ally","amount":1}
   ],
-  "activated": {
-    "cost": 3,
-    "speed": "lento",
-    "once_per_turn": true,
-    "effects": [
-      {
-        "action": "heal_leader",
-        "target": "own_leader",
-        "amount": 2
-      },
-      {
-        "action": "heal_unit",
-        "target": "all_ally_units",
-        "amount": 2
-      },
-      {
-        "action": "buff",
-        "target": "self",
-        "hp": 1
-      }
-    ]
-  },
-  "text": "Ao Entrar: seu Líder recupera 3 de Vida.\nAo Ativar (3) {lento} (1x por turno): seu Líder e cada criatura aliada recuperam 2 de Vida; esta criatura ganha +1 de Vida permanente.",
-  "flavor": "O mar sempre retorna.",
-  "unreleased": true
+  "ucla35_activated": {"action":"naelthos_renewal","speed":"instantaneo","cost":2},
+  "text": "Ao Entrar: apronte outro aliado exaurido na sua Retaguarda.\nAo Ativar (2) {instantaneo} (exaure): limpe o dano e remova 1 Veneno e 1 Sangramento de cada aliado aqui. Naelthos recebe +1 de Poder permanente.",
+  "flavor": "O mar sempre retorna."
 }

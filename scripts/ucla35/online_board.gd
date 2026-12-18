@@ -37,9 +37,9 @@ static func snapshot(board: Control, seat: int) -> Dictionary:
 	return {"board":public_board, "players":players, "active":int(opening.active)^seat, "first":int(opening.first)^seat, "turn":opening.turn,
 		"holder":int(board._priority.holder)^seat if board._priority.holder >= 0 else -1, "stack":stack,
 		"pre_end":board._priority.combat_requested, "settling":board._priority.combat_running or board._combat_busy,
-		"pending":Wire.relative_item(pending, seat),
+		"pending":Wire.relative_item(pending, seat), "duel_turn":board._duel_turn,
 		"winner":winner^seat if winner in [0,1] else winner,
-		"stars": relative_pair(board._stars,seat), "temp":relative_pair(board._temp_orbs,seat),
+		"stars": relative_pair(board._stars,seat), "tiebreak_power":relative_pair(board._tiebreak_power,seat) if board._tiebreak_power.size() == 2 else [], "temp":relative_pair(board._temp_orbs,seat),
 		"filled":relative_pair(board._filled,seat), "max_orbs":relative_pair(board._max_orbs,seat),
 		"effects":board._field_rotation.active_effects, "skipped":board._skipped_star_rounds,
 		"star_blocks":relative_pair(board._star_block_through_round,seat),
@@ -62,6 +62,13 @@ static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
 	var pending: bool = not board._pending_enter_target.is_empty()
 	var target: Variant = Wire.decode_target(m.get("target"), seat)
 	match m.get("a", ""):
+		"duel":
+			var source: Variant = Wire.decode_target(m.get("source"), seat)
+			return not pending and source is Vector3i and source.x == seat and board._declare_duel(source)
+		"duel_block":
+			return pending and (target is Vector3i and target.x == seat and board._finish_duel_block(seat, target) or target is int and target == -1 and board._finish_duel_block(seat))
+		"counter_tax":
+			return pending and m.get("pay") is bool and board._finish_counter_tax(seat, m.pay)
 		"choose":
 			return pending and target is Vector3i and board._choose_enter_target(target)
 		"continue":
@@ -85,5 +92,6 @@ static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
 			var source: Variant = Wire.decode_target(m.get("source"), seat)
 			return not pending and source is Vector3i and source.x == seat and target is Vector3i and board._move_unit(source, target)
 		"activate":
-			return not pending and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power"] and board._activate_local_ability(seat,m.ability)
+			var source: Variant = Wire.decode_target(m.get("source"), seat)
+			return not pending and source is Vector3i and source.x == seat and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal"] and board._activate_local_ability(seat,m.ability,source)
 	return false

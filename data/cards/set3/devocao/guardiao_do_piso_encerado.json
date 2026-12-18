@@ -9,20 +9,10 @@
   "essence": "devocao",
   "element": "luz",
   "cost": 2,
-  "atk": 2,
-  "hp": 2,
   "keywords": [],
   "art": "devocao/guardiao_do_piso_encerado.webp",
-  "effects": [
-    {
-      "trigger": "on_turn_start",
-      "action": "put_counters",
-      "target": "self",
-      "if": "source_unhurt",
-      "amount": 1
-    }
-  ],
-  "text": "Na Sua Manutenção: se estiver ileso, recebe 1 marcador +1/+1.",
+  "text": "No Início do Seu Turno: se estiver em um campo e sem dano, Veneno ou Sangramento, esta criatura recebe +1 de Poder permanente.",
   "flavor": "«Não pisa aí. Eu acabei de encerar.»",
-  "unreleased": true
+  "power": 2,
+  "ucla35_maintenance_field_growth": 1
 }

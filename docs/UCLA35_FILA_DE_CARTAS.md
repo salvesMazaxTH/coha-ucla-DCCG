@@ -23,7 +23,7 @@
 7. **Basílio, Regente das Bandeiras.** Mítica Devoção (6), Poder 2. Dobra o total do seu lado no campo em que está, para comparação, controle e Estrela. O placar continua exibindo a base e destaca o total efetivo. Não dobra o Poder individual.
 8. **Durvan, o Último Abrigo.** Épica Natureza (4), Poder 4. Impede destruição na zona em que está: ambos os lados num campo, ou apenas a própria Retaguarda. Criaturas com dano letal sobrevivem com Poder atual 0.
 9. **Pira-Mundo (7).** Feitiço Lento de Fúria. Escolha 2 de dano a todas as criaturas numa Retaguarda ou 3 a todas num campo. Mantém a arte original.
-10. **Serene (4), Poder 3.** Sua Constante impede destruição dos seus aliados na mesma zona, incluindo ela mesma. Sem Ao Entrar. Como custo de uma ativada instantânea, pode perder a Constante: até o fim do turno, a próxima aliada que seria destruída em qualquer zona sobrevive com 1 de Poder. Mover não devolve a Constante; sair de jogo e voltar reinicia a carta.
+10. **Serene (4), Poder 3.** Sua Constante impede destruição dos seus aliados na mesma zona, incluindo ela mesma, exceto em duelos e Lutas. Sem Ao Entrar. Como custo de uma ativada instantânea, pode perder a Constante: até o fim do turno, a próxima aliada que seria destruída em qualquer zona sobrevive com 1 de Poder. Mover não devolve a Constante; sair de jogo e voltar reinicia a carta.
 
 ## Próximas artes
 

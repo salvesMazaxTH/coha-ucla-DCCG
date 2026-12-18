@@ -9,34 +9,15 @@
   ],
   "essence": "devocao",
   "cost": 5,
-  "atk": 4,
-  "hp": 5,
-  "max_copies": 1,
-  "keywords": ["imunidade_trevas"],
+  "keywords": [],
   "art": "devocao/nerithia.webp",
-  "effects": [
-    {
-      "trigger": "on_challenge",
-      "action": "buff",
-      "target": "self",
-      "copy_atk": "highest_ally",
-      "temp": true
-    },
-    {
-      "trigger": "on_challenge",
-      "action": "heal_leader",
-      "target": "own_leader",
-      "amount": 3
-    },
-    {
-      "trigger": "on_death",
-      "action": "return_to_hand",
-      "target": "self_card",
-      "cost_increase": 2
-    }
-  ],
-  "text": "Única.\nAo Ser Bloqueada: até o fim do turno, copie o maior Ataque entre suas outras criaturas, se for maior que o dela. Seu Líder recupera 3 de Vida.\nAo Morrer: volta para a sua mão. Seu custo aumenta em 2.",
+  "text": "Ao Mover: ao chegar a um campo, iguale seu Poder ao do aliado mais forte daqui, se for maior, até a checagem.\nAo Ser Destruída: volte à mão.",
   "flavor": "Cada oração rezada por alguém é um degrau a menos que a separa do chão.",
-  "armor": 1,
-  "unreleased": true
+  "power": 4,
+  "ucla35_on_move": {
+    "action": "match_highest_power_here"
+  },
+  "ucla35_on_destroyed": {
+    "action": "return_self_to_hand"
+  }
 }

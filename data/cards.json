@@ -125,20 +125,20 @@
       "text": "O efeito acontece cada vez que a criatura causa dano de combate a uma criatura ou a um Líder (o golpe de um ataque ou de uma luta). Dano de efeitos não conta."
     },
     "on_turn_start": {
-      "name": "Na Sua Manutenção",
-      "text": "Dispara quando começa a sua Manutenção, antes da Compra."
+      "name": "No Início do Seu Turno",
+      "text": "Dispara no início do seu turno."
     },
     "on_opp_forecast": {
-      "name": "Na Manutenção do Oponente",
-      "text": "Dispara quando começa a Manutenção do oponente, antes dos demais efeitos de Manutenção."
+      "name": "No Início do Turno do Oponente",
+      "text": "Dispara no início do turno do oponente."
     },
     "on_opp_upkeep": {
-      "name": "Na Manutenção do Oponente",
-      "text": "Dispara quando começa a Manutenção do oponente, antes da Compra."
+      "name": "No Início do Turno do Oponente",
+      "text": "Dispara no início do turno do oponente."
     },
     "on_upkeep": {
-      "name": "Na Sua Manutenção",
-      "text": "Dispara quando começa a sua Manutenção, antes da Compra."
+      "name": "No Início do Seu Turno",
+      "text": "Dispara no início do seu turno."
     },
     "on_turn_end": {
       "name": "No Fim do Seu Turno",
@@ -446,7 +446,7 @@
     },
     "escudo": {
       "name": "Escudo",
-      "text": "Bloqueia o próximo efeito hostil que afetaria esta criatura e se desfaz."
+      "text": "Bloqueia o próximo golpe de duelo ou efeito inimigo que não seja em área e se desfaz."
     },
     "escudo_magico": {
       "name": "Escudo Mágico",
@@ -462,7 +462,7 @@
     },
     "inabalavel": {
       "name": "Inabalável",
-      "text": "Esta criatura não recebe dano."
+      "text": "Esta criatura só recebe dano em duelos, inclusive em Lutas causadas por cartas."
     },
     "indestrutivel": {
       "name": "Indestrutível",
