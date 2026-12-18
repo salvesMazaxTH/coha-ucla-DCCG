@@ -462,7 +462,7 @@
     },
     "inabalavel": {
       "name": "Inabalável",
-      "text": "Esta criatura só sofre dano de combate."
+      "text": "Esta criatura não recebe dano."
     },
     "indestrutivel": {
       "name": "Indestrutível",

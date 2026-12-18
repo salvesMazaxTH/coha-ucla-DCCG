@@ -4,12 +4,15 @@ const FRONT_COUNT := 3
 const MIDDLE_FIELD := 2
 const RESERVE := 3
 const CAPACITY := 5
-const CENTER := 2
+const MIDDLE_CAPACITY := 3
 
 static func zone_capacity(zone: int) -> int:
 	if zone < 0 or zone > RESERVE:
 		return 0
-	return 2 if zone == MIDDLE_FIELD else CAPACITY
+	return MIDDLE_CAPACITY if zone == MIDDLE_FIELD else CAPACITY
+
+static func is_middle_column(slot: Vector3i) -> bool:
+	return _valid_slot(slot) and slot.y < FRONT_COUNT and slot.z == (zone_capacity(slot.y) >> 1)
 
 static func _effect(zone: int, effects: Array) -> String:
 	return String(effects[zone]) if zone >= 0 and zone < mini(MIDDLE_FIELD, effects.size()) else ""
@@ -26,19 +29,32 @@ static func count_on_side(board: Dictionary, seat: int, zone: int) -> int:
 		count += int(board.has(Vector3i(seat, zone, column)))
 	return count
 
-static func is_protected(slot: Vector3i, effects: Array, board: Dictionary = {}) -> bool:
-	if not _valid_slot(slot):
-		return false
+static func _universal_protection(slot: Vector3i, effects: Array, board: Dictionary) -> bool:
 	if _effect(slot.y, effects) == "sanctuary":
 		return true
 	for seat in 2:
 		if slot.y == RESERVE and seat != slot.x:
 			continue
 		for col in zone_capacity(slot.y):
-			var source: Dictionary = board.get(Vector3i(seat,slot.y,col), {})
-			if constant_value(source, "ucla35_zone_indestructible") or (seat == slot.x and constant_value(source, "ucla35_ally_indestructible")):
+			if constant_value(board.get(Vector3i(seat,slot.y,col), {}), "ucla35_zone_indestructible"):
 				return true
 	return false
+
+static func _ally_protection_slot(slot: Vector3i, board: Dictionary) -> Vector3i:
+	for col in zone_capacity(slot.y):
+		var source := Vector3i(slot.x, slot.y, col)
+		if constant_value(board.get(source, {}), "ucla35_ally_indestructible"):
+			return source
+	return Vector3i(-1,-1,-1)
+
+static func is_protected(slot: Vector3i, effects: Array, board: Dictionary = {}) -> bool:
+	return _valid_slot(slot) and (_universal_protection(slot, effects, board) or _ally_protection_slot(slot, board).x >= 0)
+
+## Credit only a real source of the ally-only aura, never a field rule or universal protector.
+static func ally_prevention_source(slot: Vector3i, effects: Array, board: Dictionary) -> Vector3i:
+	if not _valid_slot(slot) or _universal_protection(slot, effects, board):
+		return Vector3i(-1,-1,-1)
+	return _ally_protection_slot(slot, board)
 
 static func total_multiplier(board: Dictionary, zone: int, seat: int) -> int:
 	if zone not in range(FRONT_COUNT):
@@ -79,7 +95,7 @@ static func power_bonus(board: Dictionary, slot: Vector3i, effects: Array) -> in
 	var inherent := _inherent_bonus(unit, slot)
 	match _effect(slot.y, effects):
 		"center_neighbors":
-			if slot.z == CENTER:
+			if is_middle_column(slot):
 				return inherent + int(board.has(slot + Vector3i(0, 0, -1))) + int(board.has(slot + Vector3i(0, 0, 1)))
 		"ready_edges":
 			var live: Dictionary = board[slot].get("live", {})

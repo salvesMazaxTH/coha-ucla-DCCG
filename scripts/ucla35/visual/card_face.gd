@@ -435,6 +435,14 @@ static func corner_stat_color(current: int, printed: int, has_damage := false, l
 	var favorable := current < printed if lower_is_better else current > printed
 	return Color("#69ed8a") if favorable else Color("#ff625b")
 
+## Shared by the full face in a match and the native deck builder.
+static func draw_full_face_stats(canvas: CanvasItem, face_size: Vector2, cost: int, printed_cost: int, show_power: bool, power: int, printed_power: int, damage_marked := 0) -> void:
+	var stretch := face_size / BASE
+	var badge_scale := minf(stretch.x, stretch.y)
+	draw_gem(canvas, "orb", Vector2(14, 14) * stretch, 13 * badge_scale, LegacyPalette.MOMENTUM, str(cost), corner_stat_color(cost, printed_cost, false, true), badge_scale)
+	if show_power:
+		draw_power_badge(canvas, Vector2(106, 14) * stretch, 13.65 * badge_scale, power, corner_stat_color(power, printed_power, damage_marked > 0))
+
 func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _rules: String, definition: Dictionary, _show_name: bool, _status: String, damage_marked: int = 0) -> void:
 	# The original renderer uses a 120 x 170 canvas. Scale it to the slot.
 	var sx := size.x / BASE.x
@@ -476,7 +484,9 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	var uvs := PackedVector2Array()
 	for p in _art_window:
 		uvs.append((source.position + (p - art.position) / k) / ts)
-	draw_polygon(_art_window, PackedColorArray([Color.WHITE]), uvs, texture)
+	# Extra readiness tint only affects the portrait; keep the Power badge readable.
+	var art_brightness := float(definition.get("board_art_brightness", 1.0)) if board_power_only else 1.0
+	draw_polygon(_art_window, PackedColorArray([Color(art_brightness, art_brightness, art_brightness, 1.0)]), uvs, texture)
 	if not board_power_only:
 		_draw_full_art_shading(art, 1)
 	var outline := Geometry2D.offset_polygon(_art_window, 0.5)[0]
@@ -511,13 +521,8 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 			call_deferred("_set_champion_gem_layer", false)
 		return
 	_draw_full_art_name(title, size, trim)
-	var printed_cost := int(definition.get("cost", cost))
-	var cost_color := corner_stat_color(cost, printed_cost, false, true)
-	draw_gem(self, "orb", Vector2(14 * sx, 14 * sy), 13 * badge_scale, LegacyPalette.MOMENTUM, str(cost), cost_color, badge_scale)
-	if String(definition.get("type", "creature")) == "creature" and not definition.get("hide_unassigned_power", false):
-		var printed_power := int(definition.get("printed_power", definition.get("power", power)))
-		var power_color := corner_stat_color(power, printed_power, damage_marked > 0)
-		draw_power_badge(self, Vector2(106 * sx, 14 * sy), 13.65 * badge_scale, power, power_color)
+	var show_power := String(definition.get("type", "creature")) == "creature" and not bool(definition.get("hide_unassigned_power", false))
+	draw_full_face_stats(self, size, cost, int(definition.get("cost", cost)), show_power, power, int(definition.get("printed_power", definition.get("power", power))), damage_marked)
 
 	draw_set_transform(Vector2.ZERO, 0, Vector2(sx, sy))
 	var rarity := String(definition.get("rarity", "common"))

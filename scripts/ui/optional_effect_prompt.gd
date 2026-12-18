@@ -12,7 +12,8 @@ var _skip: Button
 
 
 func setup(card_id: String, detail: String, callback: Callable, instance: Dictionary = {},
-		title := "EFEITO OPCIONAL", can_activate := true, can_skip := true, commander_rules := false, view_table: Button = null) -> VBoxContainer:
+		title := "EFEITO OPCIONAL", can_activate := true, can_skip := true, commander_rules := false, view_table: Button = null,
+		accept_label := "ATIVAR EFEITO", skip_label := "PULAR EFEITO") -> VBoxContainer:
 	name = "OptionalEffectPrompt"
 	_answered = callback
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,8 +40,8 @@ func setup(card_id: String, detail: String, callback: Callable, instance: Dictio
 	column.add_child(_label(title, "title_bold", 28, UITheme.GOLD_LIGHT, 5))
 	if not detail.strip_edges().is_empty():
 		column.add_child(_label(CommanderWording.render(detail, commander_rules), "bold", 23, UITheme.TEXT, 2))
-	_accept = _choice_button("ATIVAR EFEITO", true, can_activate)
-	_skip = _choice_button("PULAR EFEITO", false, can_skip)
+	_accept = _choice_button(accept_label, true, can_activate)
+	_skip = _choice_button(skip_label, false, can_skip)
 	column.add_child(_accept)
 	column.add_child(_skip)
 	if view_table != null:

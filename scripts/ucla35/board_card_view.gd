@@ -49,6 +49,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 	else:
 		var face := definition.duplicate()
 		face["board_power_only"] = show_board_readiness
+		face["board_art_brightness"] = 0.65 if show_board_readiness and bool(live.get("summoning_sick", false)) else 1.0
 		face["battlefield_power_scale"] = 1.25 if is_battlefield_slot else 1.0
 		face["visual_statuses"] = {"poison": int(live.get("poison", 0)), "bleeding": int(live.get("bleeding", 0))}
 		var keywords: Array = face.get("keywords", [])

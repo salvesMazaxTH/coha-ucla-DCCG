@@ -2,28 +2,24 @@
   "name": "Capitã Boné-de-Lado",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
-  "rarity": "uncommon",
+  "tribe": [
+    "humano"
+  ],
+  "rarity": "epic",
   "essence": "furia",
   "cost": 3,
-  "atk": 3,
-  "hp": 2,
-  "keywords": [
-    "rompante"
-  ],
+  "keywords": [],
   "art": "furia/capita_bone_de_lado.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "buff",
-      "target": "other_ally_units",
-      "atk": 1,
-      "temp": true
-    }
-  ],
-  "text": "Ao Entrar: concede +1 de Ataque neste turno às suas outras criaturas.",
+  "text": "Ao Entrar: conceda +1 de Poder permanente a até dois aliados no mesmo campo.",
   "flavor": [
     "Boné torto, plano reto: pra frente!"
   ],
-  "unreleased": true
+  "power": 2,
+  "ucla35_on_enter": [
+    {
+      "action": "captain_rally",
+      "target": "captain_allies",
+      "amount": 1
+    }
+  ]
 }

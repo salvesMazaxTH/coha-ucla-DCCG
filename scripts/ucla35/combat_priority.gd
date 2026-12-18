@@ -21,12 +21,18 @@ func can_cast(seat: int, speed: String) -> bool:
 		return false
 	var kind := speed.to_lower().strip_edges().replace("á", "a").replace("â", "a")
 	if not stack.is_empty():
-		return kind == "instantaneo"
+		return kind == "instantaneo" and not _automatic_stack_top()
 	if combat_running:
 		return false
 	if combat_requested:
 		return seat != active and kind in ["rapido", "instantaneo"]
 	return seat == active and kind in ["lento", "rapido", "instantaneo"]
+
+## Only cast spells and activated abilities open stack response priority.
+## Automatic entries still resolve in stack order; the board skips both passes.
+func _automatic_stack_top() -> bool:
+	var item: Dictionary = stack.back()
+	return bool(item.get("unit_play", false)) or bool(item.get("automatic_trigger", false))
 
 func play(seat: int, speed: String, item: Dictionary) -> bool:
 	if not can_cast(seat, speed):
@@ -37,7 +43,9 @@ func play(seat: int, speed: String, item: Dictionary) -> bool:
 	return true
 
 func queue_trigger(item: Dictionary) -> void:
-	_push_item(item)
+	var automatic := item.duplicate()
+	automatic["automatic_trigger"] = true
+	_push_item(automatic)
 	holder = active
 	_passed_on_stack = false
 

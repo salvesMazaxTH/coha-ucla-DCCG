@@ -11,7 +11,7 @@
   "power": 2,
   "keywords": [],
   "art": "trevas/nesra_ladra_de_juramentos.webp",
-  "text": "Ao Entrar: roube uma Constante de um inimigo aleatório nos campos.\nAo Mover: se moveu para um campo, você pode trocar sua Constante com a de um inimigo nos campos.",
+  "text": "Ao Entrar: roube uma Constante de um inimigo aleatório nos campos.\nAo Mover: se moveu para um campo, você pode trocar sua Constante com a de um inimigo aqui.",
   "flavor": "Há promessas que mudam de dono.",
   "ucla35_on_enter": [
     {

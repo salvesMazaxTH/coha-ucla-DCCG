@@ -144,6 +144,7 @@ static func make() -> Theme:
 	# A safe default for direct PrimaryButton users; UI helpers select Cinzel for unaccented text.
 	t.set_font("font", "PrimaryButton", font("plate_name"))
 	t.set_font_size("font_size", "PrimaryButton", 17)
+	UITheme.apply_ucla35_button_palette(t)
 	# BlueButton / BlueSkipButton: the big "ATIVAR EFEITO" / "PULAR EFEITO" pair of the optional-effect prompt.
 	_raised_button_styles(t, "BlueButton", Color("#2f7fe0"), Color("#8cc4ff"), Color("#164a96"))
 	_raised_button_styles(t, "BlueSkipButton", Color("#1e3a66"), Color("#5f86bf"), Color("#0f2140"))

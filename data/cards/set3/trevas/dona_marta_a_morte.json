@@ -11,9 +11,10 @@
   "cost": 5,
   "keywords": [],
   "art": "trevas/dona_marta_a_morte.webp",
-  "text": "Ao Entrar: destrua todas as criaturas de custo (1) ou (2) nos campos de batalha.",
+  "text": "Ao Entrar: destrua todas as criaturas de custo (1) ou (2) nos campos de batalha.\nAo Ativar {lento} (sacrifique outro aliado daqui): esta criatura recebe +1 de Poder permanente.",
   "flavor": "Sobe. O caminho é só de ida.",
   "power": 3,
+  "ucla35_activated": {"action": "marta_sacrifice_power", "speed": "lento", "cost": 0},
   "ucla35_on_enter": [
     {
       "action": "sweep_cheap_fields",

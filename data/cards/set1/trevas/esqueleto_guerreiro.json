@@ -3,17 +3,16 @@
   "set": 1,
   "type": "unit",
   "rarity": "uncommon",
-  "token": true,
-  "tribe": ["morto_vivo"],
+  "tribe": [
+    "morto_vivo"
+  ],
   "essence": "trevas",
   "element": "sombra",
   "cost": 0,
-  "atk": 1,
-  "hp": 1,
-  "keywords": ["provocacao"],
+  "keywords": [],
   "art": "trevas/esqueleto_guerreiro.webp",
-  "effects": [],
-  "text": "Ficha: não vai para o cemitério ao morrer.",
+  "text": "",
   "flavor": "Não precisa de carne para golpear.",
-  "unreleased": true
+  "power": 1,
+  "undraftable": true
 }

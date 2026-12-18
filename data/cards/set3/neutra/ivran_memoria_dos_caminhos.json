@@ -1,0 +1,19 @@
+{
+  "name": "Ívran, Memória dos Caminhos",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "neutra",
+  "tribe": [
+    "demihumano"
+  ],
+  "cost": 6,
+  "power": 4,
+  "keywords": [],
+  "art": "neutra/ivran_memoria_dos_caminhos.webp",
+  "text": "Ao Mover: repita o Ao Entrar de cada aliado na zona de destino.",
+  "flavor": "Algumas chegadas deixam pegadas. Outras, ecos.",
+  "ucla35_on_move": {
+    "action": "echo_allied_arrivals_in_zone"
+  }
+}

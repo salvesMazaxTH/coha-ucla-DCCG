@@ -1,12 +1,12 @@
 extends RefCounted
 ## Shared trigger vocabulary for the physical card and its detail overlay.
-const TRIGGER_PATTERN := r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Atingir o Jogador Inimigo|Ao Início do Turno do Oponente|Ao Início do Turno|Ao Entrar em Confronto|Ao Entrar|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):"
+const TRIGGER_PATTERN := r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Atingir o Jogador Inimigo|Ao Início do Turno do Oponente|Ao Início do Turno|Ao Entrar em Confronto|Ao Entrar um Aliado|Ao Entrar um Inimigo|Ao Entrar|Ao Mover|Ao Ser Destruído um Aliado|Ao Ser Destruída|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):"
 const KEYWORD_COLOR := Color("#ffe7a0")
 const TRIGGER_COLOR := Color("#ff9a4a")
 const KEYWORD_NAMES := {
 	"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante",
 	"maestria": "Maestria", "toque_letal": "Toque Letal", "roubo_de_vida": "Roubo de Vida",
-	"salvaguarda": "Salvaguarda", "escudo": "Escudo", "escudo_magico": "Escudo Mágico",
+	"salvaguarda": "Salvaguarda", "escudo": "Escudo", "inabalavel": "Inabalável", "escudo_magico": "Escudo Mágico",
 	"indestrutivel": "Indestrutível", "regeneracao": "Regeneração",
 	"repulsao": "Repulsão", "voo": "Voo", "rapidez": "Rapidez", "critico": "Crítico",
 }
@@ -32,12 +32,21 @@ static func collect(definition: Dictionary) -> Array[Dictionary]:
 	var rapidez := int(definition.get("rapidez", 0))
 	if rapidez > 0:
 		_append(tags, seen, "Rapidez %d" % rapidez, KEYWORD_COLOR)
-	for found in triggers().search_all(String(definition.get("rules_text", ""))):
-		_append(tags, seen, found.get_string(1), TRIGGER_COLOR)
+	for label: String in printed_triggers(definition):
+		_append(tags, seen, label, TRIGGER_COLOR)
 	# UCLA 2 also prints Constante for continuous abilities that have no timing hook.
 	if definition.has("conditional_power_bonus") or definition.has("power_per_own_graveyard_creature"):
 		_append(tags, seen, "Constante", TRIGGER_COLOR)
 	return tags
+
+static func printed_triggers(definition: Dictionary) -> Array[String]:
+	var labels: Array[String] = []
+	var text := String(definition.get("rules_text", definition.get("text", "")))
+	for found in triggers().search_all(text):
+		var label := found.get_string(1)
+		if not labels.has(label):
+			labels.append(label)
+	return labels
 
 static func _append(tags: Array[Dictionary], seen: Dictionary, label: String, color: Color) -> void:
 	if seen.has(label.to_lower()):

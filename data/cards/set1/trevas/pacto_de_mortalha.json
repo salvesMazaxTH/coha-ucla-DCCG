@@ -8,21 +8,6 @@
   "cost": 4,
   "speed": "instantaneo",
   "art": "trevas/pacto_de_mortalha.webp",
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "sacrifice",
-      "target": "ally_unit",
-      "then": [
-        {
-          "action": "destroy",
-          "target": "enemy_unit",
-          "pick": true
-        }
-      ]
-    }
-  ],
-  "text": "Você sacrifica uma criatura aliada; destrói uma criatura inimiga à sua escolha.",
-  "flavor": "",
-  "unreleased": true
+  "text": "Sacrifique um aliado. Depois, destrua um inimigo em qualquer zona.",
+  "flavor": ""
 }

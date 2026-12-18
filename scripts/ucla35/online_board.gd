@@ -1,0 +1,89 @@
+extends RefCounted
+## The headless host runs the actual board rules. It only sends public state and each player's hand.
+const Wire := preload("res://scripts/ucla35/online_wire.gd")
+const PIRA := "pira_mundo"
+
+static func snapshot(board: Control, seat: int) -> Dictionary:
+	var opening: Dictionary = board._opening.snapshot()
+	var players: Array = []
+	for i in [seat, 1 - seat]:
+		var p: Dictionary = opening.players[i]
+		var hidden: Array = []
+		hidden.resize(p.hand.size())
+		players.append({"hand": p.hand if i == seat else hidden, "deck_count": p.deck.size()})
+	var public_board := {}
+	for slot: Vector3i in board._combat_board:
+		var unit: Dictionary = board._combat_board[slot]
+		var live: Dictionary = unit.live.duplicate(true)
+		if live.get("owner", -1) in [0, 1]:
+			live.owner = int(live.owner) ^ seat
+		public_board[Wire.point(slot, seat)] = {"id":board._catalog_id(unit.definition), "power": unit.power, "damage": unit.damage, "live":live}
+	var pending: Dictionary = board._pending_enter_target
+	if not pending.is_empty() and pending.source.x != seat:
+		pending = {"source":pending.source} # the opponent's selection details are not needed
+	var stack: Array = []
+	for item: Dictionary in board._priority.stack:
+		stack.append(Wire.relative_item(item, seat))
+	var winner: int = board._winner
+	var spell_fx: Array = []
+	for visual: Dictionary in board._online_public_fx:
+		var relative := Wire.relative_item(visual,seat)
+		if relative.get("source") is int and relative.source in [0,1]:
+			relative.source = int(relative.source) ^ seat
+		relative.targets = visual.targets.map(func(target): return Wire.point(target,seat))
+		if relative.event.get("reserve_seat",-1) in [0,1]:
+			relative.event.reserve_seat = int(relative.event.reserve_seat) ^ seat
+		spell_fx.append(relative)
+	return {"board":public_board, "players":players, "active":int(opening.active)^seat, "first":int(opening.first)^seat, "turn":opening.turn,
+		"holder":int(board._priority.holder)^seat if board._priority.holder >= 0 else -1, "stack":stack,
+		"pre_end":board._priority.combat_requested, "settling":board._priority.combat_running or board._combat_busy,
+		"pending":Wire.relative_item(pending, seat),
+		"winner":winner^seat if winner in [0,1] else winner,
+		"stars": relative_pair(board._stars,seat), "temp":relative_pair(board._temp_orbs,seat),
+		"filled":relative_pair(board._filled,seat), "max_orbs":relative_pair(board._max_orbs,seat),
+		"effects":board._field_rotation.active_effects, "skipped":board._skipped_star_rounds,
+		"star_blocks":relative_pair(board._star_block_through_round,seat),
+		"grave":relative_pair(board._graveyards,seat), "serene":relative_pair(board._serene_ward,seat),
+		"retreated":relative_pair(board._retreated_this_turn,seat), "veto":relative_pair(board._entry_veto,seat),
+		"next_deploy":relative_pair(board._next_unit_deploy_turn,seat), "incursion":relative_pair(board._incursion_deploy,seat),
+		"carried": [board._carried_move_power[seat], {}], "spell_fx":spell_fx}
+
+static func relative_pair(values: Array, seat: int) -> Array:
+	return [values[seat],values[1-seat]]
+
+static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
+	if board._combat_busy or board._winner >= 0 or board._priority.combat_running:
+		return false
+	if m.get("a") == "concede":
+		board._winner = 1 - seat
+		return true
+	if board._seat_in_control() != seat:
+		return false
+	var pending: bool = not board._pending_enter_target.is_empty()
+	var target: Variant = Wire.decode_target(m.get("target"), seat)
+	match m.get("a", ""):
+		"choose":
+			return pending and target is Vector3i and board._choose_enter_target(target)
+		"continue":
+			if pending:
+				return board._finish_enter_choice()
+			var offered: int = board._priority.offered_seat()
+			return board.pass_response(seat) if offered == seat else board.request_combat()
+		"play":
+			var index: Variant = m.get("index")
+			if pending or not index is int or index < 0 or index >= board._local_hand(seat).size():
+				return false
+			var id: String = board._local_hand(seat)[index]
+			if target is int and id == PIRA and seat == 1 and target in [3,4]:
+				target = 7 - target
+			var rush: bool = m.get("rush", false) == true
+			if rush and (not target is Vector3i or not board._can_choose_rush(seat,id)):
+				return false
+			var sacrifice: Variant = Wire.decode_target(m.get("sacrifice"), seat)
+			return board._play_local_card(seat,index,target,rush,sacrifice if sacrifice is Vector3i else Wire.VOID)
+		"move":
+			var source: Variant = Wire.decode_target(m.get("source"), seat)
+			return not pending and source is Vector3i and source.x == seat and target is Vector3i and board._move_unit(source, target)
+		"activate":
+			return not pending and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power"] and board._activate_local_ability(seat,m.ability)
+	return false

@@ -5,7 +5,7 @@ const FRONT_COUNT := FieldModifiers.FRONT_COUNT
 const MIDDLE_FIELD := FieldModifiers.MIDDLE_FIELD
 const RESERVE := FieldModifiers.RESERVE
 const CAPACITY := FieldModifiers.CAPACITY
-const CHECKPOINT_ROUNDS := [3, 5, 7, 9, 11]
+const CHECKPOINT_ROUNDS := [4, 6, 8, 10, 12]
 const STARS_TO_WIN := 3
 
 static func totals(board: Dictionary, effects: Array = [], multiplied := true) -> Array:
@@ -34,7 +34,16 @@ static func fields_controlled(front_totals: Array) -> Array[int]:
 			count[0 if field[0] > field[1] else 1] += 1
 	return count
 
-static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = []) -> Dictionary:
+static func checkpoint_scorer(board: Dictionary, effects: Array = []) -> int:
+	var projected := totals(board, effects)
+	FieldModifiers.ignore_lowest(projected, board, effects)
+	return _leading_seat(projected)
+
+static func _leading_seat(front_totals: Array) -> int:
+	var controlled := fields_controlled(front_totals)
+	return -1 if controlled[0] == controlled[1] else (0 if controlled[0] > controlled[1] else 1)
+
+static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = [], star_blocked_seats: Array = []) -> Dictionary:
 	var front_totals := totals(board, effects)
 	var raw_totals := totals(board, effects, false)
 	var counters := stars.duplicate()
@@ -47,9 +56,9 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 	if checkpoint:
 		FieldModifiers.ignore_lowest(front_totals, board, effects)
 		FieldModifiers.ignore_lowest(raw_totals, board, effects, false)
-		var fronts_won := fields_controlled(front_totals)
-		if fronts_won[0] != fronts_won[1]:
-			scorer = 0 if fronts_won[0] > fronts_won[1] else 1
+		var leader := _leading_seat(front_totals)
+		if leader >= 0 and leader not in star_blocked_seats:
+			scorer = leader
 			counters[scorer] += 1
 		if scorer >= 0 and int(counters[scorer]) >= STARS_TO_WIN:
 			winner = scorer
@@ -100,6 +109,8 @@ static func move_targets(board: Dictionary, source: Vector3i, effects: Array = [
 		return options
 	var unit: Dictionary = board[source]
 	var live: Dictionary = unit.get("live", {})
+	if bool(unit.get("definition", {}).get("ucla35_immovable", false)):
+		return options
 	if bool(live.get("poison_move_lock", false)) and int(live.get("poison", 0)) > 0:
 		return options
 	if bool(live.get("summoning_sick", false)) or bool(live.get("exhausted", false)):

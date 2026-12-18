@@ -2,25 +2,19 @@
   "name": "Cientista da Morte",
   "set": 1,
   "type": "unit",
-  "tribe": ["humano"],
+  "tribe": [
+    "humano"
+  ],
   "rarity": "epic",
   "essence": "trevas",
   "element": "sombra",
   "cost": 3,
-  "atk": 1,
-  "hp": 5,
   "keywords": [],
   "art": "trevas/cientista_da_morte.webp",
-  "effects": [
-    {
-      "trigger": "on_ally_death",
-      "not_token": true,
-      "action": "summon",
-      "target": "none",
-      "card": "esqueleto_guerreiro"
-    }
-  ],
-  "text": "Ao Morrer um Aliado (exceto ficha): invoca um Esqueleto Guerreiro (ficha 1/1 com Provocação).",
+  "text": "Ao Ser Destruído um Aliado: invoque um Esqueleto Guerreiro num espaço aliado aleatório daqui.",
   "flavor": "Todo experimento precisa de material.",
-  "unreleased": true
+  "power": 2,
+  "ucla35_on_ally_destroyed": {
+    "action": "summon_skeleton"
+  }
 }

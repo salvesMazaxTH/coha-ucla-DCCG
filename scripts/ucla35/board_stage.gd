@@ -17,6 +17,8 @@ const Dominance := preload("res://scripts/ucla35/dominance_rules.gd")
 const FieldRotation := preload("res://scripts/ucla35/battlefield_rotation.gd")
 const FieldModifiers := preload("res://scripts/ucla35/battlefield_modifiers.gd")
 const FieldLocationView := preload("res://scripts/ucla35/battlefield_location_view.gd")
+const OptionalEffectPrompt35 := preload("res://scripts/ui/optional_effect_prompt.gd")
+const IllustratedChoicePrompt35 := preload("res://scripts/ui/illustrated_choice_prompt.gd")
 const FieldPowerTracker := preload("res://scripts/ucla35/battlefield_power_tracker.gd")
 const CheckpointNotice := preload("res://scripts/ucla35/checkpoint_notice.gd")
 const StarScoreboard := preload("res://scripts/ucla35/star_scoreboard.gd")
@@ -36,7 +38,12 @@ const FIELD_WIDTHS := [530.0, 530.0, 316.0]
 const COLUMNS := 5
 const TIGER := "tigre_do_capim_alto"
 const FLOOD := "julgamento_da_era_afogada"
+const FLOOD_MAX_RETREATED := 2
 const DROWN := "afogar"
+const GLACIAL_BLOCK := "bloco_glacial"
+const SummonBurst := preload("res://scripts/ui/summon_burst.gd")
+const SHROUD := "pacto_de_mortalha"
+const OFFERING := "oferenda_ao_vazio"
 const DAMAGING_SPELLS := ["bola_de_fogo", "sentenca_do_badalo"]
 const VETO := "veto_do_limiar"
 const NERAQA := "negacao_de_neraqa"
@@ -55,6 +62,7 @@ var _canvas: Control
 var _slots: Dictionary = {}
 var _life: Array[Control] = [] # no avatars in the dominance experiment
 var _stars := [0, 0]
+var _star_block_through_round := [0, 0]
 var _checkpoint_label: Label
 var _star_board: Control
 var _field_totals: Array = []
@@ -64,6 +72,7 @@ var _field_location_views: Array[Control] = []
 var _field_rotation := FieldRotation.new()
 var _summon_rng := RandomNumberGenerator.new()
 var _field_retreat_spent := [false, false]
+var _retreated_this_turn := [0, 0]
 var _field_damage_spent := [false, false]
 var _first_arrival_spent := [[false, false], [false, false]]
 var _full_lane_was := [[false, false], [false, false]]
@@ -74,16 +83,20 @@ var _field_followups: Array[Dictionary] = []
 var _draining_field_followups := false
 var _reserve_totals: Array[Label] = []
 var _move_source := Vector3i(-1, -1, -1)
-var _rush_button: Button
-var _confirm_reserve_button: Button
+var _play_prompt := ""
+var _pira_mode := -1
+var _pira_picker: Control
+var _pira_key: Array = []
 var _activation_button: Button
 var _push_button: Button
 var _recover_button: Button
+var _marta_button: Button
+var _marta_activation_serial := 0
+const MARTA_POWER := "marta_sacrifice_power"
 var _survival_wards := [false, false]
 # Only bonuses explicitly marked as carried survive a return to hand/deck.
 var _carried_move_power: Array[Dictionary] = [{}, {}]
 var _played_card_this_turn := [false, false]
-var _rush_paid := false
 var _momentum_rows: Array[HBoxContainer] = []
 var _momentum_counts: Array[Label] = []
 var _deck_piles: Array[LeaderView.DeckPile] = []
@@ -111,6 +124,143 @@ var _response_provider: Callable
 var _pumping_priority := false
 var _local_play := false
 var _hotseat := false
+const OnlineWire := preload("res://scripts/ucla35/online_wire.gd")
+var _online_authority := false
+var _online_sender: Callable
+var _online_rev := -1
+var _online_awaiting := false
+var _online_link := false
+var _online_public_fx: Array[Dictionary] = []
+
+func _submit_online(action: String, fields := {}) -> bool:
+	if not _online_link or _online_awaiting:
+		return false
+	var m: Dictionary = fields.duplicate()
+	m.merge({"t":"act35","a":action,"rev":_online_rev})
+	_online_awaiting = true
+	_online_sender.call(m)
+	_refresh_local()
+	return true
+
+func set_online_link(up: bool) -> void:
+	_online_link = up
+	_online_awaiting = false
+	_refresh_local()
+
+func set_online_snapshot(state: Dictionary) -> void:
+	var old_board := _combat_board
+	var new_board := {}
+	for pos: Vector3i in state.board:
+		var unit: Dictionary = state.board[pos]
+		new_board[pos] = {"definition":CardDB.card(String(unit.id)), "power":int(unit.power),"damage":int(unit.damage),"live":unit.live}
+	var first_snapshot := _online_rev < 0
+	var fresh_revision := int(state.rev) > _online_rev
+	var old_stars := _stars
+	var old_turn: int = _opening._turn
+	_online_rev = int(state.rev)
+	_online_awaiting = false
+	_opening._players.clear()
+	for p: Dictionary in state.players:
+		var hidden_deck: Array = []
+		hidden_deck.resize(int(p.deck_count))
+		_opening._players.append({"deck":hidden_deck,"hand":p.hand,"life":STARTING_LIFE})
+	_opening._turn = int(state.turn)
+	_opening._active = int(state.active)
+	_opening._first = int(state.first)
+	_priority.active = int(state.active)
+	_priority.holder = int(state.holder)
+	_priority.stack.assign(state.stack)
+	_priority.combat_requested = bool(state.pre_end)
+	_priority.combat_running = bool(state.settling)
+	_pending_enter_target = state.pending
+	_winner = int(state.winner)
+	_stars = state.stars
+	_filled = state.filled
+	_max_orbs = state.max_orbs
+	_temp_orbs = state.temp
+	_field_rotation.active_effects.assign(state.effects)
+	for zone in Dominance.FRONT_COUNT:
+		_update_field_location(zone)
+	_skipped_star_rounds.assign(state.skipped)
+	_star_block_through_round = state.star_blocks
+	_graveyards = state.grave
+	_serene_ward.assign(state.serene)
+	_retreated_this_turn = state.retreated
+	_entry_veto.assign(state.veto)
+	_next_unit_deploy_turn.assign(state.next_deploy)
+	_incursion_deploy.assign(state.incursion)
+	_carried_move_power.assign(state.carried)
+	_selection = -1
+	_pira_mode = -1
+	_move_source = Vector3i(-1,-1,-1)
+	_clear_drag_ghost()
+	close_card_overlay()
+	var flights := []
+	var spent := {}
+	if not first_snapshot and DisplayServer.get_name() != "headless":
+		for pos: Vector3i in new_board:
+			var id := _catalog_id(new_board[pos].definition)
+			if old_board.has(pos) and _catalog_id(old_board[pos].definition) == id:
+				continue
+			var from := Vector3i(-1,-1,-1)
+			for prior: Vector3i in old_board:
+				if prior.x == pos.x and not spent.has(prior) and (not new_board.has(prior) or _catalog_id(new_board[prior].definition) != id) and _catalog_id(old_board[prior].definition) == id:
+					from = prior
+					spent[prior] = true
+					break
+			var origin := _stage_pose(_slots[from]) if from.x >= 0 else _hand_origin(pos.x,-1)
+			flights.append([pos,id,origin])
+		for prior: Vector3i in old_board:
+			if not spent.has(prior) and (not new_board.has(prior) or _catalog_id(old_board[prior].definition) != _catalog_id(new_board[prior].definition)):
+				var cross_wait := 0.0
+				if fresh_revision and state.get("spell_fx", []).any(func(fx): return fx.get("trigger") == "david_execution" and prior in fx.get("targets", [])):
+					cross_wait = 0.33
+				_animate_card_death(prior,old_board[prior],cross_wait)
+	_combat_board = new_board
+	_show_opening(_opening.snapshot())
+	_render_combat_snapshot(_combat_board,[])
+	var scorer := -1
+	for seat in 2:
+		if int(_stars[seat]) > int(old_stars[seat]) and not first_snapshot:
+			scorer = seat
+	_update_dominance_hud(scorer)
+	if not first_snapshot and old_turn != _opening._turn:
+		_present_checkpoint_notice(_opening._turn)
+	for flight in flights:
+		_play_ucla1_entry(flight[1],new_board[flight[0]].definition,flight[2],_slots[flight[0]])
+	if fresh_revision and not first_snapshot and DisplayServer.get_name() != "headless":
+		for visual: Dictionary in state.get("spell_fx",[]):
+			_play_online_spell_fx(visual)
+	_refresh_local()
+
+func _play_online_spell_fx(visual: Dictionary) -> void:
+	var id := String(visual.id)
+	var seat := int(visual.seat)
+	var trigger := String(visual.get("trigger","on_play"))
+	var source: Variant = visual.get("source",seat)
+	if trigger == "summon_landing":
+		for target: Vector3i in visual.targets:
+			if _catalog_id(_combat_board.get(target, {}).get("definition", {})) == id:
+				_play_summon_burst(id, target)
+		return
+	if trigger == "david_execution":
+		for target: Vector3i in visual.targets:
+			_play_david_execution_fx(target, bool(visual.event.get("immune", false)))
+		return
+	if trigger == "ally_destruction_prevented":
+		if source is Vector3i and _catalog_id(_combat_board.get(source, {}).get("definition", {})) == id:
+			_play_ally_prevention_glow(source)
+		return
+	if trigger == "on_play":
+		_play_ucla1_entry(id,CardDB.card(id),_hand_origin(seat,-1))
+	var targets: Array = visual.targets
+	var event: Dictionary = visual.event
+	# Match the original reveal-to-cast timing without delaying the authoritative game.
+	await get_tree().create_timer(0.38 if trigger == "on_play" else 0.05,false).timeout
+	if is_inside_tree():
+		play_card_effect_fx(id,trigger,source,targets,event)
+
+
 var _visible_seat := 0
 var _handoff: ColorRect
 var _handoff_label: Label
@@ -119,11 +269,13 @@ var _filled := [2, 2]
 var _temp_orbs := [0, 0]
 var _started_own_turn := [false, false]
 var _selection := -1
+var _offering_pick: Dictionary = {}
 var _ai_pending := false
 var _next_unit_deploy_turn: Array[int] = [-1, -1]
 var _incursion_deploy: Array[Dictionary] = [{}, {}]
 var _constant_rng := RandomNumberGenerator.new()
 var _entry_veto: Array[int] = [0, 0]
+var _entry_veto_through_turn: Array[int] = [0, 0]
 var _counter_panel: PanelContainer
 var _counter_title: Label
 var _counter_rows: VBoxContainer
@@ -139,6 +291,7 @@ var fx: Control
 var fx_casts
 var fx_shots
 var fx_executions
+var _fx_library
 var table_animator
 var _fx_locations: Array = []
 var _fx_reserve_seat := -1
@@ -220,7 +373,7 @@ func _create_location(location: int) -> void:
 	arena.position = origin + Vector2(0, 37)
 	arena.size = Vector2(field_width, 379)
 	_canvas.add_child(arena)
-	var pitch := 104.0 if capacity == 5 else 120.0
+	var pitch := 104.0 if capacity == FieldModifiers.CAPACITY else 100.0
 	var start_x := (field_width - ((capacity - 1) * pitch + 92.0)) * 0.5
 	for row in 2:
 		for column in capacity:
@@ -309,11 +462,9 @@ func _update_dominance_hud(scored: int = -1, counted_totals: Array = [], counted
 	var raw := counted_raw if counted_raw.size() == Dominance.FRONT_COUNT else Dominance.totals(_combat_board, _field_rotation.active_effects, false)
 	var leading_seat := -1
 	if active_checkpoint and counted_totals.is_empty():
-		var projected := totals.duplicate(true)
-		FieldModifiers.ignore_lowest(projected, _combat_board, _field_rotation.active_effects)
-		var controlled := Dominance.fields_controlled(projected)
-		if controlled[0] != controlled[1]:
-			leading_seat = 0 if controlled[0] > controlled[1] else 1
+		leading_seat = Dominance.checkpoint_scorer(_combat_board, _field_rotation.active_effects)
+		if leading_seat >= 0 and _star_block_through_round[leading_seat] == current_round:
+			leading_seat = -1
 	_star_board.set_at_stake(leading_seat)
 	for field in Dominance.FRONT_COUNT:
 		var labels := ["J1", "J2"] if _hotseat else ["VOCÊ", "OPONENTE"]
@@ -458,13 +609,14 @@ func _reset_graveyards() -> void:
 	for side in 2:
 		_refresh_graveyard(side)
 
-func _record_combat_deaths(before: Dictionary, after: Dictionary) -> void:
+func _record_combat_deaths(before: Dictionary, after: Dictionary, visual_delays: Dictionary = {}) -> void:
 	var dirty := [false, false]
+	var destroyed_by_side := [0, 0]
 	for slot: Vector3i in before:
 		if after.has(slot):
 			continue
 		var unit: Dictionary = before[slot]
-		_animate_card_death(slot, unit)
+		_animate_card_death(slot, unit, float(visual_delays.get(slot, 0.0)))
 		var definition: Dictionary = unit.get("definition", {})
 		if definition.get("token", false):
 			continue
@@ -476,6 +628,7 @@ func _record_combat_deaths(before: Dictionary, after: Dictionary) -> void:
 			owner = slot.x
 		_graveyards[owner].append(id)
 		if definition.get("type") == "unit":
+			destroyed_by_side[slot.x] += 1
 			var printed: Dictionary = CardDB.card(id)
 			_destroyed_printed_power += maxi(0, int(printed.get("power", 0)))
 		if bool(definition.get("ucla35_rebirth", false)) and not _rebirth_used[owner].has(id):
@@ -493,6 +646,14 @@ func _record_combat_deaths(before: Dictionary, after: Dictionary) -> void:
 				for _copy in copies:
 					_field_followups.append({"destroyed_action":death_effect.action,"seat":owner,"id":id,"amount":int(death_effect.get("amount",1))})
 		dirty[owner] = true
+	for source: Vector3i in after:
+		if destroyed_by_side[source.x] == 0:
+			continue
+		var bearer: Dictionary = after[source].definition
+		var listen: Dictionary = bearer.get("ucla35_on_ally_destroyed", {})
+		if listen.get("action") == "summon_skeleton":
+			for count in int(destroyed_by_side[source.x]):
+				_field_followups.append({"destroyed_action":"ally_destroyed_summon_skeleton","seat":source.x,"source":source,"id":_catalog_id(bearer)})
 	for side in 2:
 		if dirty[side]:
 			_refresh_graveyard(side)
@@ -583,6 +744,7 @@ func start_match(deck_a: Array, domains_a: Array, deck_b: Array, domains_b: Arra
 		_incursion_deploy = [{}, {}]
 		_constant_rng.seed = seed_value ^ 0x4E45535241
 		_entry_veto = [0, 0]
+		_entry_veto_through_turn = [0, 0]
 		_priority.reset(first)
 		_field_rotation.reset(seed_value, first)
 		_summon_rng.seed = seed_value ^ 0x5449474552
@@ -600,6 +762,7 @@ func start_match(deck_a: Array, domains_a: Array, deck_b: Array, domains_b: Arra
 		_carried_move_power = [{}, {}]
 		_show_opening(_opening.snapshot())
 		_stars = [0, 0]
+		_star_block_through_round = [0, 0]
 		_survival_wards = [false, false]
 		_serene_ward = [false, false]
 		_move_source = Vector3i(-1, -1, -1)
@@ -636,7 +799,12 @@ func end_turn() -> bool:
 	if _local_play:
 		_resolve_local_end_triggers(active_seat)
 	_played_card_this_turn = [false, false]
-	var result := Dominance.settle(_combat_board, _stars, int(_opening.snapshot().turn), _field_rotation.active_effects, active_seat, _skipped_star_rounds)
+	var turn := int(_opening.snapshot().turn)
+	var blocked: Array[int] = []
+	for seat in 2:
+		if _star_block_through_round[seat] == ((turn + 1) >> 1):
+			blocked.append(seat)
+	var result := Dominance.settle(_combat_board, _stars, turn, _field_rotation.active_effects, active_seat, _skipped_star_rounds, blocked)
 	_stars = result.stars
 	_winner = int(result.winner)
 	# Present the award against the marked Power that actually earned it.
@@ -918,25 +1086,6 @@ func _create_combat_button() -> void:
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx != null:
 		_combat_button.pressed.connect(Callable(sfx, "play").bind("ui_click"))
-	_rush_button = Button.new()
-	_rush_button.name = "PayRompante"
-	_rush_button.position = Vector2(1180, 752)
-	_rush_button.size = Vector2(232, 48)
-	_rush_button.toggle_mode = true
-	_rush_button.theme = UITheme.make()
-	_rush_button.toggled.connect(func(on: bool): _rush_paid = on; _refresh_local())
-	_rush_button.hide()
-	_canvas.add_child(_rush_button)
-	_confirm_reserve_button = Button.new()
-	_confirm_reserve_button.name = "ConfirmReservePlay"
-	_confirm_reserve_button.position = Vector2(1340, 752)
-	_confirm_reserve_button.size = Vector2(72, 48)
-	_confirm_reserve_button.text = "Jogar"
-	_confirm_reserve_button.theme = UITheme.make()
-	_confirm_reserve_button.theme_type_variation = "PrimaryButton"
-	_confirm_reserve_button.pressed.connect(func(): _play_selected_into_reserve())
-	_confirm_reserve_button.hide()
-	_canvas.add_child(_confirm_reserve_button)
 	_activation_button = Button.new()
 	_activation_button.name = "ActivateSerene"
 	_activation_button.position = Vector2(1180, 946)
@@ -964,6 +1113,16 @@ func _create_combat_button() -> void:
 	_recover_button.pressed.connect(func(): _activate_local_ability(_visible_seat, "recover_last_destroyed"))
 	_recover_button.hide()
 	_canvas.add_child(_recover_button)
+	_marta_button = Button.new()
+	_marta_button.name = "ActivateMarta"
+	_marta_button.position = Vector2(1180, 946)
+	_marta_button.size = Vector2(232, 48)
+	_marta_button.text = "Ativar Marta"
+	_marta_button.tooltip_text = "Sacrifique outro aliado da mesma zona. Marta recebe +1 de Poder permanente."
+	_marta_button.theme = UITheme.make()
+	_marta_button.pressed.connect(func(): _activate_local_ability(_visible_seat, MARTA_POWER))
+	_marta_button.hide()
+	_canvas.add_child(_marta_button)
 	_turn_hint = _label("", Vector2(1180, 883), 232, 18, UI.TEXT, "bold", HORIZONTAL_ALIGNMENT_CENTER)
 	_turn_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_combat_button.pressed.connect(_combat_button_pressed)
@@ -1003,13 +1162,13 @@ func _create_counter_picker() -> void:
 func _refresh_counter_picker(index: int, id: String, targets: Array) -> void:
 	if not is_instance_valid(_counter_panel):
 		return
-	var show := id in [NERAQA, PIRA] and index == _selection and _drag_index < 0 and not targets.is_empty()
+	var show := id in [NERAQA, OFFERING] and index == _selection and _drag_index < 0 and not targets.is_empty() and _offering_pick.is_empty()
 	_counter_panel.visible = show
 	if not show:
 		_counter_ui_key = []
 		return
 	var key := [_visible_seat, index, id, targets.duplicate()]
-	_counter_title.text = "PIRA-MUNDO: ESCOLHA A ZONA" if id == PIRA else "PILHA: ALVO DA NEGA\u00c7\u00c3O"
+	_counter_title.text = "PILHA: ALVO DA OFERENDA" if id == OFFERING else "PILHA: ALVO DA NEGA\u00c7\u00c3O"
 	if key == _counter_ui_key:
 		return
 	_counter_ui_key = key
@@ -1019,23 +1178,164 @@ func _refresh_counter_picker(index: int, id: String, targets: Array) -> void:
 	for sid: int in targets:
 		var button := Button.new()
 		button.custom_minimum_size.y = 32
-		if id == PIRA:
-			if sid < Dominance.FRONT_COUNT:
-				button.text = "%s  |  3 de dano" % ["Esquerda", "Direita", "Centro"][sid]
-			else:
-				button.text = "%s  |  2 de dano" % ("Sua Retaguarda" if sid - Dominance.FRONT_COUNT == _visible_seat else "Retaguarda inimiga")
-		else:
-			var item := _priority.stack_item(sid)
-			var name := String(CardDB.card(String(item.get("id", ""))).get("name", ""))
-			var price := _counter_extra(item)
-			button.text = "%s %s" % ["Habilidade:" if item.has("activated_action") else "Feiti\u00e7o:", name]
-			if price > 0:
-				button.text += " (+%d)" % price
+		var item := _priority.stack_item(sid)
+		var name := String(CardDB.card(String(item.get("id", ""))).get("name", ""))
+		var price := _counter_extra(item, id)
+		button.text = "%s %s" % ["Habilidade:" if item.has("activated_action") else "Feiti\u00e7o:", name]
+		if price > 0:
+			button.text += " (+%d)" % price
 		button.pressed.connect(_pick_counter_target.bind(index, sid))
 		_counter_rows.add_child(button)
 
+func _make_play_prompt(kind: String) -> PanelContainer:
+	var veil := _new_inspection_overlay(false)
+	_play_prompt = kind
+	veil.name = "CardPlayChoice"
+	veil.color = Color(0,0,0,0.84)
+	veil.z_index = 90
+	var middle := CenterContainer.new()
+	middle.size = STAGE_SIZE
+	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.add_child(middle)
+	var panel := PanelContainer.new()
+	var frame := UITheme.panel(14)
+	frame.set_content_margin_all(36)
+	frame.border_color = Color(UITheme.GOLD,0.6)
+	frame.shadow_size = 40
+	panel.add_theme_stylebox_override("panel",frame)
+	middle.add_child(panel)
+	return panel
+
+func _request_local_play(seat: int, index: int, target: Variant) -> bool:
+	if target is Vector3i and _offering_pick.get("seat") == seat and _offering_pick.get("index") == index:
+		return _play_local_card(seat, index, int(_offering_pick.sid), false, target)
+	if not _play_prompt.is_empty() or not _legal_targets(seat,index).has(target) or _animating_entry > 0:
+		return false
+	var id := String(_local_hand(seat)[index])
+	if target is Vector3i and _can_choose_rush(seat,id):
+		_selection = index
+		var extra := _rush_cost(id)
+		var panel := _make_play_prompt("rush")
+		var view := OptionalEffectPrompt35.new()
+		panel.add_child(view.setup(id,"Entre pronta e possa se mover neste turno.",
+			_confirm_rush_choice.bind(seat,index,id,target), {}, "ROMPANTE", true, true, false, null,
+			"Rompante (%d) - Pagar (%d)" % [extra,extra], "Jogar normalmente"))
+		return true
+	return _play_local_card(seat,index,target)
+
+func _confirm_rush_choice(pay: bool, seat: int, index: int, id: String, target: Vector3i) -> void:
+	if _play_prompt != "rush":
+		return
+	close_card_overlay()
+	var hand := _local_hand(seat)
+	if seat == _visible_seat and index >= 0 and index < hand.size() and String(hand[index]) == id and (not pay or _can_choose_rush(seat,id)):
+		_play_local_card(seat,index,target,pay)
+	_refresh_local()
+
+func _open_pira_modes(index: int) -> void:
+	if _visible_seat < 0 or _animating_entry > 0 or not _legal_targets(_visible_seat,index).has(0):
+		return
+	var hand := _local_hand(_visible_seat)
+	if index >= hand.size() or String(hand[index]) != PIRA:
+		return
+	_selection = index
+	_pira_mode = -1
+	_refresh_pira_zone_picker()
+	var panel := _make_play_prompt("pira")
+	var view := IllustratedChoicePrompt35.new()
+	var options := [
+		{"title":"Incendiar Retaguarda","detail":"Cause 2 de dano a todas as criaturas de uma Retaguarda."},
+		{"title":"Incendiar campo","detail":"Cause 3 de dano a todas as criaturas de um campo de batalha."}
+	]
+	panel.add_child(view.setup(PIRA,"ESCOLHA UM EFEITO","Depois, escolha a zona.",options,_choose_pira_mode.bind(index),_cancel_play_prompt))
+
+func _cancel_play_prompt() -> void:
+	close_card_overlay()
+	_pira_mode = -1
+	_selection = -1
+	_refresh_local()
+
+func _choose_pira_mode(mode: int, index: int) -> void:
+	if _play_prompt != "pira" or mode not in [0,1]:
+		return
+	close_card_overlay()
+	_selection = index
+	_pira_mode = mode
+	_refresh_local()
+
+func _pira_zone_rect(area: int) -> Rect2:
+	var zone := mini(area,Dominance.RESERVE)
+	var rect := Rect2()
+	for slot: Vector3i in _slots:
+		if slot.y != zone or (zone == Dominance.RESERVE and slot.x != area - Dominance.FRONT_COUNT):
+			continue
+		var card: Control = _slots[slot]
+		var pos := _canvas.get_global_transform_with_canvas().affine_inverse() * (card.get_parent() as Control).get_global_transform_with_canvas() * card.position
+		var box := Rect2(pos,card.size)
+		rect = box if not rect.has_area() else rect.merge(box)
+	return rect.grow(3)
+
+func _refresh_pira_zone_picker() -> void:
+	var hand := _local_hand(_visible_seat) if _visible_seat >= 0 else []
+	var show := _pira_mode >= 0 and _selection >= 0 and _selection < hand.size() and String(hand[_selection]) == PIRA and _play_prompt.is_empty()
+	var key := [_visible_seat,_selection,_pira_mode] if show else []
+	if key == _pira_key:
+		return
+	_pira_key = key
+	if is_instance_valid(_pira_picker):
+		_canvas.remove_child(_pira_picker)
+		_pira_picker.queue_free()
+		_pira_picker = null
+	if not show:
+		return
+	_pira_picker = Control.new()
+	_pira_picker.name = "PiraZonePicker"
+	_pira_picker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pira_picker.z_index = 50
+	_canvas.add_child(_pira_picker)
+	var choices := [3,4] if _pira_mode == 0 else [0,1,2]
+	for area: int in choices:
+		var zone_button := Button.new()
+		zone_button.name = "PiraZone%d" % area
+		var box := _pira_zone_rect(area)
+		zone_button.position = box.position
+		zone_button.size = box.size
+		zone_button.theme = UITheme.make()
+		zone_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var name := String(["ESQUERDA","DIREITA","CENTRO"][area]) if area < 3 else ("SUA RETAGUARDA" if area - 3 == _visible_seat else "RETAGUARDA INIMIGA")
+		zone_button.text = "%s  |  %d DANO" % [name,3 if area < 3 else 2]
+		zone_button.add_theme_stylebox_override("normal",UITheme.box(Color("#30150899"),8,Color("#f5b454"),2))
+		zone_button.add_theme_stylebox_override("hover",UITheme.box(Color("#532109cc"),8,Color("#ffde96"),3))
+		zone_button.add_theme_font_override("font",UITheme.font("heavy"))
+		zone_button.pressed.connect(_confirm_pira_zone.bind(area))
+		_pira_picker.add_child(zone_button)
+	var back := Button.new()
+	back.text = "VOLTAR AOS MODOS"
+	back.position = Vector2(1180,752)
+	back.size = Vector2(232,48)
+	back.theme = UITheme.make()
+	back.pressed.connect(_open_pira_modes.bind(_selection))
+	_pira_picker.add_child(back)
+
+func _confirm_pira_zone(area: int) -> void:
+	if _pira_mode < 0 or (_pira_mode == 0) != (area >= 3):
+		return
+	var hand := _local_hand(_visible_seat) if _visible_seat >= 0 else []
+	if _selection < 0 or _selection >= hand.size() or String(hand[_selection]) != PIRA:
+		_cancel_play_prompt()
+		return
+	_pira_mode = -1
+	if not _play_local_card(_visible_seat,_selection,area):
+		_refresh_local()
+
 func _pick_counter_target(index: int, sid: int) -> void:
-	_play_local_card(_visible_seat, index, sid)
+	if not _legal_targets(_visible_seat, index).has(sid):
+		return
+	if _local_hand(_visible_seat)[index] == OFFERING:
+		_offering_pick = {"seat":_visible_seat,"index":index,"sid":sid}
+		_refresh_local()
+	else:
+		_play_local_card(_visible_seat, index, sid)
 
 func _update_combat_button() -> void:
 	if not is_instance_valid(_combat_button):
@@ -1052,7 +1352,19 @@ func _update_combat_button() -> void:
 	else:
 		_combat_button.text = "ENCERRAR TURNO"
 
+	if _online_sender.is_valid() and (_seat_in_control() != 0 or not _online_link or _online_awaiting):
+		_combat_button.disabled = true
+		_combat_button.text = ("VEZ DO ADVERSÁRIO" if _seat_in_control() != 0 else "AGUARDANDO SERVIDOR") if _online_link else "RECONECTANDO..."
+		return
 	if _local_play:
+		if _picking_marta_sacrifice():
+			_combat_button.text = "CANCELAR"
+			_combat_button.disabled = _combat_busy or is_instance_valid(_handoff) or _animating_entry > 0 or _resolving_card_fx
+			return
+		if _pending_enter_target.get("enter_action") == "captain_rally":
+			_combat_button.text = "CONFIRMAR" if not _pending_enter_target.chosen.is_empty() else "PULAR BÔNUS"
+			_combat_button.disabled = _combat_busy or is_instance_valid(_handoff) or _animating_entry > 0 or _resolving_card_fx
+			return
 		if _optional_constant_swap():
 			_combat_button.text = "N\u00c3O TROCAR"
 			_combat_button.disabled = _combat_busy or is_instance_valid(_handoff) or _animating_entry > 0 or _resolving_card_fx
@@ -1075,10 +1387,39 @@ func _skip_constant_swap() -> bool:
 	_schedule_local_ai()
 	return true
 
+func _picking_marta_sacrifice() -> bool:
+	return _pending_enter_target.get("activation_pick") == MARTA_POWER
+
+func _finish_enter_choice() -> bool:
+	if _online_sender.is_valid():
+		if _seat_in_control() != 0 or not (_optional_constant_swap() or _picking_marta_sacrifice() or _pending_enter_target.get("enter_action") == "captain_rally"):
+			return false
+		return _submit_online("continue")
+	if _picking_marta_sacrifice():
+		_pending_enter_target = {}
+		_pump_priority()
+		_refresh_local()
+		_schedule_local_ai()
+		return true
+	if _pending_enter_target.get("enter_action") == "captain_rally":
+		var item := _pending_enter_target
+		_pending_enter_target = {}
+		if not item.chosen.is_empty():
+			_queue_captain_rally(item)
+		_pump_priority()
+		_refresh_local()
+		_schedule_local_ai()
+		return true
+	return _skip_constant_swap()
+
 func _combat_button_pressed() -> void:
-	if not is_instance_valid(_handoff) and _animating_entry == 0 and not _resolving_card_fx and _skip_constant_swap():
+	if _online_sender.is_valid():
+		if not _combat_button.disabled and _seat_in_control() == 0:
+			_submit_online("continue")
 		return
-	if is_instance_valid(_handoff) or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+	if not is_instance_valid(_handoff) and _animating_entry == 0 and not _resolving_card_fx and _finish_enter_choice():
+		return
+	if not _play_prompt.is_empty() or _pira_mode >= 0 or is_instance_valid(_handoff) or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
 		return
 	_selection = -1
 	_move_source = Vector3i(-1, -1, -1)
@@ -1114,6 +1455,8 @@ func can_play_priority_card(side: int, speed: String) -> bool:
 func play_priority_card(side: int, speed: String, item: Dictionary) -> bool:
 	if not _priority.play(side, speed, item):
 		return false
+	if item.has("paid_sacrifice"):
+		_sacrifice_at(side, item.paid_sacrifice)
 	if _local_play and item.has("id") and not item.has("activated_action"):
 		_played_card_this_turn[side] = true
 	if _local_play and side != _priority.active and speed in ["rapido", "instantaneo"] and not item.has("activated_action") and CardDB.card(String(item.get("id", ""))).get("type", "") == "spell":
@@ -1224,7 +1567,7 @@ func _on_hand_inspected(id: String, index: int) -> void:
 func _on_board_inspected(side: int, location: int, column: int) -> void:
 	slot_inspected.emit(side, location, column)
 	var slot := Vector3i(side, location, column)
-	if is_instance_valid(_handoff):
+	if is_instance_valid(_handoff) or not _play_prompt.is_empty() or _pira_mode >= 0:
 		return
 	var viewer := _visible_seat
 	if not _pending_enter_target.is_empty():
@@ -1235,7 +1578,7 @@ func _on_board_inspected(side: int, location: int, column: int) -> void:
 		if slot.x == viewer and slot.y == Dominance.RESERVE and _selection < hand.size() and _auto_reserve_card(String(hand[_selection])):
 			if _play_selected_into_reserve():
 				return
-		elif _play_local_card(viewer, _selection, slot):
+		elif _request_local_play(viewer, _selection, slot):
 			return
 	if _move_source.x == viewer:
 		if slot == _move_source:
@@ -1261,6 +1604,8 @@ func _inspect_slot(slot: Vector3i) -> bool:
 	return true
 
 func _can_move_now(seat: int) -> bool:
+	if _online_sender.is_valid() and (seat != 0 or not _online_link or _online_awaiting):
+		return false
 	return _local_play and seat == _priority.active and not _combat_busy and _winner < 0 and _animating_entry == 0 and not _resolving_card_fx and _pending_enter_target.is_empty() and _priority.can_cast(seat, "lento")
 
 func _local_move_targets(source: Vector3i) -> Array[Vector3i]:
@@ -1273,6 +1618,8 @@ func _local_move_targets(source: Vector3i) -> Array[Vector3i]:
 func _move_unit(source: Vector3i, target: Vector3i) -> bool:
 	if not _can_move_now(source.x) or not _slots.has(target) or not _local_move_targets(source).has(target):
 		return false
+	if _online_sender.is_valid():
+		return _submit_online("move",{"source":OnlineWire.encode_target(source),"target":OnlineWire.encode_target(target)})
 	var origin := _stage_pose(_slots[source])
 	var dominated_before := false
 	if target.y < Dominance.FRONT_COUNT:
@@ -1355,6 +1702,7 @@ func _add_close_button(overlay: Control) -> void:
 	overlay.add_child(button)
 
 func close_card_overlay() -> void:
+	_play_prompt = ""
 	if is_instance_valid(_card_overlay):
 		_canvas.remove_child(_card_overlay)
 		_card_overlay.queue_free()
@@ -1363,7 +1711,11 @@ func close_card_overlay() -> void:
 		_hand_view.interaction_enabled = not is_instance_valid(_handoff)
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not is_instance_valid(_card_overlay) and not is_instance_valid(_handoff) and event.is_action_pressed("ui_cancel") and _skip_constant_swap():
+	if (not _play_prompt.is_empty() or _pira_mode >= 0) and event.is_action_pressed("ui_cancel"):
+		_cancel_play_prompt()
+		get_viewport().set_input_as_handled()
+		return
+	if not is_instance_valid(_card_overlay) and not is_instance_valid(_handoff) and event.is_action_pressed("ui_cancel") and _finish_enter_choice():
 		get_viewport().set_input_as_handled()
 		return
 	if not is_instance_valid(_card_overlay) and (_selection >= 0 or _move_source.x >= 0) and event.is_action_pressed("ui_cancel"):
@@ -1394,6 +1746,13 @@ func enable_local_play(hotseat := false) -> void:
 	stack_item_resolved.connect(_resolve_local_card)
 	response_offered.connect(_local_response_offered)
 	combat_finished.connect(_schedule_local_ai)
+	if not hotseat and not _online_sender.is_valid():
+		var ai_resume := Timer.new()
+		ai_resume.name = "LocalAIResume"
+		ai_resume.wait_time = 0.75
+		ai_resume.timeout.connect(_schedule_local_ai)
+		add_child(ai_resume)
+		ai_resume.start()
 	_begin_local_turn()
 
 func _seat_in_control() -> int:
@@ -1419,6 +1778,8 @@ func _sync_hotseat() -> void:
 		return
 	_visible_seat = -1
 	_selection = -1
+	_pira_mode = -1
+	_refresh_pira_zone_picker()
 	_move_source = Vector3i(-1, -1, -1)
 	_clear_drag_ghost()
 	close_card_overlay()
@@ -1518,8 +1879,11 @@ func _try_grove_tigers(turn: int) -> Array[Vector3i]:
 	return arrivals
 
 func _begin_local_turn() -> void:
+	_retreated_this_turn = [0, 0]
 	var seat := _priority.active
-	_entry_veto[seat] = 0
+	if int(_opening.snapshot().turn) > _entry_veto_through_turn[seat]:
+		_entry_veto[seat] = 0
+		_entry_veto_through_turn[seat] = 0
 	_advance_local_fields()
 	var tiger_arrivals := _try_grove_tigers(int(_opening.snapshot().turn))
 	for slot: Vector3i in _combat_board:
@@ -1599,24 +1963,32 @@ func _local_ability_source(seat: int, requested := "survival_ward") -> Vector3i:
 		if requested == "serene_sacrifice":
 			if not FieldModifiers.constant_value(unit, "ucla35_ally_indestructible"):
 				continue
-		elif unit.live.get("exhausted", false) or unit.live.get("summoning_sick", false):
+		elif requested != MARTA_POWER and (unit.live.get("exhausted", false) or unit.live.get("summoning_sick", false)):
+			continue
+		if requested == MARTA_POWER and _allies_in_zone(seat, slot.y, slot).is_empty():
 			continue
 		if not _priority.can_cast(seat, String(ability.speed)):
 			continue
-		if requested == "push_opposite" and (slot.y >= Dominance.FRONT_COUNT or slot.z != FieldModifiers.CENTER or not _combat_board.has(_opposite_slot(slot)) or _first_reserve_slot(1 - seat).x < 0):
+		if requested == "push_opposite" and (not FieldModifiers.is_middle_column(slot) or not _combat_board.has(_opposite_slot(slot)) or _first_reserve_slot(1 - seat).x < 0):
 			continue
-		if requested == "recover_last_destroyed" and (slot.y >= Dominance.FRONT_COUNT or slot.z != FieldModifiers.CENTER or _local_hand(seat).size() >= OpeningMatch.HAND_LIMIT or _last_destroyed_creature_index(seat) < 0):
+		if requested == "recover_last_destroyed" and (not FieldModifiers.is_middle_column(slot) or _local_hand(seat).size() >= OpeningMatch.HAND_LIMIT or _last_destroyed_creature_index(seat) < 0):
 			continue
 		if int(ability.cost) <= _available_momentum(seat):
 			return slot
 	return unavailable
 
 func _activate_local_ability(seat: int, action := "survival_ward") -> bool:
+	if _online_sender.is_valid():
+		return seat == 0 and _local_ability_source(seat,action).x >= 0 and _submit_online("activate",{"ability":action})
 	var source := _local_ability_source(seat, action)
 	if source.x < 0 or _animating_entry > 0:
 		return false
 	var unit: Dictionary = _combat_board[source]
 	var ability: Dictionary = unit.definition.ucla35_activated
+	if action == MARTA_POWER:
+		_pending_enter_target = {"activation_pick":MARTA_POWER, "source":source}
+		_refresh_local()
+		return true
 	if action == "serene_sacrifice":
 		unit.live["sacrificed_constant"] = "ucla35_ally_indestructible"
 		unit.live.get("stolen_constant", {}).erase("ucla35_ally_indestructible")
@@ -1686,7 +2058,10 @@ func _direct_deploy_fronts(seat: int, definition: Dictionary) -> Array[int]:
 	var incursion := _incursion_zone(seat)
 	if incursion >= 0 and incursion not in fronts:
 		fronts.append(incursion)
-	return fronts
+	return fronts.filter(func(zone: int): return _zone_has_required_ally(seat, zone, definition))
+
+func _zone_has_required_ally(seat: int, zone: int, definition: Dictionary) -> bool:
+	return not bool(definition.get("ucla35_requires_ally_in_zone", false)) or not _allies_in_zone(seat, zone, Vector3i(-1,-1,-1)).is_empty()
 
 func _auto_reserve_card(id: String) -> bool:
 	var definition := CardDB.card(id)
@@ -1708,36 +2083,11 @@ func _play_selected_into_reserve() -> bool:
 	if _selection >= hand.size() or not _auto_reserve_card(String(hand[_selection])):
 		return false
 	var slot := _first_reserve_slot(_visible_seat)
-	return slot.x >= 0 and _play_local_card(_visible_seat, _selection, slot)
-
-func _refresh_rush_option(hand: Array, active_indices: Array) -> void:
-	var extra := _rush_cost(String(hand[_selection])) if _selection >= 0 and _selection < hand.size() else 0
-	var show := _selection in active_indices and extra > 0 and not _combat_busy and _animating_entry == 0
-	_rush_button.visible = show and _drag_index < 0
-	_confirm_reserve_button.hide()
-	_rush_button.size.x = 232.0
-	if not show or (_drag_index >= 0 and _drag_index != _selection):
-		_rush_paid = false
-		_rush_button.set_pressed_no_signal(false)
-		return
-	var id := String(hand[_selection])
-	var enough := _can_choose_rush(_visible_seat, id)
-	_confirm_reserve_button.visible = _rush_button.visible and _auto_reserve_card(id)
-	if _confirm_reserve_button.visible:
-		_rush_button.size.x = 150.0
-	if not enough:
-		_rush_paid = false
-		_rush_button.set_pressed_no_signal(false)
-	_rush_button.disabled = not enough
-	if _confirm_reserve_button.visible:
-		_rush_button.text = ("Rompante (%d) ON" if _rush_paid else "Rompante (%d)") % extra
-	else:
-		_rush_button.text = ("Rompante (%d)  [SIM]" if _rush_paid else "Pagar Rompante (%d)") % extra
-	_rush_button.tooltip_text = "Pague o adicional para entrar pronta na Retaguarda."
+	return slot.x >= 0 and _request_local_play(_visible_seat, _selection, slot)
 
 func _unit_power(d: Dictionary) -> int:
 	# Temporary playtest baseline. Explicit 3.5 Power wins over migrated UCLA 1 stats.
-	return maxi(1, int(d.get("power", d.get("atk", 1))))
+	return maxi(0, int(d.power)) if d.has("power") else maxi(1, int(d.get("atk", 1)))
 
 func _repulsion_tax(seat: int, target: Variant) -> int:
 	return Dominance.repulsion_tax(_combat_board, seat, target)
@@ -1750,7 +2100,7 @@ func _spend_local_momentum(seat: int, cost: int) -> void:
 	_temp_orbs[seat] -= spent_temp
 	_filled[seat] -= cost - spent_temp
 
-func _counter_extra(item: Dictionary) -> int:
+func _counter_extra(item: Dictionary, counter_id := NERAQA) -> int:
 	if item.is_empty() or bool(item.get("uncounterable", false)):
 		return -1
 	var card := CardDB.card(String(item.get("id", "")))
@@ -1760,17 +2110,17 @@ func _counter_extra(item: Dictionary) -> int:
 	elif item.has("enter_action") or item.has("move_action") or item.has("position_action") or item.has("destroyed_action") or card.get("type", "") != "spell" or bool(card.get("uncounterable", false)):
 		return -1
 	var cost := int(item.get("paid_cost", card.get("ucla35_activated", {}).get("cost", 0) if item.has("activated_action") else card.get("cost", 0)))
-	var rule: Dictionary = CardDB.card(NERAQA).get("ucla35_counter", {})
-	return 0 if cost <= int(rule.get("max_cost", 4)) else int(rule.get("extra_cost", 2))
+	var rule: Dictionary = CardDB.card(counter_id).get("ucla35_counter", {})
+	return 0 if cost <= int(rule.get("max_cost", 4)) else int(rule.get("extra_cost", -1))
 
-func _counter_targets(seat: int) -> Array:
+func _counter_targets(seat: int, counter_id := NERAQA) -> Array:
 	var targets: Array = []
 	for i in range(_priority.stack.size() - 1, -1, -1):
 		var item: Dictionary = _priority.stack[i]
 		if int(item.get("seat", -1)) != 1 - seat:
 			continue
-		var extra := _counter_extra(item)
-		if extra >= 0 and _card_cost(NERAQA) + extra <= _available_momentum(seat):
+		var extra := _counter_extra(item, counter_id)
+		if extra >= 0 and _card_cost(counter_id) + extra <= _available_momentum(seat):
 			targets.append(int(item.sid))
 	return targets
 
@@ -1779,6 +2129,7 @@ func _consume_entry_veto(enemy: int, id: String) -> bool:
 	if _entry_veto[seat] <= 0 or int(CardDB.card(id).get("cost", 99)) > _entry_veto[seat]:
 		return false
 	_entry_veto[seat] = 0
+	_entry_veto_through_turn[seat] = 0
 	return true
 
 func _spell_or_card_price(seat: int, id: String, target: Variant) -> int:
@@ -1788,6 +2139,8 @@ func _spell_or_card_price(seat: int, id: String, target: Variant) -> int:
 	return maxi(0, _card_cost(id) - discount) + _repulsion_tax(seat, target)
 
 func _legal_targets(seat: int, index: int) -> Array:
+	if _online_sender.is_valid() and (seat != 0 or not _online_link or _online_awaiting):
+		return []
 	if _combat_busy or _winner >= 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
 		return []
 	var hand := _local_hand(seat)
@@ -1798,10 +2151,16 @@ func _legal_targets(seat: int, index: int) -> Array:
 		return []
 	if not _priority.can_cast(seat, _card_speed(id)) or (id not in TARGETED_SPELLS and _card_cost(id) > _available_momentum(seat)):
 		return []
-	if id in [OpeningMatch.CRYSTAL, FLOOD, VETO]:
+	if id == FLOOD:
+		return [-1] if int(_retreated_this_turn[seat]) <= FLOOD_MAX_RETREATED else []
+	if id in [OpeningMatch.CRYSTAL, VETO]:
 		return [-1]
 	if id == NERAQA:
 		return _counter_targets(seat)
+	if id == OFFERING:
+		return _counter_targets(seat, id) if not _sacrifice_targets(seat).is_empty() else []
+	if id == SHROUD:
+		return _sacrifice_targets(seat) if not _shroud_targets(seat, _card_cost(id)).is_empty() else []
 	if id == PIRA:
 		return [0,1,2,3,4]
 	var definition := CardDB.card(id)
@@ -1809,7 +2168,7 @@ func _legal_targets(seat: int, index: int) -> Array:
 	if definition.get("type", "") == "unit":
 		var fronts := _direct_deploy_fronts(seat, definition)
 		for coordinate: Vector3i in _slots:
-			if coordinate.x == seat and not _combat_board.has(coordinate) and (coordinate.y == Dominance.RESERVE or coordinate.y in fronts):
+			if coordinate.x == seat and not _combat_board.has(coordinate) and ((coordinate.y == Dominance.RESERVE and _zone_has_required_ally(seat, coordinate.y, definition)) or coordinate.y in fronts):
 				targets.append(coordinate)
 	elif id in TARGETED_SPELLS:
 		for coordinate: Vector3i in _combat_board:
@@ -1819,18 +2178,86 @@ func _legal_targets(seat: int, index: int) -> Array:
 
 	return targets
 
-func _play_local_card(seat: int, index: int, target: Variant) -> bool:
+func _sacrifice_targets(seat: int) -> Array[Vector3i]:
+	var slots: Array[Vector3i] = []
+	for slot: Vector3i in _combat_board:
+		if slot.x == seat:
+			slots.append(slot)
+	return slots
+
+func _weakest_allies_in_zone(seat: int, zone: int, omit: Vector3i) -> Array[Vector3i]:
+	var tied: Array[Vector3i] = []
+	var weakest := INF
+	for ally in _allies_in_zone(seat, zone, omit):
+		var power := _current_power(_combat_board, ally)
+		if power < weakest:
+			tied.clear()
+			weakest = power
+		if power == weakest:
+			tied.append(ally)
+	return tied
+
+func _sacrifice_at(seat: int, target: Vector3i) -> bool:
+	if not _combat_board.has(target) or target.x != seat:
+		return false
+	var before := _combat_board.duplicate()
+	_combat_board.erase(target)
+	_record_combat_deaths(before, _combat_board)
+	_render_combat_snapshot(_combat_board, [])
+	return true
+
+func _ai_sacrifice_target(seat: int) -> Vector3i:
+	var best := Vector3i(-1, -1, -1)
+	var lowest := INF
+	for slot: Vector3i in _sacrifice_targets(seat):
+		var cost := _current_power(_combat_board, slot) * (0.55 if slot.y == Dominance.RESERVE else 1.0)
+		if cost < lowest:
+			lowest = cost
+			best = slot
+	return best
+
+func _shroud_targets(seat: int, reserving := 0) -> Array[Vector3i]:
+	var targets: Array[Vector3i] = []
+	for slot: Vector3i in _combat_board:
+		if slot.x != seat and _repulsion_tax(seat, slot) <= _available_momentum(seat) - reserving:
+			targets.append(slot)
+	return targets
+
+func _shroud_target_value(seat: int, target: Vector3i) -> float:
+	if FieldModifiers.is_protected(target, _field_rotation.active_effects, _combat_board):
+		return -2.0
+	if bool(_combat_board[target].live.get("shield", false)) or _ward_can_save(target.x, true):
+		return 0.5
+	return 2.0 + _current_power(_combat_board, target) - float(_repulsion_tax(seat, target))
+
+func _finish_shroud(seat: int, target: Vector3i) -> void:
+	if target not in _shroud_targets(seat):
+		return
+	_spend_local_momentum(seat, _repulsion_tax(seat, target))
+	var before := _combat_board.duplicate()
+	if _online_authority or DisplayServer.get_name() != "headless":
+		play_card_effect_fx(SHROUD, "on_play", seat, [target], {"type":"destroy"})
+	_destroy_from_local_effect(seat, target)
+	_record_combat_deaths(before, _combat_board)
+	_render_combat_snapshot(_combat_board, [])
+
+func _play_local_card(seat: int, index: int, target: Variant, rush_choice := false, sacrifice := Vector3i(-1,-1,-1)) -> bool:
 	if _animating_entry > 0 or not _legal_targets(seat, index).has(target):
 		return false
 	var id := String(_local_hand(seat)[index])
+	if id == OFFERING:
+		if sacrifice.x < 0 and not _hotseat and seat == 1:
+			sacrifice = _ai_sacrifice_target(seat)
+		if sacrifice not in _sacrifice_targets(seat):
+			return false
+	if _online_sender.is_valid():
+		return _submit_online("play",{"index":index,"target":OnlineWire.encode_target(target),"rush":rush_choice,"sacrifice":OnlineWire.encode_target(sacrifice)})
 	var origin := _hand_origin(seat, index)
 	var cost := _spell_or_card_price(seat, id, target)
 	var extra := _rush_cost(id)
-	var paid: bool = extra > 0 and cost + extra <= _filled[seat] + _temp_orbs[seat] and ((not _hotseat and seat == 1) or (seat == _visible_seat and _selection == index and _rush_paid))
+	var paid: bool = extra > 0 and cost + extra <= _filled[seat] + _temp_orbs[seat] and ((not _hotseat and seat == 1) or rush_choice)
 	if paid:
 		cost += extra
-	_rush_paid = false
-	_rush_button.set_pressed_no_signal(false)
 	var unit_play: bool = CardDB.card(id).get("type", "") == "unit"
 	var field_play: bool = unit_play and target is Vector3i and target.y < Dominance.FRONT_COUNT
 	var incursion: int = (int(_opening.snapshot().turn) + 1) >> 1 if field_play and target.y == _incursion_zone(seat) else -1
@@ -1843,7 +2270,13 @@ func _play_local_card(seat: int, index: int, target: Variant) -> bool:
 	if seat == _visible_seat:
 		_selection = -1
 	_clear_drag_ghost()
-	var played := play_priority_card(seat, _card_speed(id), {"seat": seat, "id": id, "target": target, "visual_origin": origin, "rush_paid": paid, "direct_field_play": field_play, "incursion_round": incursion, "paid_cost": cost})
+	var item := {"seat": seat, "id": id, "target": target, "visual_origin": origin, "rush_paid": paid, "unit_play": unit_play, "direct_field_play": field_play, "incursion_round": incursion, "paid_cost": cost}
+	if id == OFFERING:
+		item["paid_sacrifice"] = sacrifice
+		_offering_pick = {}
+	elif id == SHROUD:
+		item["sacrifice_id"] = _catalog_id(_combat_board[target].definition)
+	var played := play_priority_card(seat, _card_speed(id), item)
 	_refresh_local()
 	return played
 
@@ -1851,6 +2284,12 @@ func _resolve_local_card(item: Dictionary) -> void:
 	if item.has("destroyed_action"):
 		if item.destroyed_action == "draw":
 			_opening.draw(int(item.seat), int(item.amount))
+		elif item.destroyed_action == "ally_destroyed_summon_skeleton":
+			var source: Vector3i = item.source
+			if _combat_board.has(source) and _catalog_id(_combat_board[source].definition) == item.id:
+				_summon_local_skeleton(source)
+		elif item.destroyed_action == "revive_random_field":
+			_revive_in_open_zone(int(item.seat), String(item.id))
 		elif item.destroyed_action == "return_self_to_hand":
 			var owner := int(item.seat)
 			var index: int = _graveyards[owner].rfind(String(item.id))
@@ -1868,8 +2307,20 @@ func _resolve_local_card(item: Dictionary) -> void:
 				unit.power -= reduction
 				unit.live["temporary_power"] = int(unit.live.get("temporary_power", 0)) - reduction
 				_render_combat_snapshot(_combat_board, [])
-				if DisplayServer.get_name() != "headless":
+				if _online_authority or DisplayServer.get_name() != "headless":
 					play_card_effect_fx(item.id, "on_spell_cast", item.source, [target], {"type":"buff"})
+		_render_combat_snapshot(_combat_board, [])
+		_refresh_local()
+		return
+	if item.get("activated_action", "") == MARTA_POWER:
+		for pos: Vector3i in _combat_board:
+			var marta: Dictionary = _combat_board[pos]
+			if _catalog_id(marta.definition) == item.id and marta.live.get("marta_sacrifice_serial", -1) == item.source_serial:
+				marta.live.erase("marta_sacrifice_serial")
+				marta.power += 1
+				if _online_authority or DisplayServer.get_name() != "headless":
+					play_card_effect_fx(item.id, "on_activated", pos, [pos], {"type":"buff"})
+				break
 		_render_combat_snapshot(_combat_board, [])
 		_refresh_local()
 		return
@@ -1992,9 +2443,14 @@ func _deal_local_effect_damage(seat: int, target: Vector3i, amount: int, deferre
 	var hostile := seat != recipient.x
 	var can_save := _ward_can_save(recipient.x, hostile)
 	var can_destroy := not FieldModifiers.is_protected(recipient, _field_rotation.active_effects, _combat_board)
+	var unit: Dictionary = _combat_board.get(recipient, {})
+	var previous_damage := int(unit.get("damage", 0))
+	var maximum := maxi(0, int(unit.get("power", 0)) + bonus - FieldModifiers.status_penalty(unit))
 	var hit := Dominance.deal_effect_damage(_combat_board, target, amount, can_save, bonus, hostile, can_destroy and (not deferred_deaths or can_save))
 	if hit.get("saved", false):
 		_spend_survival_ward(recipient.x)
+	if not can_destroy and int(hit.get("damage", 0)) > 0 and (previous_damage == 0 or previous_damage < maximum) and int(unit.get("damage", 0)) >= maximum:
+		_feedback_ally_prevention(recipient)
 	return hit
 
 func _apply_local_status(seat: int, target: Vector3i, status: String, amount: int, lock_movement := false) -> bool:
@@ -2013,8 +2469,69 @@ func _apply_local_status(seat: int, target: Vector3i, status: String, amount: in
 			_record_combat_deaths(before, _combat_board)
 	return true
 
+func _feedback_david_execution(id: String, source: Vector3i, target: Vector3i, immune: bool) -> void:
+	if _online_authority:
+		_online_public_fx.append({"id":id,"seat":source.x,"source":source,"trigger":"david_execution","targets":[target],"event":{"immune":immune}})
+	elif DisplayServer.get_name() != "headless":
+		_play_david_execution_fx(target, immune)
+
+func _play_david_execution_fx(target: Vector3i, immune: bool) -> void:
+	var slot: Control = _slots.get(target)
+	if not is_instance_valid(slot) or not _ensure_card_fx():
+		return
+	var pose := _stage_pose(slot)
+	# The same cross and geometry used for Isarelis' creature destruction in UCLA 1.
+	_fx_library.cross_slash_fx(pose.c, slot.size * (float(pose.w) / slot.size.x) * 0.55, Color("#ff4040"), 0.0)
+	if not immune:
+		return
+	var marker := _label("IMUNE", pose.c - Vector2(67,28), 134, 29, Color("#ffe9af"), "heavy", HORIZONTAL_ALIGNMENT_CENTER)
+	marker.name = "DavidImmunity"
+	marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	marker.z_index = 60
+	marker.modulate.a = 0.0
+	marker.add_theme_color_override("font_outline_color", Color("#120c11"))
+	marker.add_theme_constant_override("outline_size", 4)
+	var rise := marker.create_tween()
+	rise.tween_interval(0.19)
+	rise.tween_property(marker, "modulate:a", 1.0, 0.07)
+	rise.tween_property(marker, "position:y", marker.position.y - 26, 0.40)
+	rise.parallel().tween_property(marker, "modulate:a", 0.0, 0.26).set_delay(0.14)
+	rise.tween_callback(marker.queue_free)
+
+func _feedback_ally_prevention(target: Vector3i) -> void:
+	var source := FieldModifiers.ally_prevention_source(target, _field_rotation.active_effects, _combat_board)
+	if source.x < 0:
+		return
+	if _online_authority:
+		if _online_public_fx.any(func(fx): return fx.get("trigger") == "ally_destruction_prevented" and fx.get("source") == source):
+			return
+		_online_public_fx.append({"id":_catalog_id(_combat_board[source].definition),"seat":source.x,"source":source,"trigger":"ally_destruction_prevented","targets":[],"event":{}})
+	elif DisplayServer.get_name() != "headless":
+		_play_ally_prevention_glow(source)
+
+func _play_ally_prevention_glow(source: Vector3i) -> void:
+	var slot: Control = _slots.get(source)
+	if not is_instance_valid(slot) or slot.has_node("AllyProtectionPulse"):
+		return
+	var glow := Panel.new()
+	glow.name = "AllyProtectionPulse"
+	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	glow.position = Vector2(-2,-2)
+	glow.size = slot.size + Vector2(4,4)
+	glow.z_index = 5
+	glow.modulate.a = 0.0
+	glow.add_theme_stylebox_override("panel", UI.box(Color(1.0,0.84,0.47,0.11), 9, Color(1.0,0.92,0.68,0.85), 2, 9))
+	slot.add_child(glow)
+	var fade := glow.create_tween().set_trans(Tween.TRANS_SINE)
+	fade.tween_property(glow, "modulate:a", 0.82, 0.12)
+	fade.tween_property(glow, "modulate:a", 0.0, 0.42)
+	fade.tween_callback(glow.queue_free)
+
 func _destroy_from_local_effect(seat: int, target: Vector3i) -> void:
-	if not _combat_board.has(target) or FieldModifiers.is_protected(target, _field_rotation.active_effects, _combat_board):
+	if not _combat_board.has(target):
+		return
+	if FieldModifiers.is_protected(target, _field_rotation.active_effects, _combat_board):
+		_feedback_ally_prevention(target)
 		return
 	var hostile := seat != target.x
 	if Dominance.consume_effect_shield(_combat_board[target], hostile):
@@ -2028,7 +2545,28 @@ func _destroy_from_local_effect(seat: int, target: Vector3i) -> void:
 	else:
 		_combat_board.erase(target)
 
+func _capture_online_spell_fx(item: Dictionary) -> void:
+	var id := String(item.id)
+	var seat := int(item.seat)
+	var target: Variant = item.target
+	var visual := {"id":id,"seat":seat,"targets":[],"event":{}}
+	if id == PIRA:
+		var area := int(target)
+		visual.targets = _pira_targets(area,_combat_board)
+		visual.event = {"type":"damage","area":true,"locations":[mini(area,Dominance.RESERVE)],"reserve_seat":area-Dominance.FRONT_COUNT if area >= Dominance.FRONT_COUNT else -1}
+	elif id == FLOOD:
+		visual.targets = _battlefield_units()
+		visual.event = {"type":"destroy","area":true,"locations":range(Dominance.FRONT_COUNT)}
+	elif id in TARGETED_SPELLS and target is Vector3i and _combat_board.has(target):
+		visual.targets = [target]
+		visual.event = {"type":"destroy" if id == DROWN else "damage"}
+	else:
+		return
+	_online_public_fx.append(visual)
+
 func _apply_local_card(item: Dictionary) -> void:
+	if _online_authority and item.has("id") and item.has("seat") and item.has("target"):
+		_capture_online_spell_fx(item)
 	if not item.has("id") or not item.has("seat"):
 		return
 	var id := String(item.id)
@@ -2037,15 +2575,29 @@ func _apply_local_card(item: Dictionary) -> void:
 	var d := CardDB.card(id).duplicate()
 	if id == VETO:
 		_entry_veto[seat] = int(d.get("ucla35_entry_veto", 6))
+		_entry_veto_through_turn[seat] = int(_opening.snapshot().turn) + (1 if seat == _priority.active else 2)
 		_graveyards[seat].append(id)
 		_refresh_graveyard(seat)
-	elif id == NERAQA:
+	elif id in [NERAQA, OFFERING]:
 		var pending := _priority.stack_item(int(target))
-		if int(pending.get("seat", -1)) == 1 - seat and _counter_extra(pending) >= 0:
+		if int(pending.get("seat", -1)) == 1 - seat and _counter_extra(pending, id) >= 0:
 			var cancelled := _priority.remove_stack_item(int(target))
 			if not cancelled.has("activated_action"):
 				_graveyards[1 - seat].append(String(cancelled.get("id", "")))
 				_refresh_graveyard(1 - seat)
+		_graveyards[seat].append(id)
+		_refresh_graveyard(seat)
+	elif id == SHROUD:
+		if _combat_board.has(target) and _catalog_id(_combat_board[target].definition) == item.get("sacrifice_id", "") and _sacrifice_at(seat, target):
+			var enemies := _shroud_targets(seat)
+			if enemies.size() > 1 and (_hotseat or seat == 0):
+				_pending_enter_target = {"enter_action":"shroud_destroy","source":target}
+			elif not enemies.is_empty():
+				var best: Vector3i = enemies.front()
+				for enemy in enemies:
+					if _shroud_target_value(seat, enemy) > _shroud_target_value(seat, best):
+						best = enemy
+				_finish_shroud(seat, best)
 		_graveyards[seat].append(id)
 		_refresh_graveyard(seat)
 	elif id == OpeningMatch.CRYSTAL:
@@ -2085,6 +2637,8 @@ func _apply_local_card(item: Dictionary) -> void:
 		d["_ucla35_id"] = id
 		var carried := int(_carried_move_power[seat].get(id, 0))
 		var enters := {"summoning_sick": not bool(item.get("rush_paid", false)), "owner": seat}
+		if bool(d.get("ucla35_requires_ally_in_zone", false)):
+			enters["played_zone"] = target.y
 		if carried > 0:
 			enters["carried_move_power"] = carried
 		if int(item.get("incursion_round", -1)) > 0:
@@ -2172,14 +2726,36 @@ func _dispatch_on_enter(id: String, source: Vector3i, definitions: Array, rush_p
 		return
 	var effect: Dictionary = definitions.front()
 	var item := {"enter_action": effect.action, "id": id, "source": source, "amount": int(effect.amount), "self_enter":true}
+	if effect.action == "sacrifice_weakest_ally_here":
+		item["played_zone"] = int(_combat_board.get(source, {}).get("live", {}).get("played_zone", source.y))
 	match effect.target:
 		"enemy_here_on_direct_play":
 			if direct_field_play and source.y < Dominance.FRONT_COUNT:
 				_queue_targeted_move_effect(item)
 		"source_location", "no_choice":
 			queue_priority_trigger(item)
+		"captain_allies":
+			item["chosen"] = []
+			if _effect_candidates(item).is_empty():
+				return
+			if _hotseat or source.x == 0:
+				_pending_enter_target = item
+			else:
+				item.chosen = _captain_best_targets(source.x, int(item.amount))
+				if not item.chosen.is_empty():
+					_queue_captain_rally(item)
 		"enemy_controlled_field", "ally_in_enemy_controlled_field", "lone_enemy", "enemy_on_front", "enemy_reserve", "lone_ally":
 			_queue_targeted_move_effect(item)
+		"standard_allies":
+			if _effect_candidates(item).is_empty():
+				return
+			if _hotseat or source.x == 0:
+				_pending_enter_target = item
+			else:
+				var best_field := _captain_best_targets(source.x, int(item.amount), Dominance.CAPACITY)
+				if not best_field.is_empty():
+					item["field"] = best_field.front().y
+					queue_priority_trigger(item)
 		"exhausted_reserve_ally", "unready_reserve_ally":
 			if effect.target == "exhausted_reserve_ally" and not rush_paid:
 				return
@@ -2213,16 +2789,26 @@ func _drain_field_followups() -> void:
 		var target: Vector3i = item.target
 		if item.get("kind", "") == "enter_repeat":
 			_dispatch_on_enter(item.id, target, item.definitions, bool(item.rush_paid), bool(item.direct))
+			if not _pending_enter_target.is_empty():
+				_refresh_local()
 			continue
 		if not _combat_board.has(target) or _catalog_id(_combat_board[target].definition) != item.id:
 			continue
 		if item.kind == "arrival":
 			_queue_on_enter(item.id, target, item.definitions, false)
+			if not _pending_enter_target.is_empty():
+				_refresh_local()
 		else:
 			_queue_on_move_once(item.origin, target, bool(item.dominated))
 	_draining_field_followups = false
 
 func _queue_on_move(origin: Vector3i, destination: Vector3i, dominated_before := false) -> void:
+	if origin.y < Dominance.FRONT_COUNT and destination.y == Dominance.RESERVE and _combat_board.has(destination):
+		var live: Dictionary = _combat_board[destination].live
+		var turn := int(_opening.snapshot().turn)
+		if int(live.get("last_retreat_turn", -1)) != turn:
+			live["last_retreat_turn"] = turn
+			_retreated_this_turn[destination.x] += 1
 	if origin.y != destination.y and _combat_board.has(destination) and _field_effect(destination.y) == "first_arrival_destroy":
 		if not _first_arrival_spent[destination.y][destination.x]:
 			_first_arrival_spent[destination.y][destination.x] = true
@@ -2283,6 +2869,22 @@ func _titan_targets(board: Dictionary, source: Vector3i, minimum: int, limit: in
 		return a.z < b.z if pa == pb else pa > pb)
 	return choices.slice(0, limit)
 
+func _echoable_allied_arrivals(source: Vector3i, board: Dictionary) -> Array[Dictionary]:
+	var events: Array[Dictionary] = []
+	for col in FieldModifiers.zone_capacity(source.y):
+		var slot := Vector3i(source.x,source.y,col)
+		if slot == source or not board.has(slot):
+			continue
+		var d: Dictionary = board[slot].definition
+		var definitions: Array = d.get("ucla35_on_enter", [])
+		if definitions.is_empty():
+			continue
+		# Replay the ordinary trigger, not a new card play or a paid Rompante.
+		if definitions.front().get("target", "") in ["enemy_here_on_direct_play","exhausted_reserve_ally"]:
+			continue
+		events.append({"kind":"arrival","target":slot,"id":_catalog_id(d),"definitions":definitions.duplicate(true)})
+	return events
+
 func _queue_on_move_once(origin: Vector3i, destination: Vector3i, dominated_before := false) -> void:
 	var unit: Dictionary = _combat_board.get(destination, {})
 	var definition: Dictionary = unit.get("definition", {})
@@ -2291,6 +2893,13 @@ func _queue_on_move_once(origin: Vector3i, destination: Vector3i, dominated_befo
 		return
 	var item := {"move_action": String(effect.action), "source": destination, "origin": origin, "id": _catalog_id(definition)}
 	match item.move_action:
+		"glacial_blocks":
+			if not _open_glacial_slots(destination, _combat_board).is_empty():
+				item["amount"] = _glacial_block_limit(destination, effect)
+				queue_priority_trigger(item)
+		"echo_allied_arrivals_in_zone":
+			if not _echoable_allied_arrivals(destination,_combat_board).is_empty():
+				queue_priority_trigger(item)
 		"suppress_constants_once":
 			if destination.y < Dominance.FRONT_COUNT and not bool(unit.live.get("move_once_spent", false)):
 				queue_priority_trigger(item)
@@ -2326,6 +2935,23 @@ func _queue_on_move_once(origin: Vector3i, destination: Vector3i, dominated_befo
 				item["amount"] = int(effect.get("amount", 0))
 				_queue_targeted_move_effect(item)
 
+func _commit_marta_sacrifice(source: Vector3i, target: Vector3i) -> bool:
+	var unit: Dictionary = _combat_board.get(source, {})
+	var ability: Dictionary = unit.get("definition", {}).get("ucla35_activated", {})
+	if ability.get("action") != MARTA_POWER or target not in _allies_in_zone(source.x, source.y, source):
+		_refresh_local()
+		return false
+	_marta_activation_serial += 1
+	unit.live["marta_sacrifice_serial"] = _marta_activation_serial
+	var item := {"activated_action":MARTA_POWER, "seat":source.x, "source":source, "id":_catalog_id(unit.definition),
+		"source_serial":_marta_activation_serial, "paid_cost":0, "paid_sacrifice":target}
+	var started := play_priority_card(source.x, String(ability.speed), item)
+	if not started:
+		unit.live.erase("marta_sacrifice_serial")
+	_refresh_local()
+	_schedule_local_ai()
+	return started
+
 func _allies_in_zone(side: int, zone: int, omit: Vector3i) -> Array[Vector3i]:
 	var found: Array[Vector3i] = []
 	for col in FieldModifiers.zone_capacity(zone):
@@ -2341,8 +2967,53 @@ func _first_reserve_slot(side: int) -> Vector3i:
 			return slot
 	return Vector3i(-1, -1, -1)
 
+func _queue_captain_rally(item: Dictionary) -> void:
+	var selected_ids := {}
+	for target: Vector3i in item.chosen:
+		if _combat_board.has(target):
+			selected_ids[target] = _catalog_id(_combat_board[target].definition)
+	item["selected_ids"] = selected_ids
+	queue_priority_trigger(item)
+
+func _captain_best_targets(seat: int, amount: int, limit := 2) -> Array[Vector3i]:
+	var best: Array[Vector3i] = []
+	var best_value := -INF
+	for zone in Dominance.FRONT_COUNT:
+		var allies := _allies_in_zone(seat, zone, Vector3i(-1, -1, -1))
+		if allies.is_empty():
+			continue
+		var candidates: Array[Vector3i] = []
+		candidates.assign(allies.slice(0, limit))
+		var future := _combat_board.duplicate(true)
+		for ally: Vector3i in candidates:
+			future[ally].power += amount
+		var value := _field_pressure(Dominance.totals(future, _field_rotation.active_effects)) + float(candidates.size()) * 0.6
+		if value > best_value:
+			best_value = value
+			best = candidates
+	return best
+
 func _effect_candidates(item: Dictionary) -> Array[Vector3i]:
 	var source: Vector3i = item.source
+	if item.get("activation_pick") == MARTA_POWER:
+		return _allies_in_zone(source.x, source.y, source)
+	if item.get("enter_action") == "shroud_destroy":
+		return _shroud_targets(source.x)
+	if item.get("enter_action", "") == "standard_rally":
+		var choices: Array[Vector3i] = []
+		for zone in Dominance.FRONT_COUNT:
+			choices.append_array(_allies_in_zone(source.x, zone, Vector3i(-1, -1, -1)))
+		return choices
+	if item.get("enter_action", "") == "captain_rally":
+		var chosen: Array = item.chosen
+		var candidates: Array[Vector3i] = []
+		for zone in Dominance.FRONT_COUNT:
+			if not chosen.is_empty() and chosen.front().y != zone:
+				continue
+			for ally: Vector3i in _allies_in_zone(source.x, zone, Vector3i(-1, -1, -1)):
+				if ally not in chosen:
+					candidates.append(ally)
+		return candidates
 	if item.get("enter_action", "") == "grant_field_ally_power":
 		return _allies_in_zone(source.x, source.y, source)
 	if item.get("enter_action", "") == "damage_enemy_on_entry_field" and source.y < Dominance.FRONT_COUNT:
@@ -2398,7 +3069,7 @@ func _effect_candidates(item: Dictionary) -> Array[Vector3i]:
 			return _power_reduction_targets(source.x, source.y)
 		"swap_constant":
 			if source.y < Dominance.FRONT_COUNT and _combat_board.has(source) and _catalog_id(_combat_board[source].definition) == item.id and not _active_constant_key(_combat_board[source]).is_empty():
-				return _constant_donors(source.x)
+				return _constant_donors(source.x, source.y)
 			return []
 	if item.get("enter_action", "") == "ready_ally_if_enemy_controls_both":
 		var targets: Array[Vector3i] = []
@@ -2477,6 +3148,10 @@ func _resolve_move_effect(item: Dictionary) -> void:
 	var source: Vector3i = item.source
 	var unit: Dictionary = _combat_board.get(source, {})
 	match item.move_action:
+		"glacial_blocks":
+			_summon_glacial_blocks(source, int(item.amount))
+		"echo_allied_arrivals_in_zone":
+			_field_followups.append_array(_echoable_allied_arrivals(source,_combat_board))
 		"suppress_constants_once":
 			if source.y < Dominance.FRONT_COUNT and not unit.is_empty() and _catalog_id(unit.definition) == item.id and not bool(unit.live.get("move_once_spent", false)):
 				unit.live["move_once_spent"] = true
@@ -2489,7 +3164,7 @@ func _resolve_move_effect(item: Dictionary) -> void:
 						affected.append(slot)
 				_sync_death_power(_combat_board)
 				_check_field_casualties()
-				if not affected.is_empty() and DisplayServer.get_name() != "headless":
+				if not affected.is_empty() and (_online_authority or DisplayServer.get_name() != "headless"):
 					play_card_effect_fx(item.id, "on_move", source, affected, {"type":"buff", "locations":[source.y]})
 		"swap_constant":
 			var target: Vector3i = item.target
@@ -2497,7 +3172,7 @@ func _resolve_move_effect(item: Dictionary) -> void:
 				if not Dominance.consume_effect_shield(_combat_board[target], true):
 					_exchange_constants(_combat_board, source, target)
 					_check_field_casualties()
-					if DisplayServer.get_name() != "headless":
+					if _online_authority or DisplayServer.get_name() != "headless":
 						play_card_effect_fx(item.id, "on_move", target, [source], {"type":"buff"})
 		"grant_incursion_deploy":
 			if not unit.is_empty() and _catalog_id(unit.definition) == item.id and source.x == _priority.active:
@@ -2507,7 +3182,7 @@ func _resolve_move_effect(item: Dictionary) -> void:
 				unit.live["move_once_spent"] = true
 				unit.power += int(item.amount)
 				unit.live["carried_move_power"] = int(unit.live.get("carried_move_power", 0)) + int(item.amount)
-				if DisplayServer.get_name() != "headless":
+				if _online_authority or DisplayServer.get_name() != "headless":
 					play_card_effect_fx(item.id, "on_move", source, [source], {"type":"buff"})
 		"fell_titans_once":
 			if not unit.is_empty() and _catalog_id(unit.definition) == item.id and not bool(unit.live.get("move_once_spent", false)):
@@ -2515,9 +3190,13 @@ func _resolve_move_effect(item: Dictionary) -> void:
 				if not targets.is_empty():
 					unit.live["move_once_spent"] = true
 					var previous := _combat_board.duplicate()
+					var visual_delays := {}
 					for target in targets:
+						var immune := FieldModifiers.is_protected(target, _field_rotation.active_effects, _combat_board)
+						_feedback_david_execution(String(item.id), source, target, immune)
 						_destroy_from_local_effect(source.x, target)
-					_record_combat_deaths(previous, _combat_board)
+						visual_delays[target] = 0.33
+					_record_combat_deaths(previous, _combat_board, visual_delays)
 		"sting_opposite":
 			var target: Vector3i = item.target
 			if _combat_board.has(target) and _catalog_id(_combat_board[target].definition) == item.target_id:
@@ -2546,7 +3225,7 @@ func _resolve_move_effect(item: Dictionary) -> void:
 				var target: Vector3i = item.target
 				var previous := _combat_board.duplicate()
 				var hit := _deal_local_effect_damage(source.x, target, int(item.amount))
-				if DisplayServer.get_name() != "headless":
+				if _online_authority or DisplayServer.get_name() != "headless":
 					play_card_effect_fx(item.id, "on_move", source, [target], {"type":"damage"})
 				_show_strike_impact([hit], [])
 				if not _combat_board.has(hit.target):
@@ -2575,10 +3254,32 @@ func _affordable_effect_candidates(item: Dictionary) -> Array[Vector3i]:
 	return _effect_candidates(item).filter(func(target: Vector3i): return _repulsion_tax(seat, target) <= available)
 
 func _choose_enter_target(target: Vector3i) -> bool:
+	if _online_sender.is_valid():
+		return _seat_in_control() == 0 and _affordable_effect_candidates(_pending_enter_target).has(target) and _submit_online("choose",{"target":OnlineWire.encode_target(target)})
 	if _pending_enter_target.is_empty() or not _affordable_effect_candidates(_pending_enter_target).has(target):
 		return false
 	var item := _pending_enter_target
+	if item.get("activation_pick") == MARTA_POWER:
+		var source: Vector3i = item.source
+		_pending_enter_target = {}
+		return _commit_marta_sacrifice(source, target)
+	if item.get("enter_action") == "shroud_destroy":
+		_pending_enter_target = {}
+		_finish_shroud(int(item.source.x), target)
+		_pump_priority()
+		_refresh_local()
+		_schedule_local_ai()
+		return true
+	if item.get("enter_action") == "captain_rally":
+		item.chosen.append(target)
+		if item.chosen.size() >= 2 or _effect_candidates(item).is_empty():
+			_finish_enter_choice()
+		else:
+			_refresh_local()
+		return true
 	_pending_enter_target = {}
+	if item.get("enter_action") == "standard_rally":
+		item["field"] = target.y
 	item["target"] = target
 	if item.get("enter_action", "") == "fight_enemy_on_front" or item.get("move_action", "") == "swap_constant":
 		item["target_id"] = _catalog_id(_combat_board[target].definition)
@@ -2624,6 +3325,23 @@ func _resolve_local_fight(first: Vector3i, second: Vector3i) -> void:
 	_record_combat_deaths(before, _combat_board)
 	_show_strike_impact(strikes, [])
 
+func _revive_in_open_zone(seat: int, id: String) -> void:
+	var grave_index: int = _graveyards[seat].rfind(id)
+	if grave_index < 0:
+		return
+	var available := _free_field_slots(seat)
+	var landing := _first_reserve_slot(seat) if available.is_empty() else available[_summon_rng.randi_range(0, available.size() - 1)]
+	if landing.x < 0 or _consume_entry_veto(seat, id):
+		return
+	var definition := CardDB.card(id).duplicate(true)
+	definition["_ucla35_id"] = id
+	if not set_card_at(seat, landing.y, landing.z, definition, _unit_power(definition), {"summoning_sick":true, "owner":seat}):
+		return
+	_graveyards[seat].remove_at(grave_index)
+	_refresh_graveyard(seat)
+	_queue_allied_arrival(landing, definition)
+	_queue_field_arrival(landing)
+
 func _free_field_slots(seat: int) -> Array[Vector3i]:
 	var free: Array[Vector3i] = []
 	for zone in Dominance.FRONT_COUNT:
@@ -2643,16 +3361,82 @@ func _summon_tiger(source: Vector3i) -> void:
 		_queue_field_arrival(landing)
 		_drain_field_followups()
 
+func _summon_local_skeleton(source: Vector3i) -> void:
+	var options: Array[Vector3i] = []
+	for column in FieldModifiers.zone_capacity(source.y):
+		var slot := Vector3i(source.x, source.y, column)
+		if not _combat_board.has(slot):
+			options.append(slot)
+	if options.is_empty():
+		return
+	var landing: Vector3i = options[_summon_rng.randi_range(0, options.size() - 1)]
+	var id := "esqueleto_guerreiro"
+	if _spawn_card_at(id, landing, _stage_pose(_slots[source])):
+		_queue_allied_arrival(landing, CardDB.card(id))
+		_queue_field_arrival(landing)
+
+func _open_glacial_slots(source: Vector3i, board: Dictionary) -> Array[Vector3i]:
+	var options: Array[Vector3i] = []
+	if source.x not in [0, 1] or source.y < 0 or source.y >= Dominance.FRONT_COUNT:
+		return options
+	for column in FieldModifiers.zone_capacity(source.y):
+		var slot := Vector3i(1 - source.x, source.y, column)
+		if not board.has(slot):
+			options.append(slot)
+	return options
+
+func _glacial_block_limit(destination: Vector3i, effect: Dictionary) -> int:
+	return int(effect.get("middle_amount", 1)) if destination.y == Dominance.MIDDLE_FIELD else int(effect.get("amount", 2))
+
+func _summon_glacial_blocks(source: Vector3i, amount: int) -> void:
+	var options := _open_glacial_slots(source, _combat_board)
+	if options.is_empty():
+		return
+	var origin := _stage_pose(_slots[source])
+	var arrivals: Array[Vector3i] = []
+	for i in mini(amount, options.size()):
+		var landing: Vector3i = options.pop_at(_summon_rng.randi_range(0, options.size() - 1))
+		if _spawn_card_at(GLACIAL_BLOCK, landing, origin):
+			arrivals.append(landing)
+	for landing in arrivals:
+		_queue_allied_arrival(landing, CardDB.card(GLACIAL_BLOCK))
+		_queue_field_arrival(landing)
+
+
+func _feedback_summon_landing(id: String, landing: Vector3i) -> void:
+	if _online_authority:
+		_online_public_fx.append({"id":id,"seat":landing.x,"source":landing,"trigger":"summon_landing","targets":[landing],"event":{}})
+	elif DisplayServer.get_name() != "headless":
+		_play_summon_burst(id, landing)
+
+func _play_summon_burst(id: String, landing: Vector3i) -> void:
+	var slot: Control = _slots.get(landing)
+	if is_instance_valid(slot):
+		var pose := _stage_pose(slot)
+		var tint := Color("#7fe0b8")
+		match id:
+			"esqueleto_guerreiro": tint = Color("#b99aee")
+			GLACIAL_BLOCK: tint = Color("#8fdbff")
+		# Same staged motes, flash and light pillar used by the original summon helper.
+		var burst := SummonBurst.new().setup(pose.c, float(pose.w), tint)
+		burst.name = "SummonLandingBurst"
+		_canvas.add_child(burst)
+
+
 func _spawn_tiger_at(landing: Vector3i, origin: Dictionary) -> bool:
-	if _consume_entry_veto(landing.x, TIGER):
-		_graveyards[landing.x].append(TIGER)
+	return _spawn_card_at(TIGER, landing, origin)
+
+func _spawn_card_at(id: String, landing: Vector3i, origin: Dictionary) -> bool:
+	if _consume_entry_veto(landing.x, id):
+		_graveyards[landing.x].append(id)
 		_refresh_graveyard(landing.x)
 		return false
-	var tiger := CardDB.card(TIGER).duplicate(true)
-	tiger["_ucla35_id"] = TIGER
-	if not set_card_at(landing.x, landing.y, landing.z, tiger, _unit_power(tiger), {"summoning_sick":true,"owner":landing.x}):
+	var definition := CardDB.card(id).duplicate(true)
+	definition["_ucla35_id"] = id
+	if not set_card_at(landing.x, landing.y, landing.z, definition, _unit_power(definition), {"summoning_sick":true,"owner":landing.x}):
 		return false
-	_play_ucla1_entry(TIGER, tiger, origin, _slots[landing])
+	_play_ucla1_entry(id, definition, origin, _slots[landing])
+	_feedback_summon_landing(id, landing)
 	return true
 
 func _cheap_battlefield_units(board: Dictionary, limit: int) -> Array[Vector3i]:
@@ -2669,9 +3453,11 @@ func _active_constant_key(unit: Dictionary) -> String:
 			return key
 	return ""
 
-func _constant_donors(seat: int) -> Array[Vector3i]:
+func _constant_donors(seat: int, only_zone := -1) -> Array[Vector3i]:
 	var donors: Array[Vector3i] = []
 	for zone in Dominance.FRONT_COUNT:
+		if only_zone >= 0 and zone != only_zone:
+			continue
 		for candidate: Vector3i in _allies_in_zone(1 - seat, zone, Vector3i(-1, -1, -1)):
 			if not _active_constant_key(_combat_board[candidate]).is_empty():
 				donors.append(candidate)
@@ -2736,7 +3522,7 @@ func _steal_local_constant(source: Vector3i, id: String) -> void:
 	_remove_active_constant(donor, key)
 	_sync_death_power(_combat_board)
 	_check_field_casualties()
-	if DisplayServer.get_name() != "headless":
+	if _online_authority or DisplayServer.get_name() != "headless":
 		play_card_effect_fx(id, "on_enter", target, [source], {"type":"buff"})
 
 func _resolve_enter_effect(item: Dictionary) -> void:
@@ -2744,11 +3530,20 @@ func _resolve_enter_effect(item: Dictionary) -> void:
 	var targets: Array = []
 	var kind := "buff"
 	match item.enter_action:
+		"claim_first_star":
+			if _stars[source.x] == 0 and Dominance.checkpoint_scorer(_combat_board, _field_rotation.active_effects) == source.x:
+				_stars[source.x] = 1
+				_star_block_through_round[source.x] = (int(_opening.snapshot().turn) + 1) >> 1
+				_update_dominance_hud(source.x)
+		"sacrifice_weakest_ally_here":
+			var weakest := _weakest_allies_in_zone(source.x, int(item.played_zone), source)
+			if not weakest.is_empty():
+				_sacrifice_at(source.x, weakest[_summon_rng.randi_range(0, weakest.size() - 1)])
 		"sweep_cheap_fields":
 			var casualties := _cheap_battlefield_units(_combat_board, int(item.amount))
 			if not casualties.is_empty():
 				var before := _combat_board.duplicate()
-				if DisplayServer.get_name() != "headless":
+				if _online_authority or DisplayServer.get_name() != "headless":
 					play_card_effect_fx(item.id, "on_enter", source, casualties, {"type":"destroy", "area":true, "locations":range(Dominance.FRONT_COUNT)})
 				for victim in casualties:
 					_destroy_from_local_effect(source.x, victim)
@@ -2809,13 +3604,26 @@ func _resolve_enter_effect(item: Dictionary) -> void:
 				ally.power += int(item.amount)
 				ally.live["temporary_power"] = int(ally.live.get("temporary_power", 0)) + int(item.amount)
 				targets = [item.target]
+		"standard_rally":
+			if int(item.field) in range(Dominance.FRONT_COUNT):
+				for ally: Vector3i in _allies_in_zone(source.x, int(item.field), Vector3i(-1, -1, -1)):
+					_combat_board[ally].power += int(item.amount)
+					targets.append(ally)
+		"captain_rally":
+			var chosen: Array = item.chosen
+			if not chosen.is_empty():
+				var zone: int = chosen.front().y
+				for ally: Vector3i in chosen.slice(0, 2):
+					if ally.x == source.x and ally.y == zone and zone < Dominance.FRONT_COUNT and ally not in targets and _combat_board.has(ally) and _catalog_id(_combat_board[ally].definition) == item.selected_ids.get(ally):
+						_combat_board[ally].power += int(item.amount)
+						targets.append(ally)
 		"grant_field_ally_power":
 			if _effect_candidates(item).has(item.target):
 				_combat_board[item.target].power += int(item.amount)
 				targets = [item.target]
 
 	_render_combat_snapshot(_combat_board, _combat_life)
-	if DisplayServer.get_name() != "headless" and not targets.is_empty():
+	if (_online_authority or DisplayServer.get_name() != "headless") and not targets.is_empty():
 		play_card_effect_fx(item.id, "on_enter", source, targets, {"type": kind, "locations": [source.y]})
 	_refresh_local()
 
@@ -2842,13 +3650,14 @@ func _check_field_casualties() -> void:
 func _refresh_local() -> void:
 	if not _local_play:
 		return
-	_check_field_casualties()
+	if not _online_sender.is_valid():
+		_check_field_casualties()
 	for seat in 2:
 		var row: Array = []
 		for orb in int(_max_orbs[seat]):
 			row.append(orb < int(_filled[seat]))
 		set_momentum(seat, row, _temp_orbs[seat])
-	if _hotseat:
+	if _hotseat and not _online_authority:
 		_sync_hotseat()
 	var active_indices: Array = []
 	var hand := _local_hand(_visible_seat) if _visible_seat >= 0 else []
@@ -2857,7 +3666,9 @@ func _refresh_local() -> void:
 			active_indices.append(i)
 	if _selection not in active_indices:
 		_selection = -1
-	_refresh_rush_option(hand, active_indices)
+	if _selection < 0:
+		_pira_mode = -1
+	_refresh_pira_zone_picker()
 	_activation_button.visible = _visible_seat >= 0 and (_local_ability_source(_visible_seat, "serene_sacrifice").x >= 0 or _serene_ward[_visible_seat])
 	_activation_button.disabled = _animating_entry > 0 or (_visible_seat >= 0 and _serene_ward[_visible_seat])
 	_activation_button.text = "Proteção de Serene ativa" if _visible_seat >= 0 and _serene_ward[_visible_seat] else "Sacrificar Constante"
@@ -2865,10 +3676,22 @@ func _refresh_local() -> void:
 	_push_button.disabled = _animating_entry > 0
 	_recover_button.visible = _local_ability_source(_visible_seat, "recover_last_destroyed").x >= 0
 	_recover_button.disabled = _animating_entry > 0
+	_marta_button.visible = _local_ability_source(_visible_seat, MARTA_POWER).x >= 0
+	_marta_button.disabled = _animating_entry > 0 or (_online_sender.is_valid() and (not _online_link or _online_awaiting))
+	var ability_buttons := [_activation_button, _push_button, _recover_button, _marta_button]
+	var active_ability_count := ability_buttons.filter(func(button: Button): return button.visible).size()
+	var stack_row := 0
+	for button: Button in ability_buttons:
+		if button.visible:
+			button.position.y = 946 + stack_row * (42 if active_ability_count > 3 else 54)
+			button.size.y = 39 if active_ability_count > 3 else 48
+			stack_row += 1
 	_push_button.tooltip_text = "Empurra a criatura à frente para a Retaguarda inimiga."
 	var placement_index := _drag_index if _drag_index >= 0 else _selection
 	var targets := _legal_targets(_visible_seat, placement_index) if _visible_seat >= 0 else []
 	var placement_id := String(hand[placement_index]) if placement_index >= 0 and placement_index < hand.size() else ""
+	if not _offering_pick.is_empty() and (placement_id != OFFERING or placement_index != int(_offering_pick.index) or _visible_seat != int(_offering_pick.seat) or int(_offering_pick.sid) not in targets):
+		_offering_pick = {}
 	_refresh_counter_picker(placement_index, placement_id, targets)
 	var deployment_rule := ""
 	var auto_reserve := false
@@ -2880,7 +3703,9 @@ func _refresh_local() -> void:
 		if auto_reserve:
 			targets = [_first_reserve_slot(_visible_seat)]
 	var showing_placement := not deployment_rule.is_empty() and not targets.is_empty()
-	if not _pending_enter_target.is_empty():
+	if not _offering_pick.is_empty():
+		targets = _sacrifice_targets(_visible_seat)
+	if not _pending_enter_target.is_empty() and (not _online_sender.is_valid() or _seat_in_control() == 0):
 		targets = _affordable_effect_candidates(_pending_enter_target)
 	elif _move_source.x >= 0:
 		targets = _local_move_targets(_move_source)
@@ -2913,9 +3738,19 @@ func _refresh_local() -> void:
 		else:
 			slot.tooltip_text = "Espaço livre"
 		slot.queue_redraw()
-	if not _pending_enter_target.is_empty():
-		if _optional_constant_swap():
-			_turn_hint.text = "Escolha um inimigo para trocar Constantes, ou pule."
+	if _online_sender.is_valid() and not _pending_enter_target.is_empty() and _seat_in_control() != 0:
+		_turn_hint.text = "O oponente está escolhendo."
+	elif not _pending_enter_target.is_empty():
+		if _picking_marta_sacrifice():
+			_turn_hint.text = "Escolha outro aliado na zona da Marta para sacrificar."
+		elif _optional_constant_swap():
+			_turn_hint.text = "Escolha um inimigo neste campo para trocar Constantes, ou pule."
+		elif _pending_enter_target.get("enter_action") == "captain_rally":
+			_turn_hint.text = "Escolha até dois aliados no mesmo campo." if _pending_enter_target.chosen.is_empty() else "Escolha outro aliado neste campo ou confirme."
+		elif _pending_enter_target.get("enter_action") == "shroud_destroy":
+			_turn_hint.text = "Pacto de Mortalha: escolha um inimigo para destruir."
+		elif _pending_enter_target.get("enter_action") == "standard_rally":
+			_turn_hint.text = "Clique em um aliado para fortalecer todo o seu lado daquele campo."
 		elif _pending_enter_target.get("enter_action", "") == "damage_enemy_in_controlled_field":
 			_turn_hint.text = "Escolha uma criatura inimiga num campo que o oponente controla."
 		elif _pending_enter_target.get("enter_action", "") == "ready_ally_if_enemy_controls_both":
@@ -2938,8 +3773,12 @@ func _refresh_local() -> void:
 			_turn_hint.text = "Escolha um aliado exaurido na sua Retaguarda."
 		else:
 			_turn_hint.text = "Escolha uma criatura inimiga." if _pending_enter_target.get("move_action", "") in ["damage_if_precontrolled", "lower_enemy_power_to_one"] else ("Escolha um aliado." if _pending_enter_target.has("move_action") else "Escolha um aliado vizinho.")
+	elif not _offering_pick.is_empty():
+		_turn_hint.text = "Oferenda ao Vazio: escolha um aliado para sacrificar."
+	elif placement_id == SHROUD:
+		_turn_hint.text = "Pacto de Mortalha: escolha um aliado para sacrificar."
 	elif auto_reserve:
-		_turn_hint.text = "Escolha se paga Rompante e clique em Jogar." if _confirm_reserve_button.visible else "Solte na mesa para jogar na Retaguarda."
+		_turn_hint.text = "Solte na mesa para jogar na Retaguarda."
 	elif showing_placement:
 		var has_field := targets.any(func(target): return target is Vector3i and target.y < Dominance.FRONT_COUNT)
 		var has_reserve := targets.any(func(target): return target is Vector3i and target.y == Dominance.RESERVE)
@@ -2974,7 +3813,7 @@ func _local_response_offered(_seat: int, _occupied: bool) -> void:
 	_schedule_local_ai()
 
 func _schedule_local_ai(_ignored: int = -1) -> void:
-	if not _local_play or _hotseat or _ai_pending or _winner >= 0 or _combat_busy or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
+	if not _local_play or _online_sender.is_valid() or _hotseat or _ai_pending or _winner >= 0 or _combat_busy or _animating_entry > 0 or _resolving_card_fx or not _pending_enter_target.is_empty():
 		return
 	if _priority.offered_seat() != 1 and (_priority.offered_seat() != -1 or _priority.active != 1):
 		return
@@ -3010,6 +3849,11 @@ func _run_local_ai() -> void:
 			return
 	if _local_ability_source(1, "recover_last_destroyed").x >= 0 and _activate_local_ability(1, "recover_last_destroyed"):
 		return
+	var marta := _local_ability_source(1, MARTA_POWER)
+	if marta.x >= 0:
+		for ally: Vector3i in _allies_in_zone(1, marta.y, marta):
+			if _current_power(_combat_board, ally) == 0 and _commit_marta_sacrifice(marta, ally):
+				return
 	if _ai_move_ready():
 		return
 	var hand := _local_hand(1)
@@ -3092,6 +3936,10 @@ func _ai_move_ready() -> bool:
 				projection[target.y][0] -= reduction
 			var toll := FieldModifiers.move_cost(target, _field_rotation.active_effects)
 			var value := (0.05 if slot.y == Dominance.RESERVE else 0.0) + _field_pressure(projection) - _field_pressure(totals) - 0.25 * toll
+			if action == "echo_allied_arrivals_in_zone":
+				value += _ai_arrival_echo_value(target,future)
+			elif action == "glacial_blocks":
+				value += mini(_glacial_block_limit(target, move_effect), _open_glacial_slots(target, future).size()) * 0.9
 			if lethal_arrival:
 				value -= float(_current_power(_combat_board, slot)) * 0.35
 				if slot.y == Dominance.RESERVE and _allies_in_zone(1, Dominance.RESERVE, slot).any(func(other): return _current_power(_combat_board, other) >= _current_power(_combat_board, slot) + 2):
@@ -3107,6 +3955,16 @@ func _ai_move_ready() -> bool:
 ## Retreat conservatively: only from a packed field we're already losing, and
 ## only with a stronger replacement or a plausible lane to redeploy into.
 func _ai_retreat_value(source: Vector3i, totals: Array) -> float:
+	var unit: Dictionary = _combat_board[source]
+	if source.y < Dominance.FRONT_COUNT and unit.definition.get("ucla35_on_move", {}).get("action", "") == "echo_allied_arrivals_in_zone":
+		var reserve := _first_reserve_slot(source.x)
+		if reserve.x >= 0 and not FieldModifiers.move_trigger_blocked(source,reserve,_field_rotation.active_effects):
+			var future := _combat_board.duplicate()
+			future.erase(source)
+			var tradeoff := _field_pressure(Dominance.totals(future,_field_rotation.active_effects)) - _field_pressure(totals)
+			var echo_value := _ai_arrival_echo_value(reserve,future)
+			if echo_value > 0.0:
+				return maxf(0.0, echo_value + tradeoff - 0.6)
 	if source.y >= Dominance.FRONT_COUNT or totals[source.y][1] >= totals[source.y][0]:
 		return 0.0
 	var capacity := FieldModifiers.zone_capacity(source.y)
@@ -3150,6 +4008,40 @@ func _ai_retreat_value(source: Vector3i, totals: Array) -> float:
 					best = maxf(best, (_field_pressure(projected) - base) * 0.65 - price - FieldModifiers.move_cost(target, _field_rotation.active_effects) * 0.25)
 	return best
 
+func _ai_arrival_echo_value(destination: Vector3i, board: Dictionary) -> float:
+	var value := 0.0
+	var seat := destination.x
+	var enemy := 1 - seat
+	var totals := Dominance.totals(board,_field_rotation.active_effects)
+	var enemies := false
+	for zone in Dominance.FRONT_COUNT:
+		enemies = enemies or FieldModifiers.count_on_side(board,enemy,zone) > 0
+	for item in _echoable_allied_arrivals(destination,board):
+		var effects: Array = item.definitions
+		match effects.front().get("action", ""):
+			"summon_tiger":
+				if range(Dominance.FRONT_COUNT).any(func(zone): return FieldModifiers.count_on_side(board,seat,zone) < FieldModifiers.zone_capacity(zone)):
+					value += 4.5
+			"draw_if_established":
+				if _local_hand(seat).size() < OpeningMatch.HAND_LIMIT and FieldModifiers.count_on_side(board,seat,Dominance.RESERVE) > int(item.target.y == Dominance.RESERVE) and totals.any(func(field): return field[seat] > field[enemy]):
+					value += 1.9
+			"damage_enemy_reserve":
+				if FieldModifiers.count_on_side(board,enemy,Dominance.RESERVE) > 0:
+					value += 0.8
+			"damage_enemy_in_controlled_field", "damage_lone_enemy", "fight_enemy_on_front":
+				if enemies:
+					value += 0.65
+			"power_if_opponent_leads":
+				if totals.any(func(field): return field[enemy] > field[seat]):
+					value += 0.7
+			"buff_lone_ally":
+				if range(Dominance.FRONT_COUNT).any(func(zone): return FieldModifiers.count_on_side(board,seat,zone) == 1):
+					value += 0.85
+			"steal_enemy_constant":
+				if not board[item.target].live.has("stolen_constant") and not _constant_donors(seat).is_empty():
+					value += 1.0
+	return minf(value,6.0)
+
 func _ai_retreat(totals: Array) -> bool:
 	var landing := _first_reserve_slot(1)
 	if landing.x < 0:
@@ -3167,9 +4059,19 @@ func _ai_retreat(totals: Array) -> bool:
 
 func _ai_card_score(d: Dictionary, id: String, target: Variant) -> float:
 	var totals := Dominance.totals(_combat_board, _field_rotation.active_effects)
-	if id == NERAQA:
+	if id in [NERAQA, OFFERING]:
 		var pending := _priority.stack_item(int(target))
-		return 3.0 + _card_cost(String(pending.get("id", ""))) * 0.4 - _counter_extra(pending) * 0.35 if not pending.is_empty() else -1.0
+		if pending.is_empty():
+			return -1.0
+		var value := 3.0 + _card_cost(String(pending.get("id", ""))) * 0.4 - _counter_extra(pending, id) * 0.35
+		if id == OFFERING:
+			value -= 1.0 + float(_current_power(_combat_board, _ai_sacrifice_target(1))) * 0.75
+		return value
+	if id == SHROUD:
+		var best := -2.0
+		for enemy in _shroud_targets(1, _card_cost(id)):
+			best = maxf(best, _shroud_target_value(1, enemy))
+		return best - 1.5 - _current_power(_combat_board, target) * (0.55 if target.y == Dominance.RESERVE else 1.0)
 	if id == PIRA:
 		var amount := 3 if int(target) < Dominance.FRONT_COUNT else 2
 		var future := _combat_board.duplicate(true)
@@ -3208,6 +4110,20 @@ func _ai_card_score(d: Dictionary, id: String, target: Variant) -> float:
 	var projection: Array = totals.duplicate(true)
 	if d.get("type", "") == "unit":
 		var power := _destroyed_printed_power if bool(d.get("ucla35_uses_death_power", false)) else _unit_power(d)
+		var printed_arrivals: Array = d.get("ucla35_on_enter", [])
+		if _stars[1] == 0 and not printed_arrivals.is_empty() and printed_arrivals.front().get("action") == "claim_first_star":
+			var preview := _combat_board.duplicate()
+			preview[target] = {"definition": d, "power":power, "damage":0, "live":{"summoning_sick":true}}
+			if Dominance.checkpoint_scorer(preview, _field_rotation.active_effects) == 1:
+				return 15.0
+			if target.y == Dominance.RESERVE:
+				return -0.5
+		if bool(d.get("ucla35_requires_ally_in_zone", false)):
+			var potential := _weakest_allies_in_zone(1, target.y, target)
+			if potential.is_empty():
+				return -1.0
+			var loss := _current_power(_combat_board, potential.front())
+			return 2.0 + float(power - loss) * 1.2
 		if target.y == Dominance.RESERVE:
 			var effects: Array = d.get("ucla35_on_enter", [])
 			if not effects.is_empty() and effects.front().get("action") == "sweep_cheap_fields":
@@ -3242,6 +4158,10 @@ func _ai_card_score(d: Dictionary, id: String, target: Variant) -> float:
 			if not effects.is_empty() and effects.front().get("action") == "grant_next_unit_own_field":
 				if _controls_any_field(1) and _local_hand(1).any(func(card_id): return card_id != id and CardDB.card(card_id).get("type", "") == "unit" and _card_cost(card_id) + _card_cost(id) <= _available_momentum(1)):
 					return 5.0 + power * 0.2
+			if not effects.is_empty() and effects.front().get("action") == "standard_rally":
+				return 3.0 + float(_captain_best_targets(1, int(effects.front().amount), Dominance.CAPACITY).size()) * 1.8
+			if not effects.is_empty() and effects.front().get("action") == "captain_rally":
+				return 1.0 + power * 0.2 + float(_captain_best_targets(1, int(effects.front().amount)).size()) * 1.5
 			if not effects.is_empty() and effects.front().get("action") == "steal_enemy_constant":
 				return 2.0 + float(_constant_donors(1).size() > 0) * 3.0
 			return 1.0 + power * 0.2
@@ -3311,6 +4231,9 @@ func _clear_drag_ghost() -> void:
 	_drag_ghost = null
 
 func _on_local_release(index: int, point: Vector2, dragged: bool) -> void:
+	_offering_pick = {}
+	if not _play_prompt.is_empty() or _pira_mode >= 0:
+		return
 	_move_source = Vector3i(-1, -1, -1)
 	_clear_drag_ghost()
 	var targets := _legal_targets(_visible_seat, index) if _visible_seat >= 0 else []
@@ -3323,26 +4246,23 @@ func _on_local_release(index: int, point: Vector2, dragged: bool) -> void:
 			_refresh_local()
 			return
 	var id := String(_local_hand(_visible_seat)[index])
+	if id == PIRA:
+		_open_pira_modes(index)
+		return
 	if _auto_reserve_card(id):
-		if not _can_choose_rush(_visible_seat, id):
-			var destination := _first_reserve_slot(_visible_seat)
-			if destination.x >= 0:
-				_play_local_card(_visible_seat, index, destination)
-			return
-		# A funded optional cost needs a decision, never a forced second slot pick.
+		var destination := _first_reserve_slot(_visible_seat)
+		if destination.x >= 0:
+			_request_local_play(_visible_seat, index, destination)
+		return
 	elif dragged:
 		for target in targets:
 			if target is Vector3i and _point_in_control(point, _slots[target]):
-				_play_local_card(_visible_seat, index, target)
+				_request_local_play(_visible_seat, index, target)
 				return
 	if targets == [-1]:
 		_play_local_card(_visible_seat, index, -1)
 		return
-	var next_selection := -1 if _selection == index and not dragged else index
-	if next_selection != _selection:
-		_rush_paid = false
-		_rush_button.set_pressed_no_signal(false)
-	_selection = next_selection
+	_selection = -1 if _selection == index and not dragged else index
 	_refresh_local()
 
 func _point_in_control(point: Vector2, node: Control) -> bool:
@@ -3383,6 +4303,8 @@ func _make_visual_card(d: Dictionary, power: int, dims: Vector2, live: Dictionar
 	return card
 
 func _play_ucla1_entry(id: String, d: Dictionary, origin: Dictionary, slot: Control = null) -> void:
+	if _online_authority:
+		return
 	var is_unit := is_instance_valid(slot)
 	var spell := not is_unit
 	var destination: Dictionary = _stage_pose(slot) if is_unit else {"c": Vector2(720, 524), "rot": 0.0, "w": 136.0}
@@ -3418,15 +4340,28 @@ func _play_ucla1_entry(id: String, d: Dictionary, origin: Dictionary, slot: Cont
 	elif spell:
 		flight.tween_interval(0.20 if not quick else 0.01)
 		flight.tween_property(ghost, "modulate:a", 0.0, 0.16 if not quick else 0.01)
-	flight.tween_callback(func():
+	# An interrupted or freed visual must not keep the match waiting for a landing.
+	# The guard belongs to the stage, not to the transient card or its tween.
+	var completion := {"done": false}
+	var finish := func():
+		if completion.done:
+			return
+		completion.done = true
+		if not is_inside_tree():
+			return
 		if is_instance_valid(slot):
 			slot.modulate.a = 1.0
-		ghost.queue_free()
+		if is_instance_valid(ghost):
+			ghost.queue_free()
 		_animating_entry = maxi(0, _animating_entry - 1)
 		_refresh_local()
-		_schedule_local_ai())
+		_schedule_local_ai()
+	flight.tween_callback(finish)
+	get_tree().create_timer(0.18 if quick else 1.25, false).timeout.connect(finish)
 
-func _animate_card_death(coordinate: Vector3i, unit: Dictionary) -> void:
+func _animate_card_death(coordinate: Vector3i, unit: Dictionary, delay := 0.0) -> void:
+	if _online_authority:
+		return
 	var slot: Control = _slots.get(coordinate)
 	var definition: Dictionary = unit.get("definition", {})
 	if not is_instance_valid(slot) or definition.is_empty():
@@ -3445,13 +4380,13 @@ func _animate_card_death(coordinate: Vector3i, unit: Dictionary) -> void:
 	var tween := ghost.create_tween()
 	var duration := 0.06 if DisplayServer.get_name() == "headless" else 0.60
 	tween.tween_method(func(value: float):
-		burn.set_shader_parameter("progress", value), 0.0, 1.0, duration).set_ease(Tween.EASE_IN)
+		burn.set_shader_parameter("progress", value), 0.0, 1.0, duration).set_ease(Tween.EASE_IN).set_delay(delay if DisplayServer.get_name() != "headless" else 0.0)
 	tween.tween_callback(ghost.queue_free)
 	if is_instance_valid(_combat_column_focus):
 		_combat_column_fx.append(tween)
 
 func _present_game_over() -> void:
-	if not _local_play or _winner not in [0, 1, 2] or _combat_busy or _animating_entry > 0 or _result_wait or is_instance_valid(_game_over_overlay):
+	if _online_authority or not _local_play or _winner not in [0, 1, 2] or _combat_busy or _animating_entry > 0 or _result_wait or is_instance_valid(_game_over_overlay):
 		return
 	_selection = -1
 	_clear_drag_ghost()
@@ -3553,10 +4488,10 @@ func _ensure_card_fx() -> bool:
 	fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.add_child(fx)
 	table_animator = self
-	var library = library_script.new(self)
-	fx_casts = casts_script.new(self, library)
-	fx_shots = shots_script.new(self, library)
-	fx_executions = executions_script.new(self, library)
+	_fx_library = library_script.new(self)
+	fx_casts = casts_script.new(self, _fx_library)
+	fx_shots = shots_script.new(self, _fx_library)
+	fx_executions = executions_script.new(self, _fx_library)
 	return true
 
 func _visual_fx_center(control: Control) -> Vector2:
@@ -3594,6 +4529,10 @@ func _effect_view(coordinate: Variant) -> Control:
 ## Native effects supply the card, its trigger and its resolved targets.
 ## The donor chooses the specific hit_fx/cast_fx, element, boon and area styles.
 func play_card_effect_fx(id: String, trigger: String, source: Variant, targets: Array, event: Dictionary = {}) -> float:
+	if _online_authority:
+		var seat := int(source.x) if source is Vector3i else int(source)
+		_online_public_fx.append({"id":id,"seat":seat,"source":source,"trigger":trigger,"targets":targets.duplicate(),"event":event.duplicate(true)})
+		return 0.0
 	var from := _effect_view(source)
 	if from == null or not _ensure_card_fx():
 		return 0.0

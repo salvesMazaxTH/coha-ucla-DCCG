@@ -36,7 +36,7 @@ const STYLES := {
 	# Free hue for a future domain: periwinkle lilac, the only violet frame
 	# "vento": {"top": "#c4bdf2", "bot": "#37336a", "trim": "#f2f0ff", "glow": "#cfc8ff"},
 	"mythic": {"top": "#f8c565", "bot": "#74400c", "trim": "#ffe8b0", "glow": "#ffb23a"}, ## amber gold frame; the ruby rarity gem is independent
-	"back": {"top": "#2e2658", "bot": "#100c22", "trim": "#c9a24e", "glow": "#9d86ff"},
+	"back": {"top": "#ffffff", "bot": "#dedfe2", "trim": "#c9a24e", "glow": "#ffffff"},
 }
 const MAX_SHOWN_DOMAINS := 4 ## a card with more domains than this only shows the first ones in its frame
 const SIGIL_COLOR := Color("#f4efe6") ## domain sigils are one flat off-white shape (like the Magic colour symbols), never tinted or shaded
@@ -177,6 +177,9 @@ var zoom := 1.0:
 		if zoom != value:
 			zoom = value
 			queue_redraw()
+var ucla35_stat_badges := false
+static var _ucla35_badge_renderer: Script
+const UCLA35AbilityTags := preload("res://scripts/ucla35/visual/card_ability_tags.gd")
 var _face_size := Vector2.ZERO ## the size the card face is drawn at: size * zoom, in whole pixels
 var _painting_photo := false ## this CardView is the hidden painter inside CardPhotoStudio
 ## Short-lived cards (ghosts) use a photo only if one already exists: painting a new one for a card about to
@@ -1534,6 +1537,7 @@ func _find_ready_photo(pop: float) -> CardPhotoStudio.Photo:
 		"text_bonuses": text_bonuses,
 		"commander_rules": commander_rules,
 		"battlefield_stats_only": battlefield_stats_only,
+		"ucla35_stat_badges": ucla35_stat_badges,
 		"inst": inst,
 	}
 	var photo := CardPhotoStudio.lookup(signature)
@@ -1573,7 +1577,8 @@ func _photo_shows_card_data(photo: CardPhotoStudio.Photo) -> bool:
 		and taken["cost_override"] == cost_override and taken["snowball_level"] == snowball_level \
 		and taken["text_bonuses"] == text_bonuses and taken["inst"] == inst \
 		and bool(taken.get("commander_rules", false)) == commander_rules \
-		and bool(taken.get("battlefield_stats_only", false)) == battlefield_stats_only
+		and bool(taken.get("battlefield_stats_only", false)) == battlefield_stats_only \
+		and bool(taken.get("ucla35_stat_badges", false)) == ucla35_stat_badges
 
 ## Draws one of the two still parts captured by CardPhotoStudio.
 func _draw_photo_slot(photo: CardPhotoStudio.Photo, slot: int) -> void:
@@ -2017,6 +2022,19 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		draw_rarity_gem(self, Vector2(_face_size.x / 2, _face_size.y - 3 * s), 5.5 * s, cd["rarity"], trim, _t)
 	if not _spell_face and not is_token:
 		_diamond(Vector2(_face_size.x / 2, 2.5 * s), 3.5 * s, trim)
+
+	if ucla35_stat_badges and not battlefield_stats_only and not is_token:
+		# The shared renderer also uses CardView status icons, so load it lazily.
+		if _ucla35_badge_renderer == null:
+			_ucla35_badge_renderer = load("res://scripts/ucla35/visual/card_face.gd")
+		var printed_cost := int(cd["cost"])
+		var shown_cost := cost_override if cost_override >= 0 else printed_cost
+		var power := int(cd.get("power", 0))
+		_ucla35_badge_renderer.draw_full_face_stats(self, _face_size, shown_cost, printed_cost, cd["type"] == "unit" and cd.has("power"), power, power)
+		if _spell_face:
+			var badge_scale := minf(s, _face_size.y / BASE.y)
+			_speed_badge(Vector2(_face_size.x - 9.0 * s, 15.0 * badge_scale), String(cd.get("speed", "lento")), 0.72 * badge_scale, true)
+		return
 
 	if not battlefield_stats_only:
 		# gems
@@ -3397,6 +3415,10 @@ func _panel_lines(cd: Dictionary) -> Array:
 		tags.append([activate_name, TRIGGER_COL])
 	if cd.has("transform"):
 		tags.append([CardDB.data()["triggers"]["transform"]["name"], TRIGGER_COL])
+	if ucla35_stat_badges:
+		for label: String in UCLA35AbilityTags.printed_triggers(cd):
+			if not tags.any(func(tag): return String(tag[0]).nocasecmp_to(label) == 0):
+				tags.append([label, TRIGGER_COL])
 	if tags.size() <= 2 and out.is_empty():
 		for tg in tags:
 			out.append([tg])
@@ -3422,14 +3444,19 @@ func _panel_lines(cd: Dictionary) -> Array:
 	return out
 
 const BACK_LOGO := "UCLA"
-const BACK_INK := Color("#100c22")
-const BACK_VIOLET := Color("#9d86ff")
-const BACK_GEM := Color("#7b4dff")
+const BACK_INK := Color("#f5f5f3")
+const BACK_FIELD := Color("#f8f8f6")
+const BACK_RIBBON := Color("#ffffff")
+const BACK_GLEAM := Color("#e2e4e7")
+const BACK_GEM := Color("#f8faff")
+const BACK_LETTER_INK := Color("#162a47")
+const BACK_LETTER_SHADOW := Color("#07152b")
+const BACK_LETTER_RIM := Color("#3c597a")
 
 func _draw_back(r: Rect2, s: float, trim: Color) -> void:
 	var inner := r.grow(-7 * s)
 	var c := r.get_center()
-	_rrect_fill(inner, 5 * s, Color("#17122e"))
+	_rrect_fill(inner, 5 * s, BACK_FIELD)
 	# diamond lattice, fading out near the middle so the logo stands on a clean field
 	var step := 11.0 * s
 	var row := 0
@@ -3477,10 +3504,10 @@ func _draw_back_corner(area: Rect2, side: Vector2, s: float, trim: Color) -> voi
 	draw_circle(corner - side * 8.5 * s, 1.0 * s, Color(trim, 0.5))
 	_diamond(corner, 2.8 * s, UITheme.GOLD_LIGHT)
 
-## The emblem behind the logo: violet glow, sunburst, a tall gold rhombus, a crown on top and a gem below.
+## The emblem behind the logo: pearly glow, sunburst, a tall gold rhombus, a crown on top and a gem below.
 func _draw_back_crest(c: Vector2, s: float, trim: Color) -> void:
 	for i in 6:
-		draw_circle(c, (44 - i * 4) * s, Color(BACK_VIOLET, 0.03))
+		draw_circle(c, (44 - i * 4) * s, Color(BACK_GLEAM, 0.10))
 	for i in 16:
 		var a := i * TAU / 16
 		var length := (50 if i % 2 == 0 else 38) * s
@@ -3503,7 +3530,7 @@ func _draw_back_crest(c: Vector2, s: float, trim: Color) -> void:
 	var ribbon := PackedVector2Array([
 		c + Vector2(-ribbon_w, -ribbon_h), c + Vector2(ribbon_w, -ribbon_h), c + Vector2(ribbon_w - notch, 0),
 		c + Vector2(ribbon_w, ribbon_h), c + Vector2(-ribbon_w, ribbon_h), c + Vector2(-ribbon_w + notch, 0)])
-	draw_colored_polygon(ribbon, Color("#1c1440"))
+	draw_colored_polygon(ribbon, BACK_RIBBON)
 	draw_polyline(ribbon + PackedVector2Array([ribbon[0]]), Color(trim, 0.9), 1.1 * s, true)
 	for edge_y in [-ribbon_h + 2.2 * s, ribbon_h - 2.2 * s]:
 		draw_line(c + Vector2(-ribbon_w + notch, edge_y), c + Vector2(ribbon_w - notch, edge_y), Color(trim, 0.3), 0.6 * s, true)
@@ -3520,24 +3547,24 @@ func _draw_back_crown(base_center: Vector2, s: float, trim: Color) -> void:
 	for tip in [crown[1], crown[3], crown[5]]:
 		draw_circle(tip, 1.1 * s, UITheme.GOLD_LIGHT)
 
-## Round violet cabochon in a gold setting, with a small highlight.
+## Round pearl cabochon in a gold setting, with a small highlight.
 func _draw_back_gem(c: Vector2, radius: float, trim: Color) -> void:
 	draw_circle(c, radius + 1.2 * radius / 4.2, trim)
 	draw_circle(c, radius, BACK_GEM.darkened(0.35))
 	draw_circle(c + Vector2(0, radius * 0.15), radius * 0.72, BACK_GEM)
 	draw_circle(c + Vector2(-radius * 0.35, -radius * 0.35), radius * 0.28, Color(1, 1, 1, 0.75))
 
-## "UCLA" in embossed gold: dark outline, a shadow under the letters, a light rim above and the gold face on top.
+## Embossed navy lettering, with a dark edge and a blue highlight.
 func _draw_back_logo(c: Vector2, s: float) -> void:
 	var font := UITheme.font("back_logo")
 	var font_size := int(round(27 * s))
 	var text_width := font.get_string_size(BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	var baseline := Vector2(c.x - text_width / 2, c.y + font_size * 0.3)
 	draw_string_outline(font, baseline + Vector2(0, 1.6 * s), BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, int(3 * s)), Color(0, 0, 0, 0.75))
-	draw_string_outline(font, baseline, BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, int(2.4 * s)), BACK_INK)
-	draw_string(font, baseline + Vector2(0, 1.0 * s), BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.GOLD_DARK)
-	draw_string(font, baseline + Vector2(0, -0.7 * s), BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.GOLD_LIGHT)
-	draw_string(font, baseline, BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UITheme.GOLD)
+	draw_string_outline(font, baseline, BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, maxi(2, int(2.4 * s)), BACK_LETTER_SHADOW)
+	draw_string(font, baseline + Vector2(0, 1.0 * s), BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, BACK_LETTER_SHADOW)
+	draw_string(font, baseline + Vector2(0, -0.7 * s), BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, BACK_LETTER_RIM)
+	draw_string(font, baseline, BACK_LOGO, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, BACK_LETTER_INK)
 
 ## Art stand-in for cards without a portrait: gradient, glow, essence sigil.
 func _placeholder(art: Rect2, cd: Dictionary, col: Color, s: float) -> void:

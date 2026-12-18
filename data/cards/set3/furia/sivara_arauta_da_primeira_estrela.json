@@ -1,0 +1,26 @@
+{
+  "name": "Sivara, Arauta da Primeira Estrela",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "furia",
+    "devocao"
+  ],
+  "tribe": [
+    "humano"
+  ],
+  "cost": 3,
+  "power": 2,
+  "keywords": [],
+  "art": "furia/sivara_arauta_da_primeira_estrela.webp",
+  "text": "Ao Entrar: se você tem 0 Estrelas e pontuaria num checkpoint agora, ganhe 1 Estrela e não pontue de novo nesta rodada.",
+  "flavor": "O céu ainda dormia quando ela chamou pela primeira.",
+  "ucla35_on_enter": [
+    {
+      "action": "claim_first_star",
+      "target": "no_choice",
+      "amount": 1
+    }
+  ]
+}

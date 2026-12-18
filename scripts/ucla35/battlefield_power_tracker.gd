@@ -1,7 +1,7 @@
 extends Control
 ## Compact dual-color Power display for the top lip of a battlefield.
 const UI := preload("res://scripts/ucla35/visual/theme.gd")
-const TEAM := [Color("#87ccff"), Color("#ff9b88")]
+const TEAM := [Color("#78caff"), Color("#ff858e")]
 const GOLD := Color("#eaca86")
 const PAPER := Color("#fff4df")
 const DEFAULT_LABELS := ["J1", "J2"]
@@ -16,19 +16,13 @@ var _scored := false
 var _pulses := [0.0, 0.0]
 var _tweens: Array[Tween] = [null, null]
 var _shell: StyleBoxFlat
-var _seal: StyleBoxFlat
-var _name_font: Font
 var _digit_font: Font
-var _seal_font: Font
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	custom_minimum_size = Vector2(300, 32)
 	_shell = UI.box(Color("#111320"), 9, Color("#827455"), 1, 3)
-	_seal = UI.box(Color("#201d25"), 5, Color("#85734d"), 1)
-	_name_font = UI.font("heavy")
 	_digit_font = UI.font("heavy")
-	_seal_font = UI.font("title_bold")
 	resized.connect(queue_redraw)
 	queue_redraw()
 
@@ -78,7 +72,7 @@ func _center_text(font: Font, content: String, x: float, y: float, font_size: in
 
 func _digits(score: int, x: float, y: float, tint: Color) -> void:
 	var content := str(score)
-	var px := 25 if content.length() <= 3 else 20
+	var px := 30 if content.length() <= 3 else 22
 	var advance := float(px) * 0.5
 	for i in content.length():
 		var offset := (float(i) - float(content.length() - 1) * 0.5) * advance
@@ -90,34 +84,36 @@ func _draw() -> void:
 		return
 	draw_style_box(_shell, Rect2(Vector2.ZERO, size))
 	var middle := size * 0.5
-	var seal_half := 44.0
-	var wing := middle.x - seal_half - 9
+	var seam := 9.0
+	var bar_y := size.y - 4.0
 	for seat in 2:
 		var tint: Color = TEAM[seat]
 		var pulse: float = _pulses[seat]
 		var leading := _lead == seat
-		var inner := middle.x + (-seal_half if seat == 0 else seal_half)
-		var outer := 8.0 if seat == 0 else size.x - 8.0
-		var left := minf(inner, outer)
-		var glass := Rect2(Vector2(left, 3), Vector2(absf(outer - inner), size.y - 6))
-		var wash := Color(tint, 0.11 + (0.045 if leading else 0.0) + pulse * 0.11)
-		var soft := Color(tint, 0.02)
+		var direction := -1.0 if seat == 0 else 1.0
+		var inner := middle.x + direction * seam
+		var outer := 7.0 if seat == 0 else size.x - 7.0
+		var span := absf(outer - inner)
+		var glass := Rect2(Vector2(minf(inner, outer), 3), Vector2(span, size.y - 6))
+		var wash := Color(tint, 0.15 + (0.065 if leading else 0.0) + pulse * 0.12)
+		var soft := Color(tint, 0.035)
 		_gradient(glass, soft if seat == 0 else wash, wash if seat == 0 else soft)
-		var number_x := inner + (-38.0 if seat == 0 else 38.0)
-		var text_x := (number_x + outer) * 0.5
+
+		var number_x := (inner + outer) * 0.5
 		var boosted: bool = _multipliers[seat] > 1
+		var ink := tint.lerp(PAPER, 0.28 if leading or boosted else 0.10)
+		_digits(_scores[seat], number_x, middle.y - 1.8, ink)
 		if boosted:
-			_center_text(_name_font, _labels[seat], text_x, middle.y - 7, 11, tint.lerp(PAPER, 0.22))
-			_center_text(_name_font, "BASE %d" % _raw_scores[seat], text_x, middle.y + 7, 11, tint.lerp(PAPER, 0.5))
-		else:
-			_center_text(_name_font, _labels[seat], text_x, middle.y, 13, tint.lerp(PAPER, 0.22))
-		_digits(_scores[seat], number_x, middle.y - 1, GOLD.lightened(0.20) if boosted else tint.lerp(PAPER, 0.64 if leading else 0.34))
-		var bar_y := size.y - 5.0
-		draw_line(Vector2(outer, bar_y), Vector2(inner, bar_y), Color(tint, 0.24), 1.0, true)
-		# A short inner segment gives a shape cue for the leader without relying on color.
+			# The small number is the unmultiplied total. The large team-colored value still decides control.
+			var inset := minf(span * 0.36, 58.0)
+			_center_text(_digit_font, "(%d)" % _raw_scores[seat], number_x + direction * inset, middle.y - 0.5, 13, Color(tint, 0.78))
+
+		draw_line(Vector2(outer, bar_y), Vector2(inner, bar_y), Color(tint, 0.22), 1.0, true)
 		if leading:
-			var indicator := inner + (-1.0 if seat == 0 else 1.0) * minf(wing, 42.0 + pulse * 56.0)
-			draw_line(Vector2(indicator, bar_y), Vector2(inner, bar_y), Color(tint, 0.82), 2.0, true)
-			_diamond(Vector2(number_x + (-30.0 if seat == 0 else 30.0), middle.y), 3.2, Color(tint, 0.95))
-	draw_style_box(_seal, Rect2(Vector2(middle.x - seal_half, 4), Vector2(seal_half * 2.0, size.y - 8)))
-	_center_text(_seal_font, "PODER", middle.x, middle.y, 12, GOLD)
+			var indicator := inner + direction * minf(span, 31.0 + pulse * 42.0)
+			draw_line(Vector2(indicator, bar_y), Vector2(inner, bar_y), Color(tint, 0.84), 2.0, true)
+
+	# Keep the two color halves visually distinct without a text label or a cramped center badge.
+	draw_line(middle + Vector2(0,-11), middle + Vector2(0,11), Color(GOLD,0.28), 1.0, true)
+	_diamond(middle, 5.4, Color(GOLD,0.38))
+	_diamond(middle, 3.0, GOLD)

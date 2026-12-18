@@ -1,0 +1,26 @@
+{
+  "name": "Maressa, Regente do Brado",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "natureza",
+    "furia"
+  ],
+  "tribe": [
+    "humano"
+  ],
+  "cost": 6,
+  "power": 3,
+  "keywords": [],
+  "art": "furia/maressa_regente_do_brado.webp",
+  "text": "Ao Entrar: conceda +2 de Poder permanente a cada aliado em um campo.",
+  "flavor": "Quando fincou o estandarte, até quem já recuava voltou a cantar.",
+  "ucla35_on_enter": [
+    {
+      "action": "standard_rally",
+      "target": "standard_allies",
+      "amount": 2
+    }
+  ]
+}

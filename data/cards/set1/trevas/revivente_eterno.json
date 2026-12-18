@@ -9,20 +9,13 @@
   "essence": "trevas",
   "element": "sombra",
   "cost": 3,
-  "atk": 3,
-  "hp": 2,
-  "keywords": [
-    "obsessao"
-  ],
+  "keywords": [],
   "art": "trevas/revivente_eterno.webp",
-  "effects": [
-    {
-      "trigger": "on_death",
-      "action": "revive_self_delayed",
-      "target": "none"
-    }
-  ],
-  "text": "Ao Morrer: volta ao campo no fim do turno seguinte.",
+  "text": "Ao Ser Destruída: volte num espaço livre aleatório dos campos; se não houver, volte à Retaguarda.",
   "flavor": "A morte lhe pediu desculpas e o devolveu.",
-  "unreleased": true
+  "power": 2,
+  "ucla35_on_destroyed": {
+    "action": "revive_random_field",
+    "amount": 1
+  }
 }

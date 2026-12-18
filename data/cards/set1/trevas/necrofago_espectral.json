@@ -9,14 +9,18 @@
   ],
   "essence": "trevas",
   "element": "sombra",
-  "cost": 0,
-  "atk": 3,
-  "hp": 2,
+  "cost": 1,
   "keywords": [],
   "art": "trevas/necrofago_espectral.webp",
-  "effects": [],
-  "text": "Como custo adicional para jogar, você sacrifica uma criatura aliada.",
+  "text": "Só jogue onde já há um aliado.\nAo Entrar: sacrifique um aliado de menor Poder na zona em que jogou esta carta. Desempate ao acaso.",
   "flavor": "Come o que os vivos esquecem.",
-  "cost_sacrifice": true,
-  "unreleased": true
+  "power": 4,
+  "ucla35_requires_ally_in_zone": true,
+  "ucla35_on_enter": [
+    {
+      "action": "sacrifice_weakest_ally_here",
+      "target": "no_choice",
+      "amount": 1
+    }
+  ]
 }

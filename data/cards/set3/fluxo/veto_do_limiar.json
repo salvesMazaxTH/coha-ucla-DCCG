@@ -7,7 +7,7 @@
   "cost": 5,
   "speed": "instantaneo",
   "art": "fluxo/veto_do_limiar.webp",
-  "text": "Até seu próximo turno, anule a próxima entrada ou o próximo Ao Entrar de uma criatura inimiga de custo até (6).",
+  "text": "Até o fim do próximo turno do inimigo, anule a próxima entrada ou o próximo Ao Entrar de uma criatura inimiga de custo até (6).",
   "flavor": "Ele deu o último passo três vezes. Em nenhuma delas chegou.",
   "ucla35_entry_veto": 6
 }

@@ -125,20 +125,28 @@ func _available_values(cd: Dictionary, id: String, card_id: String) -> Array:
 	if id == "property":
 		var props: Array = []
 		for pair in [["ucla35_activated","com habilidade ativada"],["ucla35_on_enter","com efeito ao entrar"],
-			["ucla35_on_move","com efeito ao mover"],["ucla35_rebirth","com efeito ao ser destruída"],["ucla35_on_destroyed","com efeito ao ser destruída"],["ucla35_uses_death_power","com efeito contínuo"],["ucla35_edge_power_bonus","com efeito contínuo"],["ucla35_turn_end","com efeito no fim do turno"]]:
+			["ucla35_on_move","com efeito ao mover"],["ucla35_rebirth","com efeito ao ser destruída"],["ucla35_on_destroyed","com efeito ao ser destruída"],["ucla35_on_ally_destroyed","com efeito ao ser destruído um aliado"],["ucla35_uses_death_power","com efeito contínuo"],["ucla35_edge_power_bonus","com efeito contínuo"],["ucla35_turn_end","com efeito no fim do turno"]]:
 			if cd.has(pair[0]):
 				props.append(pair[1])
 		return props
 	if id == "action":
 		var actions: Array = []
-		if card_id in ["afogar", "julgamento_da_era_afogada"]:
+		if card_id in ["afogar", "julgamento_da_era_afogada", "pacto_de_mortalha"]:
 			actions.append("Remoção")
+		if card_id in ["negacao_de_neraqa", "veto_do_limiar", "oferenda_ao_vazio"]:
+			actions.append("Anulação")
+		if cd.get("ucla35_on_ally_destroyed", {}).get("action") == "summon_skeleton":
+			actions.append("Invocação")
+		if cd.get("ucla35_on_destroyed", {}).get("action") == "revive_random_field":
+			actions.append("Invocação")
 		for category in _action_categories(cd):
 			if category in ["Dano","Remoção"]:
 				actions.append(category)
 		var move: String = cd.get("ucla35_on_move",{}).get("action","")
 		if move in ["claim_center_once","scout_power","lower_enemy_power_to_one","shield_ally"]:
 			actions.append("Fortalecimento" if move in ["claim_center_once","scout_power"] else ("Proteção" if move == "shield_ally" else "Redução de Poder"))
+		if move == "glacial_blocks":
+			actions.append("Invocação")
 		if move in ["fell_titans_once","damage_if_precontrolled"]:
 			actions.append("Remoção" if move == "fell_titans_once" else "Dano")
 		for effect: Dictionary in cd.get("ucla35_on_enter",[]):
@@ -147,7 +155,7 @@ func _available_values(cd: Dictionary, id: String, card_id: String) -> Array:
 				"sweep_cheap_fields": actions.append("Remoção")
 				"damage_lone_enemy","damage_enemy_in_controlled_field","damage_enemy_reserve","fight_enemy_on_front": actions.append("Dano")
 				"draw_if_established": actions.append("Compra de cartas")
-				"power_if_opponent_leads","buff_lone_ally": actions.append("Fortalecimento")
+				"power_if_opponent_leads","buff_lone_ally","captain_rally","standard_rally": actions.append("Fortalecimento")
 		return actions
 	return values_for(cd,id,card_id)
 

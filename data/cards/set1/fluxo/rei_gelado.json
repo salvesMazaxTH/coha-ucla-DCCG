@@ -9,33 +9,16 @@
   "essence": "fluxo",
   "element": "gelo",
   "cost": 8,
-  "atk": 6,
-  "hp": 9,
   "keywords": [
-    "voo",
-    "repulsao:1",
-    "imune_congelamento"
+    "repulsao:1"
   ],
   "art": "fluxo/rei_gelado.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "freeze_slots",
-      "count": 5,
-      "ignores_immunity": true,
-      "exhaust_units": false,
-      "target": "none"
-    },
-    {
-      "trigger": "on_turn_start",
-      "action": "freeze_slots",
-      "count": 1,
-      "ignores_immunity": true,
-      "exhaust_units": false,
-      "target": "none"
-    }
-  ],
-  "text": "Ao Entrar: congela 5 espaços aleatórios do campo inimigo, ignorando imunidade. Os espaços vazios ficam bloqueados até o fim do próximo turno inimigo.\nNa Sua Manutenção: repete em 1 espaço inimigo aleatório.",
+  "text": "Ao Mover: preencha até 2 espaços inimigos vazios ao acaso neste campo com Blocos Glaciais (só 1 no Centro).",
   "flavor": "Reina sobre tudo que já parou de se mexer.",
-  "unreleased": true
+  "power": 7,
+  "ucla35_on_move": {
+    "action": "glacial_blocks",
+    "amount": 2,
+    "middle_amount": 1
+  }
 }
