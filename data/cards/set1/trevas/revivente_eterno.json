@@ -11,7 +11,7 @@
   "cost": 3,
   "keywords": [],
   "art": "trevas/revivente_eterno.webp",
-  "text": "Ao Ser Destruída: volte num espaço livre aleatório dos campos; se não houver, volte à Retaguarda.",
+  "text": "Ao Ser Destruída: no início do seu próximo turno, volte num espaço livre aleatório dos campos ou, se não houver, na Retaguarda.",
   "flavor": "A morte lhe pediu desculpas e o devolveu.",
   "power": 2,
   "ucla35_on_destroyed": {

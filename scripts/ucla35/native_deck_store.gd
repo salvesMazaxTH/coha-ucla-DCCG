@@ -8,6 +8,7 @@ const COLUMNS := "id,name,content,created_at,updated_at"
 const MAX_DESCRIPTION := 2000
 const DOMAINS := ["furia","fluxo","tormenta","devocao","natureza","montanha","trevas"]
 
+var ucla35_format := Opening.STANDARD_FORMAT
 var cloud_status := "guest"
 var cloud_error := ""
 var _last_fetch := -30001
@@ -16,8 +17,10 @@ var _generation := 0
 var _rows: Array[Dictionary] = []
 
 func _ready() -> void:
+	if ucla35_format == Opening.FORMATION_FORMAT and local_path == Local.SAVE_PATH:
+		local_path = Local.FORMATION_SAVE_PATH
 	var auth := _auth()
-	if allow_cloud and auth != null:
+	if ucla35_format != Opening.FORMATION_FORMAT and allow_cloud and auth != null:
 		auth.state_changed.connect(_on_auth35)
 		_on_auth35(auth.state)
 
@@ -28,7 +31,7 @@ func _exit_tree() -> void:
 
 func is_cloud() -> bool:
 	var auth := _auth()
-	return allow_cloud and auth != null and auth.is_signed_in()
+	return ucla35_format != Opening.FORMATION_FORMAT and allow_cloud and auth != null and auth.is_signed_in()
 
 func account_name() -> String:
 	return super.account_name() if is_cloud() else ""
@@ -183,13 +186,13 @@ func _pack(deck_name: String, cards: Dictionary, description: String, selection:
 	var list_ids: Array[String] = []
 	for id in cards:
 		var copies: Variant = cards[id]
-		if not Local.is_playable(String(id)) or (not copies is int and not copies is float) or copies < 1 or copies > Opening.copy_limit(String(id)) or int(copies) != copies:
+		if not Local.is_playable(String(id)) or (not copies is int and not copies is float) or copies < 1 or copies > Opening.copy_limit(String(id), ucla35_format) or int(copies) != copies:
 			return {"error":"Carta indisponível ou quantidade acima do limite."}
 		for i in int(copies):
 			list_ids.append(String(id))
-	if name_text.is_empty() or list_ids.size() > Opening.DECK_SIZE:
-		return {"error":"Dê um nome e use no máximo %d cartas." % Opening.DECK_SIZE}
-	var issues := Opening.validate_quantities(list_ids)
+	if name_text.is_empty() or list_ids.size() > Opening.deck_size(ucla35_format):
+		return {"error":"Dê um nome e use no máximo %d cartas." % Opening.deck_size(ucla35_format)}
+	var issues := Opening.validate_quantities(list_ids, ucla35_format)
 	if not issues.is_empty():
 		return {"error":issues[0]}
 	var content := {"cards":list_ids,"domains":domains.duplicate(),"description":description.left(MAX_DESCRIPTION)}

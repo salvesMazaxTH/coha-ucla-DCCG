@@ -5,6 +5,8 @@ const TEAM := [Color("#78caff"), Color("#ff858e")]
 const GOLD := Color("#eaca86")
 const PAPER := Color("#fff4df")
 const DEFAULT_LABELS := ["J1", "J2"]
+const CHECKPOINT_BEAT_SECONDS := 1.62
+const HEADLESS_BEAT_SECONDS := 0.03
 
 var _scores := [0, 0]
 var _raw_scores := [0, 0]
@@ -28,7 +30,7 @@ func play_checkpoint_compare(scores: Array = []) -> Tween:
 	_compare_scores = scores.duplicate() if scores.size() == 2 else []
 	_set_compare_phase(0.0)
 	_compare = create_tween()
-	var duration := 0.02 if DisplayServer.get_name() == "headless" else 0.78
+	var duration := (HEADLESS_BEAT_SECONDS if DisplayServer.get_name() == "headless" else CHECKPOINT_BEAT_SECONDS) - 0.007
 	_compare.tween_method(_set_compare_phase,0.0,1.0,duration)
 	_compare.tween_callback(func():
 		_compare_scores.clear()
@@ -115,9 +117,19 @@ func _draw() -> void:
 	var bar_y := size.y - 4.0
 	var shown := _compare_scores if _compare_scores.size() == 2 else _scores
 	var leader := -1 if int(shown[0]) == int(shown[1]) else (0 if int(shown[0]) > int(shown[1]) else 1)
-	var focus := sin(_compare_phase * PI) if _compare_phase >= 0.0 else 0.0
-	var verdict := _compare_phase >= 0.62
-	var arrival := clampf(_compare_phase / 0.28, 0.0, 1.0) if _compare_phase >= 0.0 else 1.0
+	var active := _compare_phase >= 0.0
+	var focus := smoothstep(0.0, 0.22, _compare_phase) * (1.0 - smoothstep(0.86, 1.0, _compare_phase)) if active else 0.0
+	var verdict := _compare_phase >= 0.38
+	var arrival := smoothstep(0.02, 0.27, _compare_phase) if active else 1.0
+	var accent: Color = TEAM[leader] if verdict and leader >= 0 else GOLD
+	if focus > 0.0:
+		var rail := Rect2(1, 1, size.x - 2, size.y - 2)
+		draw_rect(rail, Color(accent, focus * 0.33), false, 2.0, true)
+		for side in [0, 1]:
+			var x := 4.0 if side == 0 else size.x - 4.0
+			var dir := 1.0 if side == 0 else -1.0
+			for y in [3.0, size.y - 3.0]:
+				draw_line(Vector2(x,y), Vector2(x + dir * 22.0 * focus,y), Color(accent,focus),2.0,true)
 	for seat in 2:
 		var tint: Color = TEAM[seat]
 		var pulse: float = _pulses[seat]
@@ -153,8 +165,11 @@ func _draw() -> void:
 			draw_line(Vector2(indicator, bar_y),Vector2(inner, bar_y),Color(tint,0.22),5.0,true)
 			draw_line(Vector2(indicator, bar_y),Vector2(inner, bar_y),Color(tint,0.93),2.0,true)
 	if focus > 0.0:
-		var sweep_x := lerpf(7.0, size.x - 7.0, _compare_phase)
-		draw_line(Vector2(sweep_x,5), Vector2(sweep_x,size.y-5), Color(PAPER, focus * 0.75), 2.0, true)
+		if not verdict:
+			var travel := smoothstep(0.02, 0.38, _compare_phase)
+			for direction: float in [-1.0, 1.0]:
+				var sweep_x := middle.x + direction * (middle.x - 8.0) * (1.0 - travel)
+				draw_line(Vector2(sweep_x,5), Vector2(sweep_x,size.y-5), Color(PAPER, focus * (1.0 - travel) * 0.85), 2.0, true)
 
 	# Keep the two color halves visually distinct without a text label or a cramped center badge.
 	draw_line(middle + Vector2(0,-11), middle + Vector2(0,11), Color(GOLD,0.28), 1.0, true)
@@ -162,7 +177,11 @@ func _draw() -> void:
 	_diamond(middle,5.4 + focus * 2.0,Color(center_tint,0.38 + focus * 0.23))
 	_diamond(middle,3.0,center_tint)
 	if verdict:
-		# A brief seal confirms the verdict; equal totals use an equals sign.
+		# Give the decision a clear, readable hold rather than a single flash.
+		var stamp := smoothstep(0.38, 0.49, _compare_phase)
+		var flare := stamp * (1.0 - smoothstep(0.49, 0.68, _compare_phase))
+		_diamond(middle, 7.0 + stamp * 5.0 + flare * 5.0, Color(accent, focus * 0.74))
+		_diamond(middle, 7.0 + stamp * 3.0, Color("#141c2a"))
 		if leader < 0:
 			draw_line(middle + Vector2(-4,-2), middle + Vector2(4,-2), PAPER, 2.0, true)
 			draw_line(middle + Vector2(-4,2), middle + Vector2(4,2), PAPER, 2.0, true)

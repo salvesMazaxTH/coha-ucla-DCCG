@@ -4,6 +4,7 @@ const PowerDamageBadge := preload("res://scripts/ucla35/visual/power_damage_badg
 var _medals: Control
 var _power_damage_badge: Control
 var _presented: Array = []
+var _artifact_durability := -1
 
 signal context_inspected
 var separate_inspection := false
@@ -19,6 +20,15 @@ var ability_glow := false:
 
 func _draw() -> void:
 	super._draw()
+	if show_board_readiness and _artifact_durability >= 0:
+		var point := Vector2(size.x - 17.0, 18.0)
+		draw_circle(point, 14, Color("#20152a"), true, -1, true)
+		draw_arc(point, 13.5, 0, TAU, 28, Color("#d4a5ff"), 1.5, true)
+		var font := UI.font("heavy")
+		var text := str(_artifact_durability)
+		var px := 20
+		var text_width := font.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+		draw_string(font, point + Vector2(-0.5 * text_width, 6), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("#f2deff"))
 	if not ability_glow:
 		return
 	# UCLA 1's activation color and four soft graduated edge bands.
@@ -61,6 +71,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 	_presented = key.duplicate(true)
 	if show_board_readiness:
 		_show_readiness(not definition.is_empty(), live)
+	_artifact_durability = int(live.get("durability", -1)) if definition.get("type", "") == "artifact" else -1
 	damage_marked = maxi(0, int(live.get("damage", 0)))
 	_power_damage_badge.hide()
 	if definition.is_empty():

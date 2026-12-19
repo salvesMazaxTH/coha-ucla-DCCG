@@ -13,11 +13,16 @@
       "trigger": "on_play",
       "action": "mill",
       "target": "none",
-      "amount": 3
+      "amount": 1
     }
   ],
-  "text": "Mói 3 cartas do seu deck.\nRéquiem (1 a mais)",
+  "text": "Moa 1 carta do seu deck. Se moer uma criatura, compre 1 carta.",
   "flavor": "",
-  "keywords": ["requiem"],
-  "unreleased": true
+  "keywords": [],
+  "ucla35_text_formation": "Moa 6 cartas do seu deck. Se moer uma criatura, compre 1 carta.",
+  "ucla35_self_mill": {
+    "standard": 1,
+    "formation": 6,
+    "reward": "draw_if_creature"
+  }
 }

@@ -15,15 +15,20 @@
       "target": "ally_unit",
       "then": [
         {
-          "action": "mill_pick",
+          "action": "mill",
           "target": "none",
-          "amount": 3
+          "amount": 2
         }
       ]
     }
   ],
-  "text": "Você sacrifica uma criatura aliada. Depois, mói 3 cartas do seu deck; escolha 1 delas no cemitério para adicionar à sua mão.\nRéquiem (1 a mais)",
+  "text": "Sacrifique um aliado. Moa 2 cartas do seu deck e ponha 1 delas na sua mão, aleatoriamente.",
   "flavor": "",
-  "keywords": ["requiem"],
-  "unreleased": true
+  "keywords": [],
+  "ucla35_text_formation": "Sacrifique um aliado. Moa 6 cartas do seu deck e ponha 1 delas na sua mão, aleatoriamente.",
+  "ucla35_self_mill": {
+    "standard": 2,
+    "formation": 6,
+    "reward": "recover_random"
+  }
 }

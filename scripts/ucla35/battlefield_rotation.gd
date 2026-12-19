@@ -10,29 +10,29 @@ const IDS: Array[String] = [
 	"no_move_in", "no_move_out",
 ]
 const CATALOG := {
-	"arrival_echo": {"name": "Portão da Segunda Chegada", "text": "Quando uma criatura se move para cá, dispare o Ao Entrar dela. Jogar a criatura direto aqui não dispara duas vezes."},
-	"move_echo": {"name": "Calçada do Eco", "text": "O Ao Mover de uma criatura que se move para cá dispara duas vezes."},
-	"death_echo": {"name": "Velório sem Silêncio", "text": "O Ao Ser Destruída de criaturas destruídas aqui dispara duas vezes."},
-	"free_retreat": {"name": "Escadaria de Serviço", "text": "Por jogador, o primeiro movimento normal daqui para sua Retaguarda a cada turno não exaure a criatura."},
-	"one_way_bridge": {"name": "Ponte sem Guarda", "text": "Criaturas prontas daqui podem se mover direto para o outro campo, mesmo sem Mobilidade. O movimento exaure normalmente."},
-	"edge_toll": {"name": "Pedágio das Pontas", "text": "Mover uma criatura para uma das pontas daqui custa (1) a mais. Jogar direto aqui ou mover por efeito não paga."},
-	"center_neighbors": {"name": "Tribuna Central", "text": "Criaturas na coluna central recebem +1 de Poder por aliado adjacente."},
-	"ready_edges": {"name": "Vigias do Flanco", "text": "Criaturas prontas nas pontas recebem +1 de Poder."},
-	"ignore_lowest": {"name": "Terra de Ninguém", "text": "Na checagem de controle, a criatura de menor Poder atual de cada lado não soma Poder aqui. Em caso de empate, exclua só uma por lado."},
-	"first_damage_reduce": {"name": "Muralha de Vidro", "text": "O primeiro dano que uma criatura de cada lado sofreria aqui a cada turno é reduzido em 1. Isso não impede destruição direta."},
-	"spell_discount": {"name": "Praça do Alarde", "text": "Mirar uma criatura inimiga aqui com um feitiço reduz em (1) o custo do feitiço, até (0). Repulsão não é reduzida."},
-	"exactly_two": {"name": "Refúgio dos Poucos", "text": "Se você tiver exatamente duas criaturas aqui, cada uma recebe +1 de Poder."},
-	"sanctuary": {"name":"Santuário do Último Fôlego", "text":"Criaturas daqui não podem ser destruídas."},
-	"first_arrival_destroy": {"name":"Fenda da Primeira Queda", "text":"Para cada jogador, destrua a primeira criatura que se mover para cá."},
-	"silence_move": {"name":"Pátio do Silêncio", "text":"Habilidades Ao Mover não disparam aqui."},
-	"double_strongest": {"name":"Espelho dos Colossos", "text":"Em cada lado, dobre o Poder da criatura de maior Poder daqui. Em empate, vale a mais à esquerda."},
-	"small_company": {"name":"Trincheira dos Poucos", "text":"Se você tiver até duas criaturas aqui, cada uma recebe +3 de Poder."},
-	"packed_ranks": {"name":"Muralha Ombro a Ombro", "text":"Se o seu lado estiver cheio, suas criaturas daqui recebem +1 de Poder."},
-	"first_full_draw": {"name":"Arquibancada da Lotação", "text":"O primeiro jogador a encher seu lado aqui compra 2 cartas."},
-	"star_truce": {"name":"Trégua das Estrelas", "text":"Pule o primeiro checkpoint de Estrela após a revelação deste campo."},
-	"tiger_grove": {"name":"Ermo do Capim Alto", "text":"No início da rodada 5, invoque um Tigre para cada jogador com vaga aqui."},
-	"no_move_in": {"name":"Portões Selados", "text":"Criaturas não podem se mover para cá, nem por efeito."},
-	"no_move_out": {"name":"Pântano sem Retorno", "text":"Criaturas daqui não podem se mover para fora, nem por efeito."},
+	"arrival_echo": {"name": "Portão da Segunda Chegada", "text": "Ao mover para cá, repita o Ao Entrar."},
+	"move_echo": {"name": "Calçada do Eco", "text": "Ao Mover para cá dispara duas vezes."},
+	"death_echo": {"name": "Velório sem Silêncio", "text": "Ao Ser Destruída aqui dispara duas vezes."},
+	"free_retreat": {"name": "Escadaria de Serviço", "text": "O primeiro recuo normal daqui a cada turno não exaure."},
+	"one_way_bridge": {"name": "Ponte sem Guarda", "text": "Daqui, criaturas prontas podem ir direto a outro campo."},
+	"edge_toll": {"name": "Pedágio das Pontas", "text": "Mover por conta própria para uma ponta custa (1) a mais."},
+	"center_neighbors": {"name": "Tribuna Central", "text": "No meio: 1 de Poder a mais por aliado vizinho."},
+	"ready_edges": {"name": "Vigias do Flanco", "text": "Prontas nas pontas ganham 1 de Poder."},
+	"ignore_lowest": {"name": "Terra de Ninguém", "text": "A mais fraca de cada lado não soma Poder."},
+	"first_damage_reduce": {"name": "Muralha de Vidro", "text": "Primeiro dano por lado a cada turno: 1 a menos."},
+	"spell_discount": {"name": "Praça do Alarde", "text": "Feitiços que miram um inimigo aqui custam (1) a menos."},
+	"exactly_two": {"name": "Refúgio dos Poucos", "text": "Com exatamente 2 criaturas aqui, ambas ganham 1 de Poder."},
+	"sanctuary": {"name":"Santuário do Último Fôlego", "text":"Criaturas aqui não podem ser destruídas."},
+	"first_arrival_destroy": {"name":"Fenda da Primeira Queda", "text":"Destrua a primeira criatura de cada lado que se mover para cá."},
+	"silence_move": {"name":"Pátio do Silêncio", "text":"Ao Mover não dispara aqui."},
+	"double_strongest": {"name":"Espelho dos Colossos", "text":"Dobre o Poder da mais forte de cada lado."},
+	"small_company": {"name":"Trincheira dos Poucos", "text":"Com até 2 criaturas aqui, cada uma ganha 3 de Poder."},
+	"packed_ranks": {"name":"Muralha Ombro a Ombro", "text":"Lado cheio: cada criatura ganha 1 de Poder."},
+	"first_full_draw": {"name":"Arquibancada da Lotação", "text":"Quem encher seu lado primeiro compra 2 cartas."},
+	"star_truce": {"name":"Trégua das Estrelas", "text":"Pule a próxima checagem de Estrela."},
+	"tiger_grove": {"name":"Ermo do Capim Alto", "text":"Rodada 5: invoque um Tigre de cada lado com vaga."},
+	"no_move_in": {"name":"Portões Selados", "text":"Criaturas não podem se mover para cá."},
+	"no_move_out": {"name":"Pântano sem Retorno", "text":"Criaturas não podem se mover daqui."},
 }
 const RNG_SALT := 0x424154544c454631
 
@@ -43,7 +43,7 @@ var _effect_order: Array[String] = []
 var _replacement_zone := -1
 
 
-func reset(seed_value: int, first: int) -> void:
+func reset(seed_value: int, first: int, excluded: Array[String] = []) -> void:
 	_first = first
 	_next_reveal = 0
 	active_effects.assign(["", ""])
@@ -51,6 +51,8 @@ func reset(seed_value: int, first: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value ^ RNG_SALT
 	var pool := IDS.duplicate()
+	for id in excluded:
+		pool.erase(id)
 	for i in range(3):
 		var index := rng.randi_range(0, pool.size() - 1)
 		_effect_order.append(pool[index])

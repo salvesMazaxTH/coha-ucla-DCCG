@@ -4,6 +4,7 @@ const BLUE := Color("#76b9ff")
 const RED := Color("#ff9d8e")
 const GOLD := Color("#ffd342")
 var _stars := [0, 0]
+var _goal := 3
 var _scored := -1
 var _at_stake := -1
 var _stake_count := 0
@@ -24,9 +25,13 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(430, 56)
 	resized.connect(queue_redraw)
 
+func set_goal(value: int) -> void:
+	_goal = maxi(1, value)
+	queue_redraw()
+
 func set_stars(values: Array, scored: int = -1, award_count := 1) -> void:
 	for seat in 2:
-		_stars[seat] = clampi(int(values[seat]), 0, 3) if seat < values.size() else 0
+		_stars[seat] = clampi(int(values[seat]), 0, _goal) if seat < values.size() else 0
 	if scored in [0, 1] and _stars[scored] > 0 and is_inside_tree():
 		if is_instance_valid(_gain):
 			_gain.kill()
@@ -76,8 +81,10 @@ func _draw() -> void:
 		var lane := Rect2(Vector2(team_x - 91, middle.y - 22), Vector2(182, 44))
 		draw_rect(lane, Color(accent, 0.065))
 		draw_line(lane.end - Vector2(165, 1), lane.end - Vector2(17, 1), Color(accent, 0.65), 2.0, true)
-		for pip in 3:
-			var center := Vector2(team_x + (pip - 1) * 44, middle.y)
+		var pitch := 34.0 if _goal > 3 else 44.0
+		var pip_scale := 0.80 if _goal > 3 else 1.0
+		for pip in _goal:
+			var center := Vector2(team_x + (pip - (_goal - 1) * 0.5) * pitch, middle.y)
 			var filled: bool = pip < _stars[seat]
 			var stake: bool = seat == _at_stake and pip >= _stars[seat] and pip < _stars[seat] + _stake_count
 			var factor := 1.0
@@ -89,6 +96,7 @@ func _draw() -> void:
 				else:
 					factor = lerpf(1.5, 1.0, (_progress - 0.6) / 0.4)
 					rotation = lerpf(0.17, 0.0, (_progress - 0.6) / 0.4)
+			factor *= pip_scale
 			if filled:
 				draw_colored_polygon(_star(center, 20.0 * factor, rotation), Color(GOLD, 0.22))
 			if stake:

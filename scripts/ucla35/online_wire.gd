@@ -26,6 +26,10 @@ static func relative_item(item: Dictionary, seat: int) -> Dictionary:
 	for key in ["source", "target", "paid_sacrifice", "origin"]:
 		if relative.has(key):
 			relative[key] = point(relative[key], seat)
+	# Pira-Mundo encodes reserve choices 3/4 rather than a slot. Mirror them
+	# just like Vector3i targets so each client sees the correct Retaguarda.
+	if seat == 1 and relative.get("id") == "pira_mundo" and relative.get("target") in [3, 4]:
+		relative.target = 7 - int(relative.target)
 	if relative.get("seat", -1) in [0, 1]:
 		relative.seat = int(relative.seat) ^ seat
 	if relative.has("chosen"):

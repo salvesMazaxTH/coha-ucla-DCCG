@@ -4,6 +4,7 @@ const TRIGGER_PATTERN := r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao 
 const KEYWORD_COLOR := Color("#ffe7a0")
 const TRIGGER_COLOR := Color("#ff9a4a")
 const KEYWORD_NAMES := {
+	"reforco": "Reforço", "infiltracao": "Infiltração",
 	"mobilidade": "Mobilidade", "provocacao": "Provocação", "rompante": "Rompante",
 	"maestria": "Maestria", "toque_letal": "Toque Letal", "roubo_de_vida": "Roubo de Vida",
 	"salvaguarda": "Salvaguarda", "escudo": "Escudo", "inabalavel": "Inabalável", "escudo_magico": "Escudo Mágico",

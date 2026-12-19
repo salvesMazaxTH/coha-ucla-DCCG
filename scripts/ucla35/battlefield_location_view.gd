@@ -21,7 +21,7 @@ func _ready() -> void:
 	_name.name = "LocationTitle"
 	_summary = _make_line(15)
 	_summary.name = "LocationSummary"
-	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_summary.add_theme_constant_override("line_spacing", 2)
 	_plate.set_corner_radius_all(7)
 	_plate.set_border_width_all(1)
@@ -65,8 +65,10 @@ func _sync() -> void:
 	_name.add_theme_font_override("font", UI.font_for_text("title_bold", heading))
 	_name.add_theme_color_override("font_color", UI.GOLD_LIGHT if _revealed else Color("#d1c6ae"))
 	_summary.text = detail
-	_summary.add_theme_font_override("font", UI.font("body"))
-	_summary.add_theme_color_override("font_color", UI.TEXT if _revealed else Color("#aba5b2"))
+	_summary.add_theme_font_override("font", UI.font("bold"))
+	_summary.add_theme_color_override("font_shadow_color", Color("#02050c"))
+	_summary.add_theme_constant_override("shadow_offset_y", 2)
+	_summary.add_theme_color_override("font_color", Color("#fffaf0") if _revealed else Color("#aba5b2"))
 	tooltip_text = "%s\n%s" % [heading, detail]
 	_layout()
 
@@ -74,7 +76,7 @@ func _layout() -> void:
 	if not is_instance_valid(_name):
 		return
 	var width := maxf(1.0, size.x - 32.0)
-	var title_height := 25.0 if size.y >= 55.0 else 20.0
+	var title_height := 23.0 if size.y >= 55.0 else 19.0
 	var detail_height := maxf(1.0, size.y - title_height - 5.0)
 	_name.position = Vector2(20, 2)
 	_name.size = Vector2(maxf(0.0, size.x - 40.0), title_height)
@@ -86,9 +88,9 @@ func _layout() -> void:
 	var paragraph := TextParagraph.new()
 	paragraph.width = width
 	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
-	var font := UI.font("body")
+	var font := UI.font("bold")
 	var best := 13
-	for font_size in range(17, 12, -1):
+	for font_size in range(29, 12, -1):
 		paragraph.clear()
 		paragraph.width = width
 		paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
@@ -103,7 +105,7 @@ func _layout() -> void:
 func _draw() -> void:
 	if size.x < 32.0 or size.y < 26.0:
 		return
-	_plate.bg_color = Color("#24202df7").lerp(Color("#322b38fc"), _flash * 0.5) if _revealed else Color("#1b1825eb")
+	_plate.bg_color = Color("#131e30").lerp(Color("#2d3f58"), _flash * 0.5) if _revealed else Color("#1b1825eb")
 	_plate.border_color = Color(UI.GOLD, 0.48 + _flash * 0.47) if _revealed else Color("#776d677d")
 	draw_rect(Rect2(Vector2(3, 4), size - Vector2(6, 2)), Color(0, 0, 0, 0.22))
 	draw_style_box(_plate, Rect2(Vector2.ZERO, size))

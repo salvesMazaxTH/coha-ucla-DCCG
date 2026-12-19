@@ -38,6 +38,7 @@ func run() -> void:
 	root.add_child(m)
 	m.size = Vector2(2048, 922)
 	m._layout()
+	ck(m._momentum_titles[0].position.x > m._deck_piles[0].get_rect().end.x and m._momentum_rows[0].position.y < m._momentum_titles[0].position.y, "mobile player orbs are above the Momentum heading beside the deck")
 	var hand: Control = m._hand_view
 	hand.show_hand([ID])
 	hand.set_playable([0], -1)
@@ -92,8 +93,40 @@ func run() -> void:
 	root.add_child(d)
 	d.size = Vector2(2048, 922)
 	d._layout()
-	d._hand_view.show_hand([ID])
-	ck(d._hand_view._cards[0].size.x == 104 and d._slots[key].size.x == 92, "desktop geometry unchanged")
+	var desktop_hand: Control = d._hand_view
+	desktop_hand.show_hand([ID, ID, ID, ID, ID, ID])
+	var reserve_bottom: float = d._reserve_panels[0].position.y + d._reserve_panels[0].size.y
+	var all_reachable := true
+	var reserve_clear := true
+	for i in desktop_hand._cards.size():
+		var face: Control = desktop_hand._cards[i]
+		var local_point := Vector2(30, 32)
+		var viewport_point: Vector2 = face.get_global_transform_with_canvas() * local_point
+		all_reachable = all_reachable and desktop_hand._index_at(viewport_point) == i
+		for corner in [Vector2.ZERO, Vector2(face.size.x, 0.0)]:
+			var at_stage: Vector2 = face.get_transform() * corner
+			reserve_clear = reserve_clear and at_stage.y > reserve_bottom
+	ck(desktop_hand._cards[0].size == Vector2(144, 204) and d._slots[key].size.x == 92, "desktop hand grows 38 percent without changing battlefield cards")
+	ck(reserve_clear and all_reachable, "six desktop cards are all reachable without covering the reserve at rest")
+	desktop_hand._set_hover(2, false)
+	var hovered: Control = desktop_hand._cards[2]
+	ck(is_zero_approx(hovered.rotation) and hovered.z_index == 20 and hovered.scale.x > 1.0, "desktop hover still lifts and straightens the enlarged card")
+	for side in 2:
+		d.set_momentum(side, [true, true, true, true, true, true, true, true, true, true], 1)
+	await process_frame
+	var matching_offsets := true
+	for controls in [d._momentum_titles, d._momentum_counts, d._momentum_rows]:
+		matching_offsets = matching_offsets and is_equal_approx(controls[0].position.x - d._deck_piles[0].position.x, controls[1].position.x - d._deck_piles[1].position.x)
+	ck(matching_offsets and d._momentum_titles[0].position.x >= d._deck_piles[0].get_rect().end.x, "desktop Momentum mirrors the opponent beside each deck")
+	var row: HBoxContainer = d._momentum_rows[0]
+	ck(row.get_child_count() == 11 and row.scale == Vector2.ONE and row.position.y + row.get_combined_minimum_size().y <= d._reserve_panels[0].position.y, "full-size Momentum row including the temporary orb fits above the reserve")
+	var hud_bottom: float = row.position.y + row.get_combined_minimum_size().y * row.scale.y
+	var hand_clear := true
+	for face in desktop_hand._cards:
+		for corner in [Vector2.ZERO, Vector2(face.size.x, 0.0)]:
+			var top: Vector2 = face.get_transform() * corner
+			hand_clear = hand_clear and top.y > hud_bottom
+	ck(hand_clear, "desktop Momentum stays clear of the enlarged hand even on hover")
 	d.queue_free()
 	await process_frame
 	quit(fails)

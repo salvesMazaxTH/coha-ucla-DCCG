@@ -15,7 +15,7 @@ func run() -> void:
 	ucla.changed.connect(func(value): received.append(value))
 	ck(ucla.draw(0, 4) == 3, "multi-draw stops exactly at six")
 	var full := ucla.snapshot()
-	ck(full.players[0].hand.size() == 6 and full.players[0].deck.size() == 9, "remaining cards stay in deck")
+	ck(full.players[0].hand.size() == 6 and full.players[0].deck.size() == deck.size() - Opening.HAND_LIMIT, "remaining cards stay in deck")
 	ck(ucla.draw(0, 1) == 0 and ucla.snapshot() == full and received.size() == 1, "full hand has no side effects or event")
 	ucla.begin_next_turn()
 	ucla.begin_next_turn()

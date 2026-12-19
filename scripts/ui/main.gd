@@ -6,6 +6,8 @@ extends Control
 const UCLA35_BOARD := preload("res://scenes/ucla35_board.tscn")
 const UCLA35_OPENING := preload("res://scripts/ucla35/opening_match.gd")
 const UCLA35_PREBUILTS := preload("res://data/ucla35/prebuilts.json")
+const UCLA35_FORMATION_PREBUILTS := "res://data/ucla35/formation_prebuilts.json"
+const UCLA35_FORMATION_PREFIX := "ucla35:formation:"
 const UCLA35_LOCAL_DECKS := preload("res://scripts/ucla35/local_deck_builder.gd")
 const UCLA35_DECK_STORE := preload("res://scripts/ucla35/native_deck_store.gd")
 var _ucla35_deck_store: DeckStore
@@ -486,7 +488,9 @@ func start_match(ai: bool, deck_a: String, deck_b: String, first_player := 0, be
 	_start_offline_round(ai, deck_a, deck_b, first_player)
 
 
-func _ucla35_deck_ids() -> Array[String]:
+func _ucla35_deck_ids(format: String = UCLA35_OPENING.STANDARD_FORMAT) -> Array[String]:
+	if format == UCLA35_OPENING.FORMATION_FORMAT:
+		return _ucla35_formation_deck_ids()
 	var ids: Array[String] = []
 	DeckDB.clear_custom("ucla35:")
 	for key in ["farol", "brasa"]:
@@ -511,17 +515,41 @@ func _ucla35_deck_ids() -> Array[String]:
 		ids.append(id)
 	return ids
 
-func _ucla35_open_builder() -> void:
+func _ucla35_formation_deck_ids() -> Array[String]:
+	DeckDB.clear_custom(UCLA35_FORMATION_PREFIX)
+	var ids: Array[String] = []
+	var prototypes: JSON = load(UCLA35_FORMATION_PREBUILTS) if ResourceLoader.exists(UCLA35_FORMATION_PREBUILTS) else null
+	if prototypes != null and prototypes.data is Dictionary:
+		for key in prototypes.data:
+			var deck: Dictionary = prototypes.data[key]
+			if not UCLA35_OPENING.validate_deck(deck.cards, deck.domains, UCLA35_OPENING.FORMATION_FORMAT).is_empty():
+				continue
+			var id := UCLA35_FORMATION_PREFIX + "prebuilt:" + String(key)
+			DeckDB.register_ucla35_deck(id, deck, true)
+			ids.append(id)
+	var records: Dictionary = UCLA35_LOCAL_DECKS.saved_decks(UCLA35_LOCAL_DECKS.FORMATION_SAVE_PATH, UCLA35_OPENING.FORMATION_FORMAT)
+	for key in records:
+		var id := UCLA35_FORMATION_PREFIX + "user:" + String(key).trim_prefix(UCLA35_LOCAL_DECKS.ID_PREFIX)
+		DeckDB.register_ucla35_deck(id, records[key], false)
+		ids.append(id)
+	return ids
+
+func _ucla35_open_builder(format: String = UCLA35_OPENING.STANDARD_FORMAT, return_to := Callable()) -> void:
 	var builder := DeckBuilder.new()
 	builder.ucla35_mode = true
-	builder.ucla35_store = _ucla35_deck_store
-	if is_instance_valid(_ucla35_deck_store):
-		_ucla35_deck_store.call("refresh_if_stale")
+	builder.ucla35_format = format
+	if format == UCLA35_OPENING.STANDARD_FORMAT:
+		builder.ucla35_store = _ucla35_deck_store
+		if is_instance_valid(_ucla35_deck_store):
+			_ucla35_deck_store.call("refresh_if_stale")
 	builder.size = Vector2(stage_w, STAGE_H)
 	_ucla35_builder = builder
 	_ucla35_builder.closed.connect(func():
 		_ucla35_builder = null
-		menu_screens.show_menu.call_deferred())
+		if return_to.is_valid():
+			return_to.call_deferred()
+		else:
+			menu_screens.show_menu.call_deferred())
 	layer.add_child(_ucla35_builder)
 
 func _ucla35_inspect_catalog_card(id: String) -> void:
@@ -556,12 +584,21 @@ func _ucla35_close_catalog_card() -> void:
 	_ucla35_catalog_overlay = null
 
 func _ucla35_start_round(first_seat: int) -> void:
+	var formation := _ucla35_deck_pair[0].begins_with(UCLA35_FORMATION_PREFIX)
+	if formation != _ucla35_deck_pair[1].begins_with(UCLA35_FORMATION_PREFIX):
+		menu_screens.show_hub(true, "Os dois decks precisam ser do mesmo formato.")
+		return
+	var format := UCLA35_OPENING.FORMATION_FORMAT if formation else UCLA35_OPENING.STANDARD_FORMAT
 	var a := DeckDB.get_deck(_ucla35_deck_pair[0])
 	var b := DeckDB.get_deck(_ucla35_deck_pair[1])
 	var board := UCLA35_BOARD.instantiate()
 	board.name = "UCLA35LocalMatch"
 	add_child(board)
-	var errors: Array = board.start_match(a.draw_cards, a.domains, b.draw_cards, b.domains, first_seat, randi())
+	var errors: Array
+	if formation:
+		errors = board.start_match(a.draw_cards, a.domains, b.draw_cards, b.domains, first_seat, randi(), format)
+	else:
+		errors = board.start_match(a.draw_cards, a.domains, b.draw_cards, b.domains, first_seat, randi())
 	if not errors.is_empty():
 		board.queue_free()
 		menu_screens.show_hub(true, " ".join(errors))
@@ -577,15 +614,7 @@ func _ucla35_start_round(first_seat: int) -> void:
 	board.leave_after_result.connect(_ucla35_leave_result)
 	board.combat_finished.connect(_ucla35_round_finished)
 	board.enable_local_play(not _ucla35_vs_ai)
-	var back := make_button("SAIR DA MESA", func(): _ucla35_leave_board(false))
-	back.position = Vector2(48, 952)
-	back.size = Vector2(196, 48)
-	board.attach_exit_button(back)
-	if not board._use_mobile_table():
-		var fullscreen := make_button("Tela cheia (F11)", toggle_fullscreen)
-		fullscreen.position = Vector2(48, 1005)
-		fullscreen.size = Vector2(238, 43)
-		board._canvas.add_child(fullscreen)
+	board.configure_match_settings(_ucla35_leave_from_settings, toggle_fullscreen)
 	Sfx.play("card_shuffle")
 	Music.play_match()
 
@@ -616,6 +645,7 @@ func _handle_online35(m: Dictionary) -> bool:
 				board._local_play = true
 				board._online_sender = net.send
 				board._hand_view.enable_power_preview()
+				board.configure_match_settings(_ucla35_leave_from_settings, toggle_fullscreen)
 				board.position = -position
 				board.size = get_viewport().get_visible_rect().size
 				board.leave_after_result.connect(_ucla35_online_result)
@@ -732,6 +762,17 @@ func _ucla35_leave_result() -> void:
 			_ucla35_board = null
 			_ucla35_start_round(_ucla35_series.first_seat)
 			return
+	_ucla35_leave_board(true)
+
+func _ucla35_leave_from_settings() -> void:
+	# Leaving the board is not conceding. Keep the existing Online resume token.
+	if online:
+		if not net.code.is_empty() and not net.token.is_empty():
+			net.remember()
+		online = false
+		net.disconnect_server()
+		_ucla35_online_game = -1
+		_ucla35_online_series = {}
 	_ucla35_leave_board(true)
 
 func _ucla35_leave_board(home: bool) -> void:
@@ -5794,8 +5835,10 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventKey and e.pressed and not e.echo:
 			if e.keycode == KEY_F11:
 				toggle_fullscreen()
+				if _ucla35_board.match_settings_open():
+					_ucla35_board._match_settings.refresh_fullscreen.call_deferred()
 				get_viewport().set_input_as_handled()
-			elif e.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not _ucla35_board._combat_button.disabled and not is_instance_valid(_ucla35_board._card_overlay) and not is_instance_valid(_ucla35_board._game_over_overlay):
+			elif e.keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER] and not _ucla35_board._combat_button.disabled and not _ucla35_board.match_settings_open() and not _ucla35_board.grave_browser_open() and not is_instance_valid(_ucla35_board._card_overlay) and not is_instance_valid(_ucla35_board._game_over_overlay):
 				_ucla35_board._combat_button.pressed.emit()
 				get_viewport().set_input_as_handled()
 		return

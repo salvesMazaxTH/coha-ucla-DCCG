@@ -46,7 +46,7 @@ static func snapshot(board: Control, seat: int) -> Dictionary:
 		"pre_end":board._priority.combat_requested, "settling":board._priority.combat_running or board._combat_busy,
 		"pending":Wire.relative_item(pending, seat), "duel_turn":board._duel_turn, "checkpoint_replay":checkpoint,
 		"winner":winner^seat if winner in [0,1] else winner,
-		"stars": relative_pair(board._stars,seat), "tiebreak_power":relative_pair(board._tiebreak_power,seat) if board._tiebreak_power.size() == 2 else [], "temp":relative_pair(board._temp_orbs,seat),
+		"stars": relative_pair(board._stars,seat), "tiebreak_power":relative_pair(board._tiebreak_power,seat) if board._tiebreak_power.size() == 2 else [], "temp":relative_pair(board._temp_orbs,seat), "battery":relative_pair(board._battery,seat),
 		"banked_momentum_turns":relative_pair(board._banked_momentum_turns,seat),"allies_destroyed":relative_pair(board._allies_destroyed,seat), "units_only":relative_pair(board._units_only,seat), "filled":relative_pair(board._filled,seat), "max_orbs":relative_pair(board._max_orbs,seat),
 		"effects":board._field_rotation.active_effects, "last_toll":board._last_toll_active, "skipped":board._skipped_star_rounds,
 		"star_blocks":relative_pair(board._star_block_through_round,seat),
@@ -101,5 +101,5 @@ static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
 			return not pending and source is Vector3i and source.x == seat and target is Vector3i and board._move_unit(source, target)
 		"activate":
 			var source: Variant = Wire.decode_target(m.get("source"), seat)
-			return not pending and source is Vector3i and source.x == seat and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal","esther_sacrifice_ready","fulgur_execution"] and board._activate_local_ability(seat,m.ability,source)
+			return not pending and source is Vector3i and source.x == seat and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal","esther_sacrifice_ready","fulgur_execution","ossuary_revive"] and board._activate_local_ability(seat,m.ability,source)
 	return false

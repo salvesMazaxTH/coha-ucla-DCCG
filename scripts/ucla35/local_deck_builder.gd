@@ -4,10 +4,12 @@ signal closed
 
 const OpeningMatch := preload("res://scripts/ucla35/opening_match.gd")
 const SAVE_PATH := "user://ucla35_decks.json"
+const FORMATION_SAVE_PATH := "user://ucla35_formation_decks.json"
 const ID_PREFIX := "ucla35:user:"
 const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "lanca_das_mares", "geada_relampago", "investida_da_manada", "contracorrente", "picada_surpresa", "ponto_final_sem_virgula", "julgamento_da_era_afogada", "afogar", "negacao_de_neraqa", "veto_do_limiar", "pacto_de_mortalha", "oferenda_ao_vazio"]
 
 var _storage_path := SAVE_PATH
+var ucla35_format := OpeningMatch.STANDARD_FORMAT
 var _records: Dictionary = {}
 var _editing := ""
 var _cards: Array[String] = []
@@ -32,7 +34,7 @@ static func _read_records(path: String) -> Dictionary:
 	var records: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	return records if records is Dictionary else {}
 
-static func saved_decks(path: String = SAVE_PATH) -> Dictionary:
+static func saved_decks(path: String = SAVE_PATH, format: String = OpeningMatch.STANDARD_FORMAT) -> Dictionary:
 	var result := {}
 	var records := _read_records(path)
 	for key: Variant in records:
@@ -48,7 +50,7 @@ static func saved_decks(path: String = SAVE_PATH) -> Dictionary:
 			cards.append(str(card))
 		for domain: Variant in info.domains:
 			domains.append(str(domain))
-		if not OpeningMatch.validate_deck(cards, domains).is_empty() or not cards.all(is_playable):
+		if not OpeningMatch.validate_deck(cards, domains, format).is_empty() or not cards.all(is_playable):
 			continue
 		var names := PackedStringArray()
 		for domain in domains:
@@ -67,6 +69,8 @@ static func saved_decks(path: String = SAVE_PATH) -> Dictionary:
 func open(stage_size: Vector2) -> Control:
 	size = stage_size
 	theme = UITheme.make()
+	if ucla35_format == OpeningMatch.FORMATION_FORMAT and _storage_path == SAVE_PATH:
+		_storage_path = FORMATION_SAVE_PATH
 	_records = _read_records(_storage_path)
 	var backdrop := ColorRect.new()
 	backdrop.color = Color("#0b0a10")
@@ -269,15 +273,15 @@ func _refresh_cards() -> void:
 		keys.sort_custom(func(a, b): return _card_name(a).nocasecmp_to(_card_name(b)) < 0)
 		for key: Variant in keys:
 			var id := str(key)
-			if _cards.count(id) < OpeningMatch.copy_limit(id) and (not OpeningMatch.is_elite(id) or OpeningMatch.elite_count(_cards) < OpeningMatch.ELITE_LIMIT) and is_playable(id) and _matches(id, domains):
+			if _cards.count(id) < OpeningMatch.copy_limit(id, ucla35_format) and (not OpeningMatch.is_elite(id) or OpeningMatch.elite_count(_cards) < OpeningMatch.elite_limit(ucla35_format)) and is_playable(id) and _matches(id, domains):
 				_add_row(_pool, id)
 	for id in _cards:
 		_add_row(_chosen, id)
 		if not is_playable(id) or not _matches(id, domains):
 			_chosen.set_item_custom_fg_color(_chosen.item_count - 1, Color("#ff8686"))
-	_count.text = "%d / %d cartas" % [_cards.size(), OpeningMatch.DECK_SIZE]
+	_count.text = "%d / %d cartas" % [_cards.size(), OpeningMatch.deck_size(ucla35_format)]
 	_delete.disabled = _editing.is_empty()
-	_save.disabled = _cards.size() != OpeningMatch.DECK_SIZE
+	_save.disabled = _cards.size() != OpeningMatch.deck_size(ucla35_format)
 
 func _card_name(id: String) -> String:
 	var catalog: Dictionary = CardDB.data()["cards"]
@@ -294,7 +298,7 @@ func _add_row(list: ItemList, id: String) -> void:
 	list.set_item_tooltip(row, "%s\n%s" % [power, rules] if not rules.is_empty() else power)
 
 func _add_card(row: int) -> void:
-	if row < 0 or _cards.size() >= OpeningMatch.DECK_SIZE:
+	if row < 0 or _cards.size() >= OpeningMatch.deck_size(ucla35_format):
 		return
 	_cards.append(str(_pool.get_item_metadata(row)))
 	_dirty = true
@@ -348,7 +352,7 @@ func _save_deck() -> void:
 	if label.is_empty():
 		_status.text = "Dê um nome ao deck."
 		return
-	var errors := OpeningMatch.validate_deck(_cards, domains)
+	var errors := OpeningMatch.validate_deck(_cards, domains, ucla35_format)
 	for id in _cards:
 		if not is_playable(id):
 			errors.append("Esta carta não está jogável: %s." % _card_name(id))

@@ -51,7 +51,7 @@ static func checkpoint_award(stars: Array, round_number: int, scorer: int, front
 		return 2
 	return 1
 
-static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = [], star_blocked_seats: Array = []) -> Dictionary:
+static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = [], star_blocked_seats: Array = [], fixed_stars := true) -> Dictionary:
 	var front_totals := totals(board, effects)
 	var raw_totals := totals(board, effects, false)
 	var counters := stars.duplicate()
@@ -61,8 +61,8 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 	var awarded := 0
 	var round_ends := turn >= 2 and turn % 2 == 0
 	var round_number := (turn >> 1) if round_ends else 0
-	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS and round_number not in skipped
-	var final_round: bool = round_number == CHECKPOINT_ROUNDS.back()
+	var checkpoint: bool = fixed_stars and round_number in CHECKPOINT_ROUNDS and round_number not in skipped
+	var final_round: bool = fixed_stars and round_number == CHECKPOINT_ROUNDS.back()
 	# The tie-break uses the full effective battlefield totals. Control-only
 	# rules such as Terra de Ninguem do not exclude a creature from this sum.
 	var tiebreak_power: Array = []
@@ -141,7 +141,7 @@ static func move_targets(board: Dictionary, source: Vector3i, effects: Array = [
 		return options
 	var unit: Dictionary = board[source]
 	var live: Dictionary = unit.get("live", {})
-	if bool(unit.get("definition", {}).get("ucla35_immovable", false)):
+	if unit.get("definition", {}).get("type", "") == "artifact" or bool(unit.get("definition", {}).get("ucla35_immovable", false)):
 		return options
 	if bool(live.get("poison_move_lock", false)) and int(live.get("poison", 0)) > 0:
 		return options
@@ -172,12 +172,12 @@ static func move_unit(board: Dictionary, source: Vector3i, target: Vector3i, eff
 	board[target] = unit
 	return true
 
-static func can_move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = []) -> bool:
-	return board.has(source) and not board.has(target) and target.x == source.x and target.y != source.y and FieldModifiers._valid_slot(target) and FieldModifiers.relocation_allowed(source, target, effects)
+static func can_move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = [], allow_artifact := false) -> bool:
+	return board.has(source) and (allow_artifact or board[source].get("definition", {}).get("type", "") != "artifact") and not board.has(target) and target.x == source.x and target.y != source.y and FieldModifiers._valid_slot(target) and FieldModifiers.relocation_allowed(source, target, effects)
 
 ## Card effects relocate a unit without readying it or spending its movement.
-static func move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = []) -> bool:
-	if not can_move_by_effect(board, source, target, effects):
+static func move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = [], allow_artifact := false) -> bool:
+	if not can_move_by_effect(board, source, target, effects, allow_artifact):
 		return false
 	board[target] = board[source]
 	board.erase(source)

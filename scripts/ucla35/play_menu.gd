@@ -178,8 +178,7 @@ func _start_local(index: int) -> void:
 	board.leave_after_result.connect(_leave_match_to_menu)
 	board.enable_local_play()
 	_menu.hide()
-	_back = _button(board._canvas, "SAIR DA MESA", Rect2(48, 952, 196, 48), _leave_board)
-	_fullscreen_board = _make_fullscreen_button(board._canvas, Rect2(48, 1005, 238, 43))
+	board.configure_match_settings(_leave_match_to_menu, _toggle_fullscreen)
 
 func _leave_board() -> void:
 	if not is_instance_valid(_board):

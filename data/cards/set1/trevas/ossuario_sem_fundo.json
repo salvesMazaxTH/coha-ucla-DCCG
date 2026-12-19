@@ -6,26 +6,15 @@
   "essence": "trevas",
   "element": "sombra",
   "cost": 5,
-  "durability": 5,
+  "durability": 4,
   "art": "trevas/ossuario_sem_fundo.webp",
-  "effects": [
-    {
-      "trigger": "on_ally_death",
-      "action": "mill", "target": "none",
-      "amount": 1
-    }
-  ],
-  "activated": {
+  "text": "Ao Ser Destruído um Aliado: moa 1.\nAo Ativar (4) {lento}: perca 1 de Durabilidade. Reviva na Retaguarda sua criatura destruída de maior custo. Empate: aleatória.",
+  "flavor": "",
+  "ucla35_artifact_death_mill": 1,
+  "ucla35_artifact_reanimate": {
     "cost": 4,
     "speed": "lento",
-    "durability_cost": 1,
-    "effects": [
-      {
-        "action": "revive_pick", "target": "none"
-      }
-    ]
+    "durability_cost": 1
   },
-  "text": "Ao Morrer um Aliado: Mói 1 carta do seu deck.\nAo Ativar (4) {lento}: revive uma criatura à sua escolha do seu cemitério. Perde 1 de Durabilidade.",
-  "flavor": "",
-  "unreleased": true
+  "ucla35_text_formation": "Ao Ser Destruído um Aliado: moa 1.\nAo Ativar (4) {lento}: perca 1 de Durabilidade. Reviva na Retaguarda uma criatura à sua escolha do seu Cemitério."
 }

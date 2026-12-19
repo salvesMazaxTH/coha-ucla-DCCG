@@ -11,6 +11,7 @@ const Store35 := preload("res://scripts/ucla35/native_deck_store.gd")
 const Opening35 := preload("res://scripts/ucla35/opening_match.gd")
 const CODE_35 := "UCLA35."
 var ucla35_mode := false
+var ucla35_format := Opening35.STANDARD_FORMAT
 var ucla35_store: DeckStore
 var _editing35_owner := ""
 ## The in-game deck builder: "MEUS DECKS". It lists the player's decks (kept by DeckStore: Supabase while
@@ -163,9 +164,12 @@ func _ready() -> void:
 				_pool.append(id)
 		elif DeckDB.is_card_visible(id) and (DeckDB.is_deckable(id) or CardDB.is_leader_card(id)):
 			_pool.append(id)
-	store = ucla35_store if ucla35_mode and is_instance_valid(ucla35_store) else (Store35.new() if ucla35_mode else DeckStore.new())
+	var formation := ucla35_mode and ucla35_format == Opening35.FORMATION_FORMAT
+	store = ucla35_store if ucla35_mode and not formation and is_instance_valid(ucla35_store) else (Store35.new() if ucla35_mode else DeckStore.new())
 	if ucla35_mode and store != ucla35_store:
-		store.local_path = Local35.SAVE_PATH
+		store.set("ucla35_format", ucla35_format)
+		store.local_path = Local35.FORMATION_SAVE_PATH if formation else Local35.SAVE_PATH
+		store.allow_cloud = not formation
 		store.use_web_storage = false
 	if store != ucla35_store:
 		store.deck_format = deck_format
@@ -832,12 +836,20 @@ func _inspect(card_id: String) -> void:
 			_close_inspect())
 	add_child(_inspect_overlay) # outside the zoomed stage: the big card already sizes itself to the screen
 	var face_builder := Callable()
+	var card_rules := _format_printed_override(card_id)
 	if ucla35_mode:
 		face_builder = func(card_scale: float) -> CardView:
-			var face := CardView.new().setup(card_id, {}, card_scale)
+			var face := CardView.new().setup(card_id, card_rules, card_scale)
 			face.ucla35_stat_badges = true
 			return face
-	CardOverlay.build(_inspect_overlay, size.x, card_id, {}, -1, "", 0, {}, _commander_mode(), true, face_builder)
+	CardOverlay.build(_inspect_overlay, size.x, card_id, card_rules, -1, "", 0, {}, _commander_mode(), true, face_builder)
+
+func _format_printed_override(card_id: String) -> Dictionary:
+	if ucla35_mode and ucla35_format == Opening35.FORMATION_FORMAT:
+		var card := CardDB.card(card_id)
+		if card.has("ucla35_text_formation"):
+			return {"over":{"text":String(card.ucla35_text_formation)}}
+	return {}
 
 func _close_inspect() -> void:
 	if _inspect_overlay == null:
@@ -1110,6 +1122,8 @@ func _signature() -> String:
 	return "|".join(parts)
 
 func _build_banner() -> Control:
+	if ucla35_mode and ucla35_format == Opening35.FORMATION_FORMAT:
+		return _note("50 cartas; até 4 por carta (2 por Campeã) e até 30 Elites. Seus decks deste formato ficam neste dispositivo.", INFO, "Batalha de Formação")
 	if ucla35_mode and store.is_cloud():
 		var status := String(store.get("cloud_status"))
 		if status == "loading":
@@ -1234,7 +1248,7 @@ func _deck_tile(deck: Dictionary) -> Control:
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.add_child(name_label)
 	var drawn: int = _count_copies(deck["cards"]) if commander_mode or ucla35_mode else (DeckDB.stats(leader, deck["cards"], String(deck.get("incarnation_id", "")))["total"] if leader != "" else 0)
-	var required: int = Opening35.DECK_SIZE if ucla35_mode else (DeckDB.commander_deck_size(deck_format, deck["cards"]) if commander_mode else DeckDB.required_deck_size(deck["cards"]))
+	var required: int = Opening35.deck_size(ucla35_format) if ucla35_mode else (DeckDB.commander_deck_size(deck_format, deck["cards"]) if commander_mode else DeckDB.required_deck_size(deck["cards"]))
 	var leader_line := "%d/%d cartas" % [drawn, required]
 	if commander_mode and leader != "":
 		leader_line += " + Comandante"
@@ -1660,7 +1674,7 @@ func _card_tile(card_id: String) -> Control:
 	var button_height := 40.0 if _is_compact() else 36.0
 	var holder := Control.new()
 	holder.custom_minimum_size = Vector2(cell_w, CardView.BASE.y * card_scale + button_height + 8.0)
-	var card := CardView.new().setup(card_id, {}, card_scale)
+	var card := CardView.new().setup(card_id, _format_printed_override(card_id), card_scale)
 	card.ucla35_stat_badges = ucla35_mode
 	card.commander_rules = _commander_mode()
 	card.set_process(false)
@@ -1800,9 +1814,9 @@ func _build_deck_panel() -> Control:
 
 	var type_row := HBoxContainer.new()
 	type_row.tooltip_text = "Cartas de compra por tipo, sem o Comandante." if _commander_mode() else "Cartas no deck por tipo, sem a Encarnação reservada."
-	var types := [["unit", "Criaturas"], ["spell", "Feitiços"]]
+	var types := [["unit", "Criaturas"], ["spell", "Feitiços"], ["artifact", "Artefatos"]]
 	if not ucla35_mode:
-		types.append_array([["artifact", "Artefatos"], ["enchantment", "Encantamentos"]])
+		types.append(["enchantment", "Encantamentos"])
 	else:
 		type_row.tooltip_text = "Cartas de compra, por tipo."
 	for definition in types:
@@ -2084,7 +2098,10 @@ func _ask_assistant_focus() -> void:
 ## Shareable, versioned deck code (the compact format lives in DeckCode).
 func _make_deck_code() -> String:
 	if ucla35_mode:
-		return CODE_35 + Marshalls.utf8_to_base64(JSON.stringify({"name":_deck_name,"cards":_ids_35(_cards),"domains":_deck_domains}))
+		var payload := {"name":_deck_name,"cards":_ids_35(_cards),"domains":_deck_domains}
+		if ucla35_format != Opening35.STANDARD_FORMAT:
+			payload["format"] = ucla35_format
+		return CODE_35 + Marshalls.utf8_to_base64(JSON.stringify(payload))
 	if _commander_mode():
 		return DeckCode.encode_commander(_deck_name, _commander, _cards, deck_format)
 	return DeckCode.encode(_deck_name.strip_edges(), _leader, _incarnation_id, _cards, _deck_domains)
@@ -2097,17 +2114,19 @@ func _decode_deck_code(code: String) -> Dictionary:
 		var decoded35: Variant = JSON.parse_string(Marshalls.base64_to_utf8(plain.trim_prefix(CODE_35)))
 		if not decoded35 is Dictionary or not decoded35.get("cards") is Array or not decoded35.get("domains") is Array:
 			return {"error":"Código de deck inválido."}
+		if decoded35.get("format", Opening35.STANDARD_FORMAT) != ucla35_format:
+			return {"error":"Este código pertence a outro formato do UCLA 3.5."}
 		var cards := {}
 		for id in decoded35.cards:
 			if not id is String or not Local35.is_playable(id):
 				return {"error":"O código contém carta indisponível."}
 			cards[id] = int(cards.get(id, 0)) + 1
-		var issues := Opening35.validate_quantities(_ids_35(cards))
+		var issues := Opening35.validate_quantities(_ids_35(cards), ucla35_format)
 		if not issues.is_empty():
 			return {"error":issues[0]}
 		var domains: Array = decoded35.domains
-		if domains.size() > 2 or _count_copies(cards) > Opening35.DECK_SIZE:
-			return {"error":"O formato aceita até 2 domínios e 20 cartas."}
+		if domains.size() > 2 or _count_copies(cards) > Opening35.deck_size(ucla35_format):
+			return {"error":"O formato aceita até 2 domínios e %d cartas." % Opening35.deck_size(ucla35_format)}
 		for domain in domains:
 			if not domain is String or not DeckDB.domain_options().has(domain) or domains.count(domain) > 1:
 				return {"error":"Domínio inválido ou repetido."}
@@ -2370,7 +2389,7 @@ func _build_meters() -> Control:
 				+ (" As tribos da passiva do Líder ignoram a restrição de domínio." if not DeckDB.deckbuilding_exempt_tribes(_leader).is_empty() else "")],
 			["inc", "Encarnação", "O deck precisa de exatamente 1 Encarnação do Líder."]]
 	if ucla35_mode:
-		rules = [["total","Cartas","20 cartas; até 2 por carta (1 por Campeã) e até 12 Elites (Míticas e Campeãs)."],["domains","Domínios","Um ou dois domínios; Neutras não ocupam domínio."],["elite","Elites","Até 12 cópias somadas de Míticas e Campeãs."]]
+		rules = [["total","Cartas","%d cartas; até %d por carta (%d por Campeã) e até %d Elites." % [Opening35.deck_size(ucla35_format), 4 if ucla35_format == Opening35.FORMATION_FORMAT else 2, 2 if ucla35_format == Opening35.FORMATION_FORMAT else 1, Opening35.elite_limit(ucla35_format)]],["domains","Domínios","Um ou dois domínios; Neutras não ocupam domínio."],["elite","Elites","Até %d cópias somadas de Míticas e Campeãs." % Opening35.elite_limit(ucla35_format)]]
 	if _commander_mode():
 		var total_rule := "%d cartas de compra, além do Comandante." % DeckDB.commander_deck_size(deck_format)
 		if deck_format == DeckDB.COMMANDER_FORMAT:
@@ -2458,7 +2477,7 @@ func _draw_curve() -> void:
 
 func _copy_limit(card_id: String) -> int:
 	if ucla35_mode:
-		return Opening35.copy_limit(card_id)
+		return Opening35.copy_limit(card_id, ucla35_format)
 	if _grand_commander_mode():
 		if DeckDB.is_provision(card_id):
 			return clampi(DeckDB.max_provisions(deck_format) - DeckDB.provision_count(_cards) + int(_cards.get(card_id, 0)), 0, DeckDB.max_provisions(deck_format))
@@ -2490,11 +2509,11 @@ func _outside_deck_domain(card_id: String) -> bool:
 	return DeckDB.is_outside_leader_domain(_leader, card_id, _cards, _deck_domains, _incarnation_id)
 
 func _add_card(card_id: String) -> void:
-	if ucla35_mode and Opening35.is_elite(card_id) and Opening35.elite_count(_ids_35(_cards)) >= Opening35.ELITE_LIMIT:
-		_toast("Limite de 12 Elites (Míticas e Campeãs).", WARN)
+	if ucla35_mode and Opening35.is_elite(card_id) and Opening35.elite_count(_ids_35(_cards)) >= Opening35.elite_limit(ucla35_format):
+		_toast("Limite de %d Elites (Míticas e Campeãs)." % Opening35.elite_limit(ucla35_format), WARN)
 		return
-	if ucla35_mode and (not Local35.is_playable(card_id) or _count_copies(_cards) >= Opening35.DECK_SIZE):
-		_toast("O deck já tem 20 cartas." if _count_copies(_cards) >= Opening35.DECK_SIZE else "Esta carta não está jogável neste formato.", WARN)
+	if ucla35_mode and (not Local35.is_playable(card_id) or _count_copies(_cards) >= Opening35.deck_size(ucla35_format)):
+		_toast("O deck já tem %d cartas." % Opening35.deck_size(ucla35_format) if _count_copies(_cards) >= Opening35.deck_size(ucla35_format) else "Esta carta não está jogável neste formato.", WARN)
 		return
 	if DeckDB.is_provision(card_id) and not _grand_commander_mode():
 		return
@@ -2589,18 +2608,18 @@ func _autofill_deck() -> void:
 			var pa := absf(float(ca.get("cost", 0)) - 3.0) - float(ca.get("power", 0)) * 0.1
 			var pb := absf(float(cb.get("cost", 0)) - 3.0) - float(cb.get("power", 0)) * 0.1
 			return String(a) < String(b) if is_equal_approx(pa, pb) else pa < pb)
-		var missing := Opening35.DECK_SIZE - _count_copies(_cards)
+		var missing := Opening35.deck_size(ucla35_format) - _count_copies(_cards)
 		var added := 0
 		var elites := Opening35.elite_count(_ids_35(_cards))
-		for copy_number in [1, 2]:
+		for copy_number in range(1, 5 if ucla35_format == Opening35.FORMATION_FORMAT else 3):
 			for id in candidates:
 				if added >= missing:
 					break
 				var count := int(_cards.get(id, 0))
-				if count >= mini(copy_number, Opening35.copy_limit(id)):
+				if count >= mini(copy_number, Opening35.copy_limit(id, ucla35_format)):
 					continue
 				var elite := Opening35.is_elite(id)
-				if elite and elites >= Opening35.ELITE_LIMIT:
+				if elite and elites >= Opening35.elite_limit(ucla35_format):
 					continue
 				_cards[id] = count + 1
 				added += 1
@@ -2679,12 +2698,12 @@ func _ids_35(cards: Dictionary) -> Array[String]:
 	return ids
 
 func _classify_35(cards: Dictionary, domains: Array) -> Dictionary:
-	var errors := Opening35.validate_deck(_ids_35(cards), domains)
+	var errors := Opening35.validate_deck(_ids_35(cards), domains, ucla35_format)
 	var status := "legal" if errors.is_empty() else "draft"
 	for issue in errors:
 		if not issue.begins_with("O deck de compra precisa") and not issue.begins_with("Escolha um ou dois"):
 			status = "illegal"
-	if _count_copies(cards) > Opening35.DECK_SIZE:
+	if _count_copies(cards) > Opening35.deck_size(ucla35_format):
 		status = "illegal"
 	return {"status":status, "errors":errors}
 
@@ -2693,7 +2712,7 @@ func _refresh_deck_panel() -> void:
 		return
 	_refresh_catalog_if_changed()
 	var domains := _deck_domains if ucla35_mode else (_commander_domains(_commander) if _commander_mode() else DeckDB.allowed_domains(_leader, _cards, _deck_domains, _incarnation_id))
-	var totals := {"total":_count_copies(_cards),"required_total":Opening35.DECK_SIZE,"incompatible_copies":_ids_35(_cards).filter(_outside_deck_domain).size()} if ucla35_mode else (_commander_totals() if _commander_mode() else DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains))
+	var totals := {"total":_count_copies(_cards),"required_total":Opening35.deck_size(ucla35_format),"incompatible_copies":_ids_35(_cards).filter(_outside_deck_domain).size()} if ucla35_mode else (_commander_totals() if _commander_mode() else DeckDB.stats(_leader, _cards, _incarnation_id, _deck_domains))
 	var total: int = totals["total"]
 	var required: int = totals["required_total"]
 	_set_meter("total", total, required, GOOD if total == required else (WARN if total < required else BAD))
@@ -2710,7 +2729,7 @@ func _refresh_deck_panel() -> void:
 			_set_meter("commander_champions", champions, champion_limit, BAD if champions > champion_limit else GOOD)
 	elif ucla35_mode:
 		var elites := Opening35.elite_count(_ids_35(_cards))
-		_set_meter("elite", elites, Opening35.ELITE_LIMIT, BAD if elites > Opening35.ELITE_LIMIT else GOOD)
+		_set_meter("elite", elites, Opening35.elite_limit(ucla35_format), BAD if elites > Opening35.elite_limit(ucla35_format) else GOOD)
 	else:
 		var exempt: int = totals["elite_exempt"]
 		var elite_caption := "%d/%d  (+%d livres)" % [totals["elite"], DeckDB.MAX_ELITE_CARDS, exempt] if exempt > 0 else ""
@@ -2899,8 +2918,8 @@ func _coach_notes() -> Array[Dictionary]:
 				+ "espaço para pressionar cedo.")
 			if _assistant_focus == "board":
 				cheap_for_aggro = cheap_units
-				grave_message = ("Seu plano de lotar a mesa cedo tem poucas criaturas de custo 0 a 2 (%d). Magias e "
-					+ "artefatos não ocupam espaços da mesa como criaturas.")
+				var note := "Artefatos ocupam um espaço na Retaguarda, mas não disputam campos." if ucla35_mode else "Magias e artefatos não ocupam espaços da mesa como criaturas."
+				grave_message = "Seu plano de lotar a mesa cedo tem poucas criaturas de custo 0 a 2 (%d). " + note
 				medium_message = ("Só %d criaturas de custo 0 a 2 podem deixar pouca presença para lotar a mesa cedo; "
 					+ "priorize criaturas baratas.")
 			var cheap_grave_threshold := maxi(8, ceili(total * 0.35))

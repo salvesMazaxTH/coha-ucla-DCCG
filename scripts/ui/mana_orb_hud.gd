@@ -144,19 +144,25 @@ class BatteryMeter extends Control:
 	const BATTERY_COL := Color("#7fd0ff")
 	var current := 0
 	var capacity := 0
+	var compact := false
 
 	func setup(value: int, maximum: int) -> void:
 		current = value
 		capacity = maximum
-		custom_minimum_size = Vector2(165, 22)
+		custom_minimum_size = Vector2(100 if compact else 165, 22)
 		mouse_filter = Control.MOUSE_FILTER_PASS
-		tooltip_text = "Bateria: %d/%d. Gasta primeiro ao pagar Equipar e feitiços e habilidades Rápidos ou Instantâneos." % [current, capacity]
+		if compact:
+			tooltip_text = "Bateria: %d/%d. Guarda orbes de Momentum que sobraram antes da recarga. Só paga feitiços." % [current, capacity]
+		else:
+			tooltip_text = "Bateria: %d/%d. Gasta primeiro ao pagar Equipar e feitiços e habilidades Rápidos ou Instantâneos." % [current, capacity]
+		queue_redraw()
 
 	func _draw() -> void:
 		var font := UITheme.font("heavy")
-		draw_string(font, Vector2(0, 16), "BATERIA", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BATTERY_COL)
-		draw_string(font, Vector2(120, 16), "%d / %d" % [current, capacity], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, BATTERY_COL)
-		var body := Rect2(64, 2, 44, 18)
+		if not compact:
+			draw_string(font, Vector2(0, 16), "BATERIA", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, BATTERY_COL)
+		draw_string(font, Vector2(56 if compact else 120, 16), "%d / %d" % [current, capacity], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, BATTERY_COL)
+		var body := Rect2(1 if compact else 64, 2, 44, 18)
 		draw_rect(body, BATTERY_COL, false, 2.0)
 		draw_rect(Rect2(body.end.x, body.position.y + body.size.y * 0.3, 4, body.size.y * 0.4), BATTERY_COL)
 		if capacity <= 0:

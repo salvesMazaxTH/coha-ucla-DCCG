@@ -1,7 +1,7 @@
 extends RefCounted
 ## The same format seals are used by Meus Decks and the match deck picker.
 
-const ACCENTS := [Color("#e9c477"), Color("#8dcbe6"), Color("#c9a9f1"), Color("#f2a88e")]
+const ACCENTS := [Color("#e9c477"), Color("#8dcbe6"), Color("#c9a9f1"), Color("#f2a88e"), Color("#afbef7")]
 
 
 static func accent_for(format: String) -> Color:
@@ -13,6 +13,7 @@ static func _seal_index(format: String) -> int:
 		DeckDB.COMMANDER_FORMAT: return 1
 		DeckDB.GRAND_COMMANDER_FORMAT: return 2
 		DeckDB.XG_COMMANDER_FORMAT: return 3
+		"formation": return 4
 		_: return 0
 
 
