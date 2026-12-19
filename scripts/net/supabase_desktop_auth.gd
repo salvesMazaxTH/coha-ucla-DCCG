@@ -50,6 +50,7 @@ var _code_verifier := ""
 var _seconds_waiting_for_browser := 0.0
 var _android_oauth_deadline := 0.0
 var _android_oauth_poll_elapsed := 0.0
+var _android_browser_attempt := -1
 var _ucla35_account := false
 var _refreshing := false
 var _refresh_retry_at := 0.0
@@ -130,18 +131,24 @@ func _process(delta: float) -> void:
 # ---------------------------------------------------------------- login / logout
 
 func sign_in_with_google() -> void:
+	var android := _android_oauth()
+	var bridge: Object = Engine.get_singleton("UclaUpdater") if android and Engine.has_singleton("UclaUpdater") else null
+	if android and not _has_android_browser_bridge(bridge):
+		state.error = "O componente de login do Android não carregou. Feche e abra o UCLA 3.5 e tente de novo."
+		_publish()
+		return
+	if android and not _code_verifier.is_empty() and _android_oauth_deadline > Time.get_unix_time_from_system():
+		# A second tap opens the Android chooser without invalidating the in-flight PKCE request.
+		if _android_browser_attempt < 0:
+			_request_android_browser(bridge, true)
+		return
 	_stop_callback_server()
 	_session_generation += 1
 	_code_verifier = ""
 	state.error = ""
-	var android := _android_oauth()
 	if android:
 		_clear_android_oauth()
-		if not Engine.has_singleton("UclaUpdater") or not Engine.get_singleton("UclaUpdater").has_method("takeOAuthCallback"):
-			state.error = "Atualize o UCLA 3.5 para entrar com Google no Android."
-			_publish()
-			return
-		Engine.get_singleton("UclaUpdater").takeOAuthCallback()
+		bridge.takeOAuthCallback()
 	else:
 		_callback_server = TCPServer.new()
 		if _callback_server.listen(_callback_port(), "127.0.0.1") != OK:
@@ -151,19 +158,58 @@ func sign_in_with_google() -> void:
 			return
 	_seconds_waiting_for_browser = 0.0
 	_code_verifier = _base64_url(Crypto.new().generate_random_bytes(48))
-	if android and not _save_android_oauth():
-		_code_verifier = ""
-		state.error = "Não foi possível preparar o login. Tente abrir o jogo novamente."
-		_publish()
+	if android:
+		if not _save_android_oauth():
+			_code_verifier = ""
+			_clear_android_oauth()
+			state.error = "Não foi possível preparar o login. Tente abrir o jogo novamente."
+			_publish()
+			return
+		_request_android_browser(bridge, false)
 		return
-	var login_url := _login_url(_redirect_url(android), _code_verifier)
+	var login_url := _login_url(_redirect_url(false), _code_verifier)
 	if OS.shell_open(login_url) != OK:
 		_stop_callback_server()
 		_code_verifier = ""
-		if android:
-			_clear_android_oauth()
 		state.error = "Não consegui abrir o navegador para entrar com Google."
 		_publish()
+
+func _has_android_browser_bridge(bridge: Object) -> bool:
+	return _android_bridge_has_method(bridge, &"takeOAuthCallback") and _android_bridge_has_method(bridge, &"openOAuthBrowser") and _android_bridge_has_method(bridge, &"getOAuthBrowserStatus")
+
+static func _android_bridge_has_method(bridge: Object, method: StringName) -> bool:
+	if bridge == null:
+		return false
+	# Android's JNISingleton keeps Java plugin methods out of Object.has_method().
+	if bridge.has_method(&"has_java_method"):
+		return bool(bridge.call(&"has_java_method", method))
+	return bridge.has_method(method)
+
+func _request_android_browser(bridge: Object, chooser: bool) -> void:
+	_android_browser_attempt = Time.get_ticks_msec()
+	state.error = ""
+	state["oauth_browser"] = "opening"
+	bridge.openOAuthBrowser(_login_url(_redirect_url(true), _code_verifier), chooser)
+	_publish()
+
+func _poll_android_browser(bridge: Object) -> void:
+	if _android_browser_attempt < 0:
+		return
+	var result := String(bridge.getOAuthBrowserStatus())
+	if result in ["opening", "idle"]:
+		if Time.get_ticks_msec() - _android_browser_attempt < 4000:
+			return
+		result = "timeout"
+	_android_browser_attempt = -1
+	state["oauth_browser"] = result
+	match result:
+		"dispatched", "chooser":
+			state.error = ""
+		"no_browser":
+			state.error = "O Android não encontrou um navegador. Ative um e toque em Entrar com Google de novo."
+		_:
+			state.error = "O Android não abriu o navegador. Toque em Entrar com Google de novo para escolher um navegador."
+	_publish()
 
 func _login_url(redirect_url: String, verifier: String) -> String:
 	return "%s/auth/v1/authorize?provider=google&redirect_to=%s&code_challenge=%s&code_challenge_method=s256" % [
@@ -195,6 +241,8 @@ func _restore_android_oauth() -> void:
 
 func _clear_android_oauth() -> void:
 	_android_oauth_deadline = 0.0
+	_android_browser_attempt = -1
+	state.erase("oauth_browser")
 	if FileAccess.file_exists(UCLA35_ANDROID_PKCE_FILE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(UCLA35_ANDROID_PKCE_FILE))
 
@@ -202,7 +250,7 @@ func _poll_android_oauth() -> void:
 	if _android_oauth_deadline <= 0.0 or not Engine.has_singleton("UclaUpdater"):
 		return
 	var bridge := Engine.get_singleton("UclaUpdater")
-	if not bridge.has_method("takeOAuthCallback"):
+	if not _android_bridge_has_method(bridge, &"takeOAuthCallback"):
 		return
 	if _android_oauth_deadline <= Time.get_unix_time_from_system():
 		_code_verifier = ""
@@ -213,6 +261,8 @@ func _poll_android_oauth() -> void:
 	var data := _android_callback_query(String(bridge.takeOAuthCallback()))
 	if not data.is_empty():
 		_finish_oauth_query(data)
+	elif _android_bridge_has_method(bridge, &"getOAuthBrowserStatus"):
+		_poll_android_browser(bridge)
 
 static func _android_callback_query(raw: String) -> Dictionary:
 	if raw.length() > 4096 or not raw.begins_with(UCLA35_ANDROID_REDIRECT + "?") or raw.contains("#"):

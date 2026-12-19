@@ -16,6 +16,22 @@ class FakeAuth extends SupabaseDesktopAuth:
 			return {"ok":true, "data":{"id":"shared-user", "username":"shared-profile"}}
 		return {"ok":true, "data":{}}
 
+class FakeBrowser extends RefCounted:
+	var calls: Array = []
+	var launch_status := "opening"
+	func takeOAuthCallback() -> String:
+		return ""
+	func openOAuthBrowser(url: String, chooser: bool) -> void:
+		calls.append([url, chooser])
+	func getOAuthBrowserStatus() -> String:
+		return launch_status
+
+# Android exposes registered Java methods through this separate lookup.
+class FakeJniSingleton extends RefCounted:
+	var available := [&"takeOAuthCallback", &"openOAuthBrowser", &"getOAuthBrowserStatus"]
+	func has_java_method(method: StringName) -> bool:
+		return available.has(method)
+
 var failures := 0
 
 func _initialize() -> void:
@@ -36,6 +52,23 @@ func run() -> void:
 	ck(login.contains("provider=google") and login.contains("code_challenge_method=s256") and not login.contains(verifier), "authorize URL sends the challenge, never the verifier")
 	ck(prod._android_callback_query("com.csa.ucla35://auth/callback?code=example").get("code") == "example", "right callback parsed")
 	ck(prod._android_callback_query("com.csa.cardgame://auth/callback?code=example").is_empty() and prod._android_callback_query("com.csa.ucla35://auth/other?code=example").is_empty() and prod._android_callback_query("com.csa.ucla35://auth/callback?code=x#access_token=y").is_empty(), "foreign path/scheme and fragment rejected")
+	var jni := FakeJniSingleton.new()
+	ck(not jni.has_method(&"takeOAuthCallback") and prod._has_android_browser_bridge(jni), "Android Java registry detects bridge even when ordinary method lookup does not")
+	jni.available.erase(&"takeOAuthCallback")
+	ck(not prod._has_android_browser_bridge(jni), "Android bridge must actually register the callback")
+	var browser := FakeBrowser.new()
+	ck(prod._has_android_browser_bridge(browser), "native bridge exposes callback and launch status")
+	prod._code_verifier = verifier
+	prod._request_android_browser(browser, false)
+	prod._poll_android_browser(browser)
+	ck(prod.state.oauth_browser == "opening" and prod.state.error.is_empty(), "queued launch does not report that the browser opened")
+	browser.launch_status = "failed"
+	prod._poll_android_browser(browser)
+	ck(not prod.state.error.is_empty() and prod._code_verifier == verifier, "native launch failure is shown without losing the login request")
+	prod._request_android_browser(browser, true)
+	browser.launch_status = "chooser"
+	prod._poll_android_browser(browser)
+	ck(browser.calls == [[login,false],[login,true]] and prod.state.oauth_browser == "chooser" and prod.state.error.is_empty(), "chooser retry uses the same authorization request and clears the launch error")
 	prod.free()
 	var auth := FakeAuth.new()
 	auth.setup("https://example.invalid", "test", true)

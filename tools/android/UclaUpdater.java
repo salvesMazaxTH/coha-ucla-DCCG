@@ -29,6 +29,7 @@ public final class UclaUpdater extends GodotPlugin {
     private static final String MIME = "application/vnd.android.package-archive";
     private final AtomicBoolean pending = new AtomicBoolean();
     private volatile String status = "idle";
+    private volatile String oauthBrowserStatus = "idle";
 
     public UclaUpdater(Godot godot) { super(godot); }
 
@@ -38,6 +39,39 @@ public final class UclaUpdater extends GodotPlugin {
     @UsedByGodot
     public String takeOAuthCallback() {
         return Ucla35OAuthCallbackActivity.takePendingCallback();
+    }
+
+    @UsedByGodot
+    public String getOAuthBrowserStatus() { return oauthBrowserStatus; }
+
+    @UsedByGodot
+    public void openOAuthBrowser(String url, boolean chooseBrowser) {
+        Activity activity = getActivity();
+        if (activity == null) { oauthBrowserStatus = "unavailable"; return; }
+        Uri uri = Uri.parse(url);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null ||
+                uri.getUserInfo() != null || !"/auth/v1/authorize".equals(uri.getPath())) {
+            oauthBrowserStatus = "invalid";
+            return;
+        }
+        oauthBrowserStatus = "opening";
+        activity.runOnUiThread(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) {
+                oauthBrowserStatus = "unavailable";
+                return;
+            }
+            try {
+                // Launch directly; queryIntentActivities/resolveActivity are package-visibility filtered.
+                Intent web = new Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE);
+                activity.startActivity(chooseBrowser ? Intent.createChooser(web, "Abrir login do Google") : web);
+                oauthBrowserStatus = chooseBrowser ? "chooser" : "dispatched";
+            } catch (ActivityNotFoundException ex) {
+                oauthBrowserStatus = "no_browser";
+            } catch (RuntimeException ex) {
+                // Do not log the authorization URL or the browser's intent.
+                oauthBrowserStatus = "failed";
+            }
+        });
     }
 
     @UsedByGodot

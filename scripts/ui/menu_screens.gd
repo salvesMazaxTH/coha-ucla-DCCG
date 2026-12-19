@@ -484,10 +484,12 @@ func _on_account_button_pressed() -> void:
 		_start_google_sign_in()
 
 
+var _oauth_browser_status := ""
+
 func _start_google_sign_in() -> void:
 	SupabaseAuth.sign_in_with_google()
 	# on the web the page itself goes to Google; the executable opens a separate browser window
-	if not OS.has_feature("web"):
+	if not OS.has_feature("web") and not (host.ucla35_frontend and OS.has_feature("android")):
 		host.show_toast("Abrimos o navegador: entre com o Google lá e depois volte ao jogo.")
 
 
@@ -514,6 +516,11 @@ func on_supabase_auth_state_changed(auth_state: Dictionary) -> void:
 	elif bool(auth_state.get("signed_in", false)) and not _account_was_signed_in:
 		var profile: Dictionary = auth_state.get("profile", { })
 		host.show_toast("Conta Google conectada%s" % (": %s" % String(profile.get("username", "")) if not profile.is_empty() else "."))
+	else:
+		var browser := String(auth_state.get("oauth_browser", ""))
+		if browser != _oauth_browser_status and browser == "dispatched":
+			host.show_toast("Continue no navegador. Se ele não aparecer, toque em Entrar com Google novamente para escolher um.")
+	_oauth_browser_status = String(auth_state.get("oauth_browser", ""))
 	_account_was_signed_in = bool(auth_state.get("signed_in", false))
 
 
