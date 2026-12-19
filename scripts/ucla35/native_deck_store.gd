@@ -83,6 +83,7 @@ func refresh_cloud() -> void:
 		if not entry.is_empty():
 			_rows.append(entry)
 	cloud_status = "ready"
+	_mark_import_handled(local_decks().filter(_same_imported_payload))
 	changed.emit()
 
 func _request_35(method: HTTPClient.Method, path: String, payload := {}) -> Dictionary:
@@ -293,6 +294,49 @@ func delete_deck(id: String) -> void:
 	deleted.emit(id)
 	changed.emit()
 
+func _same_imported_payload(deck: Dictionary) -> bool:
+	return _rows.any(func(row):
+		if row.name != deck.name or row.cards != deck.cards or row.description != deck.description:
+			return false
+		var actual: Array = row.domains.duplicate()
+		var expected: Array = deck.domains.duplicate()
+		actual.sort()
+		expected.sort()
+		return actual == expected)
+
+func _import_receipt_path() -> String:
+	return local_path + ".imports.json"
+
+func _mark_import_handled(decks: Array) -> bool:
+	if _owner.is_empty() or decks.is_empty():
+		return true
+	var path := _import_receipt_path()
+	var receipts := Local._read_records(path)
+	var owner_key := _owner.sha256_text()
+	var handled: Dictionary = receipts.get(owner_key, {})
+	var added := false
+	for deck: Dictionary in decks:
+		if not handled.has(deck.id):
+			handled[deck.id] = true
+			added = true
+	receipts[owner_key] = handled
+	return not added or _write_records_to(path, receipts)
+
+func pending_local_imports() -> Array[Dictionary]:
+	if not is_cloud() or cloud_status != "ready" or _owner.is_empty():
+		return []
+	var receipts := Local._read_records(_import_receipt_path())
+	var handled: Dictionary = receipts.get(_owner.sha256_text(), {})
+	return local_decks().filter(func(deck): return not handled.has(deck.id) and not _same_imported_payload(deck))
+
+func dismiss_local_imports() -> void:
+	if not is_cloud() or busy or cloud_status != "ready":
+		return
+	if not _mark_import_handled(pending_local_imports()):
+		failed.emit("Não foi possível ocultar o aviso neste dispositivo.")
+		return
+	changed.emit()
+
 func import_local_decks() -> void:
 	if not is_cloud() or not _can_write_cloud():
 		return
@@ -300,8 +344,9 @@ func import_local_decks() -> void:
 	var generation := _generation
 	var added := 0
 	var unsuccessful := 0
-	for deck in local_decks():
-		if _rows.any(func(row): return row.name == deck.name and row.cards == deck.cards and row.domains == deck.domains and row.description == deck.description):
+	for deck in pending_local_imports():
+		if _same_imported_payload(deck):
+			_mark_import_handled([deck])
 			continue
 		var item := _pack(deck.name,deck.cards,deck.description,deck.domains,deck.featured)
 		if not item.has("error"):
@@ -311,13 +356,17 @@ func import_local_decks() -> void:
 		if item.has("error"):
 			unsuccessful += 1
 		else:
+			_mark_import_handled([deck])
 			added += 1
 	busy = false
 	import_finished.emit(added,unsuccessful)
 	changed.emit()
 
 func _write_records(records: Dictionary) -> bool:
-	var temp := local_path + ".tmp"
+	return _write_records_to(local_path,records)
+
+func _write_records_to(path: String, records: Dictionary) -> bool:
+	var temp := path + ".tmp"
 	var file := FileAccess.open(temp, FileAccess.WRITE)
 	if file == null:
 		return false
@@ -325,4 +374,4 @@ func _write_records(records: Dictionary) -> bool:
 	file.flush()
 	var code := file.get_error()
 	file.close()
-	return code == OK and DirAccess.rename_absolute(temp, local_path) == OK
+	return code == OK and DirAccess.rename_absolute(temp, path) == OK

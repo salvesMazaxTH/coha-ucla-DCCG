@@ -102,6 +102,29 @@ func run() -> void:
 	await store.delete_deck(alice_deck)
 	ck(store.list().size() == 1 and store.list()[0].name == "Local draft" and store.records.bob.size() == 1,"deleting only affects selected deck for current account")
 	ck(store.request_paths.all(func(path): return path.begins_with(Store.TABLE)),"no requests to UCLA 1 deck tables")
+	ck(store.pending_local_imports().is_empty(), "copied local ID stops generating the prompt")
+	store.use("bob")
+	await settled(store)
+	ck(store.pending_local_imports().size() == 1, "another account retains its own device prompt")
+	var before_dismiss := store.request_paths.size()
+	store.dismiss_local_imports()
+	ck(store.pending_local_imports().is_empty() and store.local_decks().size() == 1 and store.request_paths.size() == before_dismiss, "dismiss hides the prompt without a cloud request or deleting the local deck")
+	var path := store.local_path
+	var receipts := store._import_receipt_path()
+	var records := store.records.duplicate(true)
+	store.free()
+	store = FakeStore.new()
+	store.local_path = path
+	store.records = records
+	store.person = "bob"
+	root.add_child(store)
+	await settled(store)
+	ck(store.pending_local_imports().is_empty(),"dismiss stays hidden in a new store instance")
+	DirAccess.remove_absolute(receipts)
+	store.use("alice")
+	await settled(store)
+	ck(store.pending_local_imports().is_empty() and FileAccess.file_exists(receipts),"legacy exact cloud copy is recognized and recorded without new POST")
+	DirAccess.remove_absolute(receipts)
 	DirAccess.remove_absolute(store.local_path)
 	store.queue_free()
 	await process_frame
