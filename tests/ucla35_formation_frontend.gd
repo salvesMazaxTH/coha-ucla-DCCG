@@ -111,7 +111,7 @@ func run() -> void:
 		await process_frame
 	host.menu_screens.show_hub(false)
 	await process_frame
-	ck(host.menu_screens.sel_deck.begins_with("ucla35:prebuilt:") and not host.menu_screens._hub_tiles.has(own) and host.layer.find_child("FormatPickerButton",true,false) == null, "online hub still shows only standard decks and no Formation selector")
+	ck(host.menu_screens.sel_deck.begins_with("ucla35:prebuilt:") and not host.menu_screens._hub_tiles.has(own) and host.layer.find_child("FormatPickerButton",true,false) != null, "online hub defaults to Standard and offers the format selector")
 	host.queue_free()
 	await process_frame
 	quit(failures)

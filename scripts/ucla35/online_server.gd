@@ -72,7 +72,7 @@ func _process(_delta: float) -> bool:
 	return false
 
 func _stable(r: Dictionary) -> bool:
-	return is_instance_valid(r.board) and not r.board._combat_busy and not r.board._priority.combat_running and not r.board._resolving_card_fx
+	return is_instance_valid(r.board) and not r.board._combat_busy and (not r.board._priority.combat_running or r.board._formation_discard_seat >= 0) and not r.board._resolving_card_fx
 
 func _send(client: Variant, m: Dictionary) -> void:
 	if client is Dictionary and client.ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
@@ -102,19 +102,19 @@ func _code() -> String:
 			return value
 	return ""
 
-func _accept_deck(value: Variant) -> Dictionary:
+func _accept_deck(value: Variant, format: String) -> Dictionary:
 	if not value is Dictionary or not value.get("cards") is Array or not value.get("domains") is Array:
 		return {}
 	for items in [value.cards,value.domains]:
 		if not items.all(func(item): return item is String and item.length() <= 90):
 			return {}
-	if not Opening.validate_deck(value.cards,value.domains).is_empty():
+	if not Opening.validate_deck(value.cards,value.domains,format).is_empty():
 		return {}
 	return {"cards":value.cards,"domains":value.domains}
 
 func _lobby(client: Dictionary, m: Dictionary) -> void:
 	var kind: Variant = m.get("t")
-	if kind not in ["create","join","resume"] or m.get("format") != Wire.FORMAT:
+	if kind not in ["create","join","resume"] or m.get("format") not in [Wire.FORMAT, Wire.FORMATION]:
 		_error(client,"Este servidor é exclusivo do UCLA 3.5.")
 		return
 	if m.get("version") != NetClient.game_version():
@@ -122,6 +122,10 @@ func _lobby(client: Dictionary, m: Dictionary) -> void:
 		return
 	var code: String = str(m.get("code","")).to_upper()
 	var r: Dictionary = _rooms.get(code,{})
+	var mode: String = m.format
+	if not r.is_empty() and kind == "join" and r.mode != mode:
+		_error(client,"Formato diferente. Selecione o formato da sala e tente novamente.")
+		return
 	if kind == "resume":
 		var token: String = str(m.get("token",""))
 		var seat: int = -1 if r.is_empty() or token.is_empty() else r.tokens.find(token)
@@ -146,7 +150,7 @@ func _lobby(client: Dictionary, m: Dictionary) -> void:
 			_send(client,{"t":"series_invite","code":code,"invite_id":r.invite})
 			client.born = Time.get_ticks_msec()
 			return
-	var deck := _accept_deck(m.get("deck"))
+	var deck := _accept_deck(m.get("deck"), Opening.FORMATION_FORMAT if mode == Wire.FORMATION else Opening.STANDARD_FORMAT)
 	if deck.is_empty():
 		_error(client,"O deck não é válido no UCLA 3.5.")
 		return
@@ -155,7 +159,7 @@ func _lobby(client: Dictionary, m: Dictionary) -> void:
 			_error(client,"O servidor está cheio. Tente novamente depois.")
 			return
 		code = _code()
-		r = {"board":null,"decks":[deck,{}],"tokens":[_token(),""],"peers":[null,null], "idle":Time.get_ticks_msec(),
+		r = {"mode":mode,"board":null,"decks":[deck,{}],"tokens":[_token(),""],"peers":[null,null], "idle":Time.get_ticks_msec(),
 			"invite":_token(),"series":MatchSeries.new(randi_range(0,1)) if m.get("best_of_three",false) == true else null,"rev":0,"dirty":false}
 		_rooms[code] = r
 		_seat(client,code,r,0)
@@ -169,7 +173,7 @@ func _seat(client: Dictionary, code: String, r: Dictionary, seat: int) -> void:
 	client.room = code
 	client.seat = seat
 	r.peers[seat] = client
-	_send(client,{"t":"room","format":Wire.FORMAT,"code":code,"seat":seat,"token":r.tokens[seat],"best_of_three":r.series != null})
+	_send(client,{"t":"room","format":r.mode,"code":code,"seat":seat,"token":r.tokens[seat],"best_of_three":r.series != null})
 
 func _start(r: Dictionary, first: int) -> void:
 	if is_instance_valid(r.board):
@@ -179,7 +183,7 @@ func _start(r: Dictionary, first: int) -> void:
 	board._online_authority = true
 	var a: Dictionary = r.decks[0]
 	var b: Dictionary = r.decks[1]
-	var errors: Array = board.start_match(a.cards,a.domains,b.cards,b.domains,first,randi())
+	var errors: Array = board.start_match(a.cards,a.domains,b.cards,b.domains,first,randi(), Opening.FORMATION_FORMAT if r.mode == Wire.FORMATION else Opening.STANDARD_FORMAT)
 	if not errors.is_empty():
 		board.queue_free()
 		for client in r.peers:

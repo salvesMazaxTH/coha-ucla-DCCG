@@ -22,13 +22,13 @@
       ]
     }
   ],
-  "text": "Sacrifique um aliado. Moa 2 cartas do seu deck e ponha 1 delas na sua mão, aleatoriamente.",
+  "text": "Sacrifique um aliado. Moa 2 cartas do seu deck. Ponha uma delas na sua mão.",
   "flavor": "",
   "keywords": [],
-  "ucla35_text_formation": "Sacrifique um aliado. Moa 6 cartas do seu deck e ponha 1 delas na sua mão, aleatoriamente.",
+  "ucla35_text_formation": "Sacrifique um aliado. Moa 4 cartas do seu deck. Ponha uma delas na sua mão.",
   "ucla35_self_mill": {
     "standard": 2,
-    "formation": 6,
-    "reward": "recover_random"
+    "formation": 4,
+    "reward": "recover_chosen"
   }
 }

@@ -144,8 +144,9 @@ func _refresh(cards: Array, keep_scroll: bool) -> void:
 	for id: String in shown:
 		var d := CardDB.card(id)
 		var instance := {}
-		if _format == "formation" and d.has("ucla35_text_formation"):
-			instance["over"] = {"text":String(d.ucla35_text_formation)}
+		var rules := preload("res://scripts/ucla35/format_card_text.gd").rules_text(d.merged({"id":id},true),_format)
+		if rules != String(d.get("text","")):
+			instance["over"] = {"text":rules}
 		var card := CardView.new().setup(id, instance, CART_SCALE)
 		card.ucla35_stat_badges = true
 		card.left_clicked.connect(_card_clicked.bind(id))

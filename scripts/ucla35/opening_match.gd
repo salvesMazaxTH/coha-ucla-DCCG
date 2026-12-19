@@ -42,6 +42,8 @@ static func elite_limit(format: String = STANDARD_FORMAT) -> int:
 	return FORMATION_ELITE_LIMIT if format == FORMATION_FORMAT else ELITE_LIMIT
 
 static func copy_limit(id: String, format: String = STANDARD_FORMAT) -> int:
+	if format == FORMATION_FORMAT and id == "jeff":
+		return 1
 	var champion: bool = CardDB.data()["cards"].get(id, {}).get("rarity") == "champion"
 	return (2 if champion else 4) if format == FORMATION_FORMAT else (1 if champion else 2)
 

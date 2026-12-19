@@ -42,6 +42,15 @@ static func snapshot(board: Control, seat: int) -> Dictionary:
 			relative.event.reserve_seat = int(relative.event.reserve_seat) ^ seat
 		spell_fx.append(relative)
 	return {"board":public_board, "players":players, "active":int(opening.active)^seat, "first":int(opening.first)^seat, "turn":opening.turn,
+		"match_format":board._match_format,
+		"mulligan_done":relative_pair(opening.mulligan_done,seat),
+		"formation_discard":int(board._formation_discard_seat)^seat if board._formation_discard_seat >= 0 else -1,
+		"formation_turn":board._formation_turn,
+		"occupation":[board._formation_stars.pending_fields(seat),board._formation_stars.pending_fields(1-seat)],
+		"field_damage_spent":relative_pair(board._field_damage_spent,seat),
+		"field_retreat_spent":relative_pair(board._field_retreat_spent,seat),
+		"survival_wards":relative_pair(board._survival_wards,seat),
+		"destroyed_grave_entries":[board._destroyed_grave_entries[seat],{}],
 		"holder":int(board._priority.holder)^seat if board._priority.holder >= 0 else -1, "stack":stack,
 		"pre_end":board._priority.combat_requested, "settling":board._priority.combat_running or board._combat_busy,
 		"pending":Wire.relative_item(pending, seat), "duel_turn":board._duel_turn, "checkpoint_replay":checkpoint,
@@ -60,16 +69,36 @@ static func relative_pair(values: Array, seat: int) -> Array:
 	return [values[seat],values[1-seat]]
 
 static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
-	if board._combat_busy or board._winner >= 0 or board._priority.combat_running:
+	if board._combat_busy or board._winner >= 0:
 		return false
 	if m.get("a") == "concede":
 		board._winner = 1 - seat
 		return true
-	if board._seat_in_control() != seat:
+	if board._opening.is_mulligan():
+		return m.get("a") == "mulligan35" and m.get("redraw") is bool and board._apply_formation_mulligan(seat,m.redraw)
+	if board._formation_discard_seat >= 0:
+		return m.get("a") == "discard35" and seat == board._formation_discard_seat and m.get("indices") is Array and board._apply_formation_discard(seat,m.indices)
+	if board._priority.combat_running or board._seat_in_control() != seat:
 		return false
 	var pending: bool = not board._pending_enter_target.is_empty()
 	var target: Variant = Wire.decode_target(m.get("target"), seat)
 	match m.get("a", ""):
+		"tribute_recovery35":
+			return pending and m.get("index") is int and board._apply_tribute_recovery(seat,m.index)
+		"battle35":
+			var requested: Variant = m.get("attackers", [])
+			if pending or not requested is Array or requested.is_empty() or requested.size() > 5:
+				return false
+			var attackers: Array[Vector3i] = []
+			for encoded in requested:
+				var attacker: Variant = Wire.decode_target(encoded,seat)
+				if not attacker is Vector3i or attacker.x != seat:
+					return false
+				attackers.append(attacker)
+			return board._commit_formation_battle(seat,attackers)
+		"ossuary35":
+			var source: Variant = Wire.decode_target(m.get("source"),seat)
+			return not pending and board._is_formation() and source is Vector3i and source.x == seat and m.get("index") is int and board._pay_ossuary_revive(source,m.index)
 		"duel":
 			var source: Variant = Wire.decode_target(m.get("source"), seat)
 			return not pending and source is Vector3i and source.x == seat and board._declare_duel(source)
@@ -101,5 +130,5 @@ static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
 			return not pending and source is Vector3i and source.x == seat and target is Vector3i and board._move_unit(source, target)
 		"activate":
 			var source: Variant = Wire.decode_target(m.get("source"), seat)
-			return not pending and source is Vector3i and source.x == seat and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal","esther_sacrifice_ready","fulgur_execution","ossuary_revive"] and board._activate_local_ability(seat,m.ability,source)
+			return not pending and source is Vector3i and source.x == seat and not (board._is_formation() and m.get("ability") == "ossuary_revive") and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal","esther_sacrifice_ready","fulgur_execution","ossuary_revive"] and board._activate_local_ability(seat,m.ability,source)
 	return false

@@ -44,7 +44,7 @@ func run() -> void:
 	v._temp_orbs[0] = 0
 	v._filled[0] = 5
 	v._begin_local_turn()
-	ck(v._effective_card_cost(0,V) == 10 and v._effective_card_cost(0,F) == 8,"different discounts accrue before either champion is drawn")
+	ck(v._effective_card_cost(0,V) == 10 and v._effective_card_cost(0,F) == 9,"two-orb discount accrues before either champion is drawn")
 	for unused in 4:
 		v._filled[0] = 6
 		v._begin_local_turn()

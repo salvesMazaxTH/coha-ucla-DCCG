@@ -308,7 +308,7 @@ func _describe(board: Control, item: Dictionary, hotseat: bool) -> Dictionary:
 		aim.append(board._field_arenas[field])
 	if summary.is_empty():
 		summary = "%s · sem alvo declarado" % _owner(side, hotseat)
-	return {"id":id, "definition":FormatCardText.definition(CardDB.card(id), board._match_format), "title":title, "summary":summary, "kind":kind, "side":side, "aim":aim}
+	return {"id":id, "definition":FormatCardText.definition(CardDB.card(id).merged({"id":id},true), board._match_format), "title":title, "summary":summary, "kind":kind, "side":side, "aim":aim}
 
 func _draw() -> void:
 	if not visible:

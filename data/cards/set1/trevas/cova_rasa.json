@@ -19,10 +19,10 @@
   "text": "Moa 1 carta do seu deck. Se moer uma criatura, compre 1 carta.",
   "flavor": "",
   "keywords": [],
-  "ucla35_text_formation": "Moa 6 cartas do seu deck. Se moer uma criatura, compre 1 carta.",
+  "ucla35_text_formation": "Moa 4 cartas do seu deck. Se moer uma criatura, compre 1 carta.",
   "ucla35_self_mill": {
     "standard": 1,
-    "formation": 6,
+    "formation": 4,
     "reward": "draw_if_creature"
   }
 }

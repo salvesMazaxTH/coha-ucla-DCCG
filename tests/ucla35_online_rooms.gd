@@ -129,7 +129,8 @@ func run() -> void:
 	ck(resume.turn == 2 and resume.board.size() == 1,"rejoin restores authoritative board and turn")
 	replica._online_sender = func(m): _tx(1,m)
 	replica.set_online_snapshot(resume)
-	var concede := replica.find_child("ConcedeMatch",true,false) as Button
+	replica._settings_gear.pressed.emit()
+	var concede: Button = replica._match_settings.find_child("ConcedeMatch",true,false)
 	ck(is_instance_valid(concede) and concede.visible and not concede.disabled,"online replica has an enabled concede button")
 	concede.pressed.emit()
 	var confirmation := replica.get_node_or_null("ConfirmConcede") as ConfirmationDialog

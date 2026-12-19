@@ -6,6 +6,7 @@ const DeckCardGridScript = preload("res://scripts/ui/deck_card_grid.gd")
 const DomainIconRowScript = preload("res://scripts/ui/domain_icon_row.gd")
 const DeckLeaderTooltipScript = preload("res://scripts/ui/deck_leader_tooltip.gd")
 const BannedRibbonScript = preload("res://scripts/ui/banned_ribbon.gd")
+const FormatText35 := preload("res://scripts/ucla35/format_card_text.gd")
 const Local35 := preload("res://scripts/ucla35/local_deck_builder.gd")
 const Store35 := preload("res://scripts/ucla35/native_deck_store.gd")
 const Opening35 := preload("res://scripts/ucla35/opening_match.gd")
@@ -847,8 +848,9 @@ func _inspect(card_id: String) -> void:
 func _format_printed_override(card_id: String) -> Dictionary:
 	if ucla35_mode and ucla35_format == Opening35.FORMATION_FORMAT:
 		var card := CardDB.card(card_id)
-		if card.has("ucla35_text_formation"):
-			return {"over":{"text":String(card.ucla35_text_formation)}}
+		var rules := FormatText35.rules_text(card.merged({"id":card_id},true),ucla35_format)
+		if rules != String(card.get("text","")):
+			return {"over":{"text":rules}}
 	return {}
 
 func _close_inspect() -> void:

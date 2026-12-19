@@ -14,7 +14,7 @@
     "escudo"
   ],
   "art": "tormenta/voltexz.webp",
-  "text": "Escudo.\nNo Início do Seu Turno: se sobraram 2 ou mais orbes de Momentum, reduza seu custo em (2), até o mínimo de (5).\nAo Entrar: gaste seus orbes de Momentum permanentes cheios. Outro aliado daqui ganha +1 de Poder permanente por cada um.",
+  "text": "Escudo.\nCusta (2) a menos por turno seu em que sobraram 2 ou mais orbes de Momentum permanentes cheios. Custo mínimo: (5).\nAo Entrar: gaste seus orbes de Momentum permanentes cheios. Outro aliado daqui ganha +1 de Poder permanente por cada um.",
   "flavor": "",
   "power": 7,
   "ucla35_saved_momentum_discount": {

@@ -2,6 +2,7 @@ extends RefCounted
 ## Wire coordinates are always relative to the recipient: bottom is their seat.
 const Mods := preload("res://scripts/ucla35/battlefield_modifiers.gd")
 const FORMAT := "ucla35"
+const FORMATION := "formation"
 const VOID := Vector3i(-1, -1, -1)
 
 static func point(value: Variant, seat: int) -> Variant:

@@ -4,6 +4,8 @@ signal choice_requested(index: int)
 signal card_inspected(id: String)
 const UI := preload("res://scripts/ucla35/visual/theme.gd")
 var _list: VBoxContainer
+var _title: Label
+var _hint: Label
 var _cancel: Button
 var _choices: Array = []
 var _submitting := false
@@ -19,8 +21,8 @@ func _ready() -> void:
 	panel.size = Vector2(610, 624)
 	panel.add_theme_stylebox_override("panel", UI.box(Color("#171a28"), 16, Color("#8e744a"), 2, 18))
 	add_child(panel)
-	_label(panel, "OSSUÁRIO SEM FUNDO", Rect2(20, 15, 570, 42), 29, UI.GOLD_LIGHT)
-	_label(panel, "Escolha uma criatura do seu Cemitério.", Rect2(20, 62, 570, 42), 23, Color("#f6eee3"))
+	_title = _label(panel, "OSSUÁRIO SEM FUNDO", Rect2(20, 15, 570, 42), 29, UI.GOLD_LIGHT)
+	_hint = _label(panel, "Escolha uma criatura do seu Cemitério.", Rect2(20, 62, 570, 42), 23, Color("#f6eee3"))
 	var scroll := ScrollContainer.new()
 	scroll.position = Vector2(26, 120)
 	scroll.size = Vector2(558, 413)
@@ -52,7 +54,10 @@ func _label(parent: Control, value: String, rect: Rect2, px: int, ink: Color) ->
 	parent.add_child(label)
 	return label
 
-func present(choices: Array) -> void:
+func present(choices: Array, title := "OSSUÁRIO SEM FUNDO", hint := "Escolha uma criatura do seu Cemitério.", allow_cancel := true) -> void:
+	_title.text = title
+	_hint.text = hint
+	_cancel.visible = allow_cancel
 	if choices.is_empty():
 		dismiss()
 		return
@@ -89,7 +94,7 @@ func dismiss() -> void:
 	hide()
 
 func _choose(index: int) -> void:
-	if not visible or _submitting or (index >= 0 and not _choices.any(func(choice): return int(choice.index) == index)):
+	if not visible or _submitting or (index < 0 and not _cancel.visible) or (index >= 0 and not _choices.any(func(choice): return int(choice.index) == index)):
 		return
 	_submitting = true
 	_cancel.disabled = true

@@ -12,6 +12,7 @@
   "keywords": [],
   "art": "trevas/jeff_the_death.webp",
   "text": "Constante: o Poder desta criatura é a soma do Poder impresso de todas as criaturas destruídas nesta partida.\nAo Ser Destruída: volte esta carta para sua mão.",
+  "ucla35_text_formation": "Constante: seu Poder é a soma do Poder impresso das criaturas no seu Cemitério.\nAo Ser Destruída: volte esta carta para sua mão.\nApós entrar em um campo, não pode se mover por conta própria. Limite: 1 por deck.",
   "flavor": [
     "Todo mundo me deve uma. Eu só cobro no fim.",
     "Chegou cedo? Sem pressa. A fila anda sozinha.",

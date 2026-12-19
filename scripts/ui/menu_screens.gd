@@ -482,10 +482,10 @@ func _add_menu_mode_buttons() -> void:
 		profile_button.tooltip_text = "Estatísticas de conta ainda não disponíveis no UCLA 3.5."
 
 
-func _open_formation_builder() -> void:
+func _open_formation_builder(ai: bool) -> void:
 	host.clear_table()
 	host.table.visible = false
-	host._ucla35_open_builder(Opening35.FORMATION_FORMAT, func(): show_hub(true))
+	host._ucla35_open_builder(Opening35.FORMATION_FORMAT, func(): show_hub(ai))
 
 
 func _on_account_button_pressed() -> void:
@@ -586,8 +586,8 @@ func _hub_format_label(format: String, local35: bool) -> String:
 
 func _show_format_switch(ai: bool) -> void:
 	# A compact control belongs to the deck gallery rather than competing with the screen title.
-	var local35: bool = ai and host.ucla35_frontend
-	var active_format := _ucla35_local_format if local35 else hub_format
+	var local35: bool = host.ucla35_frontend
+	var active_format := (_ucla35_local_format if ai else (Opening35.FORMATION_FORMAT if hub_format == Opening35.FORMATION_FORMAT else Opening35.STANDARD_FORMAT)) if local35 else hub_format
 	var button: Button = host.make_button(_hub_format_label(active_format, local35).to_upper(), func():
 		_open_format_picker(ai))
 	button.name = "FormatPickerButton"
@@ -619,9 +619,9 @@ func _show_format_switch(ai: bool) -> void:
 func _open_format_picker(ai: bool) -> void:
 	if is_instance_valid(host.layer.get_node_or_null("FormatPickerOverlay")):
 		return
-	var local35: bool = ai and host.ucla35_frontend
+	var local35: bool = host.ucla35_frontend
 	var formats: Array = [Opening35.STANDARD_FORMAT, Opening35.FORMATION_FORMAT] if local35 else Array(DeckDB.FORMATS)
-	var active_format := _ucla35_local_format if local35 else hub_format
+	var active_format := (_ucla35_local_format if ai else (Opening35.FORMATION_FORMAT if hub_format == Opening35.FORMATION_FORMAT else Opening35.STANDARD_FORMAT)) if local35 else hub_format
 	var overlay := Control.new()
 	overlay.name = "FormatPickerOverlay"
 	overlay.position = Vector2.ZERO
@@ -662,7 +662,10 @@ func _open_format_picker(ai: bool) -> void:
 		var option: Button = host.make_button("", func():
 			if not selected:
 				if local35:
-					_ucla35_local_format = format
+					if ai:
+						_ucla35_local_format = format
+					else:
+						hub_format = Opening35.FORMATION_FORMAT if format == Opening35.FORMATION_FORMAT else "ucla35"
 					best_of_three = false
 				else:
 					hub_format = format
@@ -748,11 +751,12 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	host.set_background_tints(Color("#3f7bd9"), Color("#e0572b"), 1.6)
 	_hub_args = [ai, msg, choosing_ai_deck]
 	if host.ucla35_frontend:
-		hub_format = "ucla35"
+		if hub_format != Opening35.FORMATION_FORMAT:
+			hub_format = "ucla35"
 	else:
 		refresh_hub_stats_if_due()
 	var commander_mode := DeckDB.is_commander_format(hub_format)
-	var is_formation: bool = ai and host.ucla35_frontend and _ucla35_local_format == Opening35.FORMATION_FORMAT
+	var is_formation: bool = host.ucla35_frontend and (_ucla35_local_format if ai else hub_format) == Opening35.FORMATION_FORMAT
 	var ids: Array[String] = []
 	if host.ucla35_frontend:
 		ids.assign(host._ucla35_deck_ids(Opening35.FORMATION_FORMAT if is_formation else Opening35.STANDARD_FORMAT))
@@ -781,7 +785,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	title.position = Vector2(0, 24)
 	title.size = Vector2(host.stage_w, 72)
 	host.layer.add_child(title)
-	if not choosing_ai_deck and (ai or not host.ucla35_frontend):
+	if not choosing_ai_deck:
 		_show_format_switch(ai)
 	else:
 		host.layer.add_child(ornament(Vector2(host.stage_w / 2.0, 108), 240))
@@ -789,7 +793,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 	if choosing_ai_deck:
 		subtitle = "Jogador 2: escolha o seu deck" if hub_hotseat else "Escolha o deck da IA (ou deixe no aleatório)"
 	if is_formation:
-		subtitle = ("Hot-seat · " if hub_hotseat else "Contra a IA · ") + subtitle
+		subtitle = ("Online · " if not ai else ("Hot-seat · " if hub_hotseat else "Contra a IA · ")) + subtitle
 	# A message (e.g. the server refused the room) must be impossible to miss: the screen snaps back to
 	# this hub, so a small grey line was easy to overlook and looked like "the button does nothing".
 	var sub: Label
@@ -996,7 +1000,7 @@ func show_hub(ai: bool, msg := "", choosing_ai_deck := false) -> void:
 
 	var actions: Array = []
 	if is_formation and not choosing_ai_deck:
-		actions.append(["MEUS DECKS DE FORMAÇÃO", _open_formation_builder, false, 340.0])
+		actions.append(["MEUS DECKS DE FORMAÇÃO", _open_formation_builder.bind(ai), false, 340.0])
 	if playable_ids.is_empty():
 		pass
 	elif ai and not choosing_ai_deck:

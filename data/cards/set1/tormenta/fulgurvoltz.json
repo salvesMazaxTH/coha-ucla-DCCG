@@ -14,12 +14,12 @@
     "inalcancavel"
   ],
   "art": "tormenta/fulgurvoltz.webp",
-  "text": "Inalcançável.\nNo Início do Seu Turno: se sobraram 2 ou mais orbes de Momentum cheios, reduza o custo em (3) (mínimo 6).\nAo Ativar (3) {rapido} (exaure; 1× em jogo): estando em um campo, destrua até dois inimigos daqui, exauridos ou com menos Poder que Fulgurvoltz.",
+  "text": "Inalcançável.\nCusta (2) a menos por turno seu em que sobraram 2 ou mais orbes de Momentum permanentes cheios. Custo mínimo: (6).\nAo Ativar (3) {rapido} (exaure; 1× em jogo): estando em um campo, destrua até dois inimigos daqui, exauridos ou com menos Poder que Fulgurvoltz.",
   "flavor": "",
   "power": 8,
   "ucla35_saved_momentum_discount": {
     "per": "turn",
-    "amount": 3,
+    "amount": 2,
     "floor": 6
   },
   "ucla35_activated": {
