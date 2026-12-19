@@ -24,6 +24,13 @@ static func snapshot(board: Control, seat: int) -> Dictionary:
 	var stack: Array = []
 	for item: Dictionary in board._priority.stack:
 		stack.append(Wire.relative_item(item, seat))
+	var checkpoint: Dictionary = board._checkpoint_replay.duplicate(true)
+	if not checkpoint.is_empty():
+		checkpoint.prior = relative_pair(checkpoint.prior, seat)
+		for key in ["totals", "raw", "scales"]:
+			checkpoint[key] = checkpoint[key].map(func(pair): return relative_pair(pair, seat))
+		if int(checkpoint.scorer) >= 0:
+			checkpoint.scorer = int(checkpoint.scorer) ^ seat
 	var winner: int = board._winner
 	var spell_fx: Array = []
 	for visual: Dictionary in board._online_public_fx:
@@ -37,11 +44,11 @@ static func snapshot(board: Control, seat: int) -> Dictionary:
 	return {"board":public_board, "players":players, "active":int(opening.active)^seat, "first":int(opening.first)^seat, "turn":opening.turn,
 		"holder":int(board._priority.holder)^seat if board._priority.holder >= 0 else -1, "stack":stack,
 		"pre_end":board._priority.combat_requested, "settling":board._priority.combat_running or board._combat_busy,
-		"pending":Wire.relative_item(pending, seat), "duel_turn":board._duel_turn,
+		"pending":Wire.relative_item(pending, seat), "duel_turn":board._duel_turn, "checkpoint_replay":checkpoint,
 		"winner":winner^seat if winner in [0,1] else winner,
 		"stars": relative_pair(board._stars,seat), "tiebreak_power":relative_pair(board._tiebreak_power,seat) if board._tiebreak_power.size() == 2 else [], "temp":relative_pair(board._temp_orbs,seat),
-		"filled":relative_pair(board._filled,seat), "max_orbs":relative_pair(board._max_orbs,seat),
-		"effects":board._field_rotation.active_effects, "skipped":board._skipped_star_rounds,
+		"banked_momentum_orbs":relative_pair(board._banked_momentum_orbs,seat),"banked_momentum_turns":relative_pair(board._banked_momentum_turns,seat),"allies_destroyed":relative_pair(board._allies_destroyed,seat), "units_only":relative_pair(board._units_only,seat), "filled":relative_pair(board._filled,seat), "max_orbs":relative_pair(board._max_orbs,seat),
+		"effects":board._field_rotation.active_effects, "last_toll":board._last_toll_active, "skipped":board._skipped_star_rounds,
 		"star_blocks":relative_pair(board._star_block_through_round,seat),
 		"grave":relative_pair(board._graveyards,seat), "serene":relative_pair(board._serene_ward,seat),
 		"retreated":relative_pair(board._retreated_this_turn,seat), "veto":relative_pair(board._entry_veto,seat),
@@ -93,5 +100,5 @@ static func apply_action(board: Control, seat: int, m: Dictionary) -> bool:
 			return not pending and source is Vector3i and source.x == seat and target is Vector3i and board._move_unit(source, target)
 		"activate":
 			var source: Variant = Wire.decode_target(m.get("source"), seat)
-			return not pending and source is Vector3i and source.x == seat and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal"] and board._activate_local_ability(seat,m.ability,source)
+			return not pending and source is Vector3i and source.x == seat and m.get("ability", "") in ["serene_sacrifice","push_opposite","recover_last_destroyed","marta_sacrifice_power","naelthos_renewal","esther_sacrifice_ready","fulgur_execution"] and board._activate_local_ability(seat,m.ability,source)
 	return false

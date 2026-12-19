@@ -7,36 +7,22 @@
     "dragonoide",
     "dragao"
   ],
-  "essence": ["trevas", "furia"],
-  "cost": 4,
-  "atk": 3,
-  "hp": 3,
-  "keywords": [],
-  "art": "trevas/esther.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "sacrifice",
-      "target": "other_ally_unit",
-      "then": [
-        {
-          "action": "damage",
-          "target": "own_leader",
-          "amount": 2
-        },
-        {
-          "action": "put_counters",
-          "target": "self",
-          "per": "sacrificed_atk",
-          "keywords": [
-            "rompante"
-          ],
-          "amount": 1
-        }
-      ]
-    }
+  "essence": [
+    "trevas",
+    "furia"
   ],
-  "text": "Ao Entrar: você pode sacrificar outra criatura aliada; se o fizer, seu Líder sofre 2 de dano e esta criatura ganha Rompante e recebe X marcadores +1/+1, onde X é o Ataque da criatura sacrificada.",
+  "cost": 3,
+  "keywords": [
+    "rompante"
+  ],
+  "art": "trevas/esther.webp",
+  "text": "Rompante (1).\nAo Ativar {lento} (1× por rodada; sacrifique outro aliado daqui): apronte um aliado em um campo.",
   "flavor": "",
-  "unreleased": true
+  "power": 2,
+  "ucla35_rush_cost": 1,
+  "ucla35_activated": {
+    "action": "esther_sacrifice_ready",
+    "speed": "lento",
+    "cost": 0
+  }
 }

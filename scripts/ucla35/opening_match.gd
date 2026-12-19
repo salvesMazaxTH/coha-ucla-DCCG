@@ -5,9 +5,10 @@ const DECK_SIZE := 20
 const ELITE_LIMIT := 12
 const STARTING_HAND := 3
 const HAND_LIMIT := 6
+const RUSCO := "rusco"
 const CRYSTAL := "cristal_de_momentum"
 const UNSUPPORTED_DRAW_CARDS := ["hora_extra_compulsoria"]
-const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "lanca_das_mares", "contracorrente", "picada_surpresa", "ponto_final_sem_virgula", "julgamento_da_era_afogada", "afogar", "negacao_de_neraqa", "veto_do_limiar", "pacto_de_mortalha", "oferenda_ao_vazio"]
+const PLAYABLE_SPELLS := ["bola_de_fogo", "sentenca_do_badalo", "lanca_das_mares", "geada_relampago", "investida_da_manada", "contracorrente", "picada_surpresa", "ponto_final_sem_virgula", "julgamento_da_era_afogada", "afogar", "ultima_badalada", "raizes_profundas", "negacao_de_neraqa", "veto_do_limiar", "pacto_de_mortalha", "oferenda_ao_vazio"]
 const STARTING_LIFE := 20
 var _players: Array[Dictionary] = []
 var _first := 0
@@ -114,6 +115,8 @@ func begin_next_turn() -> bool:
 	_turn += 1
 	_active = _first if _turn == 1 else (1 - _active)
 	# The first player skips precisely turn one. No extra draw step/mulligan is introduced.
+	if _turn in [3, 4]:
+		_draw_rusco(_active)
 	if _turn > 1:
 		_take_draws(_active, 1)
 	changed.emit(snapshot())
@@ -131,6 +134,16 @@ func draw(seat: int, amount: int = 1) -> int:
 	if taken > 0:
 		changed.emit(snapshot())
 	return taken
+
+func _draw_rusco(seat: int) -> void:
+	var player := _players[seat]
+	if player.hand.size() >= HAND_LIMIT:
+		return
+	var index: int = player.deck.find(RUSCO)
+	if index < 0:
+		return
+	player.deck.remove_at(index)
+	player.hand.append(RUSCO)
 
 func _take_draws(seat: int, amount: int) -> int:
 	if seat < 0 or seat >= _players.size() or amount <= 0:

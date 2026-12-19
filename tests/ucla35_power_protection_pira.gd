@@ -35,6 +35,7 @@ func game(hand: Array) -> Control:
 func plant(v: Control, slot: Vector3i, id: String, power: int, live := {}) -> void:
 	v.set_card_at(slot.x,slot.y,slot.z,CardDB.card(id),power,live)
 func run() -> void:
+	ck(int(CardDB.card(DU).cost) == 3 and int(CardDB.card(DU).power) == 3, "Durvan costs 3 with 3 printed Power")
 	var v := game([])
 	plant(v,A,BA,int(CardDB.card(BA).power))
 	plant(v,Vector3i(0,0,1),FILL,2)

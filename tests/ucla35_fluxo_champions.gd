@@ -64,7 +64,13 @@ func run() -> void:
 	b._combat_board[n].live.erase("summoning_sick")
 	b._refresh_local()
 	ck(b._slots[n].ability_glow and b._inspect_slot(n) and b._card_overlay.has_node("ActivateInspectedCreature"),"native activation button is shown for a ready Naelthos")
-	b._card_overlay.get_node("ActivateInspectedCreature").pressed.emit()
+	var action := b._card_overlay.get_node("ActivateInspectedCreature") as Button
+	var rules_panel: RichTextLabel = null
+	for child in b._card_overlay.get_children():
+		if child is RichTextLabel:
+			rules_panel = child
+	ck(action.text == "Ativar (2)" and action.position == Vector2(rules_panel.position.x, 954.0) and action.size == Vector2(520,96) and not action.get_rect().intersects(rules_panel.get_rect()), "UCLA 1 position under the rules and exact paid cost")
+	action.pressed.emit()
 	ck(b._filled[0] == 1 and b._combat_board[n].live.exhausted and b._combat_board[n].power == 6,"instant ability pays 2, exhausts and buffs permanently")
 	ck(b._combat_board[reserve].damage == 0 and b._combat_board[reserve].live.poison == 1 and not b._combat_board[reserve].live.has("bleeding"),"ability clears all damage and removes one marker of each kind")
 	ck(not b._combat_board[second].live.has("poison") and not b._combat_board[second].live.has("poison_move_lock"),"last Poison marker removal also lifts the movement lock")

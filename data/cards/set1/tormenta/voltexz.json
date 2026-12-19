@@ -9,43 +9,23 @@
   ],
   "essence": "tormenta",
   "element": "raio",
-  "cost": 18,
-  "atk": 9,
-  "hp": 6,
+  "cost": 12,
   "keywords": [
-    "rapidez:3",
-    "voo",
-    "escudo_magico"
+    "escudo"
   ],
   "art": "tormenta/voltexz.webp",
-  "effects": [
-    {
-      "listen": "turn_started",
-      "scope": "ally",
-      "zones": ["sanctuary", "hand", "board"],
-      "if": "unspent_momentum_threshold",
-      "action": "modify_cost",
-      "target": "self_card",
-      "per": "unspent_momentum",
-      "amount": -1,
-      "max_per_turn": 4
-    },
-    {
-      "trigger": "on_enter",
-      "action": "put_counters",
-      "target": "other_ally_units",
-      "per": "momentum_left",
-      "per_offset": 1,
-      "rapidez_min": 1,
-      "amount": 1
-    },
-    {
-      "trigger": "on_enter",
-      "action": "spend_all_momentum",
-      "target": "none"
-    }
-  ],
-  "text": "Ao Entrar: Suas outras criaturas recebem X marcadores +1/+1 cada e ganham, no mínimo, Rapidez 1. X é seu Momentum restante + 1. Depois, você gasta todo o Momentum, sem gastar Bateria.\nNo Início do Seu Turno: Se ainda tiver 2 ou mais orbes de Momentum cheios antes da recarga, o custo de Voltexz diminui em 1 por orbe cheio (até 4 por turno), onde quer que esteja.",
+  "text": "Escudo.\nNo Início do Seu Turno: se sobraram 2 ou mais orbes de Momentum cheios, reduza o custo em (1) por orbe de Momentum cheio, até (3) por turno (mínimo 5).\nAo Entrar: gaste seus orbes de Momentum permanentes cheios. Outros aliados em um campo escolhido ganham +1 de Poder permanente, mais +1 por orbe de Momentum gasto (até +4 cada).",
   "flavor": "",
-  "unreleased": true
+  "power": 7,
+  "ucla35_saved_momentum_discount": {
+    "per": "orb",
+    "floor": 5
+  },
+  "ucla35_on_enter": [
+    {
+      "action": "spend_momentum_rally",
+      "target": "rally_from_momentum",
+      "amount": 4
+    }
+  ]
 }

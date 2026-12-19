@@ -4,22 +4,11 @@
   "type": "spell",
   "rarity": "uncommon",
   "essence": "natureza",
-  "cost": 6,
+  "cost": 5,
   "speed": "rapido",
   "art": "natureza/investida_da_manada.webp",
-  "effects": [
-    {
-      "trigger": "on_play",
-      "action": "buff",
-      "target": "all_ally_units",
-      "atk": 2,
-      "temp": true,
-      "keywords": [
-        "rompante"
-      ]
-    }
-  ],
-  "text": "Concede +2 de Ataque neste turno e Rompante às suas criaturas.",
+  "text": "Conceda +2 de Poder aos seus aliados em campos até o fim da rodada.",
   "flavor": "Não há caça quando o bosque inteiro escolhe correr.",
-  "unreleased": true
+  "element": "vegetal",
+  "ucla35_field_power": 2
 }

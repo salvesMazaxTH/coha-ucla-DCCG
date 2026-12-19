@@ -10,7 +10,7 @@
   "cost": 5,
   "keywords": [],
   "art": "neutra/david_ruina_dos_titas.webp",
-  "text": "Ao Mover (1x em jogo): ao chegar a um campo, destrua até 2 inimigos daqui com Poder 6+, dos mais fortes para os mais fracos.",
+  "text": "Ao Mover (1x em jogo): ao chegar a um campo, destrua até 2 inimigos daqui com 6 ou mais de Poder, dos mais fortes para os mais fracos.",
   "flavor": "Pedra pequena, pontaria grande. O resto foi consequência.",
   "power": 4,
   "ucla35_on_move": {

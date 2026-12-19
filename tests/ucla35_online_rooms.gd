@@ -92,6 +92,7 @@ func run() -> void:
 	ck(not guest_room.is_empty() and guest_room.token != room.token,"distinct resume tokens per seat")
 	ck(state[0].active != state[1].active and state[0].series.game == 1,"own seat at bottom and one first player")
 	for view in state:
+		ck(view.max_orbs == [1, 1] and view.filled == [1, 1] and view.temp == [0, 0], "authoritative snapshots report one permanent opening orb per seat")
 		ck(view.players[0].hand.all(func(card): return card is String) and view.players[1].hand.all(func(card): return card == null) and not view.players[0].has("deck") and not view.players[1].has("deck"),"recipient sees only their own hand, no deck order")
 	var active: int = 0 if state[0].active == 0 else 1
 	var other := 1-active
@@ -126,7 +127,17 @@ func run() -> void:
 	await _rx(1,"room")
 	var resume: Dictionary = Wire.decode((await _rx(1,"start35")).payload)
 	ck(resume.turn == 2 and resume.board.size() == 1,"rejoin restores authoritative board and turn")
-	_tx(1,{"t":"act35","rev":resume.rev,"a":"concede"})
+	replica._online_sender = func(m): _tx(1,m)
+	replica.set_online_snapshot(resume)
+	var concede := replica.find_child("ConcedeMatch",true,false) as Button
+	ck(is_instance_valid(concede) and concede.visible and not concede.disabled,"online replica has an enabled concede button")
+	concede.pressed.emit()
+	var confirmation := replica.get_node_or_null("ConfirmConcede") as ConfirmationDialog
+	ck(is_instance_valid(confirmation),"online concede opens confirmation")
+	if not is_instance_valid(confirmation):
+		quit(1)
+		return
+	confirmation.confirmed.emit()
 	state = [Wire.decode((await _rx(0,"state35")).payload),Wire.decode((await _rx(1,"state35")).payload)]
 	ck(state[0].winner == 0 and state[1].winner == 1 and state[0].series.score == [1,0],"concede awards opponent the series round")
 	_tx(0,{"t":"series_ready","game":1})

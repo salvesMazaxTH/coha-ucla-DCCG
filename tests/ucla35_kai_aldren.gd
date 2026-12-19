@@ -66,10 +66,10 @@ func run() -> void:
 	ck(state[sheltered].damage == 0 and state[guard].damage == 0 and state[guard].live.damage_guard_used, "first damage redirected and nullified")
 	stage._resolve_move_effect({"move_action":"damage_if_precontrolled","source":Vector3i(1,0,0),"target":sheltered,"id":"ronan","amount":1})
 	ck(state[sheltered].damage == 1, "second hit of turn passes, including Ronan route")
-	stage._combat_board = Rules.settle(state,[0,0]).board
+	stage._combat_board = Rules.settle(state,[0,0],1).board
 	state = stage._combat_board
 	stage._apply_local_card({"id":"bola_de_fogo","seat":1,"target":sheltered})
-	ck(state[sheltered].damage == 0 and state[guard].live.damage_guard_used, "guard rearmed after end of turn")
+	ck(state[sheltered].damage == 1 and state[guard].live.damage_guard_used, "guard rearmed at end of turn while earlier damage remains")
 	stage._apply_local_card({"id":"julgamento_da_era_afogada","seat":1,"target":null})
 	ck(not state.has(guard) and not state.has(sheltered), "direct destruction bypasses Inabalavel and guard")
 	quit(failures)

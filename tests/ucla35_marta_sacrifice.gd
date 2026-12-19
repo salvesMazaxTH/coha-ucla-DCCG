@@ -33,6 +33,7 @@ func setup(hand: Array) -> Control:
 	return table
 func run() -> void:
 	var v := setup([])
+	v.set_card_at(0,2,0,CardDB.card("cientista_da_morte"),2)
 	ck(v._slots[SOURCE].ability_glow, "Marta is usable even with no Momentum or when just placed")
 	v._inspect_slot(SOURCE)
 	v._card_overlay.get_node("ActivateInspectedCreature").pressed.emit()
@@ -44,6 +45,7 @@ func run() -> void:
 	ck(v._choose_enter_target(ALLY), "payment works through the control used by board clicks")
 	ck(not v._combat_board.has(ALLY) and "sineiro_sem_pressa" in v._graveyards[0] and v._combat_board[SOURCE].power == 4 and v._filled[0] == 0 and not v._combat_board[SOURCE].live.get("exhausted", false), "sacrifice ignores the ally's Shield; permanent buff costs no Momentum or exhaustion")
 	ck(v._local_ability_source(0,USE).x < 0, "Marta cannot use another ally in a neighboring zone")
+	ck(v._combat_board.keys().any(func(pos): return pos.x == 0 and pos.y == 2 and v._combat_board[pos].definition.get("_ucla35_id","") == "esqueleto_guerreiro"), "Marta sacrifice triggers Scientist outside her zone")
 	v.free()
 	v = setup(["negacao_de_neraqa"])
 	v._online_authority = true

@@ -10,9 +10,10 @@
   "element": "luz",
   "art": "devocao/eliel_vigia_da_aurora.webp",
   "cost": 2,
-  "keywords": [],
-  "text": "Você pode jogar esta criatura diretamente em um campo de batalha que você controla.",
+  "keywords": [
+    "reforco"
+  ],
+  "text": "",
   "flavor": "Ele vigia a noite inteira para que a aurora nunca chegue sozinha.",
-  "power": 2,
-  "ucla35_direct_deploy": "own_control"
+  "power": 2
 }

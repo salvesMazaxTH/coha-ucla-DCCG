@@ -1,6 +1,7 @@
 extends SceneTree
 const Board := preload("res://scenes/ucla35_board.tscn")
 const Decks := preload("res://data/ucla35/prebuilts.json")
+const Rules := preload("res://scripts/ucla35/dominance_rules.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -43,6 +44,29 @@ func run() -> void:
 	var a1 := Vector3i(1,0,1)
 	var reserve := Vector3i(0,3,0)
 	var reserve2 := Vector3i(0,3,1)
+
+	var locked := board(["no_move_in","no_move_out"], ["eliel_vigia_da_aurora"])
+	put(locked,l0,3)
+	put(locked,reserve,2)
+	var locked_effects: Array = locked._field_rotation.active_effects
+	ck(not locked._local_move_targets(reserve).has(l1) and locked._local_move_targets(reserve).has(r0), "sealed field blocks entry, trap field allows entry")
+	ck(not locked._move_unit(reserve,l1) and not locked._combat_board[reserve].live.get("exhausted",false) and locked._filled[0] == 1, "blocked standard movement leaves the unit and Momentum untouched")
+	ck(not Rules.move_by_effect(locked._combat_board,reserve,l1,locked_effects), "forced entry into the sealed field is also blocked")
+	ck(locked._local_move_targets(l0).has(reserve2), "creatures can leave the sealed field")
+	put(locked,r0,3,{},"rusco")
+	ck(locked._local_move_targets(r0).is_empty() and not locked._move_unit(r0,reserve2), "neither retreat nor Mobilidade can leave the trap")
+	locked._retreat_ally_by_effect(r0)
+	ck(locked._combat_board.has(r0) and not locked._combat_board.has(reserve2), "forced retreat also cannot leave the trap")
+	put(locked,Vector3i(0,1,2),4,{},"rinoceronte_quebra_ponte")
+	put(locked,Vector3i(1,1,2),3,{"shield":true})
+	locked._filled[0] = 3
+	ck(not locked._activate_local_ability(0,"push_opposite") and locked._combat_board[Vector3i(1,1,2)].live.shield and locked._filled[0] == 3, "push cannot select a trapped enemy or consume its Shield")
+	ck(locked._legal_targets(0,0).has(l1) and locked._play_local_card(0,0,l1), "direct deployment is not movement and can enter the sealed field")
+	await pause_entry(locked)
+	locked._field_rotation.active_effects[1] = ""
+	ck(locked._local_move_targets(r0).has(reserve2) and locked._move_unit(r0,reserve2), "after the field rotates, the trapped creature can leave")
+	locked.queue_free()
+	await process_frame
 
 	var move := board(["one_way_bridge","edge_toll"])
 	put(move,l2,2)

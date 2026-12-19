@@ -12,10 +12,12 @@
   ],
   "element": "vento",
   "cost": 3,
-  "keywords": [],
+  "keywords": [
+    "infiltracao",
+    "mobilidade"
+  ],
   "art": "furia/draco_lanca_aerea.webp",
-  "text": "Você pode jogar esta criatura diretamente em um campo de batalha que o oponente controla.",
+  "text": "",
   "flavor": "Recolhe as asas. O resto é queda livre.",
-  "power": 2,
-  "ucla35_direct_deploy": "enemy_control"
+  "power": 2
 }

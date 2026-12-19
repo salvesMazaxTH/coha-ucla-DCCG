@@ -8,25 +8,16 @@
   ],
   "essence": "neutra",
   "cost": 3,
-  "atk": 1,
-  "hp": 3,
   "keywords": [],
   "art": "neutra/engenheiro_louco.webp",
-  "effects": [
+  "text": "Ao Entrar: cada jogador compra 1 carta.",
+  "flavor": "\"Funciona! ...Provavelmente funciona.\"",
+  "power": 3,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_enter",
-      "action": "draw",
-      "target": "own_leader",
-      "amount": 2
-    },
-    {
-      "trigger": "on_enter",
-      "action": "draw",
-      "target": "enemy_leader",
+      "action": "draw_both",
+      "target": "no_choice",
       "amount": 1
     }
-  ],
-  "text": "Ao Entrar: você compra 2 cartas; o oponente compra 1.",
-  "flavor": "\"Funciona! ...Provavelmente funciona.\"",
-  "unreleased": true
+  ]
 }

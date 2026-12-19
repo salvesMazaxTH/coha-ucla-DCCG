@@ -27,11 +27,14 @@ func run() -> void:
 	await process_frame
 	var d: Dictionary = Decks.data.brasa
 	check(view.start_match(d.cards, d.domains, d.cards, d.domains, 0, 17).is_empty(), "valid hot-seat decks")
+	check("cristal_de_momentum" in view._local_hand(1) and "cristal_de_momentum" not in view._local_hand(0), "second seat still receives the Crystal")
 	view._opening._players[0].hand = ["lobo_de_tapete"]
 	view._opening._players[1].hand = ["bola_de_fogo", "cervo_musgoso"]
 	var foe := Vector3i(0, 0, 0)
 	view.set_card_at(foe.x, foe.y, foe.z, CardDB.card("lobo_de_tapete"), 4)
 	view.enable_local_play(true)
+	check(view._max_orbs == [1, 1] and view._filled == [1, 1], "hot-seat starts at one orb for each seat")
+	view._filled[1] = 2 # Fund the separate pre-end response test.
 	check(view._hand_view._ids.is_empty() and is_instance_valid(view._handoff), "no hand visible on startup")
 	show_handoff(view)
 	check(view._hand_view._ids == ["lobo_de_tapete"] and view._visible_seat == 0 and view._opponent_hand._backs.size() == 2, "seat one sees its own hand and only two opposing backs")

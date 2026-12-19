@@ -9,28 +9,22 @@
   ],
   "essence": "tormenta",
   "element": "raio",
-  "cost": 14,
-  "atk": 8,
-  "hp": 8,
-  "rapidez": 1,
-  "keywords": ["sobrepujanca"],
-  "art": "tormenta/fulgurvoltz.webp",
-  "effects": [
-    {
-      "action": "cost_reduction",
-      "per": "unspent_turns",
-      "amount": 3,
-      "min_cost": 6
-    }
+  "cost": 11,
+  "keywords": [
+    "inalcancavel"
   ],
-  "activated": {
-    "cost": 5,
-    "speed": "rapido",
-    "exhaust": true,
-    "once_per_zone": true,
-    "effects": [{ "action": "banish", "target": "all_enemy_units", "unit_state_any": ["exhausted", "weaker_than_source"] }]
-  },
-  "text": "No início de cada turno seu, se ainda tiver 2 ou mais orbes de Momentum cheios antes da recarga, o custo de Fulgurvoltz diminui em 3. A redução acumula, até o custo mínimo de 6.\nAo Ativar (5) {rapido} (exaure esta criatura, uma vez enquanto estiver em campo): Bane todas as criaturas inimigas exauridas ou cuja soma de Ataque e Vida seja menor que a de Fulgurvoltz.",
+  "art": "tormenta/fulgurvoltz.webp",
+  "text": "Inalcançável.\nNo Início do Seu Turno: se sobraram 2 ou mais orbes de Momentum cheios, reduza o custo em (3) (mínimo 6).\nAo Ativar (3) {rapido} (exaure; 1× em jogo): estando em um campo, destrua até dois inimigos daqui, exauridos ou com menos Poder que Fulgurvoltz.",
   "flavor": "",
-  "unreleased": true
+  "power": 8,
+  "ucla35_saved_momentum_discount": {
+    "per": "turn",
+    "amount": 3,
+    "floor": 6
+  },
+  "ucla35_activated": {
+    "action": "fulgur_execution",
+    "speed": "rapido",
+    "cost": 3
+  }
 }

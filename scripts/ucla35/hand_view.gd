@@ -19,6 +19,7 @@ var interaction_enabled := true
 var _cards: Array[Control] = []
 var _ids: Array = []
 var _power_bonuses: Dictionary = {}
+var _cost_overrides: Dictionary = {}
 var _resting: Array[Dictionary] = []
 var _hover := -1
 var _motion: Tween
@@ -30,16 +31,17 @@ func enable_power_preview() -> void:
 	_preview_power = true
 	var current := _ids.duplicate()
 	_ids.clear()
-	show_hand(current, _power_bonuses)
+	show_hand(current, _power_bonuses, _cost_overrides)
 
-func show_hand(card_ids: Array, power_bonuses: Dictionary = {}) -> void:
-	if _ids == card_ids and _power_bonuses == power_bonuses:
+func show_hand(card_ids: Array, power_bonuses: Dictionary = {}, cost_overrides: Dictionary = {}) -> void:
+	if _ids == card_ids and _power_bonuses == power_bonuses and _cost_overrides == cost_overrides:
 		return
 	if is_instance_valid(_motion):
 		_motion.kill()
 	_hover = -1
 	_ids = card_ids.duplicate()
 	_power_bonuses = power_bonuses.duplicate()
+	_cost_overrides = cost_overrides.duplicate()
 	var count := mini(HAND_LIMIT, _ids.size())
 	while _cards.size() > count:
 		var old: Control = _cards.pop_back()
@@ -72,7 +74,10 @@ func show_hand(card_ids: Array, power_bonuses: Dictionary = {}) -> void:
 				definition["hide_unassigned_power"] = true
 		var bonus := int(_power_bonuses.get(id, 0))
 		var power := int(definition.get("power", 0)) + bonus
-		card.present(definition, power, index, {"maximum_power": power} if bonus > 0 else {})
+		var live := {"maximum_power": power} if bonus > 0 else {}
+		if _cost_overrides.has(id):
+			live["effective_cost"] = int(_cost_overrides[id])
+		card.present(definition, power, index, live)
 		card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

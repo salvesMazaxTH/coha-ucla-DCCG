@@ -10,48 +10,20 @@
   "essence": "devocao",
   "element": "luz",
   "cost": 4,
-  "atk": 2,
-  "hp": 3,
   "keywords": [
     "repulsao:2"
   ],
   "art": "devocao/lucien_card2.webp",
-  "effects": [
+  "text": "Repulsão 2.\nAo Entrar: escolha um campo. Cause 2 de dano a cada um de até dois inimigos aleatórios diferentes ali.\nNo Início do Turno do Oponente: se houver um inimigo aqui, Lucien recebe +1 de Poder permanente.",
+  "flavor": "Carrega a Luz Sagrada sem pressa. Ela, por conta própria, chega em todo mundo.",
+  "power": 2,
+  "ucla35_on_enter": [
     {
-      "trigger": "on_enter",
-      "action": "choose_effect",
-      "target": "none",
-      "options": [
-        {
-          "title": "Causar dano",
-          "effects": [
-            {
-              "action": "damage",
-              "target": "random_enemy_units",
-              "count": 2,
-              "amount": 2
-            }
-          ]
-        },
-        {
-          "title": "Não usar",
-          "effects": [
-            {
-              "action": "shout",
-              "target": "none"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "trigger": "on_opp_upkeep",
-      "action": "put_counters",
-      "target": "self",
-      "amount": 1
+      "action": "random_damage_in_chosen_field",
+      "target": "enemy_field",
+      "amount": 2,
+      "count": 2
     }
   ],
-  "text": "Repulsão 2.\nAo Entrar: você pode causar 2 de dano a até 2 criaturas inimigas aleatórias diferentes.\nNo Início do Turno do Oponente: esta criatura recebe 1 marcador +1/+1.",
-  "flavor": "Carrega a Luz Sagrada sem pressa. Ela, por conta própria, chega em todo mundo.",
-  "unreleased": true
+  "ucla35_opponent_turn_contested_growth": 1
 }

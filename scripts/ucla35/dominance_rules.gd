@@ -13,8 +13,7 @@ static func totals(board: Dictionary, effects: Array = [], multiplied := true) -
 	for slot: Vector3i in board:
 		if slot.y >= FRONT_COUNT or not FieldModifiers._valid_slot(slot):
 			continue
-		var unit: Dictionary = board[slot]
-		result[slot.y][slot.x] += maxi(0, int(unit.get("power", 0)) + FieldModifiers.power_bonus(board, slot, effects) - FieldModifiers.status_penalty(unit) - int(unit.get("damage", 0)))
+		result[slot.y][slot.x] += FieldModifiers.current_power(board, slot, effects)
 	if multiplied:
 		for zone in FRONT_COUNT:
 			for seat in 2:
@@ -79,7 +78,8 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 			winner = 2 if end_power[0] == end_power[1] else (0 if end_power[0] > end_power[1] else 1)
 	for slot: Vector3i in units:
 		var unit: Dictionary = units[slot]
-		unit["damage"] = 0
+		if round_ends:
+			unit["damage"] = 0
 		var live: Dictionary = unit.get("live", {})
 		live.erase("damage_guard_used")
 		live.erase("ally_enter_trigger_used")
@@ -98,6 +98,7 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 			live.erase("turn_power_adjustment")
 		if round_ends:
 			live.erase("constant_suppressed")
+			live.erase("frozen")
 		if round_ends and live.has("temporary_power"):
 			unit["power"] = int(unit.power) - int(live.temporary_power)
 			live.erase("temporary_power")
@@ -138,7 +139,7 @@ static func move_targets(board: Dictionary, source: Vector3i, effects: Array = [
 	for zone: int in zones:
 		for column in FieldModifiers.zone_capacity(zone):
 			var destination := Vector3i(source.x, zone, column)
-			if not board.has(destination):
+			if not board.has(destination) and FieldModifiers.relocation_allowed(source, destination, effects):
 				options.append(destination)
 	return options
 
@@ -153,11 +154,12 @@ static func move_unit(board: Dictionary, source: Vector3i, target: Vector3i, eff
 	board[target] = unit
 	return true
 
+static func can_move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = []) -> bool:
+	return board.has(source) and not board.has(target) and target.x == source.x and target.y != source.y and FieldModifiers._valid_slot(target) and FieldModifiers.relocation_allowed(source, target, effects)
+
 ## Card effects relocate a unit without readying it or spending its movement.
-static func move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i) -> bool:
-	if not board.has(source) or board.has(target) or target.x != source.x or target.y == source.y:
-		return false
-	if not FieldModifiers._valid_slot(target):
+static func move_by_effect(board: Dictionary, source: Vector3i, target: Vector3i, effects: Array = []) -> bool:
+	if not can_move_by_effect(board, source, target, effects):
 		return false
 	board[target] = board[source]
 	board.erase(source)
@@ -171,14 +173,14 @@ static func _inabalavel(unit: Dictionary) -> bool:
 
 
 static func damage_recipient(board: Dictionary, target: Vector3i, duel := false) -> Vector3i:
-	if duel or target.y >= FRONT_COUNT or not board.has(target) or _inabalavel(board[target]):
+	if duel or target.y >= FRONT_COUNT or not board.has(target) or _inabalavel(board[target]) or FieldModifiers.is_indestructible_creature(board[target]):
 		return target
 	for col in FieldModifiers.zone_capacity(target.y):
 		var guard := Vector3i(target.x, target.y, col)
 		if guard == target or not board.has(guard):
 			continue
 		var unit: Dictionary = board[guard]
-		if bool(FieldModifiers.constant_value(unit, "ucla35_damage_guard")) and not bool(unit.get("live", {}).get("damage_guard_used", false)):
+		if bool(FieldModifiers.constant_value(unit, "ucla35_damage_guard")) and int(unit.get("live", {}).get("damage_guard_used", 0)) < FieldModifiers.constant_multiplier(board, target.x):
 			return guard
 	return target
 
@@ -198,8 +200,8 @@ static func deal_effect_damage(board: Dictionary, target: Vector3i, amount: int,
 	var recipient := damage_recipient(board, target, duel)
 	var unit: Dictionary = board[recipient]
 	if recipient != target:
-		unit.live["damage_guard_used"] = true
-	if not duel and _inabalavel(unit):
+		unit.live["damage_guard_used"] = int(unit.live.get("damage_guard_used", 0)) + 1
+	if FieldModifiers.is_indestructible_creature(unit) or (not duel and _inabalavel(unit)):
 		return {"target": recipient, "damage": 0}
 	if not area and consume_effect_shield(unit, hostile):
 		return {"target": recipient, "damage": 0, "shielded": true}

@@ -5,13 +5,9 @@
   "rarity": "epic",
   "essence": "natureza",
   "element": "vegetal",
-  "cost": 2,
+  "cost": 3,
   "speed": "lento",
   "art": "natureza/raizes_profundas.webp",
-  "effects": [
-    { "trigger": "on_play", "action": "gain_empty_mana_orbs", "target": "none", "amount": 1 }
-  ],
-  "text": "Ganhe 1 orbe de Momentum vazio. Ele fica vazio até ser recarregado.",
-  "flavor": "",
-  "unreleased": true
+  "text": "Se você controla um campo, ganhe 1 orbe de Momentum vazio.",
+  "flavor": ""
 }

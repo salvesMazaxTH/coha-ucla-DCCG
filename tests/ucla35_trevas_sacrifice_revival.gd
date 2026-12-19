@@ -50,17 +50,21 @@ func fill_owner(v: Control, open: Vector3i) -> void:
 				put(v,p)
 
 func run() -> void:
+	var scientist_overlay := CardOverlay.describe("cientista_da_morte", {}, -1, "", 0)
+	ck(scientist_overlay.contains("[b][color=#ff9a4a]Ao Ser Destruído um Aliado:[/color][/b] invoque"), "Scientist overlay highlights only the complete trigger in bold orange")
 	ck([PACT, OFFER, REV].all(Builder.is_playable), "all three released and selectable")
 	var v := game([PACT], [])
+	put(v,Vector3i(0,2,0),"cientista_da_morte")
 	put(v,A,FILL,true)
 	put(v,B)
 	put(v,ENEMY)
-	ck(v._legal_targets(0,0) == [A], "Pacto accepts only own creature as the initial choice, including reserve")
+	ck(v._legal_targets(0,0).has(A) and v._legal_targets(0,0).size() == 2 and v._legal_targets(0,0).all(func(pos): return pos.x == 0), "Pacto accepts only own creatures as the initial choice, including reserve")
 	v._selection = 0
 	v._on_board_inspected(A.x,A.y,A.z)
 	ck(not v._combat_board.has(A) and v._filled[0] == 6 and v._pending_enter_target.get("enter_action","") == "shroud_destroy", "four Momentum and allied sacrifice resolve, even when ally had Shield")
 	v._on_board_inspected(B.x,B.y,B.z)
 	ck(not v._combat_board.has(B) and v._combat_board.has(ENEMY) and v._pending_enter_target.is_empty(), "second board click destroys only the chosen enemy, including in reserve")
+	ck(skeleton_count(v,0,2) == 1, "Pacto sacrifice triggers Scientist once, the enemy death does not")
 	v.free()
 
 	v = game([PACT], ["negacao_de_neraqa"])
@@ -72,8 +76,9 @@ func run() -> void:
 	v.free()
 
 	v = game(["bola_de_fogo","negacao_de_neraqa"], [OFFER])
+	put(v,Vector3i(1,2,0),"cientista_da_morte")
 	put(v,B)
-	put(v,ENEMY)
+	v.set_card_at(ENEMY.x,ENEMY.y,ENEMY.z,CardDB.card(FILL),4)
 	ck(v._play_local_card(0,0,ENEMY) and v._priority.offered_seat() == 1, "Oferenda can respond when there is a valid sacrifice")
 	v._accept_hotseat_handoff()
 	v._selection = 0
@@ -85,6 +90,7 @@ func run() -> void:
 	ck(not v._combat_board.has(B) and v._filled[1] == 9 and v._priority.stack.back().id == OFFER, "the sacrifice is paid before the opponent can respond")
 	sid = int(v._priority.stack.back().sid)
 	ck(v._play_local_card(0,0,sid) and not v._combat_board.has(B), "countering Oferenda does not refund the ally")
+	ck(skeleton_count(v,1,2) == 1 and v._combat_board.has(ENEMY), "Oferenda sacrifice triggers Scientist even if the spell is countered")
 	v.free()
 
 	v = game(["bola_de_fogo"], [OFFER])
@@ -153,6 +159,7 @@ func run() -> void:
 	var necro := "necrofago_espectral"
 	v = game([necro],[])
 	var neck := Vector3i(0,Rules.RESERVE,4)
+	put(v,Vector3i(0,2,0),scientist)
 	put(v,ENEMY)
 	put(v,ally_a)
 	ck(Builder.is_playable(necro) and v._legal_targets(0,0).is_empty(), "Necrofago cannot enter an empty reserve just because there is an ally in another field")
@@ -162,6 +169,7 @@ func run() -> void:
 	v.set_card_at(0,Rules.RESERVE,2,CardDB.card(FILL),2)
 	ck(v._legal_targets(0,0).has(neck) and v._play_local_card(0,0,neck), "a populated zone enables the card")
 	ck(v._combat_board.has(stronger) and not v._combat_board.has(weakest) and v._combat_board.has(ally_a) and v._combat_board[neck].power == 4 and v._filled[0] == 9, "cost one summons Power four and sacrifices the lowest current Power in the entry zone despite Shield")
+	ck(skeleton_count(v,0,2) == 1, "Necrofago sacrifice triggers Scientist in another zone")
 	v.free()
 	v = game([necro],[])
 	put(v,ally_a)
@@ -184,4 +192,21 @@ func run() -> void:
 	death(v,ally_a)
 	ck(v._combat_board.size() == Fields.zone_capacity(Rules.MIDDLE_FIELD) and not v._combat_board.has(ally_a), "Scientist does not spill summons into another zone when its own is full")
 	v.free()
+	v = game([],[])
+	put(v,A,scientist)
+	v.set_card_at(0,0,0,CardDB.card(FILL),2,{"incursion_sacrifice_round":1})
+	v.set_card_at(0,1,0,CardDB.card(FILL),2,{"incursion_sacrifice_round":2})
+	v._sacrifice_incursion_units(1)
+	ck(skeleton_count(v,0,Rules.RESERVE) == 0 and v._combat_board.has(ally_a), "Kaelma does not sacrifice at the first player's turn end")
+	v._sacrifice_incursion_units(2)
+	ck(skeleton_count(v,0,Rules.RESERVE) == 1 and not v._combat_board.has(ally_a) and v._combat_board.has(Vector3i(0,1,0)), "Kaelma's round-end sacrifice triggers Scientist from another zone")
+	v.free()
+	v = game([],[])
+	put(v,A,scientist)
+	put(v,ally_a,"serene")
+	ck(v._activate_local_ability(0,"serene_sacrifice",ally_a) and v._combat_board.has(ally_a) and skeleton_count(v,0,Rules.RESERVE) == 0, "sacrificing Serene's Constant is not sacrificing a creature")
+	v.free()
 	quit(failures)
+
+func skeleton_count(v: Control, seat: int, zone: int) -> int:
+	return v._combat_board.keys().filter(func(pos): return pos.x == seat and pos.y == zone and v._combat_board[pos].definition.get("_ucla35_id","") == "esqueleto_guerreiro").size()

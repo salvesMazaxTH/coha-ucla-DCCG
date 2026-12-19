@@ -7,6 +7,7 @@ const IDS: Array[String] = [
 	"ignore_lowest", "first_damage_reduce", "spell_discount", "exactly_two",
 	"sanctuary", "first_arrival_destroy", "silence_move", "double_strongest",
 	"small_company", "packed_ranks", "first_full_draw", "star_truce", "tiger_grove",
+	"no_move_in", "no_move_out",
 ]
 const CATALOG := {
 	"arrival_echo": {"name": "Portão da Segunda Chegada", "text": "Quando uma criatura se move para cá, dispare o Ao Entrar dela. Jogar a criatura direto aqui não dispara duas vezes."},
@@ -30,6 +31,8 @@ const CATALOG := {
 	"first_full_draw": {"name":"Arquibancada da Lotação", "text":"O primeiro jogador a encher seu lado aqui compra 2 cartas."},
 	"star_truce": {"name":"Trégua das Estrelas", "text":"Pule o primeiro checkpoint de Estrela após a revelação deste campo."},
 	"tiger_grove": {"name":"Ermo do Capim Alto", "text":"No início da rodada 5, invoque um Tigre para cada jogador com vaga aqui."},
+	"no_move_in": {"name":"Portões Selados", "text":"Criaturas não podem se mover para cá, nem por efeito."},
+	"no_move_out": {"name":"Pântano sem Retorno", "text":"Criaturas daqui não podem se mover para fora, nem por efeito."},
 }
 const RNG_SALT := 0x424154544c454631
 

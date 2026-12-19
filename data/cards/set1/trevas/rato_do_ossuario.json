@@ -10,20 +10,14 @@
   ],
   "essence": "trevas",
   "element": "sombra",
-  "cost": 1,
-  "atk": 2,
-  "hp": 1,
+  "cost": 2,
   "keywords": [],
   "art": "trevas/rato_do_ossuario.webp",
-  "effects": [
-    {
-      "trigger": "on_death",
-      "action": "damage",
-      "target": "enemy_leader",
-      "amount": 2
-    }
-  ],
-  "text": "Ao Morrer: causa 2 de dano ao Líder inimigo.",
+  "text": "Ao Ser Destruída: conceda +2 de Poder permanente a outro aliado daqui.",
   "flavor": "Rói o que sobra. E morde ao cair.",
-  "unreleased": true
+  "power": 2,
+  "ucla35_on_destroyed": {
+    "action": "buff_ally_in_death_zone",
+    "amount": 2
+  }
 }

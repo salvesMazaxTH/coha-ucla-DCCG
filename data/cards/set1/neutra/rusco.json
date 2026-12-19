@@ -11,21 +11,10 @@
   "atk": 2,
   "hp": 2,
   "max_copies": 1,
-  "keywords": [
-    "escudo"
-  ],
+  "keywords": ["escudo", "mobilidade"],
   "art": "neutra/rusco.webp",
   "effects": [],
-  "deck_effects": [
-    {
-      "trigger": "on_turn_end",
-      "if": "played_two",
-      "action": "summon_self",
-      "cost": 2,
-      "battery_first": true
-    }
-  ],
-  "text": "Única.\nNo deck: no fim do seu turno, se você jogou neste turno uma carta de custo (2) ou com Ataque ou Vida exatamente 2 e pode pagar 2 (primeiro com a Bateria, depois com orbes de Momentum), você paga esse custo e esta carta sai do deck e entra em campo.",
+  "text": "No Deck: na sua 2ª rodada, compre Rusco como carta extra.",
   "flavor": "",
-  "unreleased": true
+  "power": 2
 }

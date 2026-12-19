@@ -19,7 +19,7 @@
       }
     }
   ],
-  "text": "Destrua um inimigo com 3+ de Veneno em qualquer zona.",
+  "text": "Destrua um inimigo com 3 ou mais marcadores de Veneno em qualquer zona.",
   "flavor": "Sem pausa, sem apelação.",
   "ucla35_required_poison": 3
 }

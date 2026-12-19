@@ -35,7 +35,7 @@
       "if": { "compare": { "stat": "momentum", "who": "self", "op": ">=", "value": 11 } }
     }
   ],
-  "text": "Única.\n[b]Os efeitos abaixo exigem 11+ orbes de Momentum.[/b]\nConstante: Tem +15 de Ataque, Sobrepujança e Crítico 4.\nAo Atacar: Antes do dano de combate, faz um ataque extra contra um inimigo aleatório, incluindo o Líder.\nAo Atingir o Líder: Se causar 10+ de dano, gasta todo o Momentum, mas não a Bateria.",
+  "text": "Única.\n[b]Os efeitos abaixo exigem 11 ou mais orbes de Momentum.[/b]\nConstante: Tem +15 de Ataque, Sobrepujança e Crítico 4.\nAo Atacar: Antes do dano de combate, faz um ataque extra contra um inimigo aleatório, incluindo o Líder.\nAo Atingir o Líder: Se causar 10 ou mais de dano, gasta todo o Momentum, mas não a Bateria.",
   "flavor": [
     "O trovão não bate à porta. O Barão também não."
   ],

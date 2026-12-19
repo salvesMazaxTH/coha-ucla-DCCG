@@ -17,6 +17,27 @@ var _pulses := [0.0, 0.0]
 var _tweens: Array[Tween] = [null, null]
 var _shell: StyleBoxFlat
 var _digit_font: Font
+var _compare: Tween
+var _compare_phase := -1.0
+var _compare_scores: Array = []
+
+## Sequential checkpoint replay can await the same short cue for either winner or a tie.
+func play_checkpoint_compare(scores: Array = []) -> Tween:
+	if is_instance_valid(_compare):
+		_compare.kill()
+	_compare_scores = scores.duplicate() if scores.size() == 2 else []
+	_set_compare_phase(0.0)
+	_compare = create_tween()
+	var duration := 0.02 if DisplayServer.get_name() == "headless" else 0.52
+	_compare.tween_method(_set_compare_phase,0.0,1.0,duration)
+	_compare.tween_callback(func():
+		_compare_scores.clear()
+		_set_compare_phase(-1.0))
+	return _compare
+
+func _set_compare_phase(value: float) -> void:
+	_compare_phase = value
+	queue_redraw()
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -86,34 +107,47 @@ func _draw() -> void:
 	var middle := size * 0.5
 	var seam := 9.0
 	var bar_y := size.y - 4.0
+	var shown := _compare_scores if _compare_scores.size() == 2 else _scores
+	var leader := -1 if int(shown[0]) == int(shown[1]) else (0 if int(shown[0]) > int(shown[1]) else 1)
+	var focus := sin(_compare_phase * PI) if _compare_phase >= 0.0 else 0.0
 	for seat in 2:
 		var tint: Color = TEAM[seat]
 		var pulse: float = _pulses[seat]
-		var leading := _lead == seat
+		var leading := leader == seat
 		var direction := -1.0 if seat == 0 else 1.0
 		var inner := middle.x + direction * seam
 		var outer := 7.0 if seat == 0 else size.x - 7.0
 		var span := absf(outer - inner)
 		var glass := Rect2(Vector2(minf(inner, outer), 3), Vector2(span, size.y - 6))
-		var wash := Color(tint, 0.15 + (0.065 if leading else 0.0) + pulse * 0.12)
-		var soft := Color(tint, 0.035)
+		var wash := Color(tint, 0.09 + (0.245 if leading else 0.0) + pulse * 0.12 + focus * (0.15 if leading else 0.03))
+		var soft := Color(tint, 0.09 if leading else 0.02)
 		_gradient(glass, soft if seat == 0 else wash, wash if seat == 0 else soft)
 
 		var number_x := (inner + outer) * 0.5
 		var boosted: bool = _multipliers[seat] > 1
-		var ink := tint.lerp(PAPER, 0.28 if leading or boosted else 0.10)
-		_digits(_scores[seat], number_x, middle.y - 1.8, ink)
-		if boosted:
+		var ink := tint.lerp(PAPER, 0.57 if leading else (0.26 if boosted else 0.14))
+		if leading:
+			# Etched bracket and a small team-colored lozenge make the leader unmistakable without relying on hue.
+			var edge_x := outer - direction * 5.0
+			draw_line(Vector2(edge_x,6),Vector2(edge_x,size.y-6),Color(tint,0.35+focus*0.45),2,true)
+			_diamond(Vector2(inner + direction * 12.0,middle.y),3.6 + focus,Color(tint,0.94))
+		_digits(int(shown[seat]), number_x, middle.y - 1.8, ink)
+		if boosted and _compare_scores.is_empty():
 			# The small number is the unmultiplied total. The large team-colored value still decides control.
 			var inset := minf(span * 0.36, 58.0)
 			_center_text(_digit_font, "(%d)" % _raw_scores[seat], number_x + direction * inset, middle.y - 0.5, 13, Color(tint, 0.78))
 
 		draw_line(Vector2(outer, bar_y), Vector2(inner, bar_y), Color(tint, 0.22), 1.0, true)
 		if leading:
-			var indicator := inner + direction * minf(span, 31.0 + pulse * 42.0)
-			draw_line(Vector2(indicator, bar_y), Vector2(inner, bar_y), Color(tint, 0.84), 2.0, true)
+			var indicator := inner + direction * minf(span, span * 0.78 + pulse * 18.0 + focus * 18.0)
+			draw_line(Vector2(indicator, bar_y),Vector2(inner, bar_y),Color(tint,0.22),5.0,true)
+			draw_line(Vector2(indicator, bar_y),Vector2(inner, bar_y),Color(tint,0.93),2.0,true)
+		if focus > 0.0:
+			var sweep_x := lerpf(inner,outer,_compare_phase)
+			draw_line(Vector2(sweep_x,5),Vector2(sweep_x,size.y-5),Color(tint,focus*(0.54 if leading else 0.20)),2.0,true)
 
 	# Keep the two color halves visually distinct without a text label or a cramped center badge.
 	draw_line(middle + Vector2(0,-11), middle + Vector2(0,11), Color(GOLD,0.28), 1.0, true)
-	_diamond(middle, 5.4, Color(GOLD,0.38))
-	_diamond(middle, 3.0, GOLD)
+	var center_tint: Color = TEAM[leader] if leader >= 0 else GOLD
+	_diamond(middle,5.4 + focus * 2.0,Color(center_tint,0.38 + focus * 0.23))
+	_diamond(middle,3.0,center_tint)

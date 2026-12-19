@@ -3,29 +3,19 @@
   "set": 1,
   "type": "unit",
   "rarity": "mythic",
-  "tribe": ["espirito"],
+  "tribe": [
+    "espirito"
+  ],
   "essence": "trevas",
   "element": "sombra",
-  "cost": 12,
-  "atk": 5,
-  "hp": 5,
+  "cost": 9,
   "keywords": [
-    "indestrutivel",
-    "obsessao"
+    "mobilidade",
+    "indestrutivel"
   ],
   "art": "trevas/a_vagante_sombria.webp",
-  "effects": [
-    {
-      "listen": "card_moved",
-      "scope": "ally",
-      "zones": "any",
-      "when": {"to": "graveyard"},
-      "action": "modify_cost",
-      "target": "self_card",
-      "amount": -1
-    }
-  ],
-  "text": "Condicional: sempre que uma carta sua for para o cemitério, o custo desta carta diminui em (1), onde quer que ela esteja.",
+  "text": "Mobilidade. Indestrutível.\nCusta (1) a menos por criatura sua destruída nesta partida.",
   "flavor": "Ninguém a convocou. Ela só veio buscar o que já é dela.",
-  "unreleased": true
+  "power": 4,
+  "ucla35_discount_per_ally_destroyed": 1
 }

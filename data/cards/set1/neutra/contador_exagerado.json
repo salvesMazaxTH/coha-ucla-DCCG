@@ -6,17 +6,10 @@
   "rarity": "mythic",
   "essence": "neutra",
   "cost": 5,
-  "atk": 1,
-  "hp": 5,
+  "power": 3,
   "keywords": [],
   "art": "neutra/contador_exagerado.webp",
-  "effects": [
-    {
-      "trigger": "constante",
-      "action": "double_constants"
-    }
-  ],
-  "text": "Constante: seus efeitos Constantes de texto contam em dobro. Não acumula.",
-  "flavor": "Arredonda sempre pra cima. E depois arredonda de novo.",
-  "unreleased": true
+  "ucla35_double_numeric_constants": true,
+  "text": "Constante: dobre os valores das suas Constantes, não seus requisitos. Não acumula.",
+  "flavor": "Arredonda sempre pra cima. E depois arredonda de novo."
 }

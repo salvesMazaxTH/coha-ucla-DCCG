@@ -8,13 +8,6 @@
   "cost": 5,
   "speed": "lento",
   "art": "devocao/ultima_badalada.webp",
-  "effects": [
-    { "trigger": "on_play", "action": "cap_stats", "target": "all_units", "atk": 2, "hp": 2 },
-    { "trigger": "on_play", "action": "stun", "target": "all_enemy_units" },
-    { "trigger": "on_play", "action": "damage", "target": "random_enemy_unit_spread", "hits": 5, "amount": 1 }
-  ],
-  "text": "Limita o Ataque e a Vida de todas as criaturas a 2. Atordoa as inimigas; depois, distribui entre elas 5 golpes aleatórios de 1 de dano.",
-  "face_text": "Limita o Ataque e a Vida de todas as criaturas a 2. Atordoa as inimigas; depois, distribui entre elas 5 golpes aleatórios de 1 de dano.",
-  "flavor": "Quando o sino toca pela última vez, até os santos sentam no chão.",
-  "unreleased": true
+  "text": "Até a próxima checagem de Estrela, criaturas nos campos têm no máximo 2 de Poder.",
+  "flavor": "Quando o sino toca pela última vez, até os santos sentam no chão."
 }

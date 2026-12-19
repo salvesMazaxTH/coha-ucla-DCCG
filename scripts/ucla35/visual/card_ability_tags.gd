@@ -1,6 +1,6 @@
 extends RefCounted
 ## Shared trigger vocabulary for the physical card and its detail overlay.
-const TRIGGER_PATTERN := r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Atingir o Jogador Inimigo|No Início do Turno do Oponente|No Início do Seu Turno|Ao Início do Turno do Oponente|Ao Início do Turno|Ao Entrar em Confronto|Ao Entrar um Aliado|Ao Entrar um Inimigo|Ao Entrar|Ao Mover|Ao Ser Destruído um Aliado|Ao Ser Destruída|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):"
+const TRIGGER_PATTERN := r"(?i)(Ao Causar Dano de Combate ao Jogador Inimigo|Ao Causar Dano ao Jogador Inimigo|Ao Atingir o Jogador Inimigo|No Início do Turno do Oponente|No Início do Seu Turno|Ao Início do Turno do Oponente|Ao Início do Turno|Ao Entrar em Confronto|Ao Entrar um Aliado|Ao Entrar um Inimigo|Ao Entrar|Ao Mover|No Deck|Ao Ser Destruído um Aliado|Ao Ser Destruída|Ao Jogar|Ao Morrer um Aliado|Ao Morrer|Ao Ir Carta Aliada ao Cemitério|Ao Ativar|Ativar|Ao Atacar|Ao Fim do Turno|Custo adicional|Constante|Condicional|Prelúdio)((?: \([^)]*\))*):"
 const KEYWORD_COLOR := Color("#ffe7a0")
 const TRIGGER_COLOR := Color("#ff9a4a")
 const KEYWORD_NAMES := {

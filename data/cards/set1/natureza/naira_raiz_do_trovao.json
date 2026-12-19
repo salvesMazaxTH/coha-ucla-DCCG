@@ -12,92 +12,21 @@
   ],
   "element": "vegetal",
   "cost": 6,
-  "atk": 3,
-  "hp": 6,
   "keywords": [],
   "art": "natureza/naira_raiz_do_trovao.webp",
-  "effects": [
+  "text": "Ao Entrar: se você tem até 6 orbes de Momentum ou menos que o oponente, ganhe 1 orbe de Momentum vazio.\nNo Início do Seu Turno: se Naira está em um campo e você tem 8 ou mais orbes de Momentum, compre 1 carta.",
+  "flavor": "Ela escuta as raízes antes de decidir para onde o trovão vai cair.",
+  "power": 4,
+  "ucla35_on_enter": [
     {
-      "options": [
-        {
-          "title": "Ganhar orbe",
-          "detail": "Ganhe 1 orbe de Momentum vazio.",
-          "effects": [
-            {
-              "amount": 1,
-              "target": "none",
-              "action": "gain_empty_mana_orbs"
-            }
-          ]
-        },
-        {
-          "title": "Não ganhar orbe",
-          "effects": [
-            {
-              "target": "none",
-              "action": "shout"
-            }
-          ]
-        }
-      ],
-      "target": "none",
-      "trigger": "on_enter",
-      "action": "choose_effect",
-      "if": {
-        "any": [
-          {
-            "compare": {
-              "value": 6,
-              "stat": "mana_orbs",
-              "op": "<="
-            }
-          },
-          {
-            "compare": {
-              "vs": "enemy",
-              "stat": "mana_orbs",
-              "op": "<"
-            }
-          }
-        ]
-      }
-    },
-    {
-      "options": [
-        {
-          "title": "Comprar carta",
-          "detail": "Compre 1 carta.",
-          "effects": [
-            {
-              "amount": 1,
-              "target": "none",
-              "action": "draw"
-            }
-          ]
-        },
-        {
-          "title": "Não comprar",
-          "effects": [
-            {
-              "target": "none",
-              "action": "shout"
-            }
-          ]
-        }
-      ],
-      "target": "none",
-      "trigger": "on_turn_start",
-      "action": "choose_effect",
-      "if": {
-        "compare": {
-          "value": 8,
-          "stat": "mana_orbs",
-          "op": ">="
-        }
-      }
+      "action": "gain_empty_orb_if_behind",
+      "target": "no_choice",
+      "amount": 1,
+      "threshold": 6
     }
   ],
-  "text": "Ao Entrar: se você tem 6 ou menos orbes de Momentum, ou menos que o oponente, você pode ganhar 1 orbe de Momentum vazio.\nNo Início do Seu Turno: se você tem 8 ou mais orbes de Momentum, você pode comprar 1 carta.",
-  "flavor": "Ela escuta as raízes antes de decidir para onde o trovão vai cair.",
-  "unreleased": true
+  "ucla35_turn_start_field_draw": {
+    "threshold": 8,
+    "amount": 1
+  }
 }

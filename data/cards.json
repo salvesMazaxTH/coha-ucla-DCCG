@@ -72,6 +72,10 @@
       "name": "Ao Jogar um Feitiço",
       "text": "Dispara ao jogar um feitiço que satisfaz a condição da carta."
     },
+    "ucla35_in_deck": {
+      "name": "No Deck",
+      "text": "Dispara enquanto a carta está no seu deck, no momento indicado no texto."
+    },
     "ucla35_on_move": {
       "name": "Ao Mover",
       "text": "Dispara depois de a criatura mudar de zona, por movimento próprio ou por um efeito. Entrar em jogo, renascer ou voltar à mão não conta."
@@ -79,6 +83,10 @@
     "on_death": {
       "name": "Ao Ser Destruída",
       "text": "Dispara quando a criatura é destruída diretamente ou quando o dano reduz seu Poder a 0. Mover, voltar à mão ou ser banida não dispara."
+    },
+    "ucla35_on_ally_destroyed": {
+      "name": "Ao Ser Destruído um Aliado",
+      "text": "Dispara quando uma criatura aliada é destruída. O texto da carta indica em que zona o efeito se aplica."
     },
     "before_attack": {
       "name": "Ao Atacar",
@@ -252,6 +260,20 @@
     "djinn": { "name": "Djinn" }
   },
   "keywords": {
+    "inalcancavel": {
+      "name": "Inalcançável",
+      "text": "Esta criatura não pode ser desafiada para um duelo. Ainda pode iniciar ou interceptar duelos e participar de Lutas."
+    },
+    "reforco": {
+      "name": "Reforço",
+      "text": "Você pode jogar esta criatura da mão direto em um campo que você controla, em vez de jogá-la na Retaguarda.",
+      "category": "deployment"
+    },
+    "infiltracao": {
+      "name": "Infiltração",
+      "text": "Você pode jogar esta criatura da mão direto em um campo que o oponente controla, em vez de jogá-la na Retaguarda.",
+      "category": "deployment"
+    },
     "mobilidade": {
       "name": "Mobilidade",
       "text": "Pode mover-se diretamente de um campo de batalha ao outro enquanto estiver pronta. Exaure ao mover."
@@ -490,7 +512,7 @@
     },
     "imune_congelamento": {
       "name": "Imunidade a Congelamento",
-      "text": "Esta criatura não recebe Congelamento, a menos que o efeito ignore imunidade."
+      "text": "Esta criatura não pode ser congelada, a menos que o efeito ignore a imunidade."
     },
     "imune_veneno": {
       "name": "Imunidade a Veneno",
@@ -502,8 +524,8 @@
     },
     "congelar": {
       "name": "Congelar",
-      "aliases": ["Congela", "Congelam"],
-      "text": "Aplica um marcador de Congelamento. Com pelo menos um, a criatura não ataca nem bloqueia e perde a Rapidez, mas desvira normalmente. Perde um marcador no fim do turno do próprio controlador. Os marcadores acumulam.",
+      "aliases": ["Congela", "Congelam", "congele", "congele-a", "Congelamento", "Congelada"],
+      "text": "A criatura fica com Poder atual 0 até depois da checagem do fim da rodada. Não acumula, não exaure e não reduz o limite de dano para destruição.",
       "category": "action"
     },
     "queimadura": {

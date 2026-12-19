@@ -9,34 +9,16 @@
   "essence": "tormenta",
   "element": "raio",
   "cost": 5,
-  "atk": 3,
-  "hp": 5,
   "keywords": [],
   "art": "tormenta/eletroad.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "choose_effect",
-      "target": "none",
-      "if": { "all": [
-        { "compare": { "stat": "mana_orbs", "who": "self", "op": "!=", "vs": "enemy" } },
-        "has_empty_mana_orbs"
-      ] },
-      "options": [
-        {
-          "title": "Recarregar orbes",
-          "detail": "Recarrega todos os seus orbes de Momentum vazios. Só pode jogar criaturas neste turno.",
-          "effects": [{"action": "refill_eletroad_mana", "target": "none"}]
-        },
-        {
-          "title": "Não recarregar orbes",
-          "detail": "Continue o turno sem essa restrição.",
-          "effects": [{"action": "shout", "target": "none"}]
-        }
-      ]
-    }
-  ],
-  "text": "Ao Entrar: Se você tem mais ou menos orbes que o oponente, pode recarregar todos os seus orbes vazios. Se recarregar, só pode jogar criaturas neste turno.",
+  "text": "Ao Entrar: se você e o oponente têm quantidades diferentes de orbes de Momentum, recarregue até 3 dos seus. Se recarregou, só jogue criaturas neste turno.",
   "flavor": "",
-  "unreleased": true
+  "power": 3,
+  "ucla35_on_enter": [
+    {
+      "action": "refill_orbs_with_unit_lock",
+      "target": "no_choice",
+      "amount": 3
+    }
+  ]
 }

@@ -56,8 +56,11 @@ func run() -> void:
 	c.set_card_at(0,0,2,rhino,4,{"summoning_sick":false})
 	c.set_card_at(1,0,2,dummy,2,{"summoning_sick":false,"damage":1})
 	c._refresh_local()
-	ck(c._push_button.visible and c._local_ability_source(0,"push_opposite")==center,"center unit with a legal opposite shows action")
-	c._push_button.pressed.emit()
+	c._inspect_slot(center)
+	var push: Button = c._card_overlay.find_child("ActivateInspectedCreature",true,false)
+	ck(is_instance_valid(push) and push.text=="Ativar (2)" and c._local_ability_source(0,"push_opposite")==center,"center unit with a legal opposite shows action in its overlay")
+	if is_instance_valid(push):
+		push.pressed.emit()
 	ck(c._filled[0]==6 and c._combat_board[center].live.exhausted and not c._combat_board.has(opposite),"button pays 2, exhausts Rinoceronte, and clears enemy square")
 	ck(c._combat_board.has(retreat) and not c._combat_board[retreat].live.get("exhausted",false) and c._combat_board[retreat].damage==1 and c._combat_board.has(Vector3i(1,0,0)),"opposite retreats only, keeps damage and readiness")
 	while c._animating_entry>0:

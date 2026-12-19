@@ -3,26 +3,20 @@
   "set": 1,
   "type": "unit",
   "rarity": "epic",
-  "tribe": ["humano", "druida"],
+  "tribe": [
+    "humano",
+    "druida"
+  ],
   "essence": "natureza",
   "element": "vegetal",
-  "cost": 4,
-  "atk": 3,
-  "hp": 5,
-  "keywords": ["longo_alcance", "vigilancia"],
+  "cost": 5,
+  "keywords": [],
   "art": "natureza/guardia_dos_ninhos.webp",
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "buff",
-      "temp": true,
-      "target": "other_ally_units",
-      "only_tribe": ["planta"],
-      "atk": 1,
-      "hp": 1
-    }
-  ],
-  "text": "Ao Entrar: concede +1/+1 neste turno às suas plantas.",
+  "text": "Constante: enquanto estiver em um campo, seus aliados de custo 2 ou menor nos campos têm +2 de Poder.",
   "flavor": "Nenhum predador aprende duas vezes a tocar um ninho dela.",
-  "unreleased": true
+  "power": 3,
+  "ucla35_cheap_field_aura": {
+    "max_cost": 2,
+    "bonus": 2
+  }
 }

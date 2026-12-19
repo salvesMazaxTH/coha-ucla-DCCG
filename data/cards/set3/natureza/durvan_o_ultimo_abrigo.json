@@ -7,8 +7,8 @@
   "tribe": [
     "demihumano"
   ],
-  "cost": 4,
-  "power": 4,
+  "cost": 3,
+  "power": 3,
   "keywords": [],
   "art": "natureza/durvan_o_ultimo_abrigo.webp",
   "text": "Constante: criaturas na mesma zona que Durvan não podem ser destruídas.",

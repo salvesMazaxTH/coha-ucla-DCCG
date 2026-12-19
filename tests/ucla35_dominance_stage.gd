@@ -70,7 +70,7 @@ func run() -> void:
 	view._opening._turn = 7
 	await view.end_turn()
 	ck(view._stars == [2,0] and view._winner == -1 and view._checkpoint_label.text.contains("CHECKPOINT DE ESTRELA"), "starter cannot score before the end of both turns")
-	ck(view._combat_board[enemy].damage == 0, "damage still cleans at the end of non-scoring turns")
+	ck(view._combat_board[enemy].damage == 2, "damage remains at the end of the first turn of the round")
 	view.set_card_at(enemy.x,enemy.y,enemy.z,CardDB.card("sineiro_sem_pressa"),4,{"summoning_sick":false})
 	view.set_card_at(center.x,center.y,center.z,CardDB.card("sineiro_sem_pressa"),1)
 	await view.end_turn()

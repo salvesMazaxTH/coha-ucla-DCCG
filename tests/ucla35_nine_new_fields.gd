@@ -30,7 +30,7 @@ func run() -> void:
 		for round_number in range(2,5):
 			var z := rotation.advance(0,round_number)
 			seen[rotation.active_effects[z]] = true
-	ck(Rotation.IDS.size() == 21 and seen.size() == 21, "all 21 effects can appear in normal rotation")
+	ck(Rotation.IDS.size() == 23 and seen.size() == 23, "all 23 effects can appear in normal rotation")
 	var l := Vector3i(0,0,0)
 	var l2 := Vector3i(0,0,1)
 	var foe := Vector3i(1,0,0)

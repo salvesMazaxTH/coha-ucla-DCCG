@@ -506,6 +506,8 @@ func draw_card_face(texture: Texture2D, title: String, cost: int, power: int, _r
 	var frozen := bool(definition.get("visual_statuses", {}).get("frozen", false))
 	if frozen:
 		_draw_frost(art)
+		if board_power_only:
+			_draw_frost_shell(r, 10.0)
 	if is_spell:
 		_draw_spell_frame_details(trim)
 		_draw_spell_seal(trim)

@@ -9,28 +9,23 @@
   "essence": "tormenta",
   "element": "raio",
   "cost": 4,
-  "atk": 2,
-  "hp": 2,
   "keywords": [
-    "rapidez:2",
-    "voo",
-    "esquiva"
+    "infiltracao"
   ],
-  "esquiva": {
-    "max_rapidez": 0
-  },
   "art": "tormenta/espirito_carregado.webp",
-  "art_crop": {"x": 0.58, "y": 0.46, "zoom": 1.0},
-  "effects": [
-    {
-      "trigger": "on_enter",
-      "action": "gain_empty_mana_orbs",
-      "target": "none",
-      "amount": 1,
-      "if": { "compare": { "stat": "mana_orbs", "who": "self", "op": "<=", "vs": "enemy" } }
-    }
-  ],
-  "text": "Ao Entrar: se não tiver mais orbes de Momentum que o oponente, ganhe 1 orbe de Momentum vazio.",
+  "art_crop": {
+    "x": 0.58,
+    "y": 0.46,
+    "zoom": 1.0
+  },
+  "text": "Ao Entrar: se você não tem mais orbes de Momentum que o oponente, ganhe 1 orbe de Momentum vazio.",
   "flavor": "",
-  "unreleased": true
+  "power": 2,
+  "ucla35_on_enter": [
+    {
+      "action": "gain_empty_orb_if_not_ahead",
+      "target": "no_choice",
+      "amount": 1
+    }
+  ]
 }

@@ -11,17 +11,16 @@
   "effects": [
     {
       "trigger": "on_play",
-      "action": "freeze",
-      "target": "enemy_unit"
-    },
-    {
-      "trigger": "on_play",
       "action": "damage",
       "target": "enemy_unit",
       "amount": 1
+    },
+    {
+      "trigger": "on_play",
+      "action": "freeze",
+      "target": "enemy_unit"
     }
   ],
-  "text": "Congela uma criatura inimiga à sua escolha e causa 1 de dano a ela.",
-  "flavor": "Pisque e você perde.",
-  "unreleased": true
+  "text": "Cause 1 de dano a uma criatura inimiga em um campo e congele-a.",
+  "flavor": "Pisque e você perde."
 }
