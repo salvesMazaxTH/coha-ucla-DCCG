@@ -9,6 +9,7 @@ signal context_inspected
 var separate_inspection := false
 var show_board_readiness := false
 var is_battlefield_slot := false
+var native_touch := false
 
 var ability_glow := false:
 	set(value):
@@ -26,6 +27,9 @@ func _draw() -> void:
 		draw_style_box(UI.box(Color.TRANSPARENT, 9, Color(purple, 0.12 + (4 - index) * 0.16), 2), Rect2(Vector2.ZERO, size).grow(index * 2.0))
 
 func _gui_input(event: InputEvent) -> void:
+	if native_touch and event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
+		accept_event()
+		return
 	if separate_inspection and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
 		if event.pressed and occupied:
 			context_inspected.emit()
@@ -65,7 +69,7 @@ func present(definition: Dictionary, power: int, column: int, live: Dictionary =
 		var face := definition.duplicate()
 		face["board_power_only"] = show_board_readiness
 		face["board_art_brightness"] = 0.65 if show_board_readiness and bool(live.get("summoning_sick", false)) else 1.0
-		face["battlefield_power_scale"] = 1.25 if is_battlefield_slot else 1.0
+		face["battlefield_power_scale"] = (1.40 if native_touch else 1.25) if is_battlefield_slot else (1.15 if native_touch else 1.0)
 		face["visual_statuses"] = {"poison": int(live.get("poison", 0)), "bleeding": int(live.get("bleeding", 0)), "frozen": bool(live.get("frozen", false))}
 		var keywords: Array = face.get("keywords", [])
 		face["keywords"] = keywords.filter(func(k): return not CardDB.retired_ucla35_keyword(k))

@@ -1,5 +1,6 @@
 extends SceneTree
 const Plate := preload("res://scripts/ucla35/battlefield_location_view.gd")
+const Rotation := preload("res://scripts/ucla35/battlefield_rotation.gd")
 func _initialize() -> void:
 	_run.call_deferred()
 func _run() -> void:
@@ -22,6 +23,13 @@ func _run() -> void:
 	await create_timer(0.85).timeout
 	assert(is_zero_approx(plate._flash))
 	assert(plate._summary.get_line_count() > 1 and plate._summary.get_visible_line_count() == plate._summary.get_line_count())
+	for dimensions in [Vector2(510, 63), Vector2(626, 59)]:
+		plate.size = dimensions
+		for id in Rotation.IDS:
+			var info: Dictionary = Rotation.info(id)
+			plate.set_location(info.name, info.text, true)
+			await process_frame
+			assert(plate._summary.get_visible_line_count() == plate._summary.get_line_count(), "Rule clipped: %s at %s" % [id, dimensions])
 	plate.queue_free()
 	await process_frame
 	print("PASS battlefield rules plate: hidden, reveal, tooltip, compact and expanded layouts")

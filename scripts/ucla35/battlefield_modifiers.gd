@@ -85,7 +85,7 @@ static func move_trigger_blocked(origin: Vector3i, destination: Vector3i, effect
 
 # Only explicit UCLA 3.5 continuous rules are transferable. Keywords and
 # battlefield rules are not part of the printed Constante.
-const CONSTANT_KEYS := ["ucla35_edge_power_bonus", "ucla35_damage_guard", "ucla35_uses_death_power", "ucla35_double_ally_enter", "ucla35_double_field_total", "ucla35_ally_indestructible", "ucla35_zone_indestructible", "ucla35_cheap_field_aura", "ucla35_double_numeric_constants"]
+const CONSTANT_KEYS := ["ucla35_edge_power_bonus", "ucla35_damage_guard", "ucla35_uses_death_power", "ucla35_double_ally_enter", "ucla35_double_field_total", "ucla35_ally_indestructible", "ucla35_zone_indestructible", "ucla35_cheap_field_aura", "ucla35_double_numeric_constants", "ucla35_duel_role_lock"]
 
 static func constant_value(unit: Dictionary, key: String, fallback: Variant = false) -> Variant:
 	var live: Dictionary = unit.get("live", {})

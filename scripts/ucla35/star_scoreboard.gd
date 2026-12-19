@@ -6,6 +6,8 @@ const GOLD := Color("#ffd342")
 var _stars := [0, 0]
 var _scored := -1
 var _at_stake := -1
+var _stake_count := 0
+var _award_count := 0
 var _pulse_tween: Tween
 var _pulse := 0.0:
 	set(value):
@@ -22,13 +24,14 @@ func _ready() -> void:
 	custom_minimum_size = Vector2(430, 56)
 	resized.connect(queue_redraw)
 
-func set_stars(values: Array, scored: int = -1) -> void:
+func set_stars(values: Array, scored: int = -1, award_count := 1) -> void:
 	for seat in 2:
 		_stars[seat] = clampi(int(values[seat]), 0, 3) if seat < values.size() else 0
 	if scored in [0, 1] and _stars[scored] > 0 and is_inside_tree():
 		if is_instance_valid(_gain):
 			_gain.kill()
 		_scored = scored
+		_award_count = clampi(award_count, 1, int(_stars[scored]))
 		_progress = 0.0
 		_gain = create_tween()
 		_gain.tween_property(self, "_progress", 1.0, 0.9)
@@ -36,10 +39,12 @@ func set_stars(values: Array, scored: int = -1) -> void:
 		_scored = -1
 	queue_redraw()
 
-func set_at_stake(seat: int) -> void:
-	if seat == _at_stake:
+func set_at_stake(seat: int, count := 1) -> void:
+	var next_count := count if seat >= 0 else 0
+	if seat == _at_stake and next_count == _stake_count:
 		return
 	_at_stake = seat
+	_stake_count = next_count
 	if is_instance_valid(_pulse_tween):
 		_pulse_tween.kill()
 	_pulse = 0.0
@@ -74,10 +79,10 @@ func _draw() -> void:
 		for pip in 3:
 			var center := Vector2(team_x + (pip - 1) * 44, middle.y)
 			var filled: bool = pip < _stars[seat]
-			var stake: bool = seat == _at_stake and pip == _stars[seat]
+			var stake: bool = seat == _at_stake and pip >= _stars[seat] and pip < _stars[seat] + _stake_count
 			var factor := 1.0
 			var rotation := 0.0
-			if seat == _scored and pip == _stars[seat] - 1:
+			if seat == _scored and filled and pip >= _stars[seat] - _award_count:
 				if _progress < 0.6:
 					factor = lerpf(0.2, 1.5, _progress / 0.6)
 					rotation = lerpf(-PI / 2.0, 0.17, _progress / 0.6)

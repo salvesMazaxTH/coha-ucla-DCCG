@@ -57,7 +57,7 @@ func run() -> void:
 	b._hand_view.card_dragged.emit(0,point(b,own_right))
 	b._hand_view.card_released.emit(0,point(b,own_right),true)
 	ck(b._combat_board.has(own_right) and b._filled[0]==5 and b._combat_board[own_right].live.summoning_sick and Rules.totals(b._combat_board)[1][0]==2, "direct drop lands on own side and can flip control without being ready")
-	ck(b._legal_targets(0,0).all(func(slot): return slot.y==Rules.RESERVE), "normal creatures still only deploy in reserve")
+	ck(b._legal_targets(0,0).has(Vector3i(0,1,1)) and b._legal_targets(0,0).has(reserve) and not b._legal_targets(0,0).has(own_left), "Infiltration preserves the standard deployment to the newly controlled field")
 	b.queue_free()
 	await process_frame
 	var c := view_with(["draco_lanca_aerea"],1)

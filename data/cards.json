@@ -266,7 +266,7 @@
     },
     "reforco": {
       "name": "Reforço",
-      "text": "Você pode jogar esta criatura da mão direto em um campo que você controla, em vez de jogá-la na Retaguarda.",
+      "text": "Você pode jogar esta criatura da mão direto em um campo onde já tem uma criatura aliada, sem gastar seu Destacamento do turno.",
       "category": "deployment"
     },
     "infiltracao": {

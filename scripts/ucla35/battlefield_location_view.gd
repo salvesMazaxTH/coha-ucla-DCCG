@@ -21,6 +21,8 @@ func _ready() -> void:
 	_name.name = "LocationTitle"
 	_summary = _make_line(15)
 	_summary.name = "LocationSummary"
+	_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_summary.add_theme_constant_override("line_spacing", 2)
 	_plate.set_corner_radius_all(7)
 	_plate.set_border_width_all(1)
 	resized.connect(_layout)
@@ -71,13 +73,13 @@ func _sync() -> void:
 func _layout() -> void:
 	if not is_instance_valid(_name):
 		return
-	var width := maxf(1.0, size.x - 42.0)
+	var width := maxf(1.0, size.x - 32.0)
 	var title_height := 25.0 if size.y >= 55.0 else 20.0
 	var detail_height := maxf(1.0, size.y - title_height - 5.0)
 	_name.position = Vector2(20, 2)
 	_name.size = Vector2(maxf(0.0, size.x - 40.0), title_height)
 	_name.add_theme_font_size_override("font_size", 19 if size.y >= 55.0 else 16)
-	_summary.position = Vector2(21, 2 + title_height)
+	_summary.position = Vector2(16, 2 + title_height)
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_summary.max_lines_visible = -1
 	# Shape the exact description at each size. Never clip or elide its mechanics.
@@ -101,15 +103,16 @@ func _layout() -> void:
 func _draw() -> void:
 	if size.x < 32.0 or size.y < 26.0:
 		return
-	_plate.bg_color = Color("#1b1825f7").lerp(Color("#322637fc"), _flash * 0.7) if _revealed else Color("#1b1825d9")
+	_plate.bg_color = Color("#24202df7").lerp(Color("#322b38fc"), _flash * 0.5) if _revealed else Color("#1b1825eb")
 	_plate.border_color = Color(UI.GOLD, 0.48 + _flash * 0.47) if _revealed else Color("#776d677d")
+	draw_rect(Rect2(Vector2(3, 4), size - Vector2(6, 2)), Color(0, 0, 0, 0.22))
 	draw_style_box(_plate, Rect2(Vector2.ZERO, size))
 	# Fine inner hairlines and warm accent light separate the plaque from the table.
 	var tint := UI.GOLD if _revealed else Color("#8f848c")
 	var seam_y := 27.0 if size.y >= 55.0 else 22.0
 	var center_x := size.x * 0.5
 	draw_line(Vector2(21, 3), Vector2(size.x - 21, 3), Color(tint, 0.19), 1.0, true)
-	draw_line(Vector2(center_x - 77, seam_y), Vector2(center_x + 77, seam_y), Color(tint, 0.23 + _flash * 0.23), 1.0, true)
+	draw_line(Vector2(center_x - 77, seam_y), Vector2(center_x + 77, seam_y), Color(tint, 0.16 + _flash * 0.18), 1.0, true)
 	draw_line(Vector2(19, size.y - 4), Vector2(size.x - 19, size.y - 4), Color(tint, 0.16), 1.0, true)
 	if _flash > 0.0:
 		var sweep_x := lerpf(size.x - 20.0, 20.0, _flash)

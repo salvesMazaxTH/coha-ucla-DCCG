@@ -43,6 +43,12 @@ func run() -> void:
 	await client._present_online_checkpoint(remote.checkpoint_replay)
 	ck(order == [[0,[0,2],1,true],[2,[0,2],1,true],[1,[0,2],0,true]], "left then center then right, without revealing the third star or result early")
 	ck(client._star_board._stars == [0,3] and is_instance_valid(client._game_over_overlay) and not client._checkpoint_presenting, "star and match result are revealed only after all comparisons")
+	var interrupted := []
+	client.checkpoint_field_compared.connect(func(field):
+		interrupted.append(field)
+		client._field_power_trackers[field]._compare.kill())
+	await client._compare_checkpoint_fields(remote.checkpoint_replay)
+	ck(interrupted == [0, 2, 1], "interrupted tweens cannot stall the checkpoint")
 	var tracker: Control = client._field_power_trackers[0]
 	tracker.set_scorepoints([4,4],[])
 	ck(tracker._lead == -1, "ties do not get a permanent highlight")

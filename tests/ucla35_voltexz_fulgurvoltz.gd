@@ -44,21 +44,25 @@ func run() -> void:
 	v._temp_orbs[0] = 0
 	v._filled[0] = 5
 	v._begin_local_turn()
-	ck(v._effective_card_cost(0,V) == 9 and v._effective_card_cost(0,F) == 8,"different discounts accrue before either champion is drawn")
+	ck(v._effective_card_cost(0,V) == 10 and v._effective_card_cost(0,F) == 8,"different discounts accrue before either champion is drawn")
 	for unused in 4:
 		v._filled[0] = 6
 		v._begin_local_turn()
 	ck(v._effective_card_cost(0,V) == 5 and v._effective_card_cost(0,F) == 6 and v._effective_card_cost(1,V) == 12,"discount respects both floors and is per player")
 	ck(Online.snapshot(v,1).banked_momentum_turns == [0,5],"banked momentum syncs online without revealing the hand")
 	v._opening._players[0].hand = [V]
-	v._filled[0] = 9
+	v._filled[0] = 10
 	v.set_card_at(0,0,0,ally,2)
-	v.set_card_at(0,0,1,ally,2)
-	v.set_card_at(0,1,1,ally,2)
+	v.set_card_at(0,Rules.RESERVE,1,ally,2)
+	v.set_card_at(0,Rules.RESERVE,2,ally,2)
 	var reserve := Vector3i(0,Rules.RESERVE,0)
-	ck(v._play_local_card(0,0,reserve) and v._filled[0] == 4 and v._combat_board[reserve].live.shield,"Voltexz costs 5 and comes with Escudo")
-	ck(v._choose_enter_target(SOURCE),"choose a field for Voltexz's allies")
-	ck(v._filled[0] == 0 and v._combat_board[SOURCE].power == 6 and v._combat_board[Vector3i(0,0,1)].power == 6 and v._combat_board[Vector3i(0,1,1)].power == 2 and v._combat_board[reserve].power == 7,"spends remaining orbs; caps +4 on other allies in chosen field")
+	var first_ally := Vector3i(0,Rules.RESERVE,1)
+	var second_ally := Vector3i(0,Rules.RESERVE,2)
+	ck(v._play_local_card(0,0,reserve) and v._filled[0] == 5 and v._combat_board[reserve].live.shield,"Voltexz costs 5 and comes with Escudo")
+	ck(not v._choose_enter_target(SOURCE) and not v._choose_enter_target(reserve),"rejects ally outside the zone and self")
+	v._temp_orbs[0] = 1
+	ck(v._choose_enter_target(first_ally),"choose exactly one other ally in Reserve")
+	ck(v._filled[0] == 0 and v._temp_orbs[0] == 1 and v._combat_board[first_ally].power == 7 and v._combat_board[second_ally].power == 2 and v._combat_board[SOURCE].power == 2 and v._combat_board[reserve].power == 7,"spends permanent orbs only; gives full leftover 5 Power to one ally")
 	v.free()
 
 	v = setup()
@@ -70,10 +74,10 @@ func run() -> void:
 	v.set_card_at(1,0,1,ally,9,{"summoning_sick":false,"exhausted":true})
 	v.set_card_at(1,0,2,ally,9,{"summoning_sick":false})
 	v.set_card_at(1,1,2,ally,2,{"summoning_sick":false})
-	v._priority.active = 1
+	v._priority.reset(1)
 	ck(not v._can_duel(Vector3i(1,0,0)),"opponent cannot challenge Fulgurvoltz directly")
 	ck(v._duel_blockers(Vector3i(0,0,1)).has(SOURCE),"Fulgurvoltz can still intercept")
-	v._priority.active = 0
+	v._priority.reset(0)
 	ck(v._can_duel(SOURCE),"Fulgurvoltz can still initiate a duel")
 	ck(Online.apply_action(v,0,{"a":"activate","ability":USE,"source":[0,0,0]}),"server opens the activated target picker")
 	ck(not Online.apply_action(v,0,{"a":"choose","target":[1,0,2]}) and not Online.apply_action(v,0,{"a":"choose","target":[1,1,2]}),"rejects strong ready enemy and another field")

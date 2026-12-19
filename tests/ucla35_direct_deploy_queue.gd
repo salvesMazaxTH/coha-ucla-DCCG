@@ -53,7 +53,8 @@ func run() -> void:
 	v = fixture([NERIA,SARGA,PLAIN])
 	plant(v,FRIEND,5)
 	plant(v,VICTIM,3,true)
-	ck(not v._legal_targets(0,1).has(LEFT), "Sarga cannot naturally deploy into own controlled field")
+	v._standard_deploy_turn[0] = v._opening._turn
+	ck(not v._legal_targets(0,1).has(LEFT), "after the standard entry, Sarga cannot naturally deploy into a field she already controls")
 	ck(v._play_local_card(0,0,REAR) and v._has_next_unit_deploy(0), "Neria grants the next unit permission")
 	ck(v._legal_targets(0,0).has(LEFT) and not v._legal_targets(0,0).has(RIGHT), "only controlled fields and their free slots light up")
 	await settle(v)

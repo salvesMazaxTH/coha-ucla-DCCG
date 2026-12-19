@@ -7,6 +7,7 @@ const RESERVE := FieldModifiers.RESERVE
 const CAPACITY := FieldModifiers.CAPACITY
 const CHECKPOINT_ROUNDS := [4, 6, 8, 10, 12]
 const STARS_TO_WIN := 3
+const SWEEP_EARLIEST_ROUND := 6
 
 static func totals(board: Dictionary, effects: Array = [], multiplied := true) -> Array:
 	var result := [[0, 0], [0, 0], [0, 0]]
@@ -42,6 +43,14 @@ static func _leading_seat(front_totals: Array) -> int:
 	var controlled := fields_controlled(front_totals)
 	return -1 if controlled[0] == controlled[1] else (0 if controlled[0] > controlled[1] else 1)
 
+## Called with field scores after checkpoint-only modifiers, not the raw HUD totals.
+static func checkpoint_award(stars: Array, round_number: int, scorer: int, front_totals: Array) -> int:
+	if scorer < 0:
+		return 0
+	if round_number >= SWEEP_EARLIEST_ROUND and int(stars[scorer]) == 1 and fields_controlled(front_totals)[scorer] == FRONT_COUNT:
+		return 2
+	return 1
+
 static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Array = [], active_seat := -1, skipped: Array = [], star_blocked_seats: Array = []) -> Dictionary:
 	var front_totals := totals(board, effects)
 	var raw_totals := totals(board, effects, false)
@@ -49,6 +58,7 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 	var units := board.duplicate(true)
 	var winner := -1
 	var scorer := -1
+	var awarded := 0
 	var round_ends := turn >= 2 and turn % 2 == 0
 	var round_number := (turn >> 1) if round_ends else 0
 	var checkpoint: bool = round_number in CHECKPOINT_ROUNDS and round_number not in skipped
@@ -67,7 +77,8 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 		var leader := _leading_seat(front_totals)
 		if leader >= 0 and leader not in star_blocked_seats:
 			scorer = leader
-			counters[scorer] += 1
+			awarded = checkpoint_award(counters, round_number, scorer, front_totals)
+			counters[scorer] += awarded
 		if scorer >= 0 and int(counters[scorer]) >= STARS_TO_WIN:
 			winner = scorer
 	if final_round and winner < 0:
@@ -102,12 +113,19 @@ static func settle(board: Dictionary, stars: Array, turn: int = 0, effects: Arra
 		if round_ends and live.has("temporary_power"):
 			unit["power"] = int(unit.power) - int(live.temporary_power)
 			live.erase("temporary_power")
-	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "checkpoint": checkpoint, "totals": front_totals, "raw_totals":raw_totals, "tiebreak_power":tiebreak_power}
+	return {"board": units, "stars": counters, "winner": winner, "scorer": scorer, "awarded": awarded, "checkpoint": checkpoint, "totals": front_totals, "raw_totals":raw_totals, "tiebreak_power":tiebreak_power}
 
 ## Direct deployment checks control before paying and before the incoming Power exists.
 static func direct_deploy_fields(board: Dictionary, seat: int, deploy_rule: String, effects: Array = []) -> Array[int]:
 	var zones: Array[int] = []
-	if seat not in [0, 1] or deploy_rule not in ["own_control", "enemy_control"]:
+	if seat not in [0, 1]:
+		return zones
+	if deploy_rule == "ally_present":
+		for slot: Vector3i in board:
+			if slot.x == seat and slot.y in range(FRONT_COUNT) and slot.y not in zones:
+				zones.append(slot.y)
+		return zones
+	if deploy_rule not in ["own_control", "enemy_control"]:
 		return zones
 	var control_side := seat if deploy_rule == "own_control" else 1 - seat
 	var score := totals(board, effects)

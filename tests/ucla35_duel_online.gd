@@ -23,21 +23,22 @@ func run() -> void:
 	var body := CardDB.card("sineiro_sem_pressa")
 	authority.set_card_at(active,0,0,body,3,{"summoning_sick":false})
 	authority.set_card_at(defender,0,0,body,4,{"summoning_sick":false})
-	authority.set_card_at(defender,0,4,body,2,{"summoning_sick":false})
+	authority.set_card_at(defender,0,1,body,2,{"summoning_sick":false})
+	authority.set_card_at(defender,0,4,body,6,{"summoning_sick":false})
 	_send_state(_rooms[room.code],active)
 	_send_state(_rooms[room.code],defender)
 	var state := [Wire.decode((await _rx(0,"state35")).payload), Wire.decode((await _rx(1,"state35")).payload)]
 	_tx(active,{"t":"act35","rev":state[active].rev,"a":"duel","source":[0,0,0]})
 	state = [Wire.decode((await _rx(0,"state35")).payload), Wire.decode((await _rx(1,"state35")).payload)]
 	ck(state[defender].pending.get("duel",false) and state[defender].pending.source == Vector3i(0,0,0) and state[defender].pending.origin == Vector3i(1,0,0) and not state[active].pending.has("duel"),"remote player sees local blocker prompt and opponent sees waiting")
-	_tx(defender,{"t":"act35","rev":state[defender].rev,"a":"duel_block","target":[0,0,4]})
+	_tx(defender,{"t":"act35","rev":state[defender].rev,"a":"duel_block","target":[0,0,1]})
 	state = [Wire.decode((await _rx(0,"state35")).payload), Wire.decode((await _rx(1,"state35")).payload)]
 	var attacker := Vector3i(0,0,0)
 	var original := Vector3i(1,0,0)
-	var blocker := Vector3i(1,0,4)
+	var blocker := Vector3i(1,0,1)
 	ck(state[active].board[attacker].damage == 2 and state[active].board[attacker].live.exhausted and state[active].board[original].damage == 0 and not state[active].board.has(blocker),"authority resolves simultaneous damage against actual blocker, not original target")
 	var visual: Array = state[defender].spell_fx.filter(func(fx): return fx.get("trigger") == "battlefield_duel")
-	ck(visual.size() == 1 and visual.front().source == Vector3i(1,0,0) and visual.front().targets == [Vector3i(0,0,0),Vector3i(0,0,4)],"native duel replay payload broadcasts both exact blocker and initial target")
+	ck(visual.size() == 1 and visual.front().source == Vector3i(1,0,0) and visual.front().targets == [Vector3i(0,0,0),Vector3i(0,0,1)],"native duel replay payload broadcasts both exact blocker and initial target")
 	ck(state[active].duel_turn == state[active].turn and state[active].stack.is_empty() and state[active].pending.is_empty(),"after blocking, no spell window or leftover choice")
 	for peer in peers:
 		peer.close()

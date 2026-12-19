@@ -8,6 +8,12 @@ var _pressed := -1
 var _press_point := Vector2.ZERO
 var _dragging := false
 var _preview_power := false
+var touch_layout := false
+var _touch_id := -1
+var _touch_serial := 0
+var _touch_inspected := false
+const HOLD_SECONDS := 0.40
+const TOUCH_SLOP := 14.0
 const HandCard := preload("res://scripts/ucla35/board_card_view.gd")
 const CARD_WIDTH := 104.0
 const CARD_HEIGHT := 147.0
@@ -52,14 +58,17 @@ func show_hand(card_ids: Array, power_bonuses: Dictionary = {}, cost_overrides: 
 		add_child(card)
 		_cards.append(card)
 	_resting.clear()
+	var face := Vector2(148, 209) if touch_layout else Vector2(CARD_WIDTH, CARD_HEIGHT)
+	var step := face.x * 0.78 if touch_layout else WIDTH_STEP
+	var shown := 0.75 if touch_layout else VISIBLE_SHARE
 	for index in count:
 		var card := _cards[index]
 		var k := index - (count - 1) * 0.5
-		var angle := deg_to_rad(k * 4.5)
-		var pos := Vector2(size.x * 0.5 + k * WIDTH_STEP - CARD_WIDTH * 0.5, size.y - CARD_HEIGHT * VISIBLE_SHARE + k * k * 1.2)
-		card.custom_minimum_size = Vector2(CARD_WIDTH, CARD_HEIGHT)
-		card.size = Vector2(CARD_WIDTH, CARD_HEIGHT)
-		card.pivot_offset = Vector2(CARD_WIDTH * 0.5, CARD_HEIGHT * 0.78)
+		var angle := deg_to_rad(k * (3.0 if touch_layout else 4.5))
+		var pos := Vector2(size.x * 0.5 + k * step - face.x * 0.5, size.y - face.y * shown + k * k * 1.2)
+		card.custom_minimum_size = face
+		card.size = face
+		card.pivot_offset = face * Vector2(0.5, 0.78)
 		card.position = pos
 		card.rotation = angle
 		card.scale = Vector2.ONE
@@ -120,7 +129,56 @@ func _end_pointer(point: Vector2) -> void:
 	else:
 		_on_card_inspected(index)
 
+func _touch_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			if _touch_id >= 0 or not interaction_enabled or _index_at(event.position) < 0:
+				return
+			_touch_id = event.index
+			_touch_serial += 1
+			_touch_inspected = false
+			_begin_pointer(event.position)
+			var serial := _touch_serial
+			var index := _pressed
+			var id := String(_ids[index])
+			get_tree().create_timer(HOLD_SECONDS).timeout.connect(func():
+				if serial != _touch_serial or _touch_id < 0 or _dragging or _pressed != index or not interaction_enabled or not is_visible_in_tree():
+					return
+				if index >= _ids.size() or String(_ids[index]) != id:
+					return
+				_touch_inspected = true
+				_pressed = -1
+				_on_card_inspected(index))
+		elif event.index == _touch_id:
+			_touch_id = -1
+			_touch_serial += 1
+			get_viewport().set_input_as_handled()
+			if not _touch_inspected and not event.canceled and interaction_enabled:
+				_end_pointer(event.position)
+			else:
+				_pressed = -1
+				_dragging = false
+	elif event is InputEventScreenDrag and event.index == _touch_id:
+		get_viewport().set_input_as_handled()
+		if _touch_inspected or not interaction_enabled or _pressed < 0:
+			return
+		if event.position.distance_to(_press_point) > TOUCH_SLOP:
+			_touch_serial += 1
+			if _pressed in _playable:
+				_dragging = true
+			else:
+				_pressed = -1
+		if _dragging:
+			card_dragged.emit(_pressed, event.position)
+
 func _input(event: InputEvent) -> void:
+	if touch_layout:
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			if is_visible_in_tree():
+				_touch_input(event)
+			return
+		if (event is InputEventMouseButton or event is InputEventMouseMotion) and event.device == InputEvent.DEVICE_ID_EMULATION:
+			return
 	if not interaction_enabled or not is_visible_in_tree() or _cards.is_empty():
 		return
 	if event is InputEventMouseMotion or event is InputEventScreenDrag:
@@ -179,8 +237,8 @@ func _set_hover(index: int, animate := true) -> void:
 			# Keep the center of the resting face fixed horizontally while it straightens.
 			var pivot := card.pivot_offset
 			var rest_center := pos + pivot + (card.size * 0.5 - pivot).rotated(float(idle.rotation))
-			var x := rest_center.x - CARD_WIDTH * magnification * 0.5
-			pos = Vector2(x, size.y - CARD_HEIGHT * magnification - 5.0) + pivot * (magnification - 1.0)
+			var x := rest_center.x - card.size.x * magnification * 0.5
+			pos = Vector2(x, size.y - card.size.y * magnification - 5.0) + pivot * (magnification - 1.0)
 		if animate:
 			_motion.tween_property(card, "position", pos, 0.14)
 			_motion.tween_property(card, "rotation", angle, 0.14)

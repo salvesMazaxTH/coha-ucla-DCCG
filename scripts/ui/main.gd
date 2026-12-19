@@ -580,11 +580,12 @@ func _ucla35_start_round(first_seat: int) -> void:
 	var back := make_button("SAIR DA MESA", func(): _ucla35_leave_board(false))
 	back.position = Vector2(48, 952)
 	back.size = Vector2(196, 48)
-	board._canvas.add_child(back)
-	var fullscreen := make_button("Tela cheia (F11)", toggle_fullscreen)
-	fullscreen.position = Vector2(48, 1005)
-	fullscreen.size = Vector2(238, 43)
-	board._canvas.add_child(fullscreen)
+	board.attach_exit_button(back)
+	if not board._use_mobile_table():
+		var fullscreen := make_button("Tela cheia (F11)", toggle_fullscreen)
+		fullscreen.position = Vector2(48, 1005)
+		fullscreen.size = Vector2(238, 43)
+		board._canvas.add_child(fullscreen)
 	Sfx.play("card_shuffle")
 	Music.play_match()
 

@@ -12,22 +12,12 @@
     "trevas"
   ],
   "cost": 4,
-  "atk": 5,
-  "hp": 5,
   "keywords": [
-    "toque_letal",
-    "repulsao:1",
-    "inerte"
+    "repulsao:1"
   ],
   "art": "natureza/varkhess_o_implacavel.png",
-  "effects": [
-    {
-      "trigger": "constante",
-      "action": "inert_combat_override",
-      "ally_atk_at_least": 5
-    }
-  ],
-  "text": "Constante: enquanto você controlar outra criatura com Ataque 5 ou mais, esta criatura pode atacar e bloquear apesar de Inerte.",
+  "text": "Repulsão 1.\nConstante: esta criatura não pode iniciar nem interceptar duelos.",
   "flavor": "Onde seu séquito finca raízes, a própria morte obedece à estação.",
-  "unreleased": true
+  "power": 6,
+  "ucla35_duel_role_lock": true
 }
