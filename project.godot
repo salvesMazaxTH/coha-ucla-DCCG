@@ -5,8 +5,8 @@ config_version=5
 [application]
 
 config/name="UCLA 3.5"
-config/version="0.6"
-config/ucla35_android_version_code=47
+config/version="0.7"
+config/ucla35_android_version_code=48
 run/main_scene="res://scenes/ucla35_frontend.tscn"
 config/features=PackedStringArray("4.7")
 config/icon="res://icon.png"
