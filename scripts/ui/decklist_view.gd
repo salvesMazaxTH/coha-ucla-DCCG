@@ -13,7 +13,7 @@ const WINDOW_HEIGHT := 940.0
 const WINDOW_MARGIN := 28.0
 const ROW_GAP := 10.0
 const COLUMN_COUNT := 2
-const CURVE_MAX_COST := 7 ## costs above this are counted in the last bar ("7+")
+const CURVE_MAX_COST := 7 ## costs above this are counted in the last bar
 const CURVE_BAR_WIDTH := 34.0
 const CURVE_HEIGHT := 92.0
 
@@ -214,9 +214,12 @@ func _draw_curve(canvas: Control, counts: Array, accent: Color) -> void:
 			canvas.draw_rect(Rect2(bar.position, Vector2(bar.size.x, 3.0)), accent.lightened(0.5))
 			canvas.draw_string(font, Vector2(left, bar.position.y - 4.0), str(counts[slot]), HORIZONTAL_ALIGNMENT_CENTER,
 					CURVE_BAR_WIDTH, 15, UITheme.TEXT)
-		var cost_text := "%d+" % slot if slot == CURVE_MAX_COST else str(slot)
-		canvas.draw_string(font, Vector2(left, 22.0 + CURVE_HEIGHT + 20.0), cost_text, HORIZONTAL_ALIGNMENT_CENTER,
+		var last := slot == CURVE_MAX_COST
+		canvas.draw_string(font, Vector2(left, 22.0 + CURVE_HEIGHT + (12.0 if last else 20.0)), str(slot), HORIZONTAL_ALIGNMENT_CENTER,
 				CURVE_BAR_WIDTH, 17, UITheme.TEXT_DIM)
+		if last:
+			canvas.draw_string(font, Vector2(left, 22.0 + CURVE_HEIGHT + 22.0), "ou mais", HORIZONTAL_ALIGNMENT_CENTER,
+					CURVE_BAR_WIDTH, 9, UITheme.TEXT_DIM)
 	canvas.draw_line(Vector2(15, 22.0 + CURVE_HEIGHT), Vector2(canvas.size.x - 15, 22.0 + CURVE_HEIGHT), Color(UITheme.GOLD, 0.5), 2.0)
 
 func _divider() -> Control:

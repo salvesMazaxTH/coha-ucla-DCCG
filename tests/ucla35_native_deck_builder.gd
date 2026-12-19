@@ -37,6 +37,28 @@ func run() -> void:
 	check(not builder.catalog.facet_values.property.has("Encarnação de Líder") and builder._pool.has("ilva_irma_dos_tigres") and not builder._pool.has("tigre_do_capim_alto"), "only relevant filters and released playable cards")
 	for id: String in ["negacao_de_neraqa", "veto_do_limiar"]:
 		check(builder._pool.has(id) and not builder._outside_deck_domain(id), "released Fluxo instant appears in deck builder: " + id)
+	var signature := {
+		"card_id": "acolito_do_canto_baixo", "inst": {}, "face_down": false, "face_size": CardView.BASE,
+		"cost_override": -1, "snowball_level": 0, "text_bonuses": {}, "ucla35_stat_badges": true,
+	}
+	var painter := CardView.new()
+	painter.prepare_photo_painter(signature, 0.0, CardView.BASE.y)
+	check(painter.ucla35_stat_badges, "offscreen catalog painter keeps the same UCLA35 badge renderer")
+	signature.erase("ucla35_stat_badges")
+	painter.prepare_photo_painter(signature, 0.0, CardView.BASE.y)
+	check(not painter.ucla35_stat_badges, "legacy card photos keep legacy badges")
+	painter.free()
+	var outputs := OS.get_cmdline_user_args()
+	if not outputs.is_empty() and DisplayServer.get_name() != "headless":
+		var baked := false
+		for frame in 240:
+			await process_frame
+			baked = builder._card_flow.find_children("*","Control",true,false).any(func(card): return card is CardView and card._photo_in_use != null and card._photo_in_use.is_ready())
+			if baked:
+				break
+		await RenderingServer.frame_post_draw
+		check(baked, "capture waits for the actual baked catalog portrait")
+		check(root.get_texture().get_image().save_png(outputs[0]) == OK, "captured the native catalog after baking")
 	for card: String in Decks.data.farol.cards:
 		builder._add_card(card)
 	var first: String = Decks.data.farol.cards[0]

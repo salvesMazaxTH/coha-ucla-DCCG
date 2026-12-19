@@ -48,7 +48,7 @@ const BAD := Color("#e8484a")
 const BANNED_MESSAGE := "Este Líder está BANIDO: só pode ser usado no modo de desenvolvimento."
 const BANNED_CARD_MESSAGE := "Esta carta está BANIDA: só pode ser usada no modo de desenvolvimento."
 const INFO := Color("#6aa7e8")
-const CURVE_SLOTS := 8 ## costs 0..6 and "7+"
+const CURVE_SLOTS := 8 ## costs 0..6 and 7 or more
 
 var store: DeckStore
 var catalog: CardCatalog
@@ -1140,12 +1140,22 @@ func _build_banner() -> Control:
 	if cloud:
 		texts.add_child(_lbl("Conta Google: %s" % store.account_name(), 20, GOOD))
 		texts.add_child(_lbl("24 espaços exclusivos do UCLA 3.5. Seus decks do UCLA 1 não aparecem aqui." if ucla35_mode else "Seus decks ficam salvos na nuvem e acompanham você em qualquer aparelho.", 16, UITheme.TEXT_DIM, "body"))
-		var local_count := store.local_decks().size()
+		var local_count: int = store.pending_local_imports().size() if ucla35_mode else store.local_decks().size()
 		if local_count > 0:
 			var import := _btn(("%s %d DECK%s DESTE DISPOSITIVO" % ["COPIAR" if ucla35_mode else "IMPORTAR", local_count, "" if local_count == 1 else "S"]), func():
 				_toast("Importando seus decks para a conta…", INFO)
 				store.import_local_decks(), true)
-			row.add_child(import)
+			if ucla35_mode:
+				var actions := VBoxContainer.new()
+				row.add_child(actions)
+				actions.add_child(import)
+				var dismiss := _btn("OCULTAR AVISO", func(): store.dismiss_local_imports(), false, 14)
+				dismiss.tooltip_text = "Oculta o aviso nesta conta e neste dispositivo. Não exclui decks."
+				dismiss.disabled = store.busy
+				import.disabled = store.busy
+				actions.add_child(dismiss)
+			else:
+				row.add_child(import)
 	else:
 		texts.add_child(_lbl("Modo convidado", 20, WARN))
 		texts.add_child(
@@ -2416,7 +2426,7 @@ func _draw_curve() -> void:
 	var font := UITheme.font("bold")
 	var width := _curve.size.x - 20.0
 	var slot_w := width / CURVE_SLOTS
-	var baseline := 70.0
+	var baseline := minf(70.0, _curve.size.y - 27.0)
 	var tallest := 1
 	for count in _curve_counts:
 		tallest = maxi(tallest, int(count))
@@ -2437,8 +2447,10 @@ func _draw_curve() -> void:
 				14,
 				UITheme.TEXT,
 			)
-		var caption := "%d+" % slot if slot == CURVE_SLOTS - 1 else str(slot)
-		_curve.draw_string(font, Vector2(left, baseline + 18.0), caption, HORIZONTAL_ALIGNMENT_CENTER, slot_w, 15, UITheme.TEXT_DIM)
+		var last := slot == CURVE_SLOTS - 1
+		_curve.draw_string(font, Vector2(left, baseline + (13.0 if last else 18.0)), str(slot), HORIZONTAL_ALIGNMENT_CENTER, slot_w, 15, UITheme.TEXT_DIM)
+		if last:
+			_curve.draw_string(font, Vector2(left, baseline + 24.0), "ou mais", HORIZONTAL_ALIGNMENT_CENTER, slot_w, 10, UITheme.TEXT_DIM)
 	_curve.draw_line(Vector2(10, baseline), Vector2(_curve.size.x - 10, baseline), Color(UITheme.GOLD, 0.5), 2.0)
 	_curve.draw_string(font, Vector2(10, 12), "CURVA DE CUSTO", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(UITheme.GOLD, 0.7))
 
@@ -3001,7 +3013,7 @@ func _coach_notes() -> Array[Dictionary]:
 			if _assistant_focus == "late":
 				if late_threats < 3:
 					notes.append({
-						"text": ("Você escolheu vencer no fim de jogo, mas há só %d criaturas grandes (custo 6+). "
+						"text": ("Você escolheu vencer no fim de jogo, mas há só %d criaturas grandes (custo 6 ou mais). "
 							+ "Inclua mais finalizadores para transformar o controle da mesa em vitória.") % late_threats,
 						"color": BAD,
 						"tag": "GRAVE",

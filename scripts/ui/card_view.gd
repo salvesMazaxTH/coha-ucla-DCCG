@@ -424,6 +424,9 @@ const BADGES := {
 	"pacifista": Color("#f3f5ed"),
 	"rompante": Color("#ff987c"),
 	"mobilidade": Color("#a8e5f3"),
+	"inalcancavel": Color("#ffd878"),
+	"reforco": Color("#ffd27a"),
+	"infiltracao": Color("#ffd27a"),
 	"rapidez": Color("#8eece4"),
 	"prontidao": Color("#ffd27a"),
 	"intimidacao": Color("#ffa24d"),
@@ -827,6 +830,7 @@ func prepare_photo_painter(signature: Dictionary, padding: float, slot_height: f
 	text_bonuses = signature["text_bonuses"]
 	commander_rules = bool(signature.get("commander_rules", false))
 	battlefield_stats_only = bool(signature.get("battlefield_stats_only", false))
+	ucla35_stat_badges = bool(signature.get("ucla35_stat_badges", false))
 	_painting_photo = true
 	_photo_padding = padding
 	_photo_slot_height = slot_height
@@ -3095,6 +3099,18 @@ func _kw_badge(kw: String, c: Vector2, r: float, s: float, amount: int = 0) -> v
 		"escudo":
 			draw_colored_polygon(_shape("shield", c, g * 0.94), lit)
 			draw_colored_polygon(_shape("shield", c, g * 0.66), col.darkened(0.40))
+		"reforco":
+			draw_colored_polygon(_shape("shield", c, g * 0.88), col.darkened(0.36))
+			draw_line(c + Vector2(-0.5, -0.06) * g, c + Vector2(0.5, -0.06) * g, lit, 1.5 * s, true)
+			draw_line(c + Vector2(0, -0.56) * g, c + Vector2(0, 0.44) * g, lit, 1.5 * s, true)
+		"infiltracao":
+			draw_polyline(_unit_pts(c, g, [[-0.12, -0.68], [0.64, -0.68], [0.64, 0.68], [-0.12, 0.68]]), lit, 1.25 * s, true)
+			draw_polyline(_unit_pts(c, g, [[-0.82, 0.14], [-0.42, 0.14], [0.22, -0.20], [-0.20, -0.30]]), lit, 1.35 * s, true)
+			draw_line(c + Vector2(0.22, -0.20) * g, c + Vector2(0.10, 0.22) * g, lit, 1.35 * s, true)
+		"inalcancavel":
+			draw_arc(c, g * 0.70, -PI * 0.72, PI * 0.72, 16, lit, 1.25 * s, true)
+			draw_polyline(_unit_pts(c, g, [[-0.76, 0.55], [0.15, -0.36], [0.43, -0.36]]), lit, 1.45 * s, true)
+			draw_line(c + Vector2(-0.45, -0.57) * g, c + Vector2(0.53, 0.54) * g, lit, 1.6 * s, true)
 		"mobilidade":
 			draw_polyline(_unit_pts(c, g, [[-0.74, -0.27], [0.68, -0.27], [0.35, -0.60]]), lit, 1.35 * s, true)
 			draw_polyline(_unit_pts(c, g, [[0.74, 0.27], [-0.68, 0.27], [-0.35, 0.60]]), lit, 1.35 * s, true)

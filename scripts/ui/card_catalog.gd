@@ -549,8 +549,9 @@ class FoldingHeader extends Button:
 ## A toggle for one cost; the last one stands for "that cost or more".
 func _cost_button(cost: int) -> CostOrb:
 	var orb := CostOrb.new()
-	orb.label = "%d+" % cost if cost == COST_BUTTON_LAST else str(cost)
-	orb.tooltip_text = "Custo %s" % orb.label
+	orb.label = str(cost)
+	orb.or_more = cost == COST_BUTTON_LAST
+	orb.tooltip_text = "Custo %s ou mais" % orb.label if orb.or_more else "Custo %s" % orb.label
 	orb.toggled.connect(func(pressed: bool):
 		if pressed:
 			selected_costs[cost] = true
@@ -588,6 +589,7 @@ class SpeedIcon extends Control:
 class CostOrb extends Control:
 	signal toggled(pressed: bool)
 	var label := ""
+	var or_more := false
 	var pressed := false
 	var _hovered := false
 
@@ -618,7 +620,11 @@ class CostOrb extends Control:
 		var radius := minf(size.x, size.y) / 2 / 1.083
 		var base := CardView.COST_COL
 		var body := base if pressed else base.darkened(0.28 if _hovered else 0.48)
-		CardView.draw_gem(self, "orb", center, radius, body, label, Color.WHITE, 1.0, 2, true)
+		CardView.draw_gem(self, "orb", center, radius, body, "" if or_more else label, Color.WHITE, 1.0, 2, true)
+		if or_more:
+			var font := UITheme.font("bold")
+			draw_string(font, Vector2(0, center.y - 2), label, HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Color.WHITE)
+			draw_string(font, Vector2(0, center.y + 9), "ou mais", HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, Color.WHITE)
 		if pressed:
 			draw_arc(center, radius * 1.2, 0, TAU, 40, base.lightened(0.63), 2.0, true)
 

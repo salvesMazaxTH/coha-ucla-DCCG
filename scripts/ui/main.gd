@@ -618,10 +618,7 @@ func _handle_online35(m: Dictionary) -> bool:
 				board.position = -position
 				board.size = get_viewport().get_visible_rect().size
 				board.leave_after_result.connect(_ucla35_online_result)
-				var leave := make_button("CONCEDER", _ucla35_online_concede)
-				leave.position = Vector2(48, 952)
-				leave.size = Vector2(196, 48)
-				board._canvas.add_child(leave)
+				board.checkpoint_presentation_finished.connect(_ucla35_sync_online_result)
 				layer.hide()
 				bg.hide()
 				if is_instance_valid(motes):
@@ -651,7 +648,7 @@ func _handle_online35(m: Dictionary) -> bool:
 	return false
 
 func _ucla35_sync_online_result() -> void:
-	if not is_instance_valid(_ucla35_board) or _ucla35_online_series.is_empty():
+	if not is_instance_valid(_ucla35_board) or _ucla35_online_series.is_empty() or _ucla35_board._checkpoint_presenting:
 		return
 	for _attempt in 30:
 		if not is_instance_valid(_ucla35_board) or _ucla35_board._winner < 0:
@@ -693,22 +690,6 @@ func _ucla35_sync_online_result() -> void:
 				button.disabled = false
 			return
 		await get_tree().create_timer(0.06).timeout
-
-func _ucla35_online_concede() -> void:
-	if not is_instance_valid(_ucla35_board) or _ucla35_board._winner >= 0:
-		return
-	var ask := ConfirmationDialog.new()
-	ask.title = "Conceder partida"
-	ask.dialog_text = "Quer conceder esta partida?"
-	ask.ok_button_text = "Conceder"
-	ask.cancel_button_text = "Voltar"
-	_ucla35_board.add_child(ask)
-	ask.confirmed.connect(func():
-		if is_instance_valid(_ucla35_board):
-			_ucla35_board._submit_online("concede")
-		ask.queue_free())
-	ask.canceled.connect(ask.queue_free)
-	ask.popup_centered()
 
 func _ucla35_online_result() -> void:
 	if not _ucla35_online_series.is_empty() and int(_ucla35_online_series.get("winner",-1)) < 0:
@@ -5417,7 +5398,7 @@ func _action_buttons() -> Array:
 					for uid in short_blocks:
 						var minimum := combat.individual_blocker_minimum(g.find_unit(uid))
 						if minimum > 0:
-							confirm_blocks.text = "INCLUA UMA BLOQUEADORA COM %d+ ATQ" % minimum
+							confirm_blocks.text = "INCLUA UMA BLOQUEADORA COM %d OU MAIS DE ATQ" % minimum
 							confirm_blocks.tooltip_text = "Essa exigência é individual: não vale somar Ataque de bloqueadoras menores."
 							break
 				out.append(confirm_blocks)
@@ -6891,7 +6872,7 @@ func _combat_tags(v: CardView, unit: Card) -> void:
 		var short := combat.intimidation_shortfall(unit, combat.block_assignments.get(unit.uid, [])) > 0
 		_tag(
 			v,
-			"INTIM • 1 COM 4+ ATQ" if combat.individual_blocker_minimum(unit) > 0 else \
+			"INTIM • 1 COM 4 OU MAIS DE ATQ" if combat.individual_blocker_minimum(unit) > 0 else \
 				"INTIM %d/%d" % [combat.block_atk_total(unit.uid), CombatSystem.INTIMIDATE_ATK_TOTAL],
 			TARGET if short else OK,
 		)
