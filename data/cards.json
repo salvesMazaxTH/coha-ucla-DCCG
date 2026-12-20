@@ -431,7 +431,7 @@
     },
     "provocacao": {
       "name": "Provocação",
-      "text": "Desvirada e apta a bloquear, intercepta os atacantes inimigos. A Provocação mais antiga tem preferência."
+      "text": "Desvirada e apta a bloquear, intercepta os atacantes inimigos. A Provocação mais antiga tem preferência. Atordoar após a confirmação não desfaz o bloqueio."
     },
     "escudo": {
       "name": "Escudo",

@@ -540,10 +540,26 @@ func _build_default_assignments() -> void:
 				_life_power_at_assignment[attacker.uid] = power
 
 
+## Atordoamento prevents a new block, not one already confirmed. Preserve the original target
+## for this attacker while it remains alive and on the defending side. Lethal damage still hands
+## off to the next ready Provocação, including between attackers in the same damage wave.
+func _committed_or_ready_provocation(attacker_uid: int, defender: int) -> Card:
+	var assigned: Array = block_assignments.get(attacker_uid, [])
+	if provocation_attackers.has(attacker_uid) and not assigned.is_empty():
+		var first := game.find_unit(int(assigned[0]))
+		if first != null and first.owner == defender and first.is_stunned() \
+				and game.hp_left(first) > 0 and game.has_kw(first, "provocacao") \
+				and not first.exhausted and not first.is_frozen() \
+				and (not game.has_kw(first, "inerte") or game.inert_combat_override_active(first)) \
+				and not game.has_kw(first, "obsessao"):
+			return first
+	return oldest_ready_provocation(defender, individual_blocker_minimum(game.find_unit(attacker_uid)))
+
+
 ## A response may remove or exhaust the current interceptor before damage. Recheck priority now.
 func _refresh_provocation_interception(attacker_uid: int) -> bool:
 	var defender := game.opponent(game.active)
-	var protector := oldest_ready_provocation(defender, individual_blocker_minimum(game.find_unit(attacker_uid)))
+	var protector := _committed_or_ready_provocation(attacker_uid, defender)
 	var current: Array = block_assignments.get(attacker_uid, [])
 	if protector != null:
 		provocation_attackers[attacker_uid] = true
@@ -755,7 +771,7 @@ func _strike_at(step: int, second := false) -> void:
 				break
 		var declared_blockers := live_blockers.duplicate()
 		if forced_interception:
-			var protector := oldest_ready_provocation(defending_player, individual_blocker_minimum(attacker))
+			var protector := _committed_or_ready_provocation(int(attacker_uid), defending_player)
 			live_blockers.clear()
 			if protector != null:
 				live_blockers.append(protector)

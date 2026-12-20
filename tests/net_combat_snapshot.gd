@@ -51,26 +51,27 @@ func _run() -> void:
 		{"t": "act", "a": "confirm_damage"},
 		{"t": "act", "a": "stop", "own": false, "step": "draw", "on": false},
 	], "packet args including unassign order and trample target")
-	_check_forced_interception()
+	_check_forced_interception("scamarlate_violeta", "maria_helena", 0)
+	_check_forced_interception("tigre_do_capim_alto", "tutu", 1)
 	print("net combat snapshot: ", failures, " failures")
 	quit(failures)
 
 ## The defender's own UI must see that this was forced by Provocation, even after reconnecting.
-func _check_forced_interception() -> void:
+func _check_forced_interception(attacker_id: String, forced_id: String, blocker_atk: int) -> void:
 	var g := GameState.new("fogo", "agua", 41)
 	g.mulligan(0, [])
 	g.mulligan(1, [])
 	g.phase = "combat"
-	var attacker := Card.new(g._uid(), "scamarlate_violeta", 0, "board")
+	var attacker := Card.new(g._uid(), attacker_id, 0, "board")
 	attacker.enter_board(false)
 	g.players[0]["board"].append(attacker)
-	var saint := Card.new(g._uid(), "maria_helena", 1, "board")
+	var saint := Card.new(g._uid(), forced_id, 1, "board")
 	saint.enter_board(false)
 	g.players[1]["board"].append(saint)
 	var c := g.combat_system()
 	c.declared_attackers = [attacker.uid]
 	c.start_blockers()
-	check(c.block_assignments.get(attacker.uid, []) == [saint.uid] and g.atk_of(saint) == 0, "Santa is forced to block a flying Intimidacao attacker at zero ATK")
+	check(c.block_assignments.get(attacker.uid, []) == [saint.uid] and g.atk_of(saint) == blocker_atk, "%s is forced to block %s with low ATK" % [forced_id, attacker_id])
 	var rs := RemoteState.new()
 	rs.seat = 1
 	var outgoing: Array[Dictionary] = []
@@ -85,7 +86,8 @@ func _check_forced_interception() -> void:
 	# A later snapshot without the exemption must clear stale markers. Two voluntary ATK
 	# still do not satisfy the same attacker, and no older marker may bypass that rule.
 	c.provocation_attackers.clear()
-	var voluntary := Card.new(g._uid(), "draco_lanca_aerea", 1, "board")
+	var voluntary_id := "dragaozinho_flamejante" if attacker_id == "tigre_do_capim_alto" else "draco_lanca_aerea"
+	var voluntary := Card.new(g._uid(), voluntary_id, 1, "board")
 	voluntary.enter_board(false)
 	g.players[1]["board"].append(voluntary)
 	c.declared_attackers = [attacker.uid]

@@ -307,11 +307,41 @@ func _provocation_response_replacements() -> void:
 		g.stack_system().pass_once()
 		g.stack_system().pass_once()
 		var ordered := c.blocker_order_for(attacker.uid)
-		_check(not ordered.is_empty() and ordered[0] == replacement.uid, "Provocação: próximo interceptor vem na frente após %s" % removal)
+		var holds: bool = removal == "stunned"
+		var expected := old if holds else replacement
+		_check(not ordered.is_empty() and ordered[0] == expected.uid, "Provocacao: interceptor correto apos %s" % removal)
 		if g.window == "damage_assignment":
 			c.confirm_damage_assignments(p)
-		_check(c.damage_dealt and replacement.damage == 5 and attacker.damage == 3,
-			"Provocação: apenas o novo interceptor participa da troca após %s" % removal)
+		_check(c.damage_dealt and expected.damage == 5 and attacker.damage == (2 if holds else 3),
+			"Provocacao: apenas o interceptor esperado participa da troca apos %s" % removal)
+
+
+func _jack_veyr_does_not_chain_provocation() -> void:
+	for prestunned in [false, true]:
+		var g := _game()
+		var p := g.active
+		var q := g.opponent(p)
+		var jack := _existing_unit(g, "jack_veyr", p)
+		var front := _unit(g, "jack_wall_first", q, 2, 7, ["provocacao"])
+		var back := _unit(g, "jack_wall_second", q, 3, 7, ["provocacao"])
+		if prestunned:
+			front.add_stunned()
+		var expected := back if prestunned else front
+		var unused := front if prestunned else back
+		var life := int(g.players[q].leader_hp)
+		var c := g.combat_system()
+		_check(_declare(g, [jack]) and c.block_assignments.get(jack.uid) == [expected.uid], "Jack: only ready Provocacao is selected at declaration")
+		_check(c.confirm_blockers(q), "Jack: defender confirms the forced block")
+		for i in range(36):
+			if g.window == "end_combat":
+				break
+			if g.window == "damage_assignment" and g.stack.is_empty():
+				c.confirm_damage_assignments(p)
+			else:
+				g.stack_system().pass_once()
+		_check(c.damage_dealt and int(g.players[q].leader_hp) == life, "Jack: confirmed block prevents player damage")
+		_check(expected.stunned == 1 and expected.damage == 6 and unused.damage == 0 and unused.stunned == (1 if prestunned else 0),
+			"Jack: only the actual blocker takes the stun, 2 trigger damage and 4 combat damage")
 
 
 func _provocation_additional_blockers() -> void:
@@ -474,6 +504,7 @@ func _run() -> void:
 	_strike_timing()
 	_provocation_relay()
 	_provocation_response_replacements()
+	_jack_veyr_does_not_chain_provocation()
 	_provocation_additional_blockers()
 	_grand_commander_damage()
 	quit(1 if failures else 0)
