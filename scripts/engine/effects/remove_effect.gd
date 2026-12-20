@@ -82,6 +82,9 @@ func _destroy(context: EffectContext, target_uid: int) -> void:
 	var doomed := context.game.find_unit(target_uid)
 	if doomed == null:
 		return
+	var unit_state := String(raw.get("unit_state", ""))
+	if not unit_state.is_empty() and not GroupTarget.unit_has_state(context.game, doomed, unit_state, context.self_uid):
+		return
 	if max_target_cost >= 0 and int(doomed.data()["cost"]) > max_target_cost:
 		return
 	if banish_instead_domain != "" and CardDB.has_essence(doomed.data(), banish_instead_domain):

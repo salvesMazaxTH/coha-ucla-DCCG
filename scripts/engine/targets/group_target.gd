@@ -77,6 +77,8 @@ static func unit_has_state(game: GameState, unit: Card, state: String, source_ui
 			return unit.is_token()
 		"frozen":
 			return unit.is_frozen()
+		"stunned":
+			return unit.is_stunned()
 		"exhausted":
 			return unit.exhausted
 		"weaker_than_source":

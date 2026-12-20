@@ -2522,6 +2522,9 @@ func meets_unit_requirement(target_uid: int, spec: String, effects: Array, self_
 			return false
 		if effect.get("requires_shield", false) and (unit == null or not unit.shield or hp_left(unit) <= 0):
 			return false
+		var unit_state := String(effect.get("unit_state", ""))
+		if not unit_state.is_empty() and (unit == null or not GroupTarget.unit_has_state(self, unit, unit_state, self_uid)):
+			return false
 		if effect.get("requires_wounded", false) and (unit == null or unit.damage <= 0 or hp_left(unit) <= 0):
 			return false
 		if effect.get("requires_attacking", false) and (unit == null or not combat_system().declared_attackers.has(target_uid)):

@@ -1,0 +1,24 @@
+{
+  "name": "Segredo Sepultado",
+  "rarity": "uncommon",
+  "cost": 3,
+  "speed": "rapido",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "draw",
+      "target": "none",
+      "amount": 2
+    },
+    {
+      "trigger": "on_play",
+      "action": "discard_hand_pick",
+      "target": "none"
+    }
+  ],
+  "text": "Compra 2 cartas, depois descarta 1 carta à sua escolha.",
+  "set": 3,
+  "type": "spell",
+  "essence": "trevas",
+  "art": "trevas/segredo_sepultado.webp"
+}

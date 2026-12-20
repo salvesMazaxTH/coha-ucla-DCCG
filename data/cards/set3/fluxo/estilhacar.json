@@ -1,0 +1,20 @@
+{
+  "name": "Estilhaçar",
+  "rarity": "uncommon",
+  "element": "gelo",
+  "cost": 2,
+  "speed": "rapido",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "destroy",
+      "target": "enemy_unit",
+      "unit_state": "frozen"
+    }
+  ],
+  "text": "Destrói uma criatura inimiga Congelada à sua escolha.",
+  "set": 3,
+  "type": "spell",
+  "essence": "fluxo",
+  "art": "fluxo/estilhacar.webp"
+}

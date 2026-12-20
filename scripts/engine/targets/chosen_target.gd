@@ -16,7 +16,7 @@ func resolve(context: EffectContext, effect: Effect) -> Array:
 	if context.forced_target and pick != 0 and (pick < 0 or context.game.find_unit(pick) != null):
 		return [pick]
 	var targeted_trigger_counter := name == "enemy_stack" and bool(effect.raw.get("include_targeted_triggers", false))
-	var validation_effects := [effect.raw] if name == "ally_artifact" or targeted_trigger_counter or effect.action in ["destroy_enchantment", "sacrifice_pledge_pay", "sacrifice_pledge_match"] else []
+	var validation_effects := [effect.raw] if name == "ally_artifact" or targeted_trigger_counter or effect.raw.has("unit_state") or effect.action in ["destroy_enchantment", "sacrifice_pledge_pay", "sacrifice_pledge_match"] else []
 	if context.game.valid_targets(context.controller, name, context.self_uid, false, validation_effects).has(pick):
 		return [pick]
 	return []

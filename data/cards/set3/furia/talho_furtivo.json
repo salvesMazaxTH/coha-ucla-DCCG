@@ -1,0 +1,21 @@
+{
+  "name": "Talho Furtivo",
+  "rarity": "uncommon",
+  "element": "sangue",
+  "cost": 2,
+  "speed": "instantaneo",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "add_dot",
+      "dot": "sangramento",
+      "target": "enemy_unit",
+      "amount": 2
+    }
+  ],
+  "text": "Dá 2 marcadores de Sangramento a uma criatura inimiga à sua escolha.",
+  "set": 3,
+  "type": "spell",
+  "essence": "furia",
+  "art": "furia/talho_furtivo.webp"
+}
