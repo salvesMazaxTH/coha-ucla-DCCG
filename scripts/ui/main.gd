@@ -2156,16 +2156,16 @@ func _place_impulse_badge(v: CardView, counter: Dictionary) -> void:
 
 ## Ratios that used to share a line with the rules tag. Keep just the live numbers.
 func _place_progress_badge(v: CardView, text: String) -> void:
-	var badge := make_label(text, 14, Color("#dcf5ec"), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 2)
+	var badge := make_label(text, 20, Color("#e6fff6"), HORIZONTAL_ALIGNMENT_CENTER, "heavy", 2)
 	badge.name = &"BoardProgress"
 	badge.set_meta(TABLE_DECORATION, true)
 	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	badge.z_index = 13
-	var plate := UITheme.box(Color("#15202b"), 6, Color("#66889b"), 1)
-	plate.content_margin_left = 6
-	plate.content_margin_right = 6
-	plate.content_margin_top = 2
-	plate.content_margin_bottom = 2
+	var plate := UITheme.box(Color("#15202b"), 7, Color("#86a6b8"), 1)
+	plate.content_margin_left = 8
+	plate.content_margin_right = 8
+	plate.content_margin_top = 3
+	plate.content_margin_bottom = 3
 	badge.add_theme_stylebox_override("normal", plate)
 	v.add_child(badge)
 	badge.reset_size()

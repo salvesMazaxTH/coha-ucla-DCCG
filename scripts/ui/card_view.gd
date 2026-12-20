@@ -308,6 +308,9 @@ var _battlefield_stats: BattlefieldStatsBadge
 ## Live, non-interactive face layer. It never gets baked into an angled card photo.
 class BattlefieldStatsBadge extends Node2D:
 	const FONT_PX := 24
+	const ATTACK_GLYPH := [Vector2(0,-4.8),Vector2(1.4,-3.0),Vector2(1.15,0.7),Vector2(2.6,0.7),Vector2(2.6,2.0),Vector2(0.75,2.0),Vector2(0.75,3.8),Vector2(-0.75,3.8),Vector2(-0.75,2.0),Vector2(-2.6,2.0),Vector2(-2.6,0.7),Vector2(-1.15,0.7),Vector2(-1.4,-3.0)]
+	const LIFE_GLYPH := [Vector2(0,-1.8),Vector2(1.45,-3.1),Vector2(3.0,-3.1),Vector2(3.8,-1.9),Vector2(3.8,-0.3),Vector2(2.8,1.1),Vector2(0,3.8),Vector2(-2.8,1.1),Vector2(-3.8,-0.3),Vector2(-3.8,-1.9),Vector2(-3.0,-3.1),Vector2(-1.45,-3.1)]
+	const GLYPH_INK := Color("#b5bac5")
 	var attack := ""
 	var life := ""
 	var attack_ink := Color.WHITE
@@ -341,6 +344,15 @@ class BattlefieldStatsBadge extends Node2D:
 		var divider_x := roundf(x + atk_width + 7.0)
 		draw_line(Vector2(divider_x, -8), Vector2(divider_x, 8), Color("#9a9282"), 1.4, true)
 		draw_string(font, Vector2(x + atk_width + 14.0, baseline), life, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT_PX, life_ink)
+		_draw_glyph(ATTACK_GLYPH, Vector2(-w * 0.5 + 7.0, -8.3))
+		_draw_glyph(LIFE_GLYPH, Vector2(w * 0.5 - 7.0, -8.3))
+
+	func _draw_glyph(shape: Array, origin: Vector2) -> void:
+		var points := PackedVector2Array()
+		for point: Vector2 in shape:
+			points.append(origin + point)
+		draw_colored_polygon(points, GLYPH_INK)
+
 
 
 func _notification(what: int) -> void:
@@ -1940,7 +1952,7 @@ func _place_life_strike_glow(face_origin: Vector2, pop: float, s: float, is_toke
 		_life_strike_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_life_strike_glow.material = _life_strike_material
 		add_child(_life_strike_glow)
-	var center := Vector2(_face_size.x - (25.0 if is_token else 14.0) * s, _face_size.y - (26.0 if is_token else 15.0) * s)
+	var center := _combat_stat_center(s, is_token, true) + Vector2(-5.2, 0) * s * COMBAT_BADGE_SCALE
 	# Extend beyond the gem: the board cards are small and the cue must read at playing distance.
 	var radius := 39.0 * s * pop
 	var visual_center := face_origin + center * pop
@@ -1999,12 +2011,13 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 			# keyword / trigger tags: as big as the panel allows (a bigger size beats perfect proportions on a phone)
 			var tag_font_size := 13.0 * s
 			var tag_line_height := 13.5 * s
-			var ly := panel.get_center().y + 4.0 * s - (lines.size() - 1) * tag_line_height / 2.0
+			var unit_tags: bool = cd["type"] == "unit"
+			var ly := panel.get_center().y + (0.0 if unit_tags else 4.0) * s - (lines.size() - 1) * tag_line_height / 2.0
 			if not (full_art and cd["type"] == "unit" and _draw_compact_long_tag_pair(bf, lines, panel, s)):
 				for ln in lines:
 					var room := panel.size.x - 12 * s
-					if cd["type"] == "unit" and ly > 142 * s:
-						room = _face_size.x - 2 * 29 * s # lines low in the panel sit between the atk/hp gems
+					if unit_tags:
+						room = _combat_tag_room(room, ly, bf, tag_font_size, s, is_token)
 					_text_segments(bf, ln, Vector2(_face_size.x / 2, ly), tag_font_size, room)
 					ly += tag_line_height
 
@@ -2034,13 +2047,86 @@ func _draw_lettering_and_gems(look: Dictionary) -> void:
 		if battlefield_stats_only:
 			return # the live layer supplies the upright badge in both baked and live modes
 		var stats := _unit_face_stats(cd)
-		var stat_margin := (25.0 if is_token else 14.0) * s
-		var stat_y := _face_size.y - (26.0 if is_token else 15.0) * s
-		_gem("diamond", Vector2(stat_margin, stat_y), 13.5 * s, ATK_COL, str(stats[0]), stats[2], s)
-		_gem("shield", Vector2(_face_size.x - stat_margin, stat_y), 12.5 * s, HP_COL, str(stats[1]), stats[3], s)
+		_draw_combat_badge(_combat_stat_center(s, is_token, false), false, str(stats[0]), stats[2], s)
+		_draw_combat_badge(_combat_stat_center(s, is_token, true), true, str(stats[1]), stats[3], s)
 	elif cd.has("durability"):
 		# the points left on the field (equipment included), the total everywhere else
 		_durability_icon(Vector2(_face_size.x - 14 * s, _face_size.y - 15 * s), 12.5 * s, s, int(inst.get("durability_left", cd["durability"])), JSON.stringify(cd).contains("durability_cost"))
+
+# Each plate has its own silhouette; the glyph distinguishes the stat without hue.
+const COMBAT_BADGE_SCALE := 0.85
+const COMBAT_BADGE_INSET := 16.0
+const COMBAT_BADGE_TOKEN_INSET := 25.0
+const COMBAT_BADGE_SHADOW_HALF_WIDTH := 17.6
+const COMBAT_BADGE_HALF_HEIGHT := 11.0
+const _ATTACK_PLATE := [Vector2(-12, -11), Vector2(10, -11), Vector2(17, -6), Vector2(17, 7), Vector2(10, 11), Vector2(-12, 11), Vector2(-17, 6), Vector2(-17, -6)]
+const _LIFE_PLATE := [Vector2(-11, -10), Vector2(-4, -11), Vector2(9, -11), Vector2(15, -8), Vector2(17, -3), Vector2(16, 5), Vector2(12, 9), Vector2(6, 11), Vector2(-11, 11), Vector2(-17, 7), Vector2(-17, -6)]
+const _SWORD_GLYPH := [Vector2(0, -7), Vector2(2.2, -4.1), Vector2(1.65, 1.3), Vector2(4.25, 1.3), Vector2(4.25, 3.2), Vector2(1.2, 3.2), Vector2(1.2, 6.0), Vector2(-1.2, 6.0), Vector2(-1.2, 3.2), Vector2(-4.25, 3.2), Vector2(-4.25, 1.3), Vector2(-1.65, 1.3), Vector2(-2.2, -4.1)]
+const _HEART_GLYPH := [Vector2(0, -3.0), Vector2(2.0, -5.0), Vector2(4.15, -5.0), Vector2(5.65, -3.15), Vector2(5.65, -0.75), Vector2(4.25, 1.45), Vector2(0, 5.9), Vector2(-4.25, 1.45), Vector2(-5.65, -0.75), Vector2(-5.65, -3.15), Vector2(-4.15, -5.0), Vector2(-2.0, -5.0)]
+
+
+func _combat_stat_center(s: float, token: bool, life: bool) -> Vector2:
+	var inset := (COMBAT_BADGE_TOKEN_INSET if token else COMBAT_BADGE_INSET) * s
+	return Vector2(_face_size.x - inset if life else inset, _face_size.y - (26.0 if token else 15.0) * s)
+
+
+## Keep outlined tags out of the badge silhouette, including thick text at inspection zoom.
+func _combat_tag_room(panel_room: float, baseline: float, font: Font, fs: float, s: float, token: bool) -> float:
+	var center := _combat_stat_center(s, token, false)
+	var top := center.y - COMBAT_BADGE_HALF_HEIGHT * COMBAT_BADGE_SCALE * s
+	var outline_pad := maxf(2.0, fs * 0.20) + 0.75 * s
+	if baseline + font.get_descent(maxi(1, int(fs))) + outline_pad < top:
+		return panel_room
+	var occupied := center.x + COMBAT_BADGE_SHADOW_HALF_WIDTH * COMBAT_BADGE_SCALE * s + outline_pad
+	return minf(panel_room, _face_size.x - 2.0 * occupied)
+
+
+func _stat_points(shape: Array, center: Vector2, scale_px: float, inset := 1.0) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for point: Vector2 in shape:
+		points.append(center + point * (scale_px * inset))
+	return points
+
+
+## Same corner footprint on every face. Static geometry: no extra material, node or per-frame effect.
+func _draw_combat_badge(c: Vector2, life: bool, value: String, ink: Color, s: float) -> void:
+	s *= COMBAT_BADGE_SCALE
+	var shape := _LIFE_PLATE if life else _ATTACK_PLATE
+	var rim_top := Color("#c5e4b7") if life else Color("#ffd4a8")
+	var rim_base := Color("#315a4c") if life else Color("#71332b")
+	var enamel_top := Color("#285848") if life else Color("#6e322a")
+	var enamel_base := Color("#081d18") if life else Color("#260e13")
+	var metal := _stat_points(shape, c, s)
+	var enamel := _stat_points(shape, c, s, 0.85)
+	draw_colored_polygon(_stat_points(shape, c + Vector2(0, 1.55) * s, s, 1.035), Color("#08070b"))
+	var metal_colors := PackedColorArray()
+	var enamel_colors := PackedColorArray()
+	for point: Vector2 in shape:
+		var t := clampf((point.y + 11.0) / 22.0, 0.0, 1.0)
+		metal_colors.append(rim_top.lerp(rim_base, t))
+		enamel_colors.append(enamel_top.lerp(enamel_base, t))
+	draw_polygon(metal, metal_colors)
+	draw_polygon(enamel, enamel_colors)
+	enamel.append(enamel[0])
+	draw_polyline(enamel, Color(0.035, 0.027, 0.03, 0.95), maxf(0.65, s * 0.8), true)
+	var icon_center := c + Vector2(10.1 if life else -10.1, 0) * s
+	var glyph := _HEART_GLYPH if life else _SWORD_GLYPH
+	var icon_ink := Color("#bdf0b7") if life else Color("#ffcfab")
+	draw_colored_polygon(_stat_points(glyph, icon_center + Vector2(0, 0.95) * s, s, 1.075), Color("#090b10"))
+	draw_colored_polygon(_stat_points(glyph, icon_center, s), icon_ink)
+	var divider := c.x + (3.4 if life else -3.4) * s
+	draw_line(Vector2(divider, c.y - 6.1 * s), Vector2(divider, c.y + 6.1 * s), Color(rim_top, 0.32), maxf(0.65, 0.8 * s), true)
+	var font := UITheme.font("heavy")
+	var px := maxi(5, roundi(20.0 * s))
+	var room := maxf(6.0, 20.0 * s)
+	while px > 5 and font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:
+		px -= 1
+	var width := font.get_string_size(value, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	var baseline := c.y + (font.get_ascent(px) - font.get_descent(px)) * 0.5 - 0.25 * s
+	var at := Vector2(c.x + (5.2 if not life else -5.2) * s - width * 0.5, baseline)
+	draw_string_outline(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, maxi(1, roundi(2.0 * s)), Color("#08090d"))
+	draw_string(font, at, value, HORIZONTAL_ALIGNMENT_LEFT, -1, px, ink)
+
 
 ## Same printed/current values and same independent color rules for both badge styles.
 func _unit_face_stats(cd: Dictionary) -> Array:
@@ -2071,7 +2157,7 @@ func _unit_face_stats(cd: Dictionary) -> Array:
 func _draw_compact_long_tag_pair(font: Font, lines: Array, panel: Rect2, s: float) -> bool:
 	if lines.size() != 2 or lines[1].size() != 1:
 		return false
-	var lower_room := _face_size.x - 58.0 * s
+	var lower_room := _combat_tag_room(panel.size.x - 10.0 * s, panel.position.y + 24.0 * s, font, 10.0 * s, s, false)
 	var label: String = lines[1][0][0]
 	var words := label.split(" ", false)
 	if words.size() < 4 or _tag_width(font, label, int(7.5 * s)) <= lower_room:
@@ -2103,8 +2189,8 @@ func _draw_compact_long_tag_pair(font: Font, lines: Array, panel: Rect2, s: floa
 	if chosen_size == 0:
 		return false
 	var center_x := _face_size.x * 0.5
-	var first_y := panel.position.y + 6.0 * s
-	var upper_y := panel.position.y + 14.0 * s
+	var first_y := panel.position.y + 4.0 * s
+	var upper_y := panel.position.y + 12.0 * s
 	var lower_y := upper_y + maxf(9.0 * s, chosen_size * 1.11)
 	var col: Color = lines[1][0][1]
 	_text_segments(font, lines[0], Vector2(center_x, first_y), 10.0 * s, upper_room)

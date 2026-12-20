@@ -30,7 +30,13 @@ func setup(graveyard_count: int, top_card_id: String, top_instance: Dictionary, 
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if count > 0 and top_card_id != "":
-		var top_card := CardView.new().setup(top_card_id, top_instance, card_scale)
+		# Suppress only the lettering on this tabletop miniature, even in a baked face.
+		# The real instance and the card inspected from the graveyard keep their names.
+		var miniature := top_instance.duplicate()
+		var visual_overrides: Dictionary = miniature.get("over", {}).duplicate()
+		visual_overrides["name"] = ""
+		miniature["over"] = visual_overrides
+		var top_card := CardView.new().setup(top_card_id, miniature, card_scale)
 		top_card.commander_rules = commander_rules
 		top_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top_card.modulate = DIMMED
