@@ -45,7 +45,7 @@ func remove_by(g: GameState, p: int, action: String, victim: Card) -> void:
 func _run() -> void:
 	var cd := CardDB.card(ID)
 	ck(not cd.is_empty() and not str(CardDB.errors()).contains(ID), "card data valid")
-	ck(cd.cost == 5 and cd.atk == 4 and cd.hp == 4 and cd.keywords.is_empty() and cd.rarity == "mythic" and cd.essence == "trevas" and cd.element == "sombra" and cd.tribe == ["divindade"], "agreed attributes")
+	ck(cd.cost == 5 and cd.atk == 4 and cd.hp == 4 and cd.keywords.is_empty() and cd.rarity == "champion" and cd.essence == "trevas" and cd.element == "sombra" and cd.tribe == ["divindade"], "agreed attributes")
 
 	var g := game()
 	var m := put(g, 0, ID)

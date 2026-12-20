@@ -47,17 +47,18 @@ func _run() -> void:
 	ok(c1.damage == 2 and c2.damage == 2 and g.budget(p, false) == 0, "two different enemies take 2, no extra mana on random damage")
 	g._start_turn(other, false)
 	_pass(g)
-	ok(g.phase == "effect_choice" and g.decider() == p, "opponent's upkeep produces the second optional trigger")
-	g.choose_effect_option(p, 0)
-	ok(lucien.counters == 0 and g.atk_of(lucien) == 3 and g.hp_left(lucien) == 4, "upkeep grants +1 attack and +1 life as a normal permanent bonus")
+	ok(lucien.counters == 0 and g.atk_of(lucien) == 2 and g.hp_left(lucien) == 3, "opponent's upkeep does not buff Lucien")
+	g._start_turn(p, false)
+	_pass(g)
+	ok(g.phase != "effect_choice" and lucien.counters == 1 and g.atk_of(lucien) == 3 and g.hp_left(lucien) == 4, "own upkeep automatically gives one +1/+1 counter")
 	if lucien.zone != "board":
 		quit(1)
 		return
-	ok(Card.from_dict(lucien.to_dict(), "board", p).atk == 3, "boost survives a wire round trip")
+	ok(Card.from_dict(lucien.to_dict(), "board", p).counters == 1, "counter survives a wire round trip")
 	g.return_to_hand(lucien)
-	ok(int(lucien.permanent_buffs.get("atk", 0)) == 1 and int(lucien.permanent_buffs.get("hp", 0)) == 1, "normal permanent bonus survives bounce")
+	ok(lucien.counters == 0, "the counter clears on bounce")
 	lucien.enter_board(false)
-	ok(lucien.atk == 3 and lucien.hp == 4, "returning to the board restores the permanent bonus")
+	ok(lucien.atk == 2 and lucien.hp == 3, "returning to the board restores printed stats")
 	g = _start()
 	p = g.active
 	other = 1-p

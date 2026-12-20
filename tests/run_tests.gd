@@ -15068,13 +15068,16 @@ func _test_lucien_manutencao() -> void:
 	g._start_turn(1, false)
 	_resolve_stack(g)
 	check(g.phase != "effect_choice", "Lucien nao pede confirmacao no turno adversario")
-	check(lucien.atk_total() == atk + 1 and lucien.hp_total() == hp + 1, "Lucien ganha +1/+1 na manutencao adversaria")
+	check(lucien.atk_total() == atk and lucien.hp_total() == hp, "Lucien nao cresce na manutencao adversaria")
 	g._start_turn(0, false)
 	_resolve_stack(g)
-	check(lucien.atk_total() == atk + 1 and lucien.hp_total() == hp + 1, "Lucien nao cresce na propria manutencao")
+	check(lucien.counters == 1 and lucien.atk_total() == atk + 1 and lucien.hp_total() == hp + 1, "Lucien recebe marcador +1/+1 na propria manutencao")
 	g._start_turn(1, false)
 	_resolve_stack(g)
-	check(lucien.atk_total() == atk + 2 and lucien.hp_total() == hp + 2, "Buff permanente do Lucien acumula")
+	check(lucien.counters == 1, "Outro turno adversario nao aumenta os marcadores do Lucien")
+	g._start_turn(0, false)
+	_resolve_stack(g)
+	check(lucien.counters == 2 and lucien.atk_total() == atk + 2 and lucien.hp_total() == hp + 2, "Marcadores do Lucien acumulam na propria manutencao")
 
 
 func _test_furia_remaining_cards() -> void:

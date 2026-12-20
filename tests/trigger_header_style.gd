@@ -24,9 +24,10 @@ func _run() -> void:
 	_check(repeated.count(color) == 4 and repeated.count(END) == 4, "repeated headers not double styled")
 	var long_name := "Na Manutenção do Oponente"
 	_check(CardView.colorize_rules(long_name + " e Ao Morrer: algo.").begins_with(color + long_name + END + " e "), "long names match as a unit")
-	var own_upkeep := CardOverlay.describe("serene", {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
-	_check(own_upkeep.contains(color + "Na Sua Manutenção:" + END), "Serene styles the new own upkeep header")
-	for id in ["sofi_awikgnos", "lucien"]:
+	for id in ["serene", "lucien"]:
+		var own_upkeep := CardOverlay.describe(id, {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
+		_check(own_upkeep.contains(color + "Na Sua Manutenção:" + END), "%s styles the own upkeep header" % id)
+	for id in ["sofi_awikgnos"]:
 		var enemy_upkeep := CardOverlay.describe(id, {}, -1, "", GameState.SNOWBALL_BASE_LEVEL)
 		_check(enemy_upkeep.contains(color + "Na Manutenção do Oponente:" + END), "%s styles the new opponent upkeep header" % id)
 	var upkeep_triggers: Dictionary = CardDB.data()["triggers"]
