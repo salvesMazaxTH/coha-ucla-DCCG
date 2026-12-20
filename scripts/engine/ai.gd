@@ -471,26 +471,130 @@ static func _is_on_play_momentum_generator(card: Card) -> bool:
 	return false
 
 
-## The second player's Crystal is only spent when it unlocks another worthwhile action.
-static func _crystal_unlocks_follow_up(g: GameState, p: int, crystal: Card, held_card_ids: Array) -> bool:
-	var held_with_crystal := held_card_ids.duplicate()
-	if not held_with_crystal.has(GameState.SECOND_PLAYER_CRYSTAL_ID):
-		held_with_crystal.append(GameState.SECOND_PLAYER_CRYSTAL_ID)
-	var current_preview := g.preview_copy()
-	if current_preview == null or not _try_play(current_preview, p, held_with_crystal).is_empty():
-		return false
-
-	if _card_in_hand(g, p, crystal.uid) == null:
-		return false
+## Compare the AI's normal next play against Crystal plus an otherwise unaffordable follow-up.
+## The Crystal's temporary orb does not count toward a counter held for the opponent's turn.
+static func _try_crystal_line(g: GameState, p: int, held_card_ids: Array, reserve: int) -> Array:
+	if not g._sorcery_time(p) or held_card_ids.has(GameState.SECOND_PLAYER_CRYSTAL_ID):
+		return []
+	var crystal: Card = null
+	for card: Card in g.players[p]["hand"]:
+		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID:
+			crystal = card
+			break
+	if crystal == null:
+		return []
+	var sanctuary: Dictionary = g.players[p]["incarnation"]
+	var commander := String(sanctuary.get("card_id", ""))
+	var commander_data := CardDB.card(commander) if commander != "" else {}
+	var commander_short := not commander_data.is_empty() and bool(sanctuary.get("in_zone", false)) \
+		and g.incarnation_cost(p) == g.budget(p, false, commander_data) + 1
+	var has_candidate := commander_short
+	for card: Card in g.players[p]["hand"]:
+		if card == crystal or held_card_ids.has(card.card_id):
+			continue
+		var cd := card.data()
+		var available := g.budget(p, g._battery_pays_card(cd), cd)
+		var cost := g.cost_of(p, cd, card)
+		if cost == available + 1 or (cost <= available and g.card_spec(cd) != ""):
+			has_candidate = true # a targeted spell may need the extra orb for Repulsao
+			break
+	if not has_candidate:
+		return []
 	var plan := _plan_card_play(g, p, crystal)
 	if plan.is_empty():
+		return []
+	var held := held_card_ids.duplicate()
+	held.append(GameState.SECOND_PLAYER_CRYSTAL_ID)
+	var with_crystal := _play_plan_on_copy(g, p, crystal, plan)
+	if with_crystal == null or not with_crystal._sorcery_time(p):
+		return []
+	var follow_up := _try_play(with_crystal, p, held)
+	var unlocked := false
+	for event: Dictionary in follow_up:
+		if event.get("type", "") != "play" or int(event.get("player", -1)) != p:
+			continue
+		if bool(event.get("incarnation", false)):
+			unlocked = commander_short
+			break
+		var uid := int(event.get("uid", 0))
+		var card := g._castable_card(p, uid)
+		if card == null:
+			continue
+		var cd := card.data()
+		var tax := g.repulsao_tax(p, [int(event.get("target", 0)), int(event.get("target2", 0))])
+		var cost := g.cost_of(p, cd, card)
+		var fast := g._battery_pays_card(cd)
+		unlocked = cost + tax > g.budget(p, fast, cd) or tax > g.budget(p, fast)
+		break
+	if not unlocked:
+		return []
+	_resolve_preview_stack(with_crystal)
+	_answer_preview_prompts(with_crystal)
+	if not _crystal_preview_settled(with_crystal):
+		return []
+
+	var without_crystal := g.preview_copy()
+	if without_crystal == null:
+		return []
+	var normal := _try_play(without_crystal, p, held)
+	if not normal.is_empty():
+		_resolve_preview_stack(without_crystal)
+		_answer_preview_prompts(without_crystal)
+		if not _crystal_preview_settled(without_crystal):
+			return []
+	if not _crystal_position_is_better(with_crystal, without_crystal, p, reserve):
+		return []
+	return g.play_card(p, crystal.uid, plan["target"], plan["second_target"])
+
+
+static func _crystal_preview_settled(state: GameState) -> bool:
+	return state.stack.is_empty() and state.phase in ["main", "over"]
+
+
+static func _crystal_position_is_better(with_crystal: GameState, without_crystal: GameState, p: int, reserve: int) -> bool:
+	var foe := with_crystal.opponent(p)
+	if with_crystal.phase == "over" or without_crystal.phase == "over":
+		var with_result := 2 if with_crystal.winner == p else (0 if with_crystal.winner == foe else 1)
+		var without_result := 2 if without_crystal.winner == p else (0 if without_crystal.winner == foe else 1)
+		return with_result > without_result
+	var with_safety := int(with_crystal.players[p]["leader_hp"]) - _counter_hold_return_damage(with_crystal, p)
+	var without_safety := int(without_crystal.players[p]["leader_hp"]) - _counter_hold_return_damage(without_crystal, p)
+	if (with_safety <= 0) != (without_safety <= 0):
+		return with_safety > 0
+	# Never trade away the held answer for mere board value. Escaping lethal was checked above.
+	if reserve > 0 and _durable_reaction_budget(without_crystal, p) >= reserve and _durable_reaction_budget(with_crystal, p) < reserve:
 		return false
-	var preview := _play_plan_on_copy(g, p, crystal, plan)
-	if preview == null:
-		return false
-	if preview.phase != "main" or preview.active != p or not preview.stack.is_empty():
-		return false
-	return not _try_play(preview, p, held_with_crystal).is_empty()
+	var with_lethal := _crystal_has_lethal_pressure(with_crystal, p)
+	var without_lethal := _crystal_has_lethal_pressure(without_crystal, p)
+	if with_lethal != without_lethal:
+		return with_lethal
+	# A small margin values keeping this one-shot resource when the lines are effectively tied.
+	return _crystal_position_value(with_crystal, p, with_safety) >= _crystal_position_value(without_crystal, p, without_safety) + 2
+
+
+static func _crystal_has_lethal_pressure(g: GameState, p: int) -> bool:
+	var foe := g.opponent(p)
+	var hp := int(g.players[foe]["leader_hp"])
+	return _board_strike_total(g, p) >= hp and not g.leader_is_undying(foe) \
+		and g._lethal_ward_of(foe) == null and _counter_hold_attack_damage(g, p) >= hp
+
+
+static func _crystal_position_value(g: GameState, p: int, safety: int) -> int:
+	var foe := g.opponent(p)
+	var value := 2 * safety - 2 * int(g.players[foe]["leader_hp"])
+	for side: int in [p, foe]:
+		var sign_multiplier := 1 if side == p else -1
+		for unit: Card in g.players[side]["board"]:
+			if g.hp_left(unit) <= 0:
+				continue
+			var presence := _unit_value(g, unit)
+			presence += 2 if g.has_kw(unit, "provocacao") and not unit.exhausted else 0
+			presence += 1 if unit.shield or unit.magic_shield or unit.supreme_shield else 0
+			value += sign_multiplier * presence
+		for zone in ["relics", "enchantments"]:
+			for permanent: Card in g.players[side][zone]:
+				value += sign_multiplier * (1 + _base_cost(permanent))
+	return value
 
 
 ## Find one real response we can keep open. Never inspect the opponent's private hand;
@@ -711,6 +815,9 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 			var equipped := _try_reserved_ability(g, p, reserve, int(artifact.data()["equip_from_field"]["cost"]), g.repulsao_tax(p, [best.uid]), artifact.data()["equip_from_field"].get("effects", []), func(state: GameState): return state.equip_from_field(p, artifact.uid, best.uid))
 			if not equipped.is_empty():
 				return equipped
+	var crystal_events := _try_crystal_line(g, p, held_card_ids, reserve)
+	if not crystal_events.is_empty():
+		return crystal_events
 	# hand first; Réquiem spells in the graveyard are the fallback (they cost 1 more)
 	var candidates: Array = g.playable_prepared_cards(p) + _hand_most_expensive_first(g, p) + g.requiem_cards(p)
 	if bool(g.players[p].get("neural_experimental", false)) and NeuralPosition.available():
@@ -723,7 +830,7 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				return ranked_incarnation_events
 		if held_card_ids.has(card.card_id):
 			continue
-		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID and not _crystal_unlocks_follow_up(g, p, card, held_card_ids):
+		if card.card_id == GameState.SECOND_PLAYER_CRYSTAL_ID:
 			continue
 		var card_events := _try_play_card(g, p, card, reserve)
 		if not card_events.is_empty():
