@@ -57,8 +57,8 @@ func _run() -> void:
 	var td := CardDB.card(TUTU)
 	ck(not cd.is_empty() and not td.is_empty() and not str(CardDB.errors()).contains(LANA) and not str(CardDB.errors()).contains(TUTU), "catalog validates")
 	ck(cd.rarity == "champion" and cd.cost == 4 and cd.atk == 2 and cd.hp == 3 and cd.essence == "fluxo" and cd.tribe == ["humano"], "Lana attributes")
-	ck(td.token and td.atk == 1 and td.hp == 3 and td.keywords == ["provocacao"], "Tutu attributes")
-	ck(Relations.for_card(LANA).any(func(link): return link["id"] == TUTU and link["label"] == "Ficha"), "Tutu linked in card overlay")
+	ck(not td.get("token", false) and td.get("undraftable", false) and not DeckDB.is_deckable(TUTU) and td.cost == 2 and td.atk == 1 and td.hp == 3 and td.keywords == ["provocacao"], "Tutu attributes")
+	ck(Relations.for_card(LANA).any(func(link): return link["id"] == TUTU and link["label"] == "Invoca"), "Tutu linked in card overlay")
 
 	var g := table()
 	var lana := put(g, 0, LANA, true)
@@ -124,4 +124,44 @@ func _run() -> void:
 	events = g.activate(0, lana.uid, trigger_sid)
 	events.append_array(resolve(g))
 	ck(lana.magic_shield and lana.damage == 0 and not g._trigger_items.has(trigger_sid) and events.any(func(e): return e.get("type") == "countered" and e.get("sid") == trigger_sid), "countered trigger cleaned up without resolving")
+	_test_tutu_zones()
 	quit(failures)
+
+
+func _test_tutu_zones() -> void:
+	var g := table()
+	put(g, 0, LANA, true)
+	var created: Array = g.players[0]["board"].filter(func(c: Card): return c.card_id == TUTU)
+	if created.size() != 1:
+		ck(false, "zone fixture starts with exactly one Tutu")
+		return
+	var tutu: Card = created[0]
+	var uid := tutu.uid
+	put(g, 0, LANA, true)
+	ck(g.players[0]["board"].filter(func(c: Card): return c.card_id == TUTU).size() == 1, "second Lana cannot create a second Tutu")
+	put(g, 1, LANA, true)
+	ck(g.players[1]["board"].filter(func(c: Card): return c.card_id == TUTU).size() == 1, "each player can create their own Tutu")
+	tutu.damage = 1000
+	g.check_state()
+	ck(g.players[0]["graveyard"].has(tutu) and not tutu.is_token(), "the real Tutu goes to the graveyard on death")
+	put(g, 0, LANA, true)
+	ck(g.players[0]["board"].all(func(c: Card): return c.card_id != TUTU), "death does not reset the creation limit")
+	ck(g.revive_options(0, 2).any(func(opt): return opt["uid"] == uid), "Tutu is eligible for revival as a cost-2 card")
+	g._begin_revive_pick(0, 2, 0)
+	g.choose_search(0, uid)
+	resolve(g)
+	ck(g.find_unit(tutu.uid) == tutu, "reviving brings the original Tutu back")
+	ck(g.return_to_hand(tutu) and g.players[0]["hand"].has(tutu), "Tutu returns to hand")
+	g.phase = "main"
+	g.step = "main1"
+	g.active = 0
+	g.priority = 0
+	g.window = ""
+	g.summon_window = false
+	ck(g.can_play(0, tutu.uid) and g.cost_of(0, tutu.data(), tutu) == 2, "Tutu can be replayed from hand for 2")
+	g.play_card(0, tutu.uid)
+	resolve(g)
+	ck(g.find_unit(tutu.uid) == tutu, "replaying uses the same Tutu")
+	tutu.damage = 1000
+	g.check_state()
+	ck(g.shuffle_into_deck(tutu) and g.players[0]["deck"].has(tutu), "the original Tutu can shuffle into deck")

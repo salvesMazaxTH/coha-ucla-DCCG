@@ -4,14 +4,14 @@
   "type": "unit",
   "rarity": "uncommon",
   "essence": "fluxo",
-  "cost": 0,
+  "cost": 2,
   "atk": 1,
   "hp": 3,
-  "token": true,
+  "undraftable": true,
   "keywords": [
     "provocacao"
   ],
   "art": "fluxo/tutu.webp",
   "effects": [],
-  "text": "Ficha: não vai para o cemitério ao morrer."
+  "text": ""
 }

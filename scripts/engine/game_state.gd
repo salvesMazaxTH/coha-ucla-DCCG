@@ -144,6 +144,8 @@ var combat_reflect_owners: Array = []
 ## Cards sent to the graveyard by the latest mill (offered by mill_pick).
 var rng := RandomNumberGenerator.new()
 var _next_uid := 1
+## Match-long creation limits. Not tied to any one copy or zone of its source.
+var limited_creature_summons: Array[Dictionary] = [{}, {}]
 var _events: Array = []
 var _banish_visual_serial := 0
 ## Triggers that happened but have not resolved yet (PendingTrigger), oldest first.

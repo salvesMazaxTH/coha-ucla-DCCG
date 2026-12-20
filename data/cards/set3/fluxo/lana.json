@@ -20,7 +20,8 @@
       "action": "summon",
       "target": "none",
       "card": "tutu",
-      "count": 1
+      "count": 1,
+      "once_per_player_per_match": true
     }
   ],
   "activated": {
@@ -37,5 +38,5 @@
       }
     ]
   },
-  "text": "Ao Entrar: Invoca Tutu (ficha 1/3 com Provocação).\nAo Ativar (2) {instantaneo} (1x por turno): Anula um feitiço ou habilidade inimiga na Pilha que tenha uma criatura aliada como alvo."
+  "text": "Ao Entrar (1x por jogador por partida): invoca Tutu (1/3 com Provocação).\nAo Ativar (2) {instantaneo} (1x por turno): Anula um feitiço ou habilidade inimiga na Pilha que tenha uma criatura aliada como alvo."
 }

@@ -8,6 +8,7 @@ extends Effect
 var card_id := "self"
 var overrides: Dictionary = {}
 var summon_count := 1
+var once_per_player_per_match := false
 var starting_counters := 0
 var count_from := ""
 var attacker_tribe := ""
@@ -19,6 +20,7 @@ func _read_parameters(data: Dictionary) -> void:
 	card_id = String(data.get("card", "self"))
 	overrides = data.get("overrides", {})
 	summon_count = maxi(1, int(data.get("count", 1)))
+	once_per_player_per_match = bool(data.get("once_per_player_per_match", false))
 	starting_counters = maxi(0, int(data.get("starting_counters", 0)))
 	count_from = String(data.get("count_from", ""))
 	attacker_tribe = String(data.get("attacker_tribe", ""))
@@ -39,8 +41,13 @@ func apply(context: EffectContext, _target_uid: int) -> void:
 		return
 	var count := summon_count * context.other_allied_attackers(attacker_tribe) if count_from == "other_allied_attackers" else summon_count
 	for _copy in count:
+		if once_per_player_per_match and game.limited_creature_summons[receiving_player].has(summoned_id):
+			return
 		if not game.can_summon_card(receiving_player, summoned_id, overrides):
 			return
+		# Reserve before entry listeners. An interdicted real card still exists in the graveyard.
+		if once_per_player_per_match:
+			game.limited_creature_summons[receiving_player][summoned_id] = true
 		var entrance_data := {}
 		if starting_counters > 0:
 			entrance_data = {"starting_counters": starting_counters, "counter_source": context.source_id()}

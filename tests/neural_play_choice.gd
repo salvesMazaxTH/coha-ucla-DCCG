@@ -58,7 +58,7 @@ func run_checks() -> void:
 	var heal := {"trigger": "on_enter", "action": "heal_leader", "target": "own_leader", "amount": 4}
 	var burn := {"trigger": "on_enter", "action": "damage", "target": "enemy_leader", "amount": 3}
 	check(SimpleAI._neural_simple_enter_effects([burn, heal]), "aceita dois Ao Entrar automaticos publicos")
-	check(SimpleAI._neural_simple_enter_effects([{"trigger": "on_enter", "action": "summon", "card": "tutu", "count": 1}]), "aceita ficha conhecida e sem efeitos")
+	check(SimpleAI._neural_simple_enter_effects([{"trigger": "on_enter", "action": "summon", "card": "esqueleto_guerreiro", "count": 1}]), "aceita ficha conhecida e sem efeitos")
 	check(not SimpleAI._neural_simple_enter_effects([{"trigger": "on_enter", "action": "damage", "target": "enemy_unit", "amount": 2}]), "nao toma decisoes de alvo")
 	check(not SimpleAI._neural_simple_enter_effects([{"trigger": "on_enter", "action": "draw", "target": "own_leader", "amount": 1, "optional": true}]), "nao escolhe efeitos opcionais")
 	check(not SimpleAI._neural_simple_enter_effects([{"trigger": "on_enter", "action": "search_deck", "amount": 1}]), "nao procura em zona oculta")
