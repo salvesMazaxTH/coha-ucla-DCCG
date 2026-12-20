@@ -1,0 +1,22 @@
+{
+  "name": "Vórlun, o Andarilho de Órbitas",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "tita",
+    "alienigena"
+  ],
+  "essence": "tormenta",
+  "cost": 9,
+  "keywords": [
+    "sobrepujanca"
+  ],
+  "art": "tormenta/vorlun_andarilho_de_orbitas.webp",
+  "text": "Não pode jogar Vórlun se jogou uma carta no seu turno anterior.",
+  "flavor": "O que ele chamava de órbita, nós chamávamos de horizonte.",
+  "atk": 12,
+  "hp": 12,
+  "effects": [],
+  "requires_empty_previous_own_turn": true
+}

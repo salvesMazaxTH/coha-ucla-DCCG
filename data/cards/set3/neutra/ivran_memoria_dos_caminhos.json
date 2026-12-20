@@ -1,0 +1,25 @@
+{
+  "name": "Ívran, Memória dos Caminhos",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": "neutra",
+  "tribe": [
+    "demihumano"
+  ],
+  "cost": 6,
+  "keywords": [],
+  "art": "neutra/ivran_memoria_dos_caminhos.webp",
+  "text": "Ao Entrar: repete os Ao Entrar de até 2 criaturas aliadas aleatórias de outro nome. Este efeito só ativa uma única vez por entrada.",
+  "flavor": "Algumas chegadas deixam pegadas. Outras, ecos.",
+  "atk": 4,
+  "hp": 4,
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "repeat_allied_enters",
+      "target": "none",
+      "count": 2
+    }
+  ]
+}

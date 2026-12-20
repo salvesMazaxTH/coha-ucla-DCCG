@@ -87,7 +87,7 @@ func _destroy(context: EffectContext, target_uid: int) -> void:
 	if banish_instead_domain != "" and CardDB.has_essence(doomed.data(), banish_instead_domain):
 		context.game.banish_unit(doomed) # exiled on the spot: it never dies
 		return
-	if doomed.has_kw("indestrutivel"):
+	if doomed.has_kw("indestrutivel") or context.game.protect_ally_life(doomed, context.self_uid):
 		return
 	if context.game._consume_death_ward(doomed):
 		return # cancel this destruction entirely; the ward was sacrificed instead

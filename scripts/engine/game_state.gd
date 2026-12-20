@@ -248,6 +248,8 @@ func _make_player(i: int, deck_id: String) -> Dictionary:
 		"healing_this_round": 0,
 		"last_spell_cast_turn": -1,
 		"last_card_played_turn": -1,
+		"played_during_own_turn": false,
+		"played_during_previous_own_turn": false,
 		"spell_names_cast_this_turn": {},
 		"healing_last_round": 0,
 		"damage_this_round": 0,
@@ -2799,6 +2801,8 @@ func is_play_restricted(p: int, cd: Dictionary) -> bool:
 ## {"compare": {...}} spec (or {"all": [...]} of them) checked like any other compare condition, before the card
 ## is on the board (Magni: only playable while the opponent has 3+ units and more than p).
 func play_condition_met(p: int, cd: Dictionary) -> bool:
+	if bool(cd.get("requires_empty_previous_own_turn", false)) and bool(players[p].get("played_during_previous_own_turn", false)):
+		return false
 	var condition: Dictionary = cd.get("play_condition", { })
 	if condition.is_empty():
 		return true
@@ -3682,6 +3686,8 @@ func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0
 ## Rusco also remembers whether any such play had cost, ATK or HP exactly 2.
 func _note_card_played(p: int, card_data: Dictionary) -> void:
 	players[p]["last_card_played_turn"] = turn
+	if active == p:
+		players[p]["played_during_own_turn"] = true
 	if int(card_data.get("cost", 0)) == 2 or int(card_data.get("atk", 0)) == 2 or int(card_data.get("hp", 0)) == 2:
 		players[p]["played_two"] = true
 
@@ -4899,8 +4905,11 @@ func start_queued_enter() -> bool:
 		return false
 	_entering_resume_depth = -1
 	while not entering_queue.is_empty():
-		var unit := find_unit(int(entering_queue.pop_front()["uid"]))
+		var queued: Dictionary = entering_queue.pop_front()
+		var unit := find_unit(int(queued["uid"]))
 		if unit == null:
+			continue
+		if queued.has("replay_owner") and (unit.owner != int(queued["replay_owner"]) or unit.is_silenced()):
 			continue
 		_entering_resume_depth = stack.size() if not entering_queue.is_empty() else -1
 		_begin_enter(unit.owner, unit, 0, true, true)
@@ -6691,18 +6700,24 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		# For combat or fight Toque Letal, any connected hit is lethal unless the target is immune.
 		var total_hp := c.hp_total()
 		var lethal_touch := (counts_as_combat or is_fight_hit) and lethal_touch_on_unit(source, c)
-		if (c.damage + amount >= total_hp or lethal_touch) and _consume_death_ward(c, src_uid):
-			return 0
 		var hp_before_hit := c.hp_left()
-		var saved := hp_before_hit > 0 and (amount >= hp_before_hit or lethal_touch) \
+		var would_kill := amount >= hp_before_hit or lethal_touch
+		var protected := hp_before_hit > 0 and would_kill and protect_ally_life(c, src_uid)
+		if would_kill and not protected and _consume_death_ward(c, src_uid):
+			return 0
+		var saved := hp_before_hit > 0 and would_kill and not protected \
 				and _consume_survival_ward(c.owner, c.uid, "damage")
+		if protected:
+			amount = mini(amount, hp_before_hit - 1)
+			if amount <= 0:
+				return 0
 		if saved:
 			amount = mini(amount, hp_before_hit - 1)
 			if amount <= 0:
 				return 0
 		c.damage = total_hp - 1 if saved else c.damage + amount
 		# A fighter killed by Toque Letal did not survive the hit. Do not increase the damage dealt.
-		if is_fight_hit and lethal_touch and not saved:
+		if is_fight_hit and lethal_touch and not saved and not protected:
 			c.damage = maxi(c.damage, total_hp)
 		dealt = amount
 		unit_victim = c
@@ -6746,7 +6761,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		# return before this point with dealt == 0, while Indestrutível is checked here as
 		# the first absolute protection. Keep the data flag/keyword hook for future protections
 		# such as Proteção contra Trevas without making them damage effects.
-		if not saved and counts_as_combat and dealt > 0 and lethal_touch_on_unit(source, c):
+		if not saved and not protected and counts_as_combat and dealt > 0 and lethal_touch_on_unit(source, c):
 			c.damage = maxi(c.damage, c.hp_total())
 		# Rai'Emofitir: a unit whose lethal damage came from a "banish_what_it_kills" source is exiled
 		# instead of dying (decided when the death is processed; see _move_dead_units)
@@ -6931,7 +6946,7 @@ func _resolve_fragment_payoffs(p: int) -> void:
 ## The ritual spends its bearers: each one is destroyed like any destroyed unit (an indestructible one
 ## survives and a death ward still cancels it). Their Fragmentos are already gone, so none hop to an ally.
 func _destroy_consumed_bearer(unit: Card) -> void:
-	if unit.has_kw("indestrutivel") or _consume_death_ward(unit):
+	if unit.has_kw("indestrutivel") or protect_ally_life(unit) or _consume_death_ward(unit):
 		return
 	unit.damage = 1000000
 	emit_event({ "type": "destroy", "uid": unit.uid, "card_id": unit.card_id })
@@ -7738,7 +7753,31 @@ func _replace_death_with_transform(unit: Card) -> bool:
 	return false
 
 
+## Continuous protection never grants Indestrutível (damage still hurts) and
+## does not stop sacrifice or true banishment.
+func ally_life_protector(victim: Card) -> Card:
+	if victim == null or victim.zone != "board" or victim.sacrificed:
+		return null
+	for ally: Card in players[victim.owner]["board"]:
+		if ally == victim or ally.hp_left() <= 0:
+			continue
+		for effect: Effect in ally.effect_list():
+			if effect.trigger == "constante" and effect.action == "other_allies_life_floor":
+				return ally
+	return null
+
+func protect_ally_life(victim: Card, source_uid := 0) -> bool:
+	var protector := ally_life_protector(victim)
+	if protector == null:
+		return false
+	emit_event({"type":"ally_life_protected", "uid":victim.uid, "player":victim.owner, "card_id":victim.card_id,
+		"protector_uid":protector.uid, "src":source_uid})
+	return true
+
 func _prevent_unit_death(victim: Card) -> bool:
+	if protect_ally_life(victim):
+		victim.keep_alive_with_one_hp()
+		return true
 	if not _consume_death_ward(victim):
 		return _save_unit_with_survival_ward(victim, "death")
 	var total_hp := victim.hp_total()
@@ -8073,6 +8112,8 @@ func _start_turn(p: int, draw: bool) -> void:
 	phase = "main"
 	var pl: Dictionary = players[p]
 	var next_orb_count := next_turn_mana_orb_count(p)
+	pl["played_during_previous_own_turn"] = bool(pl.get("played_during_own_turn", false))
+	pl["played_during_own_turn"] = false
 	pl["own_turns_started"] += 1
 	var expired_wards: Array = pl["entry_interdictions"]
 	if not expired_wards.is_empty():
@@ -8421,7 +8462,7 @@ func _resolve_condemned() -> void:
 			if not unit.is_condemned() or unit.condemned_turn > turn:
 				continue
 			unit.condemned_turn = 0
-			if unit.has_kw("indestrutivel"):
+			if unit.has_kw("indestrutivel") or protect_ally_life(unit):
 				emit_event({ "type": "doom_resisted", "uid": unit.uid })
 				continue
 			if not _save_unit_with_survival_ward(unit, "death"):

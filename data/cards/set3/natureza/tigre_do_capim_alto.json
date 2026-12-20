@@ -1,0 +1,20 @@
+{
+  "name": "Tigre do Capim Alto",
+  "set": 3,
+  "type": "unit",
+  "rarity": "common",
+  "essence": "natureza",
+  "tribe": [
+    "fera"
+  ],
+  "cost": 6,
+  "atk": 6,
+  "hp": 5,
+  "keywords": [
+    "intimidacao"
+  ],
+  "art": "natureza/tigre_do_capim_alto.webp",
+  "effects": [],
+  "text": "",
+  "undraftable": true
+}

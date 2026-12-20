@@ -1370,6 +1370,13 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				if is_instance_valid(arm_leader):
 					_ward_at(arm_leader, cursor, arm_leader.serene_ward.arm.bind(expiry, expiry - 1))
 					cursor += 0.16
+			"ally_life_protected":
+				var shielded_actor: Control = actors.get(e["uid"])
+				var source_actor: Control = actors.get(e["protector_uid"])
+				if is_instance_valid(shielded_actor):
+					fx_library.hit_impact(shielded_actor, "Protegida!", Color("#fce4a3"), cursor, false)
+				if is_instance_valid(source_actor):
+					fx_library.spawn_embers(fx_library.center_of(source_actor), cursor, Color("#fce4a3"), 6)
 			"survival_ward_saved":
 				var ward_uid: int = GameState.LEADER_UID[e["player"]]
 				var saved_leader: LeaderView = actors.get(ward_uid)

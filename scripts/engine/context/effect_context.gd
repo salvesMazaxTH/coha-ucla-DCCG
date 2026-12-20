@@ -27,6 +27,7 @@ var sacrificed_health := 0 ## remaining Vida of that unit immediately before the
 var paid_armor := 0 ## Armadura an Ao Ativar took from an ally as its extra cost (read by "confiscate_armor")
 var sacrificed_cost := 0 ## printed Momentum cost of the unit a "sacrifice" just killed (read by its "then" effects)
 var sacrificed_count := 0 ## units the "sacrifice" effects of this run have killed so far (read by the "sacrificed_units" compare stat)
+var repeated_enter_batch_queued := false ## the same entry may only select one bounded replay batch
 var returned_ally_count := 0 ## allied units a "return_to_hand" of this run sent back to the hand (read by "gain_momentum" per "returned_allies")
 var last_drawn_card: Card = null ## the latest card drawn by this effect run, for follow-up effects
 var event: GameEvent = null ## the event that made a listening card react (null for plain triggers)

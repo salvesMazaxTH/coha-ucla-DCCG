@@ -1,0 +1,23 @@
+{
+  "name": "Durvan, o Último Abrigo",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "devocao",
+  "tribe": [
+    "demihumano"
+  ],
+  "cost": 5,
+  "keywords": [],
+  "art": "natureza/durvan_o_ultimo_abrigo.webp",
+  "text": "Constante: suas outras criaturas não podem ser destruídas nem ter sua Vida reduzida abaixo de 1.",
+  "flavor": "Aqui dentro, nenhuma bandeira vale mais que uma vida.",
+  "atk": 2,
+  "hp": 4,
+  "effects": [
+    {
+      "trigger": "constante",
+      "action": "other_allies_life_floor"
+    }
+  ]
+}

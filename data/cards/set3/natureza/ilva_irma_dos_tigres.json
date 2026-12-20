@@ -1,0 +1,25 @@
+{
+  "name": "Ilva, Irmã dos Tigres",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "natureza",
+  "tribe": [
+    "humano"
+  ],
+  "cost": 6,
+  "atk": 1,
+  "hp": 2,
+  "keywords": [],
+  "art": "natureza/ilva_irma_dos_tigres.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "summon",
+      "target": "none",
+      "card": "tigre_do_capim_alto"
+    }
+  ],
+  "text": "Ao Entrar: invoca um Tigre do Capim Alto (6/5 com Intimidação).",
+  "flavor": "Ela nunca precisou assobiar duas vezes."
+}
