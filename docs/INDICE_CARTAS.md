@@ -25,7 +25,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `frenesi_escarlate` | Frenesi Escarlate | Incomum | Feitiço | 2 |
 | `furador_de_casca` | Furador de Casca | Incomum | Unidade | 2 |
 | `fenix_menor` | Fênix Menor | Incomum | Unidade | 3 |
-| `fenix_menor_ficha` | Fênix Menor | Incomum | Unidade | 3 |
+| `fenix_menor_ficha` | Fênix Menor | Incomum | Unidade | 0 |
 | `furia_ardente` | Fúria Ardente | Incomum | Feitiço | 2 |
 | `gigante_vulcanico` | Gigante Vulcânico | Épica | Unidade | 9 |
 | `goblin_das_brasas` | Goblin das Brasas | Incomum | Unidade | 2 |
@@ -319,7 +319,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
-| `a_vagante_sombria` | A Vagante Sombria | Épica | Unidade | 12 |
+| `a_vagante_sombria` | A Vagante Sombria | Mítica | Unidade | 12 |
 | `agora_o_bicho_vai_pegar` | Agora o Bicho vai Pegar | Incomum | Feitiço | 2 |
 | `banquete_carmesim` | Banquete Carmesim | Épica | Feitiço | 4 |
 | `bicho_papao` | Bicho Papão | Épica | Unidade | 3 |
@@ -341,7 +341,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `diabrete_sombrio` | Diabrete Sombrio | Incomum | Unidade | 2 |
 | `drex` | Drex | Campeã | Unidade | 4 |
 | `espirito_choroso` | Espírito Choroso | Incomum | Unidade | 0 |
-| `esqueleto_guerreiro` | Esqueleto Guerreiro | Incomum | Unidade | 1 |
+| `esqueleto_guerreiro` | Esqueleto Guerreiro | Incomum | Unidade | 0 |
 | `esther` | Esther | Campeã | Unidade | 4 |
 | `fenix_da_chama_profana` | Fênix da Chama Profana | Épica | Unidade | 5 |
 | `jeff` | Jeff The Death | Campeã | Unidade | 6 |
@@ -463,7 +463,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `sentinela_dorminhoca` | Sentinela Dorminhoca | Incomum | Unidade | 3 |
 | `tia_odete_faz_tudo` | Tia Odete Faz-Tudo | Épica | Unidade | 6 |
 | `tromba_de_aluguel` | Tromba de Aluguel | Incomum | Unidade | 3 |
-| `vael` | Vael | Campeã | Unidade | 2 |
+| `vael` | Vael | Campeã | Unidade | 3 |
 | `veterinario_de_plantao` | Veterinário de Plantão | Incomum | Unidade | 3 |
 | `zaza_fuzue` | Zazá Fuzuê | Mítica | Unidade | 4 |
 | `zeladora_shhh` | Zeladora Shhh | Incomum | Unidade | 4 |
@@ -591,7 +591,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `elias_oraculo` | Elias Mordren, o Oráculo | Campeã | Unidade | 4 |
 | `fragmento_de_rai_emofitir` | Fragmento de Rai'Emofitir | Mítica | Feitiço | 3 |
 | `inspetora_orna_lutuosa` | Inspetora Orna Lutuosa | Épica | Unidade | 4 |
-| `lucian_mortasa` | Lucian Mortasa | Campeã | Unidade | 4 |
+| `lucian_mortasa` | Lucian Mortasa | Campeã | Unidade | 5 |
 | `lucian_mortasa_primordial` | Lucian Mortasa Primordial | Campeã | Unidade | 6 |
 | `magni` | Magni | Campeã | Unidade | 6 |
 | `mensageira_ilse_rott` | Mensageira Ilse Rott | Incomum | Unidade | 2 |
@@ -629,58 +629,88 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `ruptura_de_magarc` | Ruptura de Magarc | Épica | Feitiço | 1 |
 | `suspiro_de_alivio` | Suspiro de Alívio | Incomum | Feitiço | 3 |
 
-## Set 3: Atecra Ato II (71 cartas)
+## Set 3: Atecra Ato II (121 cartas)
 
-### Fúria (12)
+### Fúria (17)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
 | `desacordo_tri_uno` | Desacordo Tri-uno | Mítica | Unidade | 8 |
 | `entraram_pelo_ralo` | Entraram Pelo Ralo | Incomum | Feitiço | 3 |
 | `faisca_impulsiva` | Faísca Impulsiva | Incomum | provision | 1 |
-| `filhote_de_oghrush` | Filhote de Oghrüsh | Incomum | Unidade | 1 |
+| `filhote_de_oghrush` | Filhote de Oghrüsh | Incomum | Unidade | 0 |
 | `lobo_do_ultimo_pedaco` | Lobo do Último Pedaço | Incomum | Unidade | 2 |
+| `lobo_do_ultimo_portao` | Lobo do Último Portão | Épica | Unidade | 6 |
+| `marquesa_da_primeira_espada` | Marquesa da Primeira Espada | Incomum | Unidade | 2 |
 | `o_sol_de_fuligem` | O Sol de Fuligem | Mítica | Unidade | 7 |
 | `oghrush_do_bercario_clandestino` | Oghrüsh do Berçário Clandestino | Épica | Unidade | 4 |
 | `oghrush_vermelha` | Oghrüsh Vermelha | Incomum | Unidade | 3 |
 | `oghrush_vermelho` | Oghrüsh Vermelho | Incomum | Unidade | 2 |
 | `quebra_linha` | Quebra-Linha | Épica | Artefato | 4 |
 | `rei_oghrush_vermelho` | Rei Oghrüsh Vermelho | Mítica | Unidade | 5 |
+| `ryeskarone` | Ryeskarone | Campeã | Unidade | 5 |
 | `scamarlate_violeta` | Scamarlate Violeta | Mítica | Unidade | 7 |
+| `talho_furtivo` | Talho Furtivo | Incomum | Feitiço | 2 |
+| `tregua_e_amanha` | Trégua é Amanhã | Épica | enchantment | 3 |
 
-### Fluxo (9)
+### Fluxo (19)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
+| `a_parte_de_cada_um` | A Parte de Cada Um | Incomum | Feitiço | 3 |
+| `baltazar` | Baltazar | Mítica | Unidade | 5 |
+| `blyskartri` | Blyskartri | Campeã | Unidade | 4 |
+| `estilhacar` | Estilhaçar | Incomum | Feitiço | 2 |
+| `lana` | Lana | Campeã | Unidade | 4 |
 | `marujo_bolso_furado` | Marujo Bolso-Furado | Incomum | Unidade | 3 |
+| `mergulhadora_da_corda_azul` | Mergulhadora da Corda Azul | Incomum | Unidade | 2 |
+| `mestre_do_lastro` | Mestre do Lastro | Épica | Unidade | 4 |
 | `nascente_perene` | Nascente Perene | Épica | enchantment | 4 |
 | `osverian_tesselbuck` | Osvérian Tesselbück | Mítica | Unidade | 3 |
+| `raia_do_contrafluxo` | Raia do Contrafluxo | Incomum | Unidade | 3 |
 | `rosacea_do_avesso` | Rosácea do Avesso | Épica | Unidade | 7 |
 | `salome_do_salao_fechado` | Salomé do Salão Fechado | Épica | Unidade | 3 |
+| `seu_genivaldo_da_balsa` | Seu Genivaldo da Balsa | Incomum | Unidade | 3 |
+| `tutu` | Tutu | Incomum | Unidade | 2 |
 | `velmira_curadora_do_acervo` | Velmira, Curadora do Acervo | Mítica | Unidade | 4 |
 | `veto_do_limiar` | Veto do Limiar | Épica | Feitiço | 5 |
 | `agua_restauradora` | Água Restauradora | Incomum | provision | 1 |
 | `ima_de_achados_e_perdidos` | Ímã de Achados e Perdidos | Épica | Artefato | 2 |
 
-### Natureza (9)
+### Natureza (18)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
 | `atadura_teimosa` | Atadura Teimosa | Incomum | Artefato | 2 |
 | `cheia_da_primavera` | Cheia da Primavera | Mítica | enchantment | 4 |
+| `deriva_de_esporos` | Deriva de Esporos | Épica | Feitiço | 2 |
 | `gryskarchu` | Gryskarchu | Campeã | Unidade | 6 |
+| `ilva_irma_dos_tigres` | Ilva, Irmã dos Tigres | Épica | Unidade | 6 |
+| `lobo_de_guarda` | Lobo de Guarda | Incomum | Unidade | 0 |
 | `lobo_de_tapete` | Lobo de Tapete | Incomum | Unidade | 1 |
+| `mateiro_da_coroa` | Mateiro da Coroa | Épica | Unidade | 6 |
+| `nicanor_lobo` | Nicanor | Campeã | Unidade | 2 |
+| `nicanor` | Nicanor | Campeã | Unidade | 2 |
 | `o_mato_toma_conta` | O Mato Toma Conta | Incomum | Feitiço | 2 |
 | `rinoceronte_quebra_ponte` | Rinoceronte Quebra-Ponte | Épica | Unidade | 5 |
 | `ra_de_curativo` | Rã de Curativo | Incomum | Unidade | 3 |
 | `provisao_da_natureza` | Safra Adiantada | Incomum | provision | 1 |
-| `veska_loba_do_subsolo_real` | Veska, Loba do Subsolo Real | Mítica | Unidade | 5 |
+| `semeadora_do_pousio` | Semeadora do Pousio | Épica | Unidade | 4 |
+| `tigre_do_capim_alto` | Tigre do Capim Alto | Incomum | Unidade | 6 |
+| `trovoraz_da_mata` | Trovoraz da Mata | Mítica | Unidade | 15 |
+| `veska_loba_do_subsolo_real` | Veska, Loba do Subsolo Real | Mítica | Unidade | 6 |
 
-### Montanha (9)
+### Montanha (15)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
+| `acumulador_do_porao` | Acumulador do Porão | Incomum | Unidade | 3 |
+| `castela_do_canil_real` | Castelã do Canil Real | Incomum | Unidade | 2 |
+| `conde_do_para_raios` | Conde do Para-Raios | Incomum | Unidade | 3 |
+| `craca_de_basalta` | Craca de Basalta | Incomum | Unidade | 2 |
 | `garimpeira_do_veio_cego` | Garimpeira do Veio Cego | Incomum | Unidade | 3 |
+| `gobtur_rei_do_ouro` | Gobtur, Rei do Ouro | Mítica | Unidade | 4 |
+| `herdeira_da_pedreira` | Herdeira da Pedreira | Incomum | Unidade | 1 |
 | `lobo_da_serra_muda` | Lobo da Serra Muda | Épica | Unidade | 4 |
 | `maura_chave_de_raio` | Maura Chave de Raio | Mítica | Unidade | 5 |
 | `oficina_de_portas_abertas` | Oficina de Portas Abertas | Épica | enchantment | 3 |
@@ -690,13 +720,18 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `tatu_de_usucapiao` | Tatu de Usucapião | Incomum | Unidade | 2 |
 | `visconde_da_terceira_abobada` | Visconde da Terceira Abóbada | Incomum | Unidade | 2 |
 
-### Tormenta (1)
+### Tormenta (6)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
 | `carga_de_emergencia` | Carga de Emergência | Incomum | provision | 1 |
+| `eletrocutar` | Eletrocutar | Incomum | Feitiço | 3 |
+| `o_tempo_fecha` | O Tempo Fecha | Épica | enchantment | 3 |
+| `teyran` | Teyran | Campeã | Unidade | 10 |
+| `thorson` | Thorson | Campeã | Unidade | 8 |
+| `vorlun_andarilho_de_orbitas` | Vórlun, o Andarilho de Órbitas | Campeã | Unidade | 9 |
 
-### Trevas (14)
+### Trevas (20)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -707,28 +742,42 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `corcel_do_fim` | Corcel do Fim | Épica | Unidade | 4 |
 | `coveira_do_expediente` | Coveira do Expediente | Épica | Unidade | 2 |
 | `despojos_do_velorio` | Despojos do Velório | Incomum | provision | 1 |
+| `dona_marta_a_morte` | Dona Marta, a Morte | Campeã | Unidade | 5 |
 | `eco_de_indice` | Eco de Índice | Épica | Unidade | 2 |
 | `esporas_do_rei_exangue` | Esporas do Rei Exangue | Mítica | Artefato | 4 |
-| `inquilino_da_noite` | Inquilino da Noite | Incomum | Unidade | 1 |
+| `inquilino_da_noite` | Inquilino da Noite | Incomum | Unidade | 0 |
+| `lidia_do_penhor` | Lídia do Penhor | Épica | Unidade | 4 |
+| `mavrena_da_lua_rubra` | Mavrena da Lua Rubra | Mítica | Unidade | 5 |
+| `odran_confessor_de_sangue` | Odran, Confessor de Sangue | Mítica | Unidade | 4 |
 | `raveld_principe_da_vigilia` | Raveld, Príncipe da Vigília | Campeã | Unidade | 6 |
+| `segredo_sepultado` | Segredo Sepultado | Incomum | Feitiço | 3 |
 | `sindica_do_porao` | Síndica do Porão | Épica | Unidade | 3 |
 | `urubu_de_cartorio` | Urubu de Cartório | Épica | Unidade | 5 |
+| `vardem` | Vardem | Campeã | Unidade | 6 |
 | `vigilia_dos_sem_tumulo` | Vigília dos Sem-Túmulo | Épica | enchantment | 3 |
 
-### Devoção (8)
+### Devoção (16)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
+| `aldren_bastiao_dos_vivos` | Aldren, Bastião dos Vivos | Campeã | Unidade | 6 |
 | `broche_da_segunda_vigilia` | Broche da Segunda Vigília | Épica | Artefato | 4 |
+| `durvan_o_ultimo_abrigo` | Durvan, o Último Abrigo | Épica | Unidade | 5 |
+| `guardiao_da_seiva_amarga` | Guardião da Seiva Amarga | Incomum | Unidade | 2 |
 | `guardiao_do_piso_encerado` | Guardião do Piso Encerado | Épica | Unidade | 2 |
+| `hospitaleira_do_alvorecer` | Hospitaleira do Alvorecer | Incomum | Unidade | 1 |
+| `istrava_voz_do_pacto` | Istrava, Voz do Pacto | Campeã | Unidade | 5 |
+| `novico_do_cerne` | Noviço do Cerne | Incomum | Unidade | 0 |
 | `prece_de_acolhimento` | Prece de Acolhimento | Incomum | provision | 1 |
+| `prior_do_cerne` | Prior do Cerne | Mítica | Unidade | 5 |
 | `regente_de_asa_engomada` | Regente de Asa Engomada | Mítica | Unidade | 6 |
 | `rito_do_ultimo_repouso` | Rito do Último Repouso | Incomum | Feitiço | 1 |
 | `sentinela_do_coro` | Sentinela do Coro | Incomum | Unidade | 0 |
 | `serene` | Serene | Campeã | Unidade | 4 |
+| `sob_o_mesmo_teto` | Sob o Mesmo Teto | Épica | enchantment | 3 |
 | `vigia_do_primeiro_sino` | Vigia do Primeiro Sino | Incomum | Unidade | 1 |
 
-### Neutra (9)
+### Neutra (10)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -741,3 +790,4 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `tesouro` | Tesouro | Incomum | Artefato | 0 |
 | `torren` | Torren | Campeã | Unidade | 6 |
 | `vulto_da_vigilia` | Vulto da Vigília | Incomum | Unidade | 0 |
+| `ivran_memoria_dos_caminhos` | Ívran, Memória dos Caminhos | Mítica | Unidade | 6 |

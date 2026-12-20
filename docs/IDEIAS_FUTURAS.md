@@ -1,6 +1,6 @@
 # Banco de ideias do UCLA 1
 
-Fichas de design prontas para revisão e playtest. O Notion guarda as referências externas; aqui ficam os conceitos, textos e regras do UCLA. Anotar não gasta a cota de até 3 cartas novas por dia e não autoriza implementação.
+Este banco aceita ideias soltas, rascunhos e fichas de design prontas para revisão e playtest. Não é preciso definir nome, custo, domínio ou texto final para anotar uma ideia. O Notion guarda as referências externas; aqui ficam os conceitos, textos e regras do UCLA. Anotar não gasta a cota de até 3 cartas novas por dia e não autoriza implementação.
 
 ## Prioridade do Set 3: criaturas de Devoção
 
@@ -160,6 +160,44 @@ Como custo adicional para lançar este feitiço, sacrifica uma criatura aliada. 
 **Fantasia e arte.** Monstro sem espécie reconhecível, com raízes negras no lugar das costelas. Três orbes racham entre elas e renascem como frutos translúcidos, cheios de correnteza.
 
 **Em aberto.** Definir como a entrada funciona com menos de três orbes permanentes. Só proposta; não implementada.
+
+### Zerar os orbes permanentes (ideia aberta)
+
+**Efeito:** Destrói todos os orbes de Momentum permanentes dos dois jogadores, cheios ou vazios. Não mexe nos orbes temporários, na Bateria nem nas cartas em campo.
+
+**Primeiro protótipo:** Feitiço Mítico Lento, custo (7). Nome e domínio a definir; custo e raridade provisórios.
+
+**Playtest futuro.** Testar sem trava primeiro. A mesa fica intacta, então quem já estiver na frente pode usar o feitiço para impedir a reação. Se virar só uma forma de consolidar vantagem, testar “Só pode ser lançado se você não controlar criaturas”. Não implementado.
+
+### Belquisazar
+
+- **Tipo:** Criatura Épica de Trevas · Sombra · Humano. **Set sugerido:** 3.
+- **Custo:** (4). **Ataque/Vida:** 3/4. **Palavras-chave:** nenhuma.
+- **Texto:** Ao Entrar: escolhe uma criatura inimiga. No fim do próximo turno do oponente, destrói aquela criatura se ela não tiver atacado naquele turno.
+- **Regra:** declarar um ataque ao Líder ou desafiar uma criatura conta. A sentença não depende de Belquisazar continuar em campo; se a julgada sair de campo, não vale para a carta que voltar. Use o alvo normal, com Salvaguarda e proteções contra destruição funcionando como de costume.
+- **Papel:** remoção anunciada. O rival tem como se salvar atacando, mas isso abre mão de manter o bloqueador pronto.
+- **Arte (2:3):** rei de um banquete interrompido, sozinho à mesa. À luz das velas, ele percebe que a sombra do próprio trono aponta para ele. Sem letras ou cartas.
+- **Frase:** “O silêncio é a única confissão que aceito.”
+
+### Annie White
+
+- **Tipo:** Criatura Épica de Fluxo · Gelo · Humano. **Set sugerido:** 3.
+- **Custo:** (3). **Ataque/Vida:** 2/4. **Palavras-chave:** nenhuma.
+- **Texto:** Ao Bloquear (1x por turno): após o combate, Congela a criatura bloqueada se ela ainda estiver em campo.
+- **Regra:** trava no primeiro bloqueio confirmado no turno. Não corta o dano do ataque corrente; a ordem fica registrada mesmo se Annie morrer naquela troca. Não afeta uma cópia ou a criatura que sair e voltar.
+- **Papel:** recompensa bloquear um atacante grande sem neutralizar o ataque atual. Abre uma janela real para Estilhaçar.
+- **Arte (2:3):** guarda de um cais congelado firma os pés na última tábua intacta. Ao longe, o gelo se fecha onde alguém acabou de cruzar. Casaco de lã branca, céu cinza e luz de farol âmbar.
+- **Frase:** “Pode passar. Voltar é outra história.”
+
+### Evaristo
+
+- **Tipo:** Criatura Incomum de Devoção · Humano. **Set sugerido:** 3.
+- **Custo:** (3). **Ataque/Vida:** 2/3. **Palavras-chave:** nenhuma.
+- **Texto:** Ao Entrar: até o início do seu próximo turno, na primeira vez que outra criatura aliada bloquear, ela recebe Escudo e você compra 1 carta.
+- **Regra:** o Escudo chega depois de confirmar o bloqueio, mas antes do dano. Aplica às outras criaturas, não ao Evaristo; a espera criada pelo Ao Entrar permanece se ele sair de campo. Se ninguém bloquear, expira sem comprar.
+- **Papel:** dá a Devoção um motivo para se preparar para o turno inimigo. Funciona com bloqueio voluntário ou Provocação, sem virar uma fonte recorrente de compras.
+- **Arte (2:3):** zelador de um santuário, homem mais velho de mãos calejadas, amarra a fivela quebrada do escudo de uma jovem guarda antes de ela sair. Foco na confiança entre os dois, não em efeitos luminosos.
+- **Frase:** “Vai. Eu seguro a porta.”
 
 ## Na gaveta
 
