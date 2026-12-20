@@ -1621,6 +1621,21 @@ func granted_artifact_attack_bonus(c: Card, sources_out: Array = []) -> int:
 	return total
 
 
+## Uses the same accumulated effective healing as the spell at resolution.
+func damage_scaled_by_healing(p: int, damage_per_life: int) -> int:
+	return damage_per_life * int(players[p].get("healing_this_round", 0))
+
+
+## Base damage to preview for a healing-scaled spell; -1 means the card has no such effect.
+func healing_spell_base_damage(p: int, cd: Dictionary) -> int:
+	if not CardDB.has_type(cd, "spell"):
+		return -1
+	for e: Dictionary in cd.get("effects", []):
+		if e.get("trigger", "") == "on_play" and e.get("action", "") == "damage" and e.get("amount_from", "") == "healing_this_round":
+			return maxi(0, damage_scaled_by_healing(p, int(e.get("amount", 0))))
+	return -1
+
+
 ## What a "scale" card counts right now (shown in its text off the board), or -1 if it has none.
 func scale_count(p: int, cd: Dictionary) -> int:
 	for e in cd.get("effects", []):

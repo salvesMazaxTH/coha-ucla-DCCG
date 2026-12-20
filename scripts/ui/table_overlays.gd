@@ -39,6 +39,9 @@ func _init(host_node) -> void:
 ## " (agora: N)" for cards whose text counts something (Jeff: unit cards in the own graveyard), so the
 ## player can add it to the base stats; " (N/M)" for the Gigantes. Empty for the rest.
 func scale_suffix(p: int, cd: Dictionary, card_id := "") -> String:
+	var healing_spell_damage: int = host.g.healing_spell_base_damage(p, cd)
+	if healing_spell_damage >= 0:
+		return "\n\n[color=#ffd18c][b]Dano agora: %d[/b][/color] (sem modificadores)" % healing_spell_damage
 	# a "shared_x" card (Drex): the X grows during the match, so the overlay shows the current value
 	if card_id != "" and cd.has("shared_x"):
 		return " (X agora: %d)" % host.g.shared_x_of(p, card_id)

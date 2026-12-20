@@ -120,7 +120,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		if damage_amount <= 0:
 			return
 	if amount_from == "healing_this_round":
-		damage_amount = amount * int(game.players[context.controller]["healing_this_round"])
+		damage_amount = game.damage_scaled_by_healing(context.controller, amount)
 		if damage_amount <= 0:
 			return
 	if amount_from == "other_allied_attackers":
