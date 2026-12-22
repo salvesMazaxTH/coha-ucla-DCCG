@@ -629,9 +629,9 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `ruptura_de_magarc` | Ruptura de Magarc | Épica | Feitiço | 1 |
 | `suspiro_de_alivio` | Suspiro de Alívio | Incomum | Feitiço | 3 |
 
-## Set 3: Atecra Ato II (121 cartas)
+## Set 3: Atecra Ato II (133 cartas)
 
-### Fúria (17)
+### Fúria (18)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -639,6 +639,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `entraram_pelo_ralo` | Entraram Pelo Ralo | Incomum | Feitiço | 3 |
 | `faisca_impulsiva` | Faísca Impulsiva | Incomum | provision | 1 |
 | `filhote_de_oghrush` | Filhote de Oghrüsh | Incomum | Unidade | 0 |
+| `gorenzan_quebra_serra` | Gorenzan, Quebra-Serra | Campeã | Unidade | 7 |
 | `lobo_do_ultimo_pedaco` | Lobo do Último Pedaço | Incomum | Unidade | 2 |
 | `lobo_do_ultimo_portao` | Lobo do Último Portão | Épica | Unidade | 6 |
 | `marquesa_da_primeira_espada` | Marquesa da Primeira Espada | Incomum | Unidade | 2 |
@@ -677,7 +678,7 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `agua_restauradora` | Água Restauradora | Incomum | provision | 1 |
 | `ima_de_achados_e_perdidos` | Ímã de Achados e Perdidos | Épica | Artefato | 2 |
 
-### Natureza (18)
+### Natureza (20)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -689,8 +690,8 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `lobo_de_guarda` | Lobo de Guarda | Incomum | Unidade | 0 |
 | `lobo_de_tapete` | Lobo de Tapete | Incomum | Unidade | 1 |
 | `mateiro_da_coroa` | Mateiro da Coroa | Épica | Unidade | 6 |
-| `nicanor_lobo` | Nicanor | Campeã | Unidade | 2 |
 | `nicanor` | Nicanor | Campeã | Unidade | 2 |
+| `nicanor_lobo` | Nicanor | Campeã | Unidade | 2 |
 | `o_mato_toma_conta` | O Mato Toma Conta | Incomum | Feitiço | 2 |
 | `rinoceronte_quebra_ponte` | Rinoceronte Quebra-Ponte | Épica | Unidade | 5 |
 | `ra_de_curativo` | Rã de Curativo | Incomum | Unidade | 3 |
@@ -699,13 +700,17 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `tigre_do_capim_alto` | Tigre do Capim Alto | Incomum | Unidade | 6 |
 | `trovoraz_da_mata` | Trovoraz da Mata | Mítica | Unidade | 15 |
 | `veska_loba_do_subsolo_real` | Veska, Loba do Subsolo Real | Mítica | Unidade | 6 |
+| `zophirox_transcendido` | Zophiróx Transcendido | Campeã | Unidade | 5 |
+| `zophirox_praga_das_comportas` | Zophiróx, Praga das Comportas | Campeã | Unidade | 5 |
 
-### Montanha (15)
+### Montanha (17)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
 | `acumulador_do_porao` | Acumulador do Porão | Incomum | Unidade | 3 |
+| `bergrisa` | Bergrisa | Campeã | Unidade | 6 |
 | `castela_do_canil_real` | Castelã do Canil Real | Incomum | Unidade | 2 |
+| `colossa_telurica` | Colossa Telúrica | Épica | Unidade | 5 |
 | `conde_do_para_raios` | Conde do Para-Raios | Incomum | Unidade | 3 |
 | `craca_de_basalta` | Craca de Basalta | Incomum | Unidade | 2 |
 | `garimpeira_do_veio_cego` | Garimpeira do Veio Cego | Incomum | Unidade | 3 |
@@ -720,18 +725,20 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `tatu_de_usucapiao` | Tatu de Usucapião | Incomum | Unidade | 2 |
 | `visconde_da_terceira_abobada` | Visconde da Terceira Abóbada | Incomum | Unidade | 2 |
 
-### Tormenta (6)
+### Tormenta (8)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
 | `carga_de_emergencia` | Carga de Emergência | Incomum | provision | 1 |
+| `cisalhador_cinetico` | Cisalhador Cinético | Épica | Unidade | 4 |
 | `eletrocutar` | Eletrocutar | Incomum | Feitiço | 3 |
+| `node_sparckina_07` | Node-SPARCKINA-07 | Campeã | Unidade | 4 |
 | `o_tempo_fecha` | O Tempo Fecha | Épica | enchantment | 3 |
 | `teyran` | Teyran | Campeã | Unidade | 10 |
 | `thorson` | Thorson | Campeã | Unidade | 8 |
 | `vorlun_andarilho_de_orbitas` | Vórlun, o Andarilho de Órbitas | Campeã | Unidade | 9 |
 
-### Trevas (20)
+### Trevas (24)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
@@ -741,26 +748,31 @@ Gerado por `tools/generate_card_index.gd`: não edite à mão. Cada carta está 
 | `cobrador_do_ultimo_suspiro` | Cobrador do Último Suspiro | Épica | Unidade | 3 |
 | `corcel_do_fim` | Corcel do Fim | Épica | Unidade | 4 |
 | `coveira_do_expediente` | Coveira do Expediente | Épica | Unidade | 2 |
+| `curador_do_nada` | Curador do Nada | Mítica | Unidade | 5 |
 | `despojos_do_velorio` | Despojos do Velório | Incomum | provision | 1 |
 | `dona_marta_a_morte` | Dona Marta, a Morte | Campeã | Unidade | 5 |
 | `eco_de_indice` | Eco de Índice | Épica | Unidade | 2 |
 | `esporas_do_rei_exangue` | Esporas do Rei Exangue | Mítica | Artefato | 4 |
 | `inquilino_da_noite` | Inquilino da Noite | Incomum | Unidade | 0 |
+| `lucretia` | Lucretia, a Lâmina Ubíqua | Campeã | Unidade | 5 |
 | `lidia_do_penhor` | Lídia do Penhor | Épica | Unidade | 4 |
 | `mavrena_da_lua_rubra` | Mavrena da Lua Rubra | Mítica | Unidade | 5 |
+| `noyre` | Noyre | Campeã | Unidade | 5 |
 | `odran_confessor_de_sangue` | Odran, Confessor de Sangue | Mítica | Unidade | 4 |
 | `raveld_principe_da_vigilia` | Raveld, Príncipe da Vigília | Campeã | Unidade | 6 |
+| `recusa_do_abismo` | Recusa do Abismo | Épica | Feitiço | 3 |
 | `segredo_sepultado` | Segredo Sepultado | Incomum | Feitiço | 3 |
 | `sindica_do_porao` | Síndica do Porão | Épica | Unidade | 3 |
 | `urubu_de_cartorio` | Urubu de Cartório | Épica | Unidade | 5 |
 | `vardem` | Vardem | Campeã | Unidade | 6 |
 | `vigilia_dos_sem_tumulo` | Vigília dos Sem-Túmulo | Épica | enchantment | 3 |
 
-### Devoção (16)
+### Devoção (17)
 
 | ID | Nome | Raridade | Tipo | Custo |
 |---|---|---|---|---|
 | `aldren_bastiao_dos_vivos` | Aldren, Bastião dos Vivos | Campeã | Unidade | 6 |
+| `amparo_geminado` | Amparo Geminado | Incomum | Feitiço | 3 |
 | `broche_da_segunda_vigilia` | Broche da Segunda Vigília | Épica | Artefato | 4 |
 | `durvan_o_ultimo_abrigo` | Durvan, o Último Abrigo | Épica | Unidade | 5 |
 | `guardiao_da_seiva_amarga` | Guardião da Seiva Amarga | Incomum | Unidade | 2 |
