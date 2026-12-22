@@ -86,6 +86,7 @@ var _next_button: Button
 var _legal_toggle: CheckButton
 var _rendered_ids: Array[String] = []
 var _page := 0
+var _rendered_page_size := PAGE_SIZE
 var _tiles: Dictionary = {}
 var _tile_scale := 1.0 ## card scale used by the tiles on screen (grown to fill the catalog width)
 var _name_edit: LineEdit
@@ -533,20 +534,39 @@ func _deck_panel_width() -> float:
 func _card_scale() -> float:
 	return CARD_SCALE * (1.10 if _is_compact() else 1.08) / _ui_zoom
 
+func _catalog_available_width() -> float:
+	if not is_instance_valid(_card_scroll):
+		return 0.0
+	return _card_scroll.size.x - _card_scroll.get_v_scroll_bar().get_combined_minimum_size().x - 2.0
+
+func _catalog_columns(width: float, scale: float) -> int:
+	return maxi(1, floori((width + GRID_GAP) / (CardView.BASE.x * scale + GRID_GAP)))
+
 ## Grows the cards (up to 7.5%) so whole columns fill the catalog width, leaving no gap at the right.
 func _fitted_card_scale() -> float:
 	var base := _card_scale()
-	if _card_scroll == null or not is_instance_valid(_card_scroll):
-		return base
-	var width := _card_scroll.size.x - _card_scroll.get_v_scroll_bar().get_combined_minimum_size().x - 2.0
+	var width := _catalog_available_width()
 	if width <= 0.0:
 		return base
-	var columns := maxi(1, floori((width + GRID_GAP) / (CardView.BASE.x * base + GRID_GAP)))
+	var columns := _catalog_columns(width, base)
 	var filling := ((width + GRID_GAP) / columns - GRID_GAP) / CardView.BASE.x
 	return minf(filling, base * 1.075)
 
+func _uses_mobile_catalog_pagination() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+
+func _catalog_page_size() -> int:
+	if not _uses_mobile_catalog_pagination():
+		return PAGE_SIZE
+	var width := _catalog_available_width()
+	if width <= 0.0:
+		return PAGE_SIZE
+	# Use the same column count as card fitting so every full page ends in a full row.
+	var columns := _catalog_columns(width, _card_scale())
+	return ceili(float(PAGE_SIZE) / columns) * columns
+
 func _on_catalog_resized() -> void:
-	if not is_equal_approx(_fitted_card_scale(), _tile_scale):
+	if not is_equal_approx(_fitted_card_scale(), _tile_scale) or _catalog_page_size() != _rendered_page_size:
 		_render_cards.call_deferred()
 
 # ================================================================ helpers
@@ -1579,10 +1599,15 @@ func _render_cards() -> void:
 	_tile_scale = _fitted_card_scale()
 	var ids := _visible_ids()
 	_rendered_ids = ids
-	var total_pages := maxi(1, ceili(float(ids.size()) / PAGE_SIZE))
+	var page_size := _catalog_page_size()
+	if page_size != _rendered_page_size:
+		# Keep the first previously visible card on screen after a layout change.
+		_page = floori(float(_page * _rendered_page_size) / page_size)
+		_rendered_page_size = page_size
+	var total_pages := maxi(1, ceili(float(ids.size()) / page_size))
 	_page = clampi(_page, 0, total_pages - 1)
-	var first := _page * PAGE_SIZE
-	var last := mini(first + PAGE_SIZE, ids.size())
+	var first := _page * page_size
+	var last := mini(first + page_size, ids.size())
 	_count_label.text = "%d cartas" % ids.size() if _is_compact() else "%d de %d cartas" % [ids.size(), _pool.size()]
 	_page_label.text = "%d / %d" % [_page + 1, total_pages]
 	_prev_button.disabled = _page == 0
