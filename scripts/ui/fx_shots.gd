@@ -1714,7 +1714,7 @@ func _slash_shot(from: Control, to: Control, t: float, first_shot: bool) -> floa
 ## One cut of the "corte" hit style, drawn across a target after `delay` seconds: a stroke that is
 ## swept from one end to the other in a blink, pointed at both ends, then thins out and fades.
 ## `direction` is the way the blade travels, `center` the middle of the stroke.
-func _add_slash_cut(holder: Node2D, center: Vector2, direction: Vector2, length: float, delay: float, rich: bool) -> void:
+func _add_slash_cut(holder: Node2D, center: Vector2, direction: Vector2, length: float, delay: float, rich: bool, edge_color := SLASH_EDGE_COLOR, core_color := SLASH_CORE_COLOR) -> void:
 	var start := center - direction * length / 2.0
 	var finish := center + direction * length / 2.0
 	# the blade swings in a slight arc, bowed to a random side
@@ -1732,13 +1732,13 @@ func _add_slash_cut(holder: Node2D, center: Vector2, direction: Vector2, length:
 	if rich:
 		edge = Line2D.new()
 		edge.width = 16.0
-		edge.default_color = Color(SLASH_EDGE_COLOR, 0.55)
+		edge.default_color = Color(edge_color, 0.55)
 		edge.width_curve = pointed_ends
 		edge.material = fx_library._additive()
 		cut.add_child(edge)
 	var core := Line2D.new()
 	core.width = 6.0
-	core.default_color = SLASH_CORE_COLOR
+	core.default_color = core_color
 	core.width_curve = pointed_ends
 	core.material = fx_library._additive()
 	cut.add_child(core)
@@ -1758,6 +1758,74 @@ func _add_slash_cut(holder: Node2D, center: Vector2, direction: Vector2, length:
 	cut_tween.parallel().tween_property(core, "width", 1.0, SLASH_FADE_TIME)
 	if edge != null:
 		cut_tween.parallel().tween_property(edge, "width", 3.0, SLASH_FADE_TIME)
+
+## Lucretia's opening strike: spectral copies travel without moving the physical source.
+## A single compact holder per target, no emitters or extra texture loads; mobile uses one echo.
+func spectral_slash(from: Control, to: Control, t: float) -> float:
+	var path := _shot_path(from, to, 0.10, 45.0)
+	var ends: Dictionary = path["ends"]
+	var refresh: Callable = path["refresh"]
+	var point_at: Callable = path["point_at"]
+	var holder := Node2D.new()
+	holder.z_index = 27
+	holder.visible = false
+	fx.add_child(holder)
+	var violet := Color("#a44cff")
+	var core := Color("#f3dfff")
+	var rich := fx_library.fx_scale >= 0.7
+	var travel := 0.23
+	var spread := clampf(maxf(to.size.x * to.scale.x, to.size.y * to.scale.y) * 0.85, 80.0, 180.0)
+	var portrait: Texture2D = CardView.thumbnail("trevas/lucretia.webp")
+	var echoes: Array[Sprite2D] = []
+	if portrait != null:
+		for i in (3 if rich else 1):
+			var echo := Sprite2D.new()
+			echo.texture = portrait
+			echo.material = fx_library._additive()
+			echo.modulate = Color(violet.lightened(0.22), 0.0)
+			echo.scale = Vector2.ONE * (spread * 0.70 / float(portrait.get_height()))
+			holder.add_child(echo)
+			echoes.append(echo)
+	var trail := Line2D.new()
+	trail.width = 4.0 if rich else 2.5
+	trail.default_color = violet
+	trail.material = fx_library._additive()
+	holder.add_child(trail)
+	var tween := holder.create_tween()
+	tween.tween_interval(t)
+	tween.tween_callback(func():
+		refresh.call()
+		holder.visible = true)
+	tween.tween_method(func(k: float):
+		var head := ease(k, 0.65)
+		var points := PackedVector2Array()
+		for n in 8:
+			points.append(point_at.call(maxf(0.0, head - 0.38 + 0.38 * n / 7.0)))
+		trail.points = points
+		trail.modulate.a = sin(k * PI) * 0.9
+		for j in echoes.size():
+			var echo := echoes[j]
+			var u := clampf(head - j * 0.12, 0.0, 1.0)
+			echo.position = point_at.call(u)
+			echo.modulate.a = sin(u * PI) * (0.62 - j * 0.11), 0.0, 1.0, travel)
+	tween.tween_callback(func():
+		trail.visible = false
+		for echo in echoes:
+			echo.visible = false
+		refresh.call()
+		var center: Vector2 = ends["b"]
+		var dir := Vector2.from_angle(deg_to_rad(36.0))
+		_add_slash_cut(holder, center, dir, spread, 0.0, rich, violet, core)
+		_add_slash_cut(holder, center, Vector2(-dir.x, dir.y), spread * 0.82, 0.04, false, violet, core)
+		var flash := fx_library._glow_sprite(spread * 0.27, Color(violet, 0.72))
+		flash.position = center
+		holder.add_child(flash)
+		var fade := flash.create_tween()
+		fade.tween_property(flash, "modulate:a", 0.0, 0.20))
+	tween.tween_interval(0.45)
+	tween.tween_callback(holder.queue_free)
+	return travel
+
 
 ## ---------------------------------------------------------------------------------------------
 ## Lightning ("raio"): the single-target shot of lightning spells (Fio Desencapado, Raio Encadeado...)

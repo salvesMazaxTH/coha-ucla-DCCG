@@ -1,0 +1,28 @@
+{
+  "name": "Lucretia, a Lâmina Ubíqua",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "elfo",
+    "demonio"
+  ],
+  "essence": [
+    "trevas",
+    "furia"
+  ],
+  "element": "sombra",
+  "cost": 5,
+  "atk": 4,
+  "hp": 4,
+  "keywords": [
+    "rapidez:1",
+    "rompante",
+    "intimidacao"
+  ],
+  "art": "trevas/lucretia.webp",
+  "effects": [],
+  "text": "Ao Ser Bloqueada: causa seu dano de combate integral à bloqueadora na etapa de Rapidez 3, antes do seu golpe normal.",
+  "flavor": "Quando percebeu qual delas era real, já era tarde.",
+  "preemptive_blocker_damage": true
+}

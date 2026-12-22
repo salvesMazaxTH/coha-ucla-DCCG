@@ -1,0 +1,44 @@
+{
+  "name": "Amparo Geminado",
+  "set": 3,
+  "type": "spell",
+  "rarity": "uncommon",
+  "essence": [
+    "devocao",
+    "fluxo"
+  ],
+  "cost": 3,
+  "speed": "instantaneo",
+  "art": "devocao/amparo_geminado.webp",
+  "play_condition": {
+    "compare": {
+      "stat": "units",
+      "op": ">=",
+      "value": 2
+    }
+  },
+  "resolve_remaining_targets": true,
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "buff",
+      "target": "ally_unit",
+      "keywords": [
+        "escudo"
+      ],
+      "temp": true
+    },
+    {
+      "trigger": "on_play",
+      "action": "buff",
+      "target": "ally_unit",
+      "pick2": true,
+      "keywords": [
+        "escudo"
+      ],
+      "temp": true
+    }
+  ],
+  "text": "Concede Escudo até o fim do turno a duas criaturas aliadas diferentes à sua escolha.",
+  "flavor": "Duas vidas, uma só promessa."
+}

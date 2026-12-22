@@ -1,0 +1,51 @@
+{
+  "name": "Curador do Nada",
+  "set": 3,
+  "type": "unit",
+  "rarity": "mythic",
+  "essence": [
+    "trevas",
+    "fluxo"
+  ],
+  "element": "sombra",
+  "cost": 5,
+  "atk": 3,
+  "hp": 5,
+  "conditional_uses_per_turn": 1,
+  "art": "trevas/curador_do_nada.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "add_card",
+      "target": "none",
+      "card": "recusa_do_abismo",
+      "to": "hand"
+    },
+    {
+      "listen": "counter_succeeded",
+      "scope": "ally",
+      "zones": [
+        "board"
+      ],
+      "when": {
+        "enemy_spell_or_ability": true
+      },
+      "action": "sequence",
+      "target": "none",
+      "then": [
+        {
+          "action": "draw",
+          "target": "own_leader",
+          "amount": 1
+        },
+        {
+          "action": "damage",
+          "target": "enemy_leader",
+          "amount": 2
+        }
+      ]
+    }
+  ],
+  "text": "Ao Entrar: adiciona uma Recusa do Abismo à sua mão.\nCondicional (1x por turno): quando você anula um feitiço ou habilidade inimiga, compra 1 carta e causa 2 de dano ao Líder inimigo.",
+  "flavor": "Ele guarda até o silêncio daquilo que não chegou a acontecer."
+}

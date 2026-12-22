@@ -1,0 +1,49 @@
+{
+  "name": "Node-SPARCKINA-07",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "robo"
+  ],
+  "essence": [
+    "tormenta",
+    "montanha"
+  ],
+  "element": [
+    "raio",
+    "metal"
+  ],
+  "cost": 4,
+  "atk": 3,
+  "hp": 3,
+  "keywords": [
+    "rapidez:1",
+    "esquiva",
+    "armadura:1"
+  ],
+  "effects": [
+    {
+      "trigger": "on_turn_start",
+      "action": "buff",
+      "target": "self",
+      "rapidez_gain": 1
+    }
+  ],
+  "activated": {
+    "cost": 2,
+    "speed": "rapido",
+    "once_per_turn": true,
+    "effects": [
+      {
+        "action": "damage",
+        "target": "enemy_unit",
+        "amount": 2,
+        "stun_if_source_rapidez": 3
+      }
+    ]
+  },
+  "text": "Na Sua Manutenção: ganha +1 de Rapidez permanentemente (máx. 3).\nAo Ativar (2) {rapido} (1x por turno): causa 2 de dano a uma criatura inimiga à sua escolha. Se tiver Rapidez 3, também a Atordoa.",
+  "flavor": "Velocidade nominal: já ultrapassada.",
+  "art": "tormenta/node_sparckina_07.webp"
+}

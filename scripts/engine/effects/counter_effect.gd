@@ -20,6 +20,8 @@ func apply_to(context: EffectContext, target_uid: int) -> void:
 	var countered_item := game.stack_system().stack_item(target_uid)
 	if countered_item.is_empty():
 		return
+	if raw.get("exclude_enter_ability", false) and game.stack_system().item_is_enter_ability(countered_item):
+		return
 	var item_owner := int(countered_item["player"])
 	var include_targeted_triggers := bool(raw.get("include_targeted_triggers", false))
 	if include_targeted_triggers and (item_owner == context.controller or game.counter_extra({ "effects": [raw] }, target_uid) < 0):

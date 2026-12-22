@@ -139,7 +139,7 @@ static func _discount_unlocks_dearer_unit(g: GameState, p: int, discount: GrantP
 	var best_playable_cost := -1
 	var playable_without_offer: Array = []
 	for card: Card in g.players[p]["hand"]:
-		if not held_card_ids.has(card.card_id) and g.can_play(p, card.uid):
+		if not held_card_ids.has(card.card_id) and g.entry_interdiction_index(p, card.card_id) < 0 and g.can_play(p, card.uid):
 			playable_without_offer.append(card.uid)
 			best_playable_cost = maxi(best_playable_cost, _base_cost(card))
 	var previous_offer: Dictionary = g.players[p]["play_discount"]
@@ -148,6 +148,7 @@ static func _discount_unlocks_dearer_unit(g: GameState, p: int, discount: GrantP
 	for card: Card in g.players[p]["hand"]:
 		if (
 			held_card_ids.has(card.card_id) or playable_without_offer.has(card.uid) or CardDB.card(card.card_id)["type"] != "unit"
+			or g.entry_interdiction_index(p, card.card_id) >= 0
 			or not g.play_discount_applies(p, card) or not g.can_play(p, card.uid) or not g.has_free_slot(p)
 		):
 			continue
@@ -741,7 +742,10 @@ static func _try_reserved_ability(g: GameState, p: int, reserve: int, cost: int,
 
 
 static func _try_reserve_incarnation(g: GameState, p: int, reserve: int) -> Array:
-	var cd := CardDB.card(String(g.players[p]["incarnation"].get("card_id", "")))
+	var id := String(g.players[p]["incarnation"].get("card_id", ""))
+	if g.entry_interdiction_index(p, id) >= 0:
+		return []
+	var cd := CardDB.card(id)
 	var cost := maxi(0, g.incarnation_cost(p) - g._nature_play_budget(p, cd))
 	return _try_reserved_ability(g, p, reserve, cost, 0, cd.get("effects", []), func(state: GameState): return state.cast_incarnation(p))
 
@@ -752,6 +756,29 @@ static func _try_reserved_activate(g: GameState, p: int, reserve: int, uid: int,
 	var effects: Array = ability.get("effects", [])
 	var tax := g.repulsao_tax(p, [target]) if g.target_spec(effects) != "" else 0
 	return _try_reserved_ability(g, p, reserve, int(ability.get("cost", 0)), tax, effects, func(state: GameState): return state.activate(p, uid, target, payer))
+
+
+## Node can capitalize on Rapidez 3 to disrupt a meaningful unit, or finish one at any speed.
+static func _node_shock_target(g: GameState, p: int, node: Card) -> int:
+	if not g.can_activate(p, node.uid):
+		return 0
+	var best := 0
+	var best_score := 0
+	var can_stun := node.rapidez_total() >= 3
+	for uid: int in g.valid_targets(p, "enemy_unit", node.uid, false, node.data()["activated"]["effects"]):
+		var foe := g.find_unit(uid)
+		if foe == null or foe.supreme_shield or foe.magic_shield or g.has_kw(foe, "indestrutivel"):
+			continue
+		var effective := 0 if foe.shield else g.damage_after_armor(foe, 2)
+		var score := 0
+		if effective >= g.hp_left(foe):
+			score = 20 + _unit_value(g, foe)
+		elif can_stun and not foe.is_stunned() and (g.atk_of(foe) >= 3 or g.has_kw(foe, "provocacao")):
+			score = 5 + g.atk_of(foe) + (3 if g.has_kw(foe, "provocacao") else 0)
+		if score > best_score:
+			best_score = score
+			best = uid
+	return best
 
 
 static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
@@ -777,6 +804,15 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 				if not counter_events.is_empty():
 					return counter_events
 	var reserve := _held_counter_cost(g, p, held_card_ids)
+	if g.stack.is_empty():
+		for node: Card in g.players[p]["board"]:
+			if node.card_id != "node_sparckina_07":
+				continue
+			var shock := _node_shock_target(g, p, node)
+			if shock != 0:
+				var used := _try_reserved_activate(g, p, reserve, node.uid, shock)
+				if not used.is_empty():
+					return used
 	# the road to lethal comes first, before the Momentum is spent on anything else: burn, Ao Entrar damage,
 	# Rompante and this-turn buffs that, added to the board's hits, finish the enemy Leader
 	if g.active == p and g.stack.is_empty():
@@ -841,6 +877,9 @@ static func _try_play(g: GameState, p: int, held_card_ids: Array = []) -> Array:
 		var incarnation_events := _try_reserve_incarnation(g, p, reserve)
 		if not incarnation_events.is_empty():
 			return incarnation_events
+	var bait := _try_entry_interdiction_bait(g, p, held_card_ids, reserve)
+	if not bait.is_empty():
+		return bait
 	for unit: Card in g.players[p]["board"]:
 		# untargeted Ao Ativar, before attacking (e.g. Yuki's temporary attack)
 		var ability: Dictionary = unit.data().get("activated", {})
@@ -1003,12 +1042,12 @@ static func _provision_unlocks_nature_unit(g: GameState, p: int) -> bool:
 		return false
 	for candidate: Card in g.players[p]["hand"]:
 		var data := candidate.data()
-		if data.get("type", "") == "unit" and CardDB.essences_of(data).has("natureza") and not g.is_play_restricted(p, data) and g.play_condition_met(p, data):
+		if data.get("type", "") == "unit" and g.entry_interdiction_index(p, candidate.card_id) < 0 and CardDB.essences_of(data).has("natureza") and not g.is_play_restricted(p, data) and g.play_condition_met(p, data):
 			var before := g.budget(p, false, data)
 			if g.cost_of(p, data, candidate) == before + 1:
 				return true
 	var commander := CardDB.card(g.players[p]["incarnation"]["card_id"])
-	return g.players[p]["incarnation"]["in_zone"] and commander.get("type", "") == "unit" and CardDB.essences_of(commander).has("natureza") and not g.is_play_restricted(p, commander) and g.incarnation_cost(p) == g.budget(p, false, commander) + 1
+	return g.players[p]["incarnation"]["in_zone"] and g.entry_interdiction_index(p, String(g.players[p]["incarnation"]["card_id"])) < 0 and commander.get("type", "") == "unit" and CardDB.essences_of(commander).has("natureza") and not g.is_play_restricted(p, commander) and g.incarnation_cost(p) == g.budget(p, false, commander) + 1
 
 
 static func _plan_provision(g: GameState, p: int, card: Card) -> Dictionary:
@@ -1183,6 +1222,53 @@ static func _neural_public_preview(g: GameState, p: int) -> GameState:
 	return preview
 
 
+## Only give the ward a small creature if its loss immediately opens a meaningful
+## creature or Santuário play. Otherwise keep the hand until the ward expires.
+static func _try_entry_interdiction_bait(g: GameState, p: int, held: Array, reserve: int) -> Array:
+	if g.players[g.opponent(p)].get("entry_interdictions", []).is_empty() or not g._sorcery_time(p):
+		return []
+	var commander := String(g.players[p]["incarnation"].get("card_id", ""))
+	var followups: Array[int] = []
+	for card: Card in g.players[p]["hand"]:
+		if not held.has(card.card_id) and _base_cost(card) >= 4 and g.entry_interdiction_index(p, card.card_id) >= 0:
+			followups.append(card.uid)
+	var commander_blocked := int(CardDB.card(commander).get("cost", 0)) >= 4 and g.entry_interdiction_index(p, commander) >= 0
+	if followups.is_empty() and not commander_blocked:
+		return []
+	var choices := _hand_most_expensive_first(g, p)
+	choices.reverse()
+	for card: Card in choices:
+		if _base_cost(card) > 2:
+			break
+		var cd := card.data()
+		if held.has(card.card_id) or g.entry_interdiction_index(p, card.card_id) < 0 \
+				or cd.get("cost_sacrifice", false) or cd.has("extra_cost") or card.atk_total() + card.hp_total() > 5:
+			continue
+		var plan := _plan_card_play(g, p, card, true)
+		if plan.is_empty() or not _card_keeps_counter(g, p, card, plan, reserve):
+			continue
+		var preview := _neural_public_preview(g, p)
+		if preview == null:
+			return []
+		var events := preview.play_card(p, card.uid, plan["target"], plan["second_target"])
+		var worthwhile := false
+		if events.any(func(e): return e.get("type", "") == "entry_interdiction_spent" and e.get("uid", 0) == card.uid):
+			for uid: int in followups:
+				var next := _card_in_hand(preview, p, uid)
+				var next_plan := _plan_card_play(preview, p, next) if next != null else {}
+				if not next_plan.is_empty() and _card_keeps_counter(preview, p, next, next_plan, reserve):
+					worthwhile = true
+					break
+			if not worthwhile and commander_blocked and preview.entry_interdiction_index(p, commander) < 0 \
+					and preview.can_cast_incarnation(p) and preview.has_free_slot(p):
+				var commander_data := CardDB.card(commander)
+				worthwhile = _keeps_counter(preview, p, reserve, preview.incarnation_cost(p), preview._nature_play_budget(p, commander_data))
+		_release_frenzy_preview(preview)
+		if worthwhile:
+			return g.play_card(p, card.uid, plan["target"], plan["second_target"])
+	return []
+
+
 static func _try_play_card(g: GameState, p: int, card: Card, reserve := 0) -> Array:
 	var plan := _plan_card_play(g, p, card)
 	if plan.is_empty():
@@ -1195,8 +1281,8 @@ static func _try_play_card(g: GameState, p: int, card: Card, reserve := 0) -> Ar
 
 ## How the AI would play this card right now: its targets ({"target", "second_target"}), or { } when it would not
 ## play it. It only looks at the game, so the plan also holds on an exact copy (no need to copy just to find out).
-static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
-	if not g.can_play(p, card.uid):
+static func _plan_card_play(g: GameState, p: int, card: Card, allow_veto_bait := false) -> Dictionary:
+	if (not allow_veto_bait and g.entry_interdiction_index(p, card.card_id) >= 0) or not g.can_play(p, card.uid):
 		return { }
 	if card.card_id == FRENZY_CARD_ID:
 		return _plan_frenzy(g, p, card)
@@ -1205,6 +1291,8 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	var card_data := CardDB.card(card.card_id)
 	if card_data.get("type", "") == "provision":
 		return _plan_provision(g, p, card)
+	if card.card_id == "amparo_geminado":
+		return _plan_twin_shields(g, p, card)
 	if card.zone == "graveyard" and card_data.get("requiem_end_sacrifice", false):
 		var aim_spec := g.enter_spec(card_data)
 		if aim_spec != "" and g.valid_targets(p, aim_spec, card.uid, false, card_data["effects"]).is_empty():
@@ -1284,6 +1372,49 @@ static func _plan_card_play(g: GameState, p: int, card: Card) -> Dictionary:
 	if (card_data["type"] == "spell" and not _spell_changes_the_game(g, p, card.uid, target, second_target, kept_cast)):
 		return { } # it would resolve and change nothing: keep the Momentum (and the card)
 	return {"target": target, "second_target": second_target, "played_copy": kept_cast.get("copy")}
+
+
+## A temporary pair of shields is a combat response, not an offensive stat buff.
+static func _plan_twin_shields(g: GameState, p: int, card: Card) -> Dictionary:
+	var candidates: Array[Dictionary] = []
+	var combat := g.combat_system()
+	var data := CardDB.card(card.card_id)
+	for uid: int in g.card_targets(p, data, card):
+		var unit := g.find_unit(uid)
+		if unit == null:
+			continue
+		var threatened := false
+		if g.phase == "combat" and not combat.damage_dealt:
+			if combat.block_assignments.has(uid):
+				for blocker_uid in combat.block_assignments[uid]:
+					var blocker := g.find_unit(int(blocker_uid))
+					if blocker != null and g.strike_power_of(blocker) > 0:
+						threatened = true
+			if combat.blocker_assignments.has(uid):
+				for attacker_uid in combat.blocker_assignments[uid]:
+					var attacker := g.find_unit(int(attacker_uid))
+					if attacker != null and g.strike_power_of(attacker) > 0:
+						threatened = true
+		for item: Dictionary in g.stack:
+			if int(item.get("player", p)) == p:
+				continue
+			for e: Dictionary in g.stack_system().effects_of(item):
+				if e.get("action", "") == "damage" and (int(item.get("target", 0)) == uid or int(item.get("target2", 0)) == uid or e.get("target", "") in ["all_enemy_units", "all_units"]):
+					threatened = true
+		var useful := not unit.shield and not unit.supreme_shield and not g.has_kw(unit, "indestrutivel")
+		candidates.append({"uid": uid, "score": (_unit_value(g, unit) + 100 * int(threatened)) if useful else -100, "needed": useful and threatened})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.score) > int(b.score))
+	if candidates.size() < 2 or not candidates[0].needed:
+		return {}
+	var chosen := {}
+	for i in range(1, candidates.size()):
+		var first := int(candidates[0].uid)
+		var second := int(candidates[i].uid)
+		if g.cost_of(p, data, card) + g.repulsao_tax(p, [first, second]) > g.budget(p, g._battery_pays_card(data), data):
+			continue
+		if _spell_changes_the_game(g, p, card.uid, first, second, chosen):
+			return {"target": first, "second_target": second, "played_copy": chosen.get("copy")}
+	return {}
 
 
 ## Vida the AI keeps in reserve after paying an ability's life cost (Sengoku, Peso dos Séculos).
@@ -1630,7 +1761,8 @@ static func _untaxed_incarnation_should_come_first(g: GameState, p: int) -> bool
 ## The Encarnação is castable now, on our own turn with an empty stack and a free slot (the AI never
 ## banishes its own permanent to make room).
 static func _incarnation_can_be_cast_now(g: GameState, p: int) -> bool:
-	return g.active == p and g.stack.is_empty() and g.can_cast_incarnation(p) and g.has_free_slot(p)
+	return g.active == p and g.stack.is_empty() and g.can_cast_incarnation(p) and g.has_free_slot(p) \
+		and g.entry_interdiction_index(p, String(g.players[p]["incarnation"].get("card_id", ""))) < 0
 
 
 ## Our Leader may die to one swing of the enemy board: the Momentum is better spent on defense.
@@ -2197,8 +2329,19 @@ static func _pick_target(g: GameState, p: int, spec: String, source, self_uid :=
 				for effect in effects:
 					if effect.get("action") == "damage":
 						hits = true
-						damage_amount += int(effect["amount"])
-						if (int(effect["amount"]) >= unit.hp_left() and not unit.shield and not unit.supreme_shield):
+						var incoming := int(effect.get("amount", 0))
+						if effect.get("amount_from", "") == "allied_armor_total":
+							# Before a unit enters, include its own printed Armadura; after
+							# entering (target prompt), effective armor is already in the board.
+							var prospective := 0
+							if self_uid == 0 and source is Dictionary and source.get("type", "") == "unit":
+								prospective = int(source.get("armor", 0))
+							incoming = DamageEffect.allied_armor_damage(g, p, int(effect.get("max_amount", 2147483647)), prospective)
+							incoming = g.damage_after_armor(unit, incoming) if incoming > 0 else 0
+							if unit.magic_shield or unit.has_kw("indestrutivel"):
+								incoming = 0
+						damage_amount += incoming
+						if incoming >= unit.hp_left() and not unit.shield and not unit.supreme_shield:
 							kills = true
 				if kills:
 					score += 10
@@ -2343,7 +2486,7 @@ static func _frenzy_combat_read(g: GameState, p: int, after_blocks: bool) -> Dic
 				if blocker != null:
 					possible.append(blocker)
 		else:
-			var mandatory := combat.oldest_ready_provocation(enemy, combat.individual_blocker_minimum(unit))
+			var mandatory := combat.oldest_ready_provocation(enemy, combat.individual_blocker_minimum(unit), unit)
 			for blocker: Card in blockers:
 				if blocker == mandatory or combat.can_reach(blocker, unit):
 					possible.append(blocker)
@@ -2411,7 +2554,7 @@ static func _order_into_provocation(g: GameState, p: int, order: Array[int]) -> 
 	var relevant := false
 	for uid in order:
 		var attacker := g.find_unit(uid)
-		if attacker != null and combat.oldest_ready_provocation(g.opponent(p), combat.individual_blocker_minimum(attacker)) != null:
+		if attacker != null and combat.oldest_ready_provocation(g.opponent(p), combat.individual_blocker_minimum(attacker), attacker) != null:
 			relevant = true
 			break
 	if not relevant:
@@ -2528,7 +2671,14 @@ static func _attack_plan(g: GameState, p: int) -> Array[int]:
 		elif worst == NO_BLOCK:
 			worth = rush or _free_hit_outweighs_defense(g, p, attacker, burn_reach, prevented)
 		else:
-			worth = worst >= 0
+			# A battery-powered attack ping is guaranteed to choose a living foe, but not a particular one.
+			# Value the expected chip conservatively; never override the survival guard above.
+			var attack_ping := 0
+			for effect: Dictionary in attacker.data().get("effects", []):
+				var fee := int(effect.get("battery_cost", 0))
+				if effect.get("trigger", "") == "on_attack" and effect.get("target", "") == "random_enemy_unit" and fee > 0 and int(g.players[p]["battery"]) >= fee and not g.players[enemy]["board"].is_empty():
+					attack_ping = maxi(attack_ping, int(effect.get("amount", 0)))
+			worth = worst + attack_ping >= 0
 			if not worth and g.combat_system().attack_tramples(attacker):
 				if not trample_blockers_loaded:
 					trample_blockers = _combat_ready_blockers(g, enemy)
@@ -2618,7 +2768,7 @@ const NO_BLOCK := 1000
 ## untapped, able to block and able to reach it (NO_BLOCK when there are none).
 static func _worst_exchange(g: GameState, attacker: Card) -> int:
 	var combat := g.combat_system()
-	var provoke := combat.oldest_ready_provocation(g.opponent(attacker.owner), combat.individual_blocker_minimum(attacker))
+	var provoke := combat.oldest_ready_provocation(g.opponent(attacker.owner), combat.individual_blocker_minimum(attacker), attacker)
 	if provoke != null:
 		return _exchange_score(g, attacker, provoke)
 	var worst := NO_BLOCK
@@ -2683,6 +2833,7 @@ class BlockBody:
 	var touch: bool
 	var doubles: bool
 	var indestructible: bool
+	var preemptive_blocker_damage: bool
 	var profile: String
 
 static func _block_body(g: GameState, c: Card, cache: Dictionary) -> BlockBody:
@@ -2700,8 +2851,9 @@ static func _block_body(g: GameState, c: Card, cache: Dictionary) -> BlockBody:
 	body.touch = g.has_kw(c, "toque_letal")
 	body.doubles = g.combat_system().has_double_strike(c)
 	body.indestructible = g.has_kw(c, "indestrutivel")
+	body.preemptive_blocker_damage = g.combat_system().preemptive_blocker_damage(c)
 	body.profile = str([body.hp, body.atk, body.power, body.speed, body.armor, body.value,
-		body.shields, body.touch, body.doubles, body.indestructible])
+		body.shields, body.touch, body.doubles, body.indestructible, body.preemptive_blocker_damage])
 	cache[c.uid] = body
 	return body
 
@@ -2728,6 +2880,10 @@ static func _block_exchange(a: BlockBody, first: BlockBody, second: BlockBody, t
 				var b := bodies[index]
 				if hp[index] > 0 and b.speed == speed and (round_index == 0 or a.doubles or b.doubles):
 					returns |= 1 << index
+			if round_index == 0 and speed == CombatSystem.STRIKE_STEPS[0] and a.preemptive_blocker_damage:
+				for index in range(1, bodies.size()):
+					if hp[index] > 0:
+						_apply_block_hit(bodies[index], index, a.power, a.touch, hp, shields)
 			var attack_wave: bool = a.speed == speed and (round_index == 0 or a.doubles)
 			if a.speed == speed and round_index == 1 and not a.doubles:
 				attack_wave = (hp[1] > 0 and first.doubles) or (second != null and hp[2] > 0 and second.doubles)
@@ -3036,7 +3192,7 @@ static func _is_engine(unit: Card) -> bool:
 	if unit.incarnation or card_data.has("activated"):
 		return true
 	for effect in card_data.get("effects", []):
-		if ENGINE_TRIGGERS.has(effect.get("trigger", "")):
+		if effect.get("action") == "entropy_collapse" or effect.get("listen") == "counter_succeeded" or ENGINE_TRIGGERS.has(effect.get("trigger", "")):
 			return true
 	return false
 
@@ -3055,7 +3211,7 @@ static func _unblocked_hit(g: GameState, attacker: Card) -> int:
 ## Conservative board estimate for Sobrepujanca: any reachable blocker may join the same group.
 static func _trample_block_forecast(g: GameState, attacker: Card, blockers: Array[Card], locked := false) -> Vector2i:
 	var combat := g.combat_system()
-	var mandatory := combat.oldest_ready_provocation(g.opponent(attacker.owner), combat.individual_blocker_minimum(attacker))
+	var mandatory := combat.oldest_ready_provocation(g.opponent(attacker.owner), combat.individual_blocker_minimum(attacker), attacker)
 	var power := g.strike_power_of(attacker)
 	var assigned := 0
 	var guaranteed_kill := true
@@ -3070,7 +3226,10 @@ static func _trample_block_forecast(g: GameState, attacker: Card, blockers: Arra
 		if blocker.shield or blocker.supreme_shield or g.has_kw(blocker, "indestrutivel") \
 				or (not g.has_kw(attacker, "toque_letal") and g.damage_after_armor(blocker, lethal) < g.hp_left(blocker)):
 			guaranteed_kill = false
-		if combat.strike_step(blocker) > attacker_first:
+		var killed_before_return := combat.preemptive_blocker_damage(attacker) and combat.strike_step(blocker) < CombatSystem.STRIKE_STEPS[0] \
+			and not blocker.shield and not blocker.supreme_shield and not g.has_kw(blocker, "indestrutivel") \
+			and not g.has_kw(blocker, "esquiva") and g.damage_after_armor(blocker, power) >= g.hp_left(blocker)
+		if combat.strike_step(blocker) > attacker_first and not killed_before_return:
 			var back := g.damage_after_armor(attacker, g.strike_power_of(blocker))
 			# Assume the least favorable strike order; don't credit a blow if a faster group can kill it.
 			early_damage += back
@@ -3448,7 +3607,7 @@ static func _affordable_face_lines(g: GameState, p: int, held_card_ids: Array = 
 	var sources: Array = []
 	for card: Card in g.players[p]["hand"]:
 		var card_data := CardDB.card(card.card_id)
-		if held_card_ids.has(card.card_id) or g.is_dud(p, card_data) or not g.can_play(p, card.uid):
+		if held_card_ids.has(card.card_id) or g.entry_interdiction_index(p, card.card_id) >= 0 or g.is_dud(p, card_data) or not g.can_play(p, card.uid):
 			continue
 		if card_data.get("cost_sacrifice", false) or card_data.has("extra_cost"):
 			continue # another unit pays for it: too fiddly to promise in a plan

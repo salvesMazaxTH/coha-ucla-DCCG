@@ -17,9 +17,10 @@
       "trigger": "on_play",
       "action": "counter",
       "target": "enemy_stack",
-      "max_cost": 5
+      "max_cost": 5,
+      "exclude_enter_ability": true
     }
   ],
-  "text": "Para jogar, você sacrifica uma criatura aliada. Anula um feitiço ou habilidade inimiga de custo (5) ou menos.",
+  "text": "Para jogar, você sacrifica uma criatura aliada. Anula um feitiço ou habilidade ativada inimiga de custo (5) ou menos.",
   "flavor": ""
 }

@@ -32,6 +32,7 @@ var ally_reduce: Dictionary = {}
 var adjacent_amount := 0
 var freezes_target := false
 var stuns_target := false
+var stun_if_source_rapidez := 0
 var amount_if_frozen := 0
 var amount_if_stunned := 0
 ## One untargeted jump from a previously stunned unit to the next living enemy, or to their Leader.
@@ -59,6 +60,7 @@ func _read_parameters(data: Dictionary) -> void:
 	adjacent_amount = int(data.get("adjacent_amount", 0))
 	freezes_target = bool(data.get("freeze", false))
 	stuns_target = bool(data.get("stun", false))
+	stun_if_source_rapidez = int(data.get("stun_if_source_rapidez", 0))
 	amount_if_frozen = int(data.get("amount_if_frozen", 0))
 	amount_if_stunned = int(data.get("amount_if_stunned", 0))
 	jump_if_stunned = int(data.get("jump_if_stunned", 0))
@@ -85,6 +87,8 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		if not has_required_unit:
 			return
 	var damage_amount := context.sacrificed_attack if amount_from == "sacrificed_atk" else amount
+	if amount_from == "event_amount":
+		damage_amount = context.event.amount if context.event != null else 0
 	if amount_from == "self_half_armor":
 		var source_unit := game.find_unit(context.self_uid)
 		damage_amount = ceili(game.armor_of(source_unit) / 2.0) if source_unit != null else 0
@@ -93,6 +97,10 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		for ally: Card in game.players[context.controller]["board"]:
 			best_armor = maxi(best_armor, game.armor_of(ally))
 		damage_amount = ceili(best_armor / 2.0)
+		if damage_amount <= 0:
+			return
+	if amount_from == "allied_armor_total":
+		damage_amount = allied_armor_damage(game, context.controller, int(raw.get("max_amount", 2147483647)))
 		if damage_amount <= 0:
 			return
 	if amount_from == "self_atk":
@@ -176,8 +184,18 @@ func apply(context: EffectContext, target_uid: int) -> void:
 	# a unit the damage already killed is gone from the board, so find_unit finds nothing to freeze
 	if freezes_target:
 		FreezeEffect.new().apply(context, target_uid)
-	if stuns_target:
+	var source_for_stun := game.find_unit(context.self_uid)
+	if stuns_target or (stun_if_source_rapidez > 0 and source_for_stun != null and source_for_stun.rapidez_total() >= stun_if_source_rapidez and victim != null and game.hp_left(victim) > 0):
 		StunEffect.new().apply(context, target_uid)
+
+## Effective Armadura on all allied units at resolution, with each unit's actual cap
+## and buffs. prospective_armor is only supplied by AI before the incoming unit enters.
+static func allied_armor_damage(game: GameState, p: int, maximum: int, prospective_armor := 0) -> int:
+	var total := maxi(0, prospective_armor)
+	for ally: Card in game.players[p]["board"]:
+		total += game.armor_of(ally)
+	return mini(total, maxi(0, maximum))
+
 
 ## Spends every point of Armadura the source unit has of its own and returns how much counted (0 if it already left).
 func _spend_own_armor(context: EffectContext) -> int:

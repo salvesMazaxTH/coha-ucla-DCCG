@@ -20,7 +20,7 @@ func _run() -> void:
 		["card", "bola_de_neve", 3, false],
 		["ability", "", 2, true],
 		["unit_ability", "elias_oraculo", 2, true],
-		["artifact_equip", "", 2, true],
+		["artifact_equip", "cristal_do_poder", 2, true],
 		["unit_ability", "elias_oraculo", 3, false],
 		["enter_trigger", "zeladora_shhh", 0, false],
 		["trigger", "zeladora_shhh", 0, false],

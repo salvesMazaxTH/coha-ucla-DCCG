@@ -1,0 +1,31 @@
+{
+  "name": "Noyre",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "trevas",
+    "fluxo"
+  ],
+  "element": "sombra",
+  "cost": 5,
+  "atk": 3,
+  "hp": 5,
+  "effects": [
+    {
+      "listen": "paid_card_played",
+      "scope": "enemy",
+      "zones": [
+        "board"
+      ],
+      "every_n_events": 2,
+      "marker_id": "entropia",
+      "action": "entropy_collapse",
+      "target": "enemy_leader",
+      "amount": 2
+    }
+  ],
+  "text": "Condicional: sempre que o oponente joga uma carta gastando Momentum, ganha 1 marcador de Entropia. Ao atingir 2, consome ambos, esvazia 1 orbe de Momentum inimigo, se houver, e causa 2 de dano ao Líder inimigo.",
+  "flavor": "Tudo que se acumula nele já começou a desaparecer.",
+  "art": "trevas/noyre.webp"
+}

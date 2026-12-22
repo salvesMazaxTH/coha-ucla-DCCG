@@ -89,6 +89,11 @@ func _test_real_cards() -> void:
 	var q := game.opponent(p)
 	var quick := Card.new(game._uid(), "carga_acumulada", p, "hand")
 	var quick_reply := Card.new(game._uid(), "carga_acumulada", q, "hand")
+	# Descarga now costs 4; use explicit resources, not the opening-hand defaults.
+	game.players[q]["mana_sources"] = [true, true]
+	game.players[q]["temporary_mana"] = 0
+	game.players[q]["battery"] = 2
+	game._sync_mana(q)
 	var instant_reply := Card.new(game._uid(), "descarga_de_ideias", q, "hand")
 	game.players[p]["hand"].append(quick)
 	game.players[q]["hand"].append(quick_reply)

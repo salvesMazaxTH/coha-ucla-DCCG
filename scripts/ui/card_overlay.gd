@@ -218,6 +218,10 @@ static func build_base_card(parent: Control, stage_width: float, card_id: String
 ## Name of what one "every N events" counter counts, e.g. "Feitiços lançados por você" (Mali). Unknown events
 ## fall back to the raw event name, so any future card with every_n_events still gets a readable line.
 static func _event_counter_label(counter: Dictionary) -> String:
+	if counter.get("marker", "") == "sedimento":
+		return "Sedimento"
+	if counter.get("marker", "") == "entropia":
+		return "Entropia"
 	if counter["event"] == "unit_speed_gained":
 		return "Impulso"
 	var event_names := {"spell_cast": "Feitiços lançados", "spell_resolved": "Feitiços resolvidos"}

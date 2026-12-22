@@ -72,6 +72,7 @@ var multiplier_offset := 0 ## "per_offset": added to the multiplier after the mi
 var has_attack_cap := false
 var attack_cap := 0
 var minimum_rapidez := 0
+var permanent_rapidez_gain := 0
 var temporary_rapidez := 0 ## "rapidez_until_next_turn"
 var critico_to_max := false
 var bonus_card := ""
@@ -126,6 +127,7 @@ func _read_parameters(data: Dictionary) -> void:
 	has_attack_cap = data.has("cap_atk")
 	attack_cap = int(data.get("cap_atk", 0))
 	minimum_rapidez = int(data.get("rapidez_min", 0))
+	permanent_rapidez_gain = int(data.get("rapidez_gain", 0))
 	temporary_rapidez = int(data.get("rapidez_until_next_turn", 0))
 	critico_to_max = bool(data.get("critico_max", false))
 	var bonus: Dictionary = data.get("bonus_if_card", {})
@@ -162,7 +164,7 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		unit.permanent_buffs["artifact_attack_grants"] = grants
 	if extend_dodge_this_turn and game.has_kw(unit, "esquiva"):
 		unit.aimed_dodge_turn = game.turn
-	var tracks_speed := minimum_rapidez > 0 or temporary_rapidez > 0 or added_rapidez_this_turn > 0
+	var tracks_speed := minimum_rapidez > 0 or permanent_rapidez_gain > 0 or temporary_rapidez > 0 or added_rapidez_this_turn > 0
 	var speed_before := unit.rapidez_total() if tracks_speed else 0
 	if cleanse:
 		game.cleanse_unit_markers(unit)
@@ -311,6 +313,11 @@ func apply(context: EffectContext, target_uid: int) -> void:
 		_add_changes(permanent_changes, {"rapidez": minimum_rapidez - unit.rapidez})
 		unit.rapidez = minimum_rapidez
 		buff_event["rapidez"] = minimum_rapidez
+	if permanent_rapidez_gain > 0 and unit.rapidez < 3:
+		var gained := mini(3 - unit.rapidez, permanent_rapidez_gain)
+		unit.rapidez += gained
+		_add_changes(permanent_changes, {"rapidez": gained})
+		buff_event["rapidez"] = unit.rapidez
 	if temporary_rapidez > unit.rapidez_total():
 		_add_changes(until_next_turn_changes, {"rapidez": temporary_rapidez - unit.rapidez_total()})
 		unit.rapidez_until_next_turn = temporary_rapidez

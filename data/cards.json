@@ -66,7 +66,7 @@
     },
     "on_enter": {
       "name": "Ao Entrar",
-      "text": "O efeito acontece quando a criatura entra em campo."
+      "text": "O efeito acontece quando a criatura entra em campo. Na Pilha, Ao Entrar é uma habilidade que pode ser anulada e usa o custo impresso da criatura. Anulações comuns não alcançam os outros gatilhos."
     },
     "on_death": {
       "name": "Ao Morrer",
@@ -115,6 +115,10 @@
     "on_deal_combat_damage": {
       "name": "Ao Causar Dano de Combate",
       "text": "O efeito acontece cada vez que a criatura causa dano de combate a uma criatura ou a um Líder (o golpe de um ataque ou de uma luta). Dano de efeitos não conta."
+    },
+    "on_transform": {
+      "name": "Ao Transformar",
+      "text": "Dispara ao assumir esta forma, sem entrar de novo em campo."
     },
     "on_turn_start": {
       "name": "Na Sua Manutenção",

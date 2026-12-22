@@ -77,6 +77,8 @@ static func unit_has_state(game: GameState, unit: Card, state: String, source_ui
 			return unit.is_token()
 		"frozen":
 			return unit.is_frozen()
+		"poisoned":
+			return int(unit.dot_markers.get("veneno", 0)) > 0
 		"stunned":
 			return unit.is_stunned()
 		"exhausted":

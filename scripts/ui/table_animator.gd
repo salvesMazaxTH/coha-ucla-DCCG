@@ -661,7 +661,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 		var et: String = e["type"]
 		var drain_heal := event_index == drain_heal_index
 		var protected_exchange := false
-		if in_combat and et in ["dodge", "supreme_shield_break"]:
+		if in_combat and not bool(e.get("spectral_opening", false)) and et in ["dodge", "supreme_shield_break"]:
 			var source: CardView = actors.get(e.get("src", 0)) as CardView
 			var target: CardView = actors.get(e.get("uid", 0)) as CardView
 			protected_exchange = source != null and target != null and (
@@ -1290,7 +1290,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					cursor += 0.3
 				# a free-standing artifact banished to make room; other banished units go through the ghost path
 				var banished_relic_uid: int = int(e["uid"])
-				if e.get("relic", false) and old.has(banished_relic_uid):
+				if old.has(banished_relic_uid) and (e.get("relic", false) or (e.get("expired_upkeep", false) and old[banished_relic_uid]["hand"])):
 					var banished_relic_ghost := fx_library.make_ghost(
 						String(e["card_id"]),
 						old[banished_relic_uid]["inst"],
@@ -1347,6 +1347,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					dissolved_early[fallen] = true
 					Sfx.play_in("death", fall_t)
 					cursor = maxf(cursor, fall_t + 0.3)
+			"spectral_opening":
+				var origin: Control = actors.get(e.get("src", 0))
+				var destination: Control = actors.get(e["uid"], horde_views.get(int(horde_uids.get(e["uid"], -1))))
+				if is_instance_valid(origin) and is_instance_valid(destination):
+					cursor += fx_shots.spectral_slash(origin, destination, cursor)
 			"combat_damage", "combat_strike_wave":
 				in_combat = true
 				horde_hits.clear()
@@ -1400,11 +1405,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				var ward_t := cursor + 0.12
 				var ward_horde_owner := int(horde_uids.get(ward_src, -1))
 				var ward_horde: Control = horde_views.get(ward_horde_owner)
-				if in_combat and is_instance_valid(ward_horde) and is_instance_valid(ward_leader):
+				if in_combat and not bool(e.get("spectral_opening", false)) and is_instance_valid(ward_horde) and is_instance_valid(ward_leader):
 					var exchange := _horde_impact(ward_horde_owner, ward_horde, ward_leader, horde_hits, cursor)
 					ward_t = exchange.x
 					cursor = exchange.y
-				elif in_combat and ward_src > 0 and actors.has(ward_src) and ward_leader != null:
+				elif in_combat and not bool(e.get("spectral_opening", false)) and ward_src > 0 and actors.has(ward_src) and ward_leader != null:
 					if ward_src == strike_timing["src"]:
 						ward_t = strike_timing["hit"]
 					else:
@@ -1429,11 +1434,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				var negated_t := cursor + 0.12
 				var negated_horde_owner := int(horde_uids.get(negated_src, -1))
 				var negated_horde: Control = horde_views.get(negated_horde_owner)
-				if in_combat and is_instance_valid(negated_horde) and is_instance_valid(negated_leader):
+				if in_combat and not bool(e.get("spectral_opening", false)) and is_instance_valid(negated_horde) and is_instance_valid(negated_leader):
 					var exchange := _horde_impact(negated_horde_owner, negated_horde, negated_leader, horde_hits, cursor)
 					negated_t = exchange.x
 					cursor = exchange.y
-				elif in_combat and negated_src > 0 and actors.has(negated_src) and negated_leader != null:
+				elif in_combat and not bool(e.get("spectral_opening", false)) and negated_src > 0 and actors.has(negated_src) and negated_leader != null:
 					if negated_src == strike_timing["src"]:
 						negated_t = strike_timing["hit"]
 					else:
@@ -1458,11 +1463,11 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				var saved_t := cursor + 0.12
 				var saved_horde_owner := int(horde_uids.get(saved_src, -1))
 				var saved_horde: Control = horde_views.get(saved_horde_owner)
-				if in_combat and is_instance_valid(saved_horde) and is_instance_valid(saved_unit_view):
+				if in_combat and not bool(e.get("spectral_opening", false)) and is_instance_valid(saved_horde) and is_instance_valid(saved_unit_view):
 					var exchange := _horde_impact(saved_horde_owner, saved_horde, saved_unit_view, horde_hits, cursor)
 					saved_t = exchange.x
 					cursor = exchange.y
-				elif in_combat and saved_src > 0 and actors.has(saved_src) and saved_unit_view != null:
+				elif in_combat and not bool(e.get("spectral_opening", false)) and saved_src > 0 and actors.has(saved_src) and saved_unit_view != null:
 					if saved_src == strike_timing["src"]:
 						saved_t = strike_timing["hit"]
 					else:
@@ -1549,7 +1554,8 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 				var t := drain_heal_at if drain_heal else cursor
 				var horde_src := int(horde_uids.get(int(e.get("src", 0)), -1))
 				var horde_dst := int(horde_uids.get(dst, -1))
-				var horde_combat_hit := in_combat and (et == "shield_break" or bool(e.get("combat_hit", false)))
+				var spectral_hit := bool(e.get("spectral_opening", false))
+				var horde_combat_hit := in_combat and not spectral_hit and (et == "shield_break" or bool(e.get("combat_hit", false)))
 				var row: Control = horde_views.get(horde_src)
 				var defender_row: Control = horde_views.get(horde_dst)
 				var visible_target: Control = actors.get(dst, defender_row)
@@ -1563,7 +1569,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 					t = exchange.x
 					cursor = exchange.y
 				elif (
-					e["type"] in ["damage", "shield_break"] and in_combat
+					e["type"] in ["damage", "shield_break"] and in_combat and not spectral_hit
 					and actors.get(e.get("src", 0)) is CardView and actors.has(dst)
 				):
 					var src: int = e["src"]
@@ -1624,7 +1630,7 @@ func animate(events: Array, old: Dictionary, later_batches: Array = [], pile_ori
 							card_view.inst["damage"] += damage_change
 							card_view.queue_redraw(),
 					)
-				var impact_target: Control = actors.get(dst, pile_target)
+				var impact_target: Control = visible_target if spectral_hit and is_instance_valid(visible_target) else actors.get(dst, pile_target)
 				if is_instance_valid(impact_target):
 					match e["type"]:
 						"damage":

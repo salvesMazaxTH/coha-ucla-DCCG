@@ -1,0 +1,25 @@
+{
+  "name": "Recusa do Abismo",
+  "set": 3,
+  "type": "spell",
+  "rarity": "epic",
+  "essence": "trevas",
+  "element": "sombra",
+  "cost": 3,
+  "speed": "instantaneo",
+  "art": "trevas/recusa_do_abismo.webp",
+  "effects": [
+    {
+      "trigger": "on_play",
+      "action": "counter",
+      "target": "enemy_stack",
+      "max_cost": 4,
+      "kicker_cost": 2,
+      "kicker_max_cost": 99
+    }
+  ],
+  "text": "Anula um feitiço, encantamento ou habilidade do oponente de custo (4) ou menor. Você pode pagar (2) a mais ao lançar para ignorar esse limite. (Ao Entrar usa o custo impresso da criatura.) Esta carta é banida no início da sua próxima Manutenção.",
+  "flavor": "O vazio já recusou seu futuro.",
+  "undraftable": true,
+  "banish_next_upkeep": true
+}

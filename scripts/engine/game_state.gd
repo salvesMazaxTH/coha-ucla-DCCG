@@ -89,7 +89,7 @@ var _effect_choice_spell_resolving := false
 ## Item: {sid, player, kind:"card"|"ability"|"unit_ability"|"artifact_equip"|"enter_trigger"|"trigger", uid, card_id, target, speed}
 ## ("unit_ability" = a unit's Ao Ativar; uid is the unit, card_id its card.
 ## "artifact_equip" = an artifact's own Equipar action; uid stays in its current zone until resolution.
-## "enter_trigger" = the Ao Entrar of a unit just played: uid is the unit, target the ally picked; uncounterable.
+## "enter_trigger" = the Ao Entrar of a unit just played: uid is the unit, target the ally picked; counterable as an ability.
 ## "block" = a Bloqueio: uid is the blocker, target the unit first aimed at, "attacker" the attacking unit,
 ## "cost" what was paid; virtual, it only redirects the declared attack when it resolves.)
 var stack: Array = []
@@ -810,6 +810,8 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 			_combat_system.thorson_block_damage.erase(c.uid)
 			_combat_system.prior_shield_recipients.erase(c.uid)
 			_combat_system.surviving_striker_candidates.erase(c.uid)
+			_combat_system.combat_damage_received.erase(c.uid)
+			_combat_system.enemy_combat_contacts.erase(c.uid)
 			if _combat_system.blocker_assignments.has(c.uid):
 				_combat_system.prior_departed_blockers[c.uid] = true
 		c.requiem_sacrifice_turn = -1
@@ -840,6 +842,7 @@ func _move(c: Card, to_zone: String, extra_data := { }) -> void:
 	if to_zone != "banished":
 		c.sealed_by_uid = 0
 	c.zone = to_zone
+	_arm_next_upkeep_banish(c)
 	if to_zone != "hand":
 		c.discount = 0
 		c.turn_discount = 0
@@ -2200,15 +2203,16 @@ func pay_momentum(p: int, amount: int, fast: bool) -> void:
 	_pay(p, amount, fast)
 
 ## Fast spells and abilities use Battery first. Other payments start with permanent orbs.
-func _pay(p: int, amount: int, fast: bool, play_cd := {}, non_card_cost := 0) -> void:
+func _pay(p: int, amount: int, fast: bool, play_cd := {}, non_card_cost := 0) -> int:
 	var pl: Dictionary = players[p]
 	var remaining := maxi(0, amount)
 	var nature_spent := mini(maxi(0, remaining - non_card_cost), _nature_play_budget(p, play_cd))
 	if nature_spent > 0:
 		pl["nature_mana"] -= nature_spent
 		remaining -= nature_spent
+	var battery_spent := 0
 	if fast:
-		var battery_spent := mini(remaining, int(pl["battery"]))
+		battery_spent = mini(remaining, int(pl["battery"]))
 		pl["battery"] -= battery_spent
 		remaining -= battery_spent
 	var sources: Array = pl["mana_sources"]
@@ -2221,6 +2225,7 @@ func _pay(p: int, amount: int, fast: bool, play_cd := {}, non_card_cost := 0) ->
 	pl["temporary_mana"] = maxi(0, int(pl["temporary_mana"]) - remaining)
 	_sync_mana(p)
 	refresh_scaling()
+	return maxi(0, amount - battery_spent)
 
 ## Spends all mana orbs. The separate Battery is never included.
 func drain_momentum(p: int) -> int:
@@ -3503,7 +3508,7 @@ func _play_provision(p: int, c: Card, cd: Dictionary, mode: int, target_uid: int
 			return []
 	_pay(p, 1, false)
 	pl["hand"].erase(c)
-	_note_card_played(p, cd)
+	_note_card_played(p, cd, 1)
 	_move(c, "")
 	emit_event({"type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "cost": 1, "provision_mode": mode})
 	if mode == PROVISION_TRADE:
@@ -3594,7 +3599,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		return []
 	paid_cost += tax
 
-	_pay(p, paid_cost, _battery_pays_card(cd), cd, tax)
+	var paid_momentum := _pay(p, paid_cost, _battery_pays_card(cd), cd, tax)
 	if tax > 0:
 		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 
@@ -3606,7 +3611,7 @@ func _play_card(p: int, hand_uid: int, target: int = 0, target2: int = 0, slot: 
 		for amulet: Card in discount_amulets:
 			lose_durability(amulet, int(amulet.data()["spell_discount"].get("durability_cost", 0)))
 	pl[inst.zone].erase(inst)
-	_note_card_played(p, cd)
+	_note_card_played(p, cd, paid_momentum)
 	_move(inst, "")
 	var play_event := { "type": "play", "player": p, "uid": hand_uid, "card_id": inst.card_id, "cost": paid_cost }
 	if target != 0:
@@ -3688,11 +3693,11 @@ func _enter_played_creature(p: int, c: Card, slot: int, paid_cost: int, via_requ
 ## `banish_uid` (0 = none) is the creature banished from a full field to make room.
 func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0) -> Array:
 	var paid_cost := subito_cost(p, cd, inst)
-	_pay(p, paid_cost, true, cd) # Súbito can spend Bateria first
+	var paid_momentum := _pay(p, paid_cost, true, cd) # Súbito can spend Bateria first
 	if not cd.get("subito_fixed", false) and play_discount_applies(p, inst):
 		players[p]["play_discount"] = { }
 	players[p]["hand"].erase(inst)
-	_note_card_played(p, cd)
+	_note_card_played(p, cd, paid_momentum)
 	_move(inst, "")
 	emit_event({ "type": "play", "player": p, "uid": inst.uid, "card_id": inst.card_id, "subito": true, "cost": paid_cost })
 	if banish_uid != 0:
@@ -3704,12 +3709,17 @@ func _play_subito(p: int, inst: Card, cd: Dictionary, slot: int, banish_uid := 0
 
 ## Records an accepted play, not an effect that simply puts a card into play.
 ## Rusco also remembers whether any such play had cost, ATK or HP exactly 2.
-func _note_card_played(p: int, card_data: Dictionary) -> void:
+func _note_card_played(p: int, card_data: Dictionary, paid_momentum := 0) -> void:
 	players[p]["last_card_played_turn"] = turn
 	if active == p:
 		players[p]["played_during_own_turn"] = true
 	if int(card_data.get("cost", 0)) == 2 or int(card_data.get("atk", 0)) == 2 or int(card_data.get("hp", 0)) == 2:
 		players[p]["played_two"] = true
+	if paid_momentum > 0:
+		var paid := GameEvent.new("paid_card_played", p)
+		paid.amount = paid_momentum
+		paid.data = {"card_type": card_data.get("type", "")}
+		bus().emit(paid)
 
 
 ## banish_uid: with a full field, the permanent of p's own field banished to make room.
@@ -3726,14 +3736,14 @@ func _cast_incarnation(p: int, _target: int = 0, slot: int = -1, banish_uid: int
 		return []
 	var pl: Dictionary = players[p]
 	var paid_cost := incarnation_cost(p)
-	_pay(p, paid_cost, false, CardDB.card(pl["incarnation"]["card_id"]))
+	var paid_momentum := _pay(p, paid_cost, false, CardDB.card(pl["incarnation"]["card_id"]))
 	pl["incarnation"]["in_zone"] = false
 	pl["incarnation"].erase("provision_return_uid")
 	pl["incarnation"]["casts"] += 1
 	var c := Card.new(_uid(), pl["incarnation"]["card_id"], p)
 	c.permanent_buffs = pl["incarnation"].get("permanent_buffs", { }).duplicate(true)
 	c.add_lasting_growth(int(pl["incarnation"].get("lasting_growth_atk", 0)), int(pl["incarnation"].get("lasting_growth_hp", 0)))
-	_note_card_played(p, CardDB.card(c.card_id)) # casting from the Santuário is playing a card too
+	_note_card_played(p, CardDB.card(c.card_id), paid_momentum) # casting from the Santuário is playing a card too
 	emit_event({ "type": "play", "player": p, "uid": c.uid, "card_id": c.card_id, "incarnation": true, "cost": paid_cost })
 	if must_banish:
 		slot = _banish_for_room(p, banish_uid, slot)
@@ -4013,6 +4023,7 @@ func transform_into(c: Card, into_id: String, fire_enter := true, lunar := false
 			if not c.keywords.has(keyword):
 				c.keywords.append(keyword)
 	emit_event({ "type": "transform", "player": p, "uid": uid, "from": from, "card_id": into_id, "lunar": lunar })
+	fire_trigger(c, "on_transform")
 	if not fire_enter:
 		return
 	_announce(c, cd["effects"], "on_enter")
@@ -4645,6 +4656,15 @@ func _counter(p: int, sid: int, include_targeted_triggers := false) -> void:
 	stack_system().counter(p, sid, include_targeted_triggers)
 
 
+## Real annulments only. A countering effect can remove an opposing stack item
+## or an actual Ao Entrar through a Veto; a blocked summon alone isn't an ability.
+func _announce_counter_succeeded(p: int, target_player: int, kind: String, spell_or_ability: bool) -> void:
+	var event := GameEvent.new("counter_succeeded", p)
+	event.data = {"enemy_spell_or_ability": p != target_player and spell_or_ability,
+		"countered_player": target_player, "kind": kind}
+	bus().emit(event)
+
+
 ## Pay-to-destroy first targets on the stack, then chooses a payment mode and a specific card.
 func begin_destroy_payment(context: EffectContext, zone: String) -> void:
 	var p := context.controller
@@ -4731,12 +4751,12 @@ func relic_fell_within(p: int, card_id: String, turns: int) -> bool:
 
 
 ## Escudo Supremo: spends the holder's one charge. True when there was a charge to spend.
-func spend_supreme_shield(holder: Card, source_uid := 0) -> bool:
+func spend_supreme_shield(holder: Card, source_uid := 0, spectral_opening := false) -> bool:
 	if not holder.supreme_shield:
 		return false
 	holder.supreme_shield = false
 	holder.supreme_shield_expires = ""
-	emit_event({ "type": "supreme_shield_break", "uid": holder.uid, "src": source_uid })
+	emit_event({ "type": "supreme_shield_break", "uid": holder.uid, "src": source_uid, "spectral_opening": spectral_opening })
 	return true
 
 
@@ -5016,22 +5036,31 @@ func arm_entry_interdiction(p: int, maximum: int) -> void:
 
 
 ## Cost means printed cost, not the amount paid (or zero for invocations by effects).
-func consume_entry_interdiction(enemy: int, card_id: String, uid: int, kind: String) -> bool:
-	var p := opponent(enemy)
-	var wards: Array = players[p].get("entry_interdictions", [])
+## Read-only eligibility is shared with the AI: the armed wards are public.
+func entry_interdiction_index(enemy: int, card_id: String) -> int:
+	var wards: Array = players[opponent(enemy)].get("entry_interdictions", [])
 	if wards.is_empty():
-		return false
+		return -1
 	var card := CardDB.card(card_id)
 	if card.get("type", "") != "unit":
-		return false
+		return -1
 	for i in wards.size():
-		if int(card.get("cost", 0)) > int(wards[i]):
-			continue
-		wards.remove_at(i)
-		emit_event({"type": "entry_interdiction_spent", "player": p, "opponent": enemy,
-			"left": wards.size(), "card_id": card_id, "uid": uid, "kind": kind})
-		return true
-	return false
+		if int(card.get("cost", 0)) <= int(wards[i]):
+			return i
+	return -1
+
+
+func consume_entry_interdiction(enemy: int, card_id: String, uid: int, kind: String) -> bool:
+	var i := entry_interdiction_index(enemy, card_id)
+	if i < 0:
+		return false
+	var p := opponent(enemy)
+	var wards: Array = players[p]["entry_interdictions"]
+	wards.remove_at(i)
+	emit_event({"type": "entry_interdiction_spent", "player": p, "opponent": enemy,
+		"left": wards.size(), "card_id": card_id, "uid": uid, "kind": kind})
+	_announce_counter_succeeded(p, enemy, kind, kind == "enter")
+	return true
 
 
 ## Runs a unit's Ao Entrar effects; a second time when its controller has a "double_enter" unit (Arauto Repeteco)
@@ -5764,6 +5793,7 @@ func _finish_thorson_imprint(p: int, card_uid: int) -> Array:
 	if source != null and source.owner == p:
 		source.over["thorson_remembered_spell"] = original.card_id
 	var copy := Card.new(_uid(), original.card_id, p, "exile")
+	_arm_next_upkeep_banish(copy)
 	copy.over["thorson_exiled_spell"] = true
 	copy.banish_after_cast = true
 	players[p]["exile"].append(copy)
@@ -5853,7 +5883,7 @@ func cast_thorson_spell(context: EffectContext, effect: Dictionary) -> void:
 		return
 	var tax := repulsao_tax(p, [target, target2] if not cd.has("extra_cost") else [target])
 	var paid := tax + (maxi(0, counter_extra(cd, target)) if spec == "enemy_stack" else 0)
-	_pay(p, paid, _battery_pays_card(cd), cd, tax)
+	var paid_momentum := _pay(p, paid, _battery_pays_card(cd), cd, tax)
 	if tax > 0:
 		emit_event({"type": "repulsao_paid", "player": p, "amount": tax})
 	if cd.has("extra_cost"):
@@ -5862,7 +5892,7 @@ func cast_thorson_spell(context: EffectContext, effect: Dictionary) -> void:
 			return
 	var uid := _uid()
 	combat_system().thorson_block_damage[source.uid] = true
-	_note_card_played(p, cd)
+	_note_card_played(p, cd, paid_momentum)
 	emit_event({"type": "play", "player": p, "uid": uid, "card_id": spell_id, "source_uid": source.uid, "target": target, "target2": target2, "cost": paid})
 	_announce_spell_cast(p, Card.new(uid, spell_id, p, "stack"), cd, target, 0 if cd.has("extra_cost") else target2)
 	stack_system().push(p, "card", uid, spell_id, target, speed_of(cd), target2, false, {"virtual": true, "source_uid": source.uid, "thorson_repeat": true})
@@ -6481,6 +6511,9 @@ func uncapped_armor_of(c: Card) -> int:
 	var total := c.armor_total() + graveyard_armor_of(c)
 	if players[c.owner]["board"].has(c):
 		total += tribe_aura_bonus(c).z + armor_aura_bonus(c)
+		for effect: Dictionary in card_of(c).get("effects", []):
+			if effect.get("trigger", "") == "constante" and effect.get("action", "") == "sediment_armor":
+				total += int(c.trigger_counts.get("sedimento", 0)) * constants_multiplier(c.owner)
 	var board: Array = players[c.owner]["board"]
 	var index := board.find(c)
 	if index < 0:
@@ -6523,8 +6556,8 @@ func deal_damage(t: int, amount: int, source: Card, shot_origin_uid := 0, contex
 	return _deal_damage_internal(t, amount, source, false, "", false, shot_origin_uid, context)
 
 
-func deal_combat_damage(target_uid: int, amount: int, source: Card) -> int:
-	return _deal_damage_internal(target_uid, amount, source, false, "", true)
+func deal_combat_damage(target_uid: int, amount: int, source: Card, spectral_opening := false) -> int:
+	return _deal_damage_internal(target_uid, amount, source, false, "", true, 0, null, false, spectral_opening)
 
 
 ## Fight damage keeps its creature source but is never a combat hit.
@@ -6608,7 +6641,7 @@ func _reflect_combat_damage(t: int, source: Card) -> int:
 	return own_leader
 
 
-func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0, context: EffectContext = null, is_fight_hit := false) -> int:
+func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protections: bool, damage_kind := "", is_combat_hit := false, shot_origin_uid := 0, context: EffectContext = null, is_fight_hit := false, spectral_opening := false) -> int:
 	if amount <= 0:
 		return 0
 	var counts_as_combat := combat_damage and not is_fight_hit
@@ -6621,6 +6654,9 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 	var dealt := 0
 	var victim_owner := -1
 	var src_uid := source.uid if source != null else 0
+	# Presentation-only event for the actual recipient after redirection, even when protection absorbs the blow.
+	if spectral_opening:
+		emit_event({"type": "spectral_opening", "uid": t, "src": src_uid})
 	var unit_victim: Card = null # the unit this hit landed on (stays null for a Leader), to tell if the hit killed it
 	if t < 0:
 		var tp := LEADER_UID.find(t)
@@ -6634,6 +6670,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			emit_event(
 				{
 					"type": "leader_hit_negated",
+					"spectral_opening": spectral_opening,
 					"uid": t,
 					"player": tp,
 					"amount": amount,
@@ -6645,7 +6682,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		# Câmara de Êxtase: a killing blow is cancelled completely and the Chamber is spent
 		var ward := _lethal_ward_of(tp)
 		if ward != null and amount >= hp_before:
-			_trigger_lethal_ward(tp, ward, amount, src_uid)
+			_trigger_lethal_ward(tp, ward, amount, src_uid, spectral_opening)
 			return 0
 		if amount >= hp_before and hp_before > 0 and not leader_is_undying(tp) and _consume_survival_ward(tp, t, "damage"):
 			amount = hp_before - 1
@@ -6657,6 +6694,8 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": players[tp]["leader_hp"] }
 		if is_combat_hit:
 			damage_event["combat_hit"] = true
+			if spectral_opening:
+				damage_event["spectral_opening"] = true
 		if is_combat_hit and commander_damage_limit(tp) > 0 and _counts_as_opposing_commander(tp, source):
 			players[tp]["commander_combat_damage"] += amount
 			damage_event["commander_damage_delta"] = amount
@@ -6691,7 +6730,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			emit_event({ "type": "dot_immune", "uid": t, "dot": "" })
 			return 0
 		# Escudo Supremo absorbs any damage at all (even a periodic tick) and is spent by it
-		if spend_supreme_shield(c, src_uid):
+		if spend_supreme_shield(c, src_uid, spectral_opening):
 			return 0
 		# What the hit was worth before Armadura, and the Armadura it met (Tharox only grows from hard hits)
 		var raw_amount := amount
@@ -6703,7 +6742,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 				and combat_system().dodges(c, source) and c.dodge_turn != turn
 			):
 				c.dodge_turn = turn
-				emit_event({ "type": "dodge", "uid": t, "src": src_uid })
+				emit_event({ "type": "dodge", "uid": t, "src": src_uid, "spectral_opening": spectral_opening })
 				return 0
 			# Armadura: reduces every damage instance, but a hit always deals at least 1
 			amount = damage_after_armor(c, amount)
@@ -6711,7 +6750,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 				return 0
 			if c.shield:
 				c.shield = false
-				var shield_event := { "type": "shield_break", "uid": t, "src": src_uid }
+				var shield_event := { "type": "shield_break", "uid": t, "src": src_uid, "spectral_opening": spectral_opening }
 				if shot_origin_uid != 0:
 					shield_event["shot_origin_uid"] = shot_origin_uid
 				emit_event(shield_event)
@@ -6723,7 +6762,7 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 		var hp_before_hit := c.hp_left()
 		var would_kill := amount >= hp_before_hit or lethal_touch
 		var protected := hp_before_hit > 0 and would_kill and protect_ally_life(c, src_uid)
-		if would_kill and not protected and _consume_death_ward(c, src_uid):
+		if would_kill and not protected and _consume_death_ward(c, src_uid, spectral_opening):
 			return 0
 		var saved := hp_before_hit > 0 and would_kill and not protected \
 				and _consume_survival_ward(c.owner, c.uid, "damage")
@@ -6741,9 +6780,16 @@ func _deal_damage_internal(t: int, amount: int, source: Card, bypass_unit_protec
 			c.damage = maxi(c.damage, total_hp)
 		dealt = amount
 		unit_victim = c
+		if counts_as_combat and is_combat_hit and source != null:
+			combat_system().note_combat_damage_received(c, dealt)
+			if c.owner != source.owner:
+				combat_system().enemy_combat_contacts[c.uid] = true
+				combat_system().enemy_combat_contacts[source.uid] = true
 		var damage_event := { "type": "damage", "uid": t, "amount": amount, "src": src_uid, "hp_after": c.hp_left() }
 		if is_combat_hit:
 			damage_event["combat_hit"] = true
+			if spectral_opening:
+				damage_event["spectral_opening"] = true
 		if damage_kind != "":
 			damage_event["dot"] = damage_kind
 		if shot_origin_uid != 0:
@@ -7109,13 +7155,14 @@ func _lethal_ward_of(p: int) -> Card:
 ## The Chamber cancels `prevented` damage, is destroyed, and then negates the Leader's next 4 damage
 ## instances (even in this same turn) until the end of its controller's next turn. `source_uid` is the unit whose
 ## blow was cancelled (0 = not a unit), so the screen can show that blow landing on the Leader.
-func _trigger_lethal_ward(p: int, ward: Card, prevented: int, source_uid := 0) -> void:
+func _trigger_lethal_ward(p: int, ward: Card, prevented: int, source_uid := 0, spectral_opening := false) -> void:
 	var until := turn + (2 if p == active else 1)
 	players[p]["damage_negated_until"] = maxi(int(players[p]["damage_negated_until"]), until)
 	players[p]["damage_negated_left"] = LETHAL_WARD_NEGATED_HITS
 	emit_event(
 		{
 			"type": "lethal_ward",
+			"spectral_opening": spectral_opening,
 			"player": p,
 			"uid": ward.uid,
 			"card_id": ward.card_id,
@@ -7725,13 +7772,14 @@ func _death_ward_of(p: int) -> Card:
 
 ## Consumes the automatic ward when a unit would die. Banishment bypasses this death path.
 ## `source_uid` is the unit whose blow was cancelled (0 = not a unit), so the screen can show that blow landing.
-func _consume_death_ward(victim: Card, source_uid := 0) -> bool:
+func _consume_death_ward(victim: Card, source_uid := 0, spectral_opening := false) -> bool:
 	var ward := _death_ward_of(victim.owner)
 	if ward == null:
 		return false
 	emit_event(
 		{
 			"type": "death_prevented",
+			"spectral_opening": spectral_opening,
 			"player": victim.owner,
 			"uid": victim.uid,
 			"card_id": victim.card_id,
@@ -8114,6 +8162,35 @@ func _store_unspent_momentum(p: int, unspent: int) -> void:
 		emit_event({"type": "momentum_stored", "player": p, "uid": relic.uid, "stored": relic.stored_momentum})
 
 
+## Arm the printed lifetime only once, when the physical card first enters a zone.
+## Count actual own upkeeps, rather than assuming alternating turns (extra turns exist).
+func _arm_next_upkeep_banish(card: Card) -> void:
+	if card.banish_upkeep_player >= 0 or not card.data().get("banish_next_upkeep", false):
+		return
+	card.banish_upkeep_player = card.owner
+	card.banish_upkeep_number = int(players[card.owner]["own_turns_started"]) + 1
+
+
+## The deadline belongs to the player who received the card, not wherever the
+## physical spell has since moved. A spell already cast/countered may still be
+## retrieved until its deadline; it is not a ficha and goes to the Cemitério normally.
+func _banish_expired_upkeep_cards(p: int) -> void:
+	var upkeep_count := int(players[p]["own_turns_started"])
+	for holder in players:
+		for zone in ["hand", "deck", "graveyard", "exile", "banished"]:
+			for card: Card in (holder[zone] as Array).duplicate():
+				if card.banish_upkeep_player != p or card.banish_upkeep_number < 0 or card.banish_upkeep_number > upkeep_count:
+					continue
+				card.banish_upkeep_number = -1 # one deadline; a card already banished needn't move again
+				if zone == "banished":
+					continue
+				holder[zone].erase(card)
+				players[card.owner]["banished"].append(card)
+				_move(card, "banished")
+				emit_event({"type": "banish", "uid": card.uid, "player": card.owner, "card_id": card.card_id,
+					"expired_upkeep": true})
+
+
 func _start_turn(p: int, draw: bool) -> void:
 	active = p
 	priority = p
@@ -8135,6 +8212,7 @@ func _start_turn(p: int, draw: bool) -> void:
 	pl["played_during_previous_own_turn"] = bool(pl.get("played_during_own_turn", false))
 	pl["played_during_own_turn"] = false
 	pl["own_turns_started"] += 1
+	_banish_expired_upkeep_cards(p)
 	var expired_wards: Array = pl["entry_interdictions"]
 	if not expired_wards.is_empty():
 		var expired_count := expired_wards.size()
@@ -8829,6 +8907,8 @@ func flush_pending_to_stack() -> void:
 			"target2": pt.context.second_target if find_unit(pt.context.second_target) != null else 0, "speed": "rapido",
 			"trigger_as": _trigger_display_key(pt.effects, pt.announce_as, pt.announce_as),
 		}
+		if source != null and pt.context.trigger == "on_enter":
+			item["enter_ability"] = true
 		_trigger_items[int(item["sid"])] = pt
 		stack.append(item)
 		emit_event({ "type": "stack_push", "item": item.duplicate() })

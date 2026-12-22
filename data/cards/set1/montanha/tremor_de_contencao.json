@@ -17,9 +17,10 @@
       "trigger": "on_play",
       "action": "counter",
       "target": "enemy_stack",
-      "max_cost": 4
+      "max_cost": 4,
+      "exclude_enter_ability": true
     }
   ],
-  "text": "Para jogar, uma criatura aliada com Armadura perde 1 de Armadura. Anula um feitiço ou habilidade inimiga de custo (4) ou menos.",
+  "text": "Para jogar, uma criatura aliada com Armadura perde 1 de Armadura. Anula um feitiço ou habilidade ativada inimiga de custo (4) ou menos.",
   "flavor": ""
 }

@@ -2122,6 +2122,17 @@ func _render_board(p: int, y: float) -> void:
 		if is_new_view:
 			table_keeper.keep(layer, unit_piece, v, unit_signature)
 		views[unit.uid] = v
+		var special_marker := {}
+		for counter: Dictionary in event_counters:
+			if counter.get("marker", "") in ["sedimento", "entropia"]:
+				special_marker = counter
+				break
+		if not special_marker.is_empty():
+			_place_resource_marker(v, special_marker)
+		else:
+			var old_marker := v.get_node_or_null("ResourceMarkerBadge")
+			if old_marker != null:
+				old_marker.queue_free()
 		if unit.card_id == "blyskartri":
 			for counter: Dictionary in event_counters:
 				if counter["event"] == "unit_speed_gained":
@@ -2130,13 +2141,17 @@ func _render_board(p: int, y: float) -> void:
 		else:
 			var readings := PackedStringArray()
 			for counter: Dictionary in event_counters:
-				readings.append("%d/%d" % [int(counter["count"]), int(counter["goal"])])
+				if counter.get("marker", "") not in ["sedimento", "entropia"]:
+					readings.append("%d/%d" % [int(counter["count"]), int(counter["goal"])])
 			var limit := int(unit.data().get("conditional_uses_per_turn", 0))
 			if limit > 1:
 				readings.append("%d/%d" % [int(unit_view_data.get("conditional_uses_now", 0)), limit])
 			if not readings.is_empty():
 				_place_progress_badge(v, " | ".join(readings))
 		v.tooltip_text = OnceTurnTracker.tooltip(OnceTurnTracker.battlefield_readings(once_readings))
+		if not special_marker.is_empty():
+			var marker_name := "Sedimento" if special_marker["marker"] == "sedimento" else "Entropia"
+			v.tooltip_text += ("\n" if not v.tooltip_text.is_empty() else "") + "%s: %d/%d" % [marker_name, special_marker["count"], special_marker["goal"]]
 		_place_once_turn_badge(v, once_readings)
 		if not grid or face_scale >= 0.62:
 			_combat_tags(v, unit)
@@ -2162,6 +2177,18 @@ func _place_impulse_badge(v: CardView, counter: Dictionary) -> void:
 		v.add_child(tracker)
 	tracker.call("place_on", v, _is_phone())
 	tracker.call("sync_count", int(counter["count"]), int(counter["goal"]))
+
+
+## Unique marker symbols and counts stay upright on tapped cards.
+func _place_resource_marker(v: CardView, counter: Dictionary) -> void:
+	var badge := v.get_node_or_null("ResourceMarkerBadge")
+	if badge == null:
+		badge = preload("res://scripts/ui/resource_marker_badge.gd").new()
+		badge.name = &"ResourceMarkerBadge"
+		badge.z_index = 19
+		v.add_child(badge)
+	badge.call("place_on", v, _is_phone())
+	badge.call("sync_count", String(counter["marker"]), int(counter["count"]), int(counter["goal"]))
 
 
 ## Ratios that used to share a line with the rules tag. Keep just the live numbers.

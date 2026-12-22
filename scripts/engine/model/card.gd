@@ -15,6 +15,8 @@ var cost_zero_turn := -1 ## this copy costs 0 during this turn; -1 = no turn-spe
 var cost_mod := 0 ## added to the cost in every zone and never reset (A Vagante Sombria: -1 per card of yours sent to the graveyard)
 var permanent_buffs: Dictionary = {} ## permanent unit upgrades that survive a non-death return to hand or the Santuário
 var banish_after_cast := false ## taken back from the graveyard by "grave_retrieve": it is banished when its next cast ends
+var banish_upkeep_player := -1 ## controller at creation; preserved between zones, including a stolen card
+var banish_upkeep_number := -1 ## that player's own_turns_started deadline; -1 means no pending deadline
 var requiem_sacrifice_turn := -1 ## A creature cast via Réquiem must be sacrificed at this turn's end step.
 var banish_at_turn_end := false ## put into play by "summon_hand_pick" (Dona Gertrudes): banished when the turn ends
 var home_owner := -1 ## set only while the unit is under borrowed control ("take_control"): the player it really belongs to; -1 = it is under its own owner's control
@@ -134,7 +136,7 @@ var stored_momentum := 0 ## Momentum held by an artifact with "momentum_store": 
 ## Fields copy_modifiers_from leaves alone: who the card is and where it is, what only matters in other zones, and
 ## what a unit DID (not what was done to it).
 const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnation", "equipped_cards", "worn_grant",
-		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_at_turn_end", "requiem_sacrifice_turn", "home_owner", "exile_discount_turn", "plunder_until", "plunder_group", "plunder_home",
+		"discount", "turn_discount", "cost_zero_turn", "cost_mod", "banish_after_cast", "banish_upkeep_player", "banish_upkeep_number", "banish_at_turn_end", "requiem_sacrifice_turn", "home_owner", "exile_discount_turn", "plunder_until", "plunder_group", "plunder_home",
 		"intrinsic_atk", "intrinsic_hp",
 		"pending_self_revive_turn", "pending_self_revive_atk", "pending_self_revive_hp", "pending_self_revive_half_life",
 		"exhausted", "sick", "attacks_made", "armor_spent_since_turn_start", "armor_spent_last_turn", "used_turn", "capped_uses", "conditional_uses_turn", "conditional_uses",
@@ -143,7 +145,7 @@ const NOT_COPIED_FIELDS := ["uid", "card_id", "owner", "zone", "over", "incarnat
 		"stored_momentum"]
 
 ## Card-data fields that are an ability or a keyword's number: silence() deletes them from the unit.
-const SILENCED_FIELDS := ["activated", "transform", "rapidez", "critico", "armor", "adjacent_armor", "esquiva", "inert", "imune_critico",
+const SILENCED_FIELDS := ["preemptive_blocker_damage", "activated", "transform", "rapidez", "critico", "armor", "adjacent_armor", "esquiva", "inert", "imune_critico",
 		"critico_growth", "critico_maximo", "toxico_level", "toxico_equals_attack", "toxico_ignores_immunity",
 		"toxico_hits_leader", "leader_damage_reduction", "conditional_uses_per_turn",
 		"lethal_touch_immune", "lethal_ward", "death_ward", "spell_discount", "banish_what_it_kills"]
@@ -498,7 +500,7 @@ func silence() -> void:
 	rapidez = 0
 	critico = 0
 	temp_critico = 0
-	armor = maxi(0, armor - int(cd.get("armor", 0)))
+	armor = maxi(0, armor - innate_armor_remaining())
 	# only the Armadura changes survive a silence, so only their source notes stay
 	for stat_name in ["atk", "hp", "critico", "rapidez"]:
 		forget_stat_sources(stat_name)
@@ -583,9 +585,16 @@ func armor_total() -> int:
 
 ## Loses up to `amount` of its own Armadura: the permanent one first, then the kinds that expire on their own.
 ## (The Armadura that comes from an ally's Constante is not the unit's own, so it can't be lost.)
+func innate_armor_remaining() -> int:
+	return maxi(0, int(data().get("armor", 0)) - int(trigger_counts.get("innate_armor_lost", 0)))
+
+
 func lose_armor(amount: int) -> void:
 	for kind in ["armor", "temp_armor", "turn_armor"]:
 		var lost := mini(amount, int(get(kind)))
+		if kind == "armor" and data().get("track_innate_armor", false):
+			var innate_left := innate_armor_remaining()
+			trigger_counts["innate_armor_lost"] = int(trigger_counts.get("innate_armor_lost", 0)) + mini(lost, innate_left)
 		set(kind, int(get(kind)) - lost)
 		amount -= lost
 
@@ -653,11 +662,20 @@ func event_counters() -> Array:
 	var effects: Array = CardDB.def(card_id).effects()
 	for index in effects.size():
 		var effect: Effect = effects[index]
+		if effect.action == "sediment_gain" and effect.raw.get("marker_id", "") == "sedimento":
+			counters.append({"event": "sedimento", "scope": "self", "marker": "sedimento",
+				"count": int(trigger_counts.get("sedimento", 0)), "goal": int(effect.raw.get("max", 3))})
+			continue
+		if effect.action == "molt":
+			counters.append({"event": effect.listen, "scope": effect.scope,
+				"count": int(trigger_counts.get("muda", 0)), "goal": int(effect.raw.get("threshold", 2))})
+			continue
 		if effect.listen == "" or effect.every_n_events <= 1:
 			continue
 		counters.append({
 			"event": effect.listen,
 			"scope": effect.scope,
+			"marker": String(effect.raw.get("marker_id", "")),
 			"count": int(trigger_counts.get("every_" + str(index), 0)),
 			"goal": effect.every_n_events,
 		})
@@ -666,6 +684,9 @@ func event_counters() -> Array:
 ## JSON form: {uid, card_id} off the board (plus "discount" in hand); the full unit on the board.
 func to_dict() -> Dictionary:
 	var d := {"uid": uid, "card_id": card_id}
+	if banish_upkeep_player >= 0:
+		d["banish_upkeep_player"] = banish_upkeep_player
+		d["banish_upkeep_number"] = banish_upkeep_number
 	if zone == "hand" and revealed_in_hand:
 		d["revealed_in_hand"] = true
 	if zone == "enchantments" and healing_progress > 0:
@@ -858,6 +879,8 @@ static func from_dict(d: Dictionary, in_zone: String, owner_player: int) -> Card
 	c.turn_discount = int(d.get("turn_discount", 0))
 	c.cost_zero_turn = int(d.get("cost_zero_turn", -1))
 	c.cost_mod = int(d.get("cost_mod", 0))
+	c.banish_upkeep_player = int(d.get("banish_upkeep_player", -1))
+	c.banish_upkeep_number = int(d.get("banish_upkeep_number", -1))
 	c.lasting_growth_atk = int(d.get("lasting_growth_atk", 0))
 	c.lasting_growth_hp = int(d.get("lasting_growth_hp", 0))
 	c.permanent_buffs = d.get("permanent_buffs", {}).duplicate(true)
@@ -981,6 +1004,7 @@ func clear_zone_markers() -> void:
 	stunned = 0
 	dot_markers.clear()
 	unripe_dot_markers.clear()
+	trigger_counts.erase("sedimento")
 	if not trigger_counts.is_empty():
 		var effects := CardDB.def(card_id).effects()
 		for index in effects.size():

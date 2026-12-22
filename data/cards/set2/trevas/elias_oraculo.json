@@ -20,7 +20,7 @@
     "speed": "instantaneo",
     "exhaust": true,
     "effects": [
-      { "action": "counter", "target": "enemy_stack", "max_cost": 2, "only_if_spell_or_ability": true }
+      { "action": "counter", "target": "enemy_stack", "max_cost": 2, "only_if_spell_or_activated_ability": true }
     ]
   },
   "text": "Ao Entrar: você pode escolher até 2 criaturas inimigas diferentes; cada uma recebe 1 marcador de Atordoamento. Vislumbra 2.\nAo Ativar (1) {instantaneo} (exaure esta criatura): anula um feitiço ou uma habilidade ativada de custo (2) ou menos na pilha.",

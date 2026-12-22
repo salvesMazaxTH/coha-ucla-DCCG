@@ -1,0 +1,30 @@
+{
+  "name": "Colossa Telúrica",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "essence": "montanha",
+  "element": "pedra",
+  "tribe": [
+    "gigante"
+  ],
+  "cost": 5,
+  "atk": 4,
+  "hp": 6,
+  "keywords": [
+    "armadura:1"
+  ],
+  "art": "montanha/escarpa_caminhante.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "damage",
+      "target": "enemy_unit",
+      "amount": 1,
+      "amount_from": "allied_armor_total",
+      "max_amount": 6
+    }
+  ],
+  "text": "Ao Entrar: causa dano a uma criatura inimiga à sua escolha igual à Armadura total de suas criaturas (máx. 6).",
+  "flavor": "Seu punho contém o peso de cada pedra à sua volta."
+}

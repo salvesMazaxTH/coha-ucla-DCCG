@@ -1,0 +1,37 @@
+{
+  "name": "Cisalhador Cinético",
+  "set": 3,
+  "type": "unit",
+  "rarity": "epic",
+  "tribe": [
+    "robo"
+  ],
+  "essence": "tormenta",
+  "element": "raio",
+  "cost": 4,
+  "atk": 3,
+  "hp": 3,
+  "keywords": [
+    "rapidez:2"
+  ],
+  "art": "tormenta/cisalhador_cinetico.webp",
+  "hit_fx": "raio",
+  "effects": [
+    {
+      "trigger": "on_attack",
+      "action": "damage",
+      "target": "random_enemy_unit",
+      "amount": 2,
+      "battery_cost": 1,
+      "if": {
+        "compare": {
+          "stat": "battery",
+          "op": ">=",
+          "value": 1
+        }
+      }
+    }
+  ],
+  "text": "Ao Atacar: se você tiver 1 de Bateria, consome 1 e causa 2 de dano a uma criatura inimiga aleatória.",
+  "flavor": "Cada avanço descarrega o próximo corte."
+}

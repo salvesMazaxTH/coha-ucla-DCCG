@@ -31,9 +31,7 @@ func _strip_defenses(context: EffectContext, unit: Card, armor_only: bool) -> vo
 		return # nothing to strip
 	if not armor_only:
 		unit.shield = false
-	unit.armor = 0
-	unit.temp_armor = 0
-	unit.turn_armor = 0
+	unit.lose_armor(unit.armor + unit.temp_armor + unit.turn_armor)
 	unit.forget_stat_sources("armor")
 	context.game.emit_event({"type": "strip_defenses", "uid": unit.uid})
 

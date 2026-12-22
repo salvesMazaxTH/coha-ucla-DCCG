@@ -3329,7 +3329,7 @@ static func _unit_pts(c: Vector2, r: float, pts: Array) -> PackedVector2Array:
 ## True when the card has a static rule: a "scale" effect, adjacent Armadura or a spell discount. Cost reductions are not
 ## here: they work from the hand too, so they are a Condicional, never a Constante (which only works on the board).
 static func _has_always_on_rule(cd: Dictionary) -> bool:
-	if cd.has("adjacent_armor") or cd.has("spell_discount"):
+	if cd.has("adjacent_armor") or cd.has("spell_discount") or cd.get("unblockable_by_poisoned", false):
 		return true
 	for e in cd.get("effects", []):
 		if not e.has("trigger") and not e.has("listen") and e.get("action", "") == "scale":
@@ -3467,8 +3467,10 @@ func _panel_lines(cd: Dictionary) -> Array:
 		if inst.has("event_counters"):
 			var counts: Array = []
 			for counter in inst["event_counters"]:
-				counts.append("%d/%d" % [int(counter["count"]), int(counter["goal"])])
-			conditional_name += " (%s)" % " · ".join(counts)
+				if counter.get("marker", "") not in ["sedimento", "entropia"]:
+					counts.append("%d/%d" % [int(counter["count"]), int(counter["goal"])])
+			if not counts.is_empty():
+				conditional_name += " (%s)" % " · ".join(counts)
 		tags.append([conditional_name, TRIGGER_COL])
 	if cd.has("activated"):
 		var activate_name: String = CardDB.data()["triggers"]["on_activate"]["name"]

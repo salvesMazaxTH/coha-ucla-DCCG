@@ -1,0 +1,34 @@
+{
+  "name": "Zophiróx, Praga das Comportas",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "natureza",
+  "tribe": [
+    "demihumano"
+  ],
+  "element": "veneno",
+  "cost": 5,
+  "atk": 4,
+  "hp": 6,
+  "keywords": [
+    "toxico:2",
+    "armadura:2"
+  ],
+  "art": "natureza/zophirox_praga_das_comportas.webp",
+  "track_innate_armor": true,
+  "effects": [
+    {
+      "listen": "unit_survived_enemy_combat",
+      "scope": "self",
+      "zones": [
+        "board"
+      ],
+      "action": "molt",
+      "target": "self",
+      "threshold": 2,
+      "into": "zophirox_transcendido"
+    }
+  ],
+  "text": "Condicional: no fim do combate, se sobreviveu e causou dano de combate a uma inimiga ou recebeu dela, ganha 1 Muda e perde 1 de Armadura própria. Com 2 Mudas, consome-as e se transforma."
+}

@@ -1,0 +1,41 @@
+{
+  "name": "Gorenzan, Quebra-Serra",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": [
+    "furia",
+    "montanha"
+  ],
+  "tribe": [
+    "demonio"
+  ],
+  "cost": 7,
+  "atk": 4,
+  "hp": 9,
+  "keywords": [
+    "armadura:1"
+  ],
+  "art": "furia/gorenzan_quebra_serra.webp",
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "buff",
+      "target": "other_ally_units",
+      "armor": 1
+    },
+    {
+      "listen": "unit_survived_combat_damage",
+      "scope": "self",
+      "zones": [
+        "board"
+      ],
+      "once_per_turn": true,
+      "action": "damage",
+      "target": "enemy_leader",
+      "amount_from": "event_amount"
+    }
+  ],
+  "text": "Ao Entrar: concede Armadura 1 permanente às outras aliadas.\nCondicional (1x por turno): no fim do combate, se sobreviveu, causa ao Líder inimigo o dano de combate que sofreu.",
+  "flavor": "A serra não esquece o peso de um golpe."
+}

@@ -1,0 +1,47 @@
+{
+  "name": "Bergrisa",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "tribe": [
+    "gigante"
+  ],
+  "essence": "montanha",
+  "element": "pedra",
+  "cost": 6,
+  "atk": 3,
+  "hp": 8,
+  "keywords": [
+    "provocacao",
+    "armadura:1"
+  ],
+  "effects": [
+    {
+      "trigger": "on_enter",
+      "action": "sediment_gain",
+      "target": "self",
+      "marker_id": "sedimento",
+      "max": 3
+    },
+    {
+      "trigger": "on_turn_end",
+      "action": "sediment_gain",
+      "target": "self",
+      "max": 3
+    },
+    {
+      "trigger": "constante",
+      "action": "sediment_armor",
+      "target": "self"
+    },
+    {
+      "trigger": "on_turn_start",
+      "action": "sediment_heal",
+      "target": "self",
+      "amount": 3
+    }
+  ],
+  "text": "Ao Entrar e No Fim do Seu Turno: ganha 1 marcador de Sedimento (máx. 3).\nConstante: tem +1 de Armadura por Sedimento.\nNa Sua Manutenção: se estiver ferida, consome 1 Sedimento para recuperar 3 de Vida.",
+  "flavor": "Cada silêncio da montanha acrescenta outra camada ao seu corpo.",
+  "art": "montanha/bergrisa.webp"
+}

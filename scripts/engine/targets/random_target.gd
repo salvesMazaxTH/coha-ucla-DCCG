@@ -91,6 +91,8 @@ func _candidate_units(context: EffectContext, effect: Effect) -> Array:
 func _can_pick(context: EffectContext, effect: Effect, unit: Card) -> bool:
 	if bool(spec.get("skip_source", false)) and unit.uid == context.self_uid:
 		return false
+	if int(effect.raw.get("battery_cost", 0)) > 0 and context.game.hp_left(unit) <= 0:
+		return false
 	if effect.is_already_applied_to(unit):
 		return false
 	if spec.get("state", "") == "frozen" and not context.game.is_frozen(unit):

@@ -52,17 +52,22 @@ func _hold_before_auto_resolution() -> bool:
 func _init(game_state: GameState) -> void:
 	game = game_state
 
-## Gatilhos are normally uncounterable. An explicit targeted-trigger exception (Lana) only
-## reaches an ability with a chosen target already on the stack, never an explicitly protected item.
+## Only an actual Ao Entrar, not a differently triggered effect with similar display text.
+func item_is_enter_ability(item: Dictionary) -> bool:
+	return item["kind"] == "enter_trigger" or (item["kind"] == "trigger" and item.get("enter_ability", false))
+
+
+## Ao Entrar is counterable unless explicitly protected; other triggers keep their old protection.
+## The explicit targeted-trigger exception (Lana) remains available with its original targeting rules.
 func is_uncounterable(it: Dictionary, include_targeted_triggers := false) -> bool:
 	if it.get("uncounterable", false):
 		return true
 	match it["kind"]:
-		"enter_trigger", "trigger":
-			if not include_targeted_triggers or (int(it.get("target", 0)) == 0 and int(it.get("target2", 0)) == 0):
+		"enter_trigger":
+			return effects_of(it).any(func(e): return e.get("uncounterable", false))
+		"trigger":
+			if not item_is_enter_ability(it) and (not include_targeted_triggers or (int(it.get("target", 0)) == 0 and int(it.get("target2", 0)) == 0)):
 				return true
-			if it["kind"] == "enter_trigger":
-				return effects_of(it).any(func(e): return e.get("trigger") == "on_enter" and e.get("uncounterable", false))
 			var pending: PendingTrigger = game._trigger_items.get(int(it["sid"]))
 			return pending != null and pending.effects.any(func(e):
 				return (e.raw if e is Effect else e).get("uncounterable", false)
@@ -88,8 +93,10 @@ func stack_item(sid: int) -> Dictionary:
 
 ## mana cost of a spell/ability on the stack.
 func stack_cost(item: Dictionary) -> int:
-	if item["kind"] in ["enter_trigger", "trigger"]:
-		return 0 # the creature's cost was paid when it was played; a triggered ability costs nothing
+	if item_is_enter_ability(item):
+		return int(CardDB.card(item["card_id"]).get("cost", 0)) # compare the source's printed cost, not its paid cost
+	if item["kind"] == "trigger":
+		return 0
 	if item.has("paid_cost"):
 		return int(item["paid_cost"]) # Súbito / Encarnação may differ from printed cost
 	if item["kind"] == "ability":
@@ -138,6 +145,8 @@ func item_destroys_units(item: Dictionary) -> bool:
 		item_effects = CardDB.card(item["card_id"])["activated"].get("effects", [])
 	elif item["kind"] == "ability":
 		item_effects = CardDB.leader(game.players[item["player"]]["leader_id"])["ability"].get("effects", [])
+	elif item_is_enter_ability(item):
+		item_effects = effects_of(item)
 	for item_effect in item_effects:
 		if ["destroy", "banish"].has(item_effect.get("action", "")):
 			return true
@@ -147,9 +156,13 @@ func item_destroys_units(item: Dictionary) -> bool:
 				return true
 	return false
 
-## True when the stack item is an ability (a player's, a unit's Ao Ativar or an artifact's), not a spell
+## Abilities on the stack: activations and the Ao Entrar trigger, not ordinary triggers or spells.
 ## ("only_if_ability" counters).
 func item_is_ability(item: Dictionary) -> bool:
+	return item_is_activated_ability(item) or item_is_enter_ability(item)
+
+
+func item_is_activated_ability(item: Dictionary) -> bool:
 	return item["kind"] in ["ability", "unit_ability", "artifact_equip"]
 
 ## True when the stack item is a spell cast from a card ("only_if_spell" counters, Feitiço Indeferido).
@@ -177,6 +190,8 @@ func counter_extra(cd: Dictionary, sid: int) -> int:
 	for e in effects:
 		if e.get("action", "") not in ["counter", "counter_unless_pay"]:
 			continue
+		if e.get("exclude_enter_ability", false) and item_is_enter_ability(it):
+			return -1
 		if e.get("only_if_targets_ally", false) and not targets_countering_side(it):
 			return -1
 		if e.get("only_if_targets_ally_creature", false) and not targets_countering_creature(it):
@@ -188,6 +203,8 @@ func counter_extra(cd: Dictionary, sid: int) -> int:
 		if e.get("only_if_area", false) and not item_is_area_effect(it):
 			return -1
 		if e.get("only_if_spell", false) and not item_is_spell(it):
+			return -1
+		if e.get("only_if_spell_or_activated_ability", false) and not (item_is_spell(it) or item_is_activated_ability(it)):
 			return -1
 		if e.get("only_if_spell_or_ability", false):
 			var qualifying_trigger: bool = e.get("include_targeted_triggers", false) and it["kind"] in ["enter_trigger", "trigger"]
@@ -233,8 +250,14 @@ func effects_of(item: Dictionary) -> Array:
 		return CardDB.card(item["card_id"])["activated"]["effects"]
 	if item["kind"] == "artifact_equip":
 		return CardDB.card(item["card_id"])["equip_from_field"]["effects"]
+	if item["kind"] == "enter_trigger":
+		return CardDB.card(item["card_id"]).get("effects", []).filter(func(e): return e.get("trigger", "") == "on_enter")
+	if item["kind"] == "trigger" and item_is_enter_ability(item):
+		var pending: PendingTrigger = game._trigger_items.get(int(item["sid"]))
+		if pending != null:
+			return pending.effects.map(func(e): return e.raw if e is Effect else e)
 	if item["kind"] in ["subito", "creature", "trigger"]:
-		return [] # a summon has no effect of its own (its Ao Entrar goes on the stack later); a trigger runs its PendingTrigger
+		return [] # a summon has no effect of its own; ordinary triggers run their PendingTrigger
 	if game.preview_blank_uid != 0 and item["kind"] == "card" and int(item["uid"]) == game.preview_blank_uid:
 		return [] # AI preview: this cast is the "nothing happens" version (see GameState.preview_copy)
 	return CardDB.card(item["card_id"])["effects"]
@@ -270,7 +293,7 @@ func resolve_stack() -> void:
 			gone = not game.equip_targets_from_field(p, int(item["uid"])).has(int(item["target"]))
 		if item.get("forced_target", false):
 			gone = int(item["target"]) > 0 and game.find_unit(int(item["target"])) == null # only a unit that left the board is lost
-		if gone and item["kind"] == "card" and (CardDB.card(item["card_id"]).get("same_target_ok", false) or CardDB.card(item["card_id"]).get("optional_second_target", false)) and game.valid_targets(p, spec).has(int(item.get("target2", 0))):
+		if gone and item["kind"] == "card" and (CardDB.card(item["card_id"]).get("same_target_ok", false) or CardDB.card(item["card_id"]).get("optional_second_target", false) or CardDB.card(item["card_id"]).get("resolve_remaining_targets", false)) and game.valid_targets(p, spec).has(int(item.get("target2", 0))):
 			gone = false # the other target is still there; each effect rechecks its own target
 		if gone:
 			game.emit_event({"type": "fizzle", "sid": item["sid"], "player": p, "card_id": item["card_id"], "kind": item["kind"], "target": item.get("target", 0), "target2": item.get("target2", 0)})
@@ -551,6 +574,9 @@ func counter(p: int, sid: int, include_targeted_triggers := false) -> void:
 			game.players[it["player"]]["graveyard"].append(countered)
 			game._move(countered, "graveyard")
 	game.emit_event({"type": "countered", "sid": sid, "player": it["player"], "by": p, "card_id": it["card_id"], "kind": it["kind"], "target": it.get("target", 0), "target2": it.get("target2", 0)})
+	# Broadcast only after the item really left the stack. The event belongs to the
+	# countering player; ordinary automatic triggers and enchantment casts are not spells/abilities.
+	game._announce_counter_succeeded(p, int(it["player"]), String(it["kind"]), item_is_spell(it) or item_is_ability(it))
 
 ## Who holds priority when a window opens or the stack empties: the active player
 ## (in the pre-combat window the attacker acts first, then the defender), except while the

@@ -1,0 +1,31 @@
+{
+  "name": "Zophiróx Transcendido",
+  "set": 3,
+  "type": "unit",
+  "rarity": "champion",
+  "essence": "natureza",
+  "tribe": [
+    "demihumano"
+  ],
+  "element": "veneno",
+  "cost": 5,
+  "atk": 6,
+  "hp": 7,
+  "keywords": [
+    "toxico:3"
+  ],
+  "art": "natureza/zophirox_transcendido.webp",
+  "transform_only": true,
+  "unblockable_by_poisoned": true,
+  "effects": [
+    {
+      "trigger": "on_transform",
+      "action": "add_dot",
+      "target": "all_enemy_units",
+      "unit_state": "poisoned",
+      "dot": "veneno",
+      "amount": 1
+    }
+  ],
+  "text": "Ao Transformar: adiciona 1 marcador de Veneno a cada inimiga já envenenada.\nConstante: criaturas envenenadas não podem bloqueá-lo."
+}

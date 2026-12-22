@@ -180,6 +180,12 @@ func apply_to(context: EffectContext, target_uid: int) -> void:
 		held_card = game.find_enchantment(target_uid)
 		if held_card == null and action == "destroy_artifact_or_enchantment":
 			held_card = game.find_equip_artifact(target_uid)
+	# Battery-only fee, before protections. A nonexistent/dead target never consumes power.
+	var battery_cost := maxi(0, int(raw.get("battery_cost", 0)))
+	if battery_cost > 0:
+		if hit_unit == null or game.hp_left(hit_unit) <= 0 or int(game.players[context.controller]["battery"]) < battery_cost:
+			return
+		game.players[context.controller]["battery"] -= battery_cost
 	# an enemy effect AIMS at this unit (a chosen target): tell the listeners (Sino), even if a shield then stops the effect
 	if hit_unit != null and hit_unit.owner != context.controller and target.needs_choice():
 		var targeted := GameEvent.new("unit_targeted", hit_unit.owner, hit_unit)
