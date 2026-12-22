@@ -474,6 +474,8 @@ func _start_offline_round(ai: bool, deck_a: String, deck_b: String, first_player
 
 
 func _reset_input() -> void:
+	if option_prompt.get("prepare_choice", false):
+		option_prompt = {}
 	_token_picker_player = -1
 	if g == null or g.window != "damage_assignment":
 		_subtract_combat_damage = false
@@ -1170,12 +1172,20 @@ func _render_option_prompt() -> void:
 		if detail.is_empty():
 			detail = String(active.get("title", ""))
 		var view := OptionalEffectPrompt.new()
-		var view_table := table_overlays.make_view_table_button(func():
-			option_prompt["viewing_table"] = true
-			render_table())
+		var play_choice := bool(option_prompt.get("prepare_choice", false))
+		var secondary_button: Button
+		if play_choice:
+			secondary_button = make_button("Cancelar", _close_option_prompt)
+		else:
+			secondary_button = table_overlays.make_view_table_button(func():
+				option_prompt["viewing_table"] = true
+				render_table())
 		pc.add_child(view.setup(source, detail,
 			func(accepted: bool): _commit_prompt_option(yes if accepted else skip),
-			{}, "EFEITO OPCIONAL", bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules, view_table))
+			{}, String(option_prompt["title"]) if play_choice else "EFEITO OPCIONAL",
+			bool(active.get("enabled", true)), bool(options[skip].get("enabled", true)), commander_rules, secondary_button,
+			String(active["title"]) if play_choice else "ATIVAR EFEITO",
+			String(options[skip]["title"]) if play_choice else "PULAR EFEITO"))
 		center_in_screen.call_deferred(pc)
 		return
 	if not source.is_empty() and options.size() in [2, 3, 4]:
@@ -3890,6 +3900,7 @@ func _hand_drag_move(v: CardView) -> void:
 	if (
 		v.get_meta("aim", false) and (TableView.MY_LANE.has_point(m) or (card_type == "artifact" and artifact_rail_rect(viewer).has_point(m)))
 		and targeting.is_empty() and viewer_can_act() and not table_busy and g.can_play(viewer, v.uid, true)
+		and not g.can_prepare(viewer, v.uid)
 	):
 		# a targeted card crossing into the board turns into an aim: it goes back to the hand
 		# (raised) and an arrow follows the finger; releasing on a target plays it there
@@ -5697,7 +5708,12 @@ func _on_hand_click(v: CardView) -> void:
 
 
 ## slot: where a unit enters our board (-1 = rightmost); only drag & drop picks one.
-func _play_from_hand(v: CardView, slot := -1) -> void:
+func _play_from_hand(v: CardView, slot := -1, chose_normal := false) -> void:
+	if not option_prompt.is_empty():
+		return
+	if not chose_normal and g.can_prepare(viewer, v.uid):
+		_open_prepare_choice(v, slot)
+		return
 	if not g.can_play(viewer, v.uid, true):
 		show_toast("Não dá para jogar essa carta agora.")
 		render_table()
@@ -5732,6 +5748,37 @@ func _play_from_hand(v: CardView, slot := -1) -> void:
 		_begin_room_banish(v.uid, v.card_id, slot)
 	else:
 		handle_action_result(g.play_card(viewer, v.uid, 0, 0, slot))
+
+
+func _open_prepare_choice(v: CardView, slot: int) -> void:
+	var cost := int(CardDB.card(v.card_id).get("preparar_cost", 0))
+	option_prompt = {
+		"title": "PREPARAR",
+		"card_id": v.card_id,
+		"prepare_choice": true,
+		"optional_effect": {"yes": 0, "skip": 1},
+		"options": [
+			{"title": "Preparar (%d)" % cost,
+				"detail": "Exile esta carta para jogá-la sem pagar Momentum em um turno seu posterior.",
+				"enabled": true, "callback": _commit_prepare_choice.bind(viewer, v.uid, slot, true)},
+			{"title": "Jogar normalmente", "enabled": g.can_play(viewer, v.uid, true),
+				"callback": _commit_prepare_choice.bind(viewer, v.uid, slot, false)},
+		],
+	}
+	render_table()
+
+
+func _commit_prepare_choice(player: int, uid: int, slot: int, prepare: bool) -> void:
+	if g != null and viewer == player and viewer_can_act():
+		if prepare and g.can_prepare(player, uid):
+			handle_action_result(g.prepare_card(player, uid))
+			return
+		if not prepare and g.can_play(player, uid, true):
+			var source = views.get(uid)
+			if is_instance_valid(source) and source is CardView and hand_uids.has(uid):
+				_play_from_hand(source, slot, true)
+				return
+	render_table()
 
 
 func _open_provision_prompt(uid: int, card_id: String) -> void:
